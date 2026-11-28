@@ -1,7 +1,8 @@
 from pathlib import Path
 
+from zonal.core.geometry import polygon_normal_unit
 from zonal.core.tools_core import scan_osm_names, surface_type_from_normal, unique_name
-from zonal.core.tools_geometry import match_surfaces, polygon_normal_unit, project_polygon
+from zonal.core.tools_geometry import match_surfaces, project_polygon
 
 
 def quad(x0, y0, x1, y1, z=0.0):
@@ -60,9 +61,9 @@ def test_scan_minimal_template():
 
 
 def _area(p):
-    from zonal.core.tools_geometry import polygon_area_3d
+    from zonal.core.geometry import polygon_area
 
-    return polygon_area_3d(p)
+    return polygon_area(p)
 
 
 def test_split_overlap_partial():

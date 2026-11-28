@@ -19,11 +19,10 @@ from .geometry import (
     max_plane_distance,
     point_in_polygon,
     polygon_area,
-    polygon_normal,
+    polygon_normal_unit,
     project_to_plane,
     simplify,
     sub,
-    unit,
 )
 from .gltf_reader import Face, GltfScene, read_gltf
 
@@ -89,7 +88,7 @@ def _idd(name: str):
 
 
 def _auto_type(poly) -> str:
-    n = unit(polygon_normal(poly))
+    n = polygon_normal_unit(poly)
     if n[2] > 0.707:
         return "RoofCeiling"
     if n[2] < -0.707:
@@ -749,7 +748,7 @@ class _Builder:
 
     def orient(self, poly, surface_type: str, name: str):
         """Floors must face down and roofs / ceilings up: reverse an upside-down polygon (with a warning)."""
-        nz = unit(polygon_normal(poly))[2]
+        nz = polygon_normal_unit(poly)[2]
         if (surface_type == "Floor" and nz > 1e-6) or (surface_type == "RoofCeiling" and nz < -1e-6):
             self.warn(f"{name}: {surface_type} surface was upside-down, fixed")
             return poly[::-1]
@@ -786,7 +785,7 @@ class _Builder:
         if _s(ex, "windExposure"):
             s.setWindExposure(_s(ex, "windExposure"))
         self.surfaces[f.name] = s
-        self.surface_polys[f.name] = (poly, unit(polygon_normal(poly)), spname)
+        self.surface_polys[f.name] = (poly, polygon_normal_unit(poly), spname)
         self.report.surfaces += 1
 
     def apply_construction(self, obj, ex):
@@ -803,7 +802,7 @@ class _Builder:
         "inside-out" and "not in the same plane" fixes); anything else is returned unchanged.
         """
         ppoly, pn, _sp = self.surface_polys[parent]
-        n = unit(polygon_normal(poly))
+        n = polygon_normal_unit(poly)
         c = dot(n, pn)
         if abs(c) < self.opts.sub_parallel:
             return poly
@@ -831,7 +830,7 @@ class _Builder:
         names, normals, offsets = self._surface_index()
         if not names:
             return None, poly
-        n = np.array(unit(polygon_normal(poly)))
+        n = np.array(polygon_normal_unit(poly))
         pts = np.array(poly).reshape(-1, 3)
         # vectorised normal + plane prefilter; the exact point-in-polygon test only runs on the survivors
         cos = normals @ n
@@ -867,7 +866,7 @@ class _Builder:
         names, normals, offsets = self._surface_index()
         if len(names) < 2:
             return []
-        n = np.array(unit(polygon_normal(poly)))
+        n = np.array(polygon_normal_unit(poly))
         coplanar = (np.abs(normals @ n) > 0.999) & (np.abs(offsets - normals @ np.array(poly[0])) < tol * 10)
         hit = []
         for k in np.nonzero(coplanar)[0].tolist():

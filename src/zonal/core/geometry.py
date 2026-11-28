@@ -46,6 +46,10 @@ def polygon_normal(pts) -> Vec:
     return (nx, ny, nz)
 
 
+def polygon_normal_unit(pts) -> Vec:
+    return unit(polygon_normal(pts))
+
+
 def polygon_area(pts) -> float:
     return 0.5 * norm(polygon_normal(pts))
 

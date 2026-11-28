@@ -55,12 +55,13 @@ def test_split_overlap_branches():
 def test_cut_polygon_by_polygon():
     import pytest
 
-    from zonal.core.tools_geometry import cut_polygon_by_polygon, polygon_area_3d
+    from zonal.core.geometry import polygon_area
+    from zonal.core.tools_geometry import cut_polygon_by_polygon
 
     wall = [(0, 0, 0), (10, 0, 0), (10, 0, 3), (0, 0, 3)]
     slab = [(-1, -1, 1.5), (11, -1, 1.5), (11, 5, 1.5), (-1, 5, 1.5)]
     pieces = cut_polygon_by_polygon(wall, slab)
-    assert sorted(round(polygon_area_3d(x), 6) for x in pieces) == [15.0, 15.0]
+    assert sorted(round(polygon_area(x), 6) for x in pieces) == [15.0, 15.0]
     assert sorted(max(p[2] for p in x) for x in pieces) == [1.5, 3.0]
     # the slab only covers part of the cut: nothing is split
     short = [(0, -1, 1.5), (5, -1, 1.5), (5, 5, 1.5), (0, 5, 1.5)]
@@ -73,4 +74,4 @@ def test_cut_polygon_by_polygon():
     ell = [(0, 0, 0), (10, 0, 0), (10, 0, 1), (4, 0, 1), (4, 0, 3), (0, 0, 3)]
     slab2 = [(-1, -1, 2), (11, -1, 2), (11, 5, 2), (-1, 5, 2)]
     parts = cut_polygon_by_polygon(ell, slab2)
-    assert len(parts) == 2 and sum(polygon_area_3d(x) for x in parts) == pytest.approx(polygon_area_3d(ell))
+    assert len(parts) == 2 and sum(polygon_area(x) for x in parts) == pytest.approx(polygon_area(ell))

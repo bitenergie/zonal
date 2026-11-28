@@ -7,47 +7,19 @@ import math
 
 import numpy as np
 
-from .geometry import point_in_polygon, polygon_centroid, polygon_is_valid, simplify
-
-
-def _sub(a, b):
-    return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
-
-
-def _dot(a, b):
-    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
-
-
-def _cross(a, b):
-    return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
-
-
-def _len(a):
-    return _dot(a, a) ** 0.5
-
-
-def _unit(a):
-    n = _len(a)
-    return (a[0] / n, a[1] / n, a[2] / n) if n > 0 else (0.0, 0.0, 0.0)
-
-
-def _newell(pts):
-    n = [0.0, 0.0, 0.0]
-    for i, a in enumerate(pts):
-        b = pts[(i + 1) % len(pts)]
-        n[0] += (a[1] - b[1]) * (a[2] + b[2])
-        n[1] += (a[2] - b[2]) * (a[0] + b[0])
-        n[2] += (a[0] - b[0]) * (a[1] + b[1])
-    return tuple(n)
-
-
-def polygon_normal_unit(pts):
-    return _unit(_newell(pts))
-
-
-def polygon_area_3d(pts) -> float:
-    return 0.5 * _len(_newell(pts))
-
+from .geometry import (
+    cross,
+    dot,
+    norm,
+    point_in_polygon,
+    polygon_area,
+    polygon_centroid,
+    polygon_is_valid,
+    polygon_normal_unit,
+    simplify,
+    sub,
+    unit,
+)
 
 # --- draw tool snapping / axis constraints ---------------------------------------------
 
@@ -57,25 +29,28 @@ WORLD_AXES = {"X": (1.0, 0.0, 0.0), "Y": (0.0, 1.0, 0.0), "Z": (0.0, 0.0, 1.0)}
 def axis_in_plane(axis, normal, eps: float = 1e-3):
     """World axis projected onto the drawing plane as a unit vector, or None if (almost) perpendicular to it."""
     d = WORLD_AXES[axis]
-    k = _dot(d, normal)
+    k = dot(d, normal)
     v = (d[0] - normal[0] * k, d[1] - normal[1] * k, d[2] - normal[2] * k)
-    return _unit(v) if _len(v) > eps else None
+    return unit(v) if norm(v) > eps else None
+
+
+def _along(ref, direction, t):
+    return (ref[0] + direction[0] * t, ref[1] + direction[1] * t, ref[2] + direction[2] * t)
 
 
 def constrain_to_direction(p, ref, direction):
     """Closest point to p on the line through ref along the unit vector direction."""
-    t = _dot(_sub(p, ref), direction)
-    return (ref[0] + direction[0] * t, ref[1] + direction[1] * t, ref[2] + direction[2] * t)
+    return _along(ref, direction, dot(sub(p, ref), direction))
 
 
 def nearest_axis_direction(p, ref, normal):
     """In-plane world-axis direction best aligned with the move ref -> p (None if no axis lies in the plane)."""
-    d = _sub(p, ref)
+    d = sub(p, ref)
     best, best_s = None, -1.0
     for a in WORLD_AXES:
         u = axis_in_plane(a, normal)
-        if u is not None and abs(_dot(d, u)) > best_s:
-            best, best_s = u, abs(_dot(d, u))
+        if u is not None and abs(dot(d, u)) > best_s:
+            best, best_s = u, abs(dot(d, u))
     return best
 
 
@@ -92,10 +67,9 @@ def snap_to_grid(p, step: float, plane_point, normal, ref=None, direction=None):
     if step <= 0:
         return tuple(p)
     if ref is not None and direction is not None:
-        t = snap_scalar(_dot(_sub(p, ref), direction), step)
-        return (ref[0] + direction[0] * t, ref[1] + direction[1] * t, ref[2] + direction[2] * t)
+        return _along(ref, direction, snap_scalar(dot(sub(p, ref), direction), step))
     q = (snap_scalar(p[0], step), snap_scalar(p[1], step), snap_scalar(p[2], step))
-    k = _dot(_sub(q, plane_point), normal)
+    k = dot(sub(q, plane_point), normal)
     return (q[0] - normal[0] * k, q[1] - normal[1] * k, q[2] - normal[2] * k)
 
 
@@ -164,7 +138,7 @@ def match_surfaces(items, tol: float = 1e-3, area_rtol: float = 0.01):
     for k, p, s in items:
         if len(p) >= 3 and polygon_is_valid(p, tol):
             p = simplify(p, tol)
-            prep.append((k, p, s, polygon_normal_unit(p), polygon_area_3d(p), polygon_centroid(p)))
+            prep.append((k, p, s, polygon_normal_unit(p), polygon_area(p), polygon_centroid(p)))
             index.add(p)
     pairs, used = [], set()
     for i, (ka, pa, sa, na, aa, ca) in enumerate(prep):
@@ -172,12 +146,12 @@ def match_surfaces(items, tol: float = 1e-3, area_rtol: float = 0.01):
             continue
         for j in index.candidates(i):
             kb, pb, sb, nb, ab, cb = prep[j]
-            if kb in used or sa == sb or _dot(na, nb) > -0.999:
+            if kb in used or sa == sb or dot(na, nb) > -0.999:
                 continue
-            if abs(_dot(na, _sub(cb, ca))) > tol or abs(aa - ab) > area_rtol * max(aa, ab):
+            if abs(dot(na, sub(cb, ca))) > tol or abs(aa - ab) > area_rtol * max(aa, ab):
                 continue
-            if all(any(_len(_sub(p, q)) <= tol for q in pa) for p in pb) and all(
-                any(_len(_sub(p, q)) <= tol for q in pb) for p in pa
+            if all(any(norm(sub(p, q)) <= tol for q in pa) for p in pb) and all(
+                any(norm(sub(p, q)) <= tol for q in pb) for p in pa
             ):
                 pairs.append((ka, kb))
                 used.update((ka, kb))
@@ -188,21 +162,25 @@ def match_surfaces(items, tol: float = 1e-3, area_rtol: float = 0.01):
 # --- projecting loose geometry ---------------------------------------------------------
 
 
-def _basis(n):
+def basis(n):
     a = (1.0, 0.0, 0.0) if abs(n[0]) < 0.9 else (0.0, 1.0, 0.0)
-    u = _unit(_cross(n, a))
-    return u, _cross(n, u)  # u x v == n
+    u = unit(cross(n, a))
+    return u, cross(n, u)  # u x v == n
 
 
-def _to2d(poly, o, u, v):
-    return [(_dot(_sub(p, o), u), _dot(_sub(p, o), v)) for p in poly]
+def to2d(poly, o, u, v):
+    return [(dot(sub(p, o), u), dot(sub(p, o), v)) for p in poly]
 
 
-def _area2d(p):
+def _to3d(poly, o, u, v):
+    return [(o[0] + a * u[0] + b * v[0], o[1] + a * u[1] + b * v[1], o[2] + a * u[2] + b * v[2]) for a, b in poly]
+
+
+def area2d(p):
     return 0.5 * sum(a[0] * b[1] - a[1] * b[0] for a, b in zip(p, p[1:] + p[:1]))
 
 
-def _is_convex(p, eps=1e-9) -> bool:
+def is_convex(p, eps=1e-9) -> bool:
     n = len(p)
     for i in range(n):
         a, b, c = p[i], p[(i + 1) % n], p[(i + 2) % n]
@@ -244,23 +222,23 @@ def project_polygon(loose, host, tol: float = 1e-3, min_area: float = 1e-6):
     if len(loose) < 3 or not polygon_is_valid(host, tol) or not polygon_is_valid(loose, tol):
         return None
     nh = polygon_normal_unit(host)
-    if abs(_dot(polygon_normal_unit(loose), nh)) < 0.999:
+    if abs(dot(polygon_normal_unit(loose), nh)) < 0.999:
         return None
     o = polygon_centroid(host)
-    if any(abs(_dot(nh, _sub(p, o))) > tol for p in loose):
+    if any(abs(dot(nh, sub(p, o))) > tol for p in loose):
         return None
-    u, v = _basis(nh)
-    h2, l2 = _to2d(host, o, u, v), _to2d(loose, o, u, v)
-    if _area2d(l2) < 0:  # host is counter-clockwise about its own normal; wind the loose polygon alike
+    u, v = basis(nh)
+    h2, l2 = to2d(host, o, u, v), to2d(loose, o, u, v)
+    if area2d(l2) < 0:  # host is counter-clockwise about its own normal; wind the loose polygon alike
         l2.reverse()
-    if _is_convex(h2):
+    if is_convex(h2):
         res = _clip_convex(l2, h2)
     else:
         h3 = [(q[0], q[1], 0.0) for q in h2]
         res = l2 if all(point_in_polygon((p[0], p[1], 0.0), h3, (0, 0, 1), tol) for p in l2) else []
-    if len(res) < 3 or abs(_area2d(res)) < min_area:
+    if len(res) < 3 or abs(area2d(res)) < min_area:
         return None
-    return [(o[0] + a * u[0] + b * v[0], o[1] + a * u[1] + b * v[1], o[2] + a * u[2] + b * v[2]) for a, b in res]
+    return _to3d(res, o, u, v)
 
 
 def auto_subsurface_type(projected, host, host_type: str, default: str = "FixedWindow", tol: float = 1e-3) -> str:
@@ -348,7 +326,7 @@ def _bounded_faces(verts, edges):
                 lst = out[b]
                 a, b = b, lst[lst.index(a) - 1]
             pts = [verts[k] for k in cyc]
-            if _area2d(pts) > 0:
+            if area2d(pts) > 0:
                 faces.append(pts)
     return faces
 
@@ -432,9 +410,9 @@ def _boolean_split_cdt(a, b, tol, min_area):
     regions = []
     for face, own in zip(faces, owners):
         pts = [(verts[i][0], verts[i][1]) for i in face]
-        if _area2d(pts) < 0:
+        if area2d(pts) < 0:
             pts.reverse()
-        if not own or _area2d(pts) < min_area:
+        if not own or area2d(pts) < min_area:
             continue
         pts = _drop_collinear(pts, tol)
         if len(pts) < 3 or _pinched(pts, tol):
@@ -473,7 +451,7 @@ def _boolean_split_py(a, b, tol: float = 1e-3, min_area: float = 1e-6):
         res: tuple = ([], [], [])
         pinched = False
         for face in _bounded_faces(verts, edges):
-            if _area2d(face) < min_area:
+            if area2d(face) < min_area:
                 continue
             q = _interior_point(face)
             in_a, in_b = _pip2d(q, a), _pip2d(q, b)
@@ -497,32 +475,28 @@ def split_overlap(pa, pb, tol: float = 1e-3, min_area: float = 1e-6):
         return None
     # cheap rejects first (orientation, plane); the validity checks simplify both polygons and are far costlier
     na, nb = polygon_normal_unit(pa), polygon_normal_unit(pb)
-    if _dot(na, nb) > -0.999:
+    if dot(na, nb) > -0.999:
         return None
     if not polygon_is_valid(pa, tol) or not polygon_is_valid(pb, tol):
         return None
     o = polygon_centroid(pa)
-    if any(abs(_dot(na, _sub(p, o))) > tol for p in pb):
+    if any(abs(dot(na, sub(p, o))) > tol for p in pb):
         return None
-    u, v = _basis(na)
-    a2, b2 = _to2d(pa, o, u, v), _to2d(pb, o, u, v)
+    u, v = basis(na)
+    a2, b2 = to2d(pa, o, u, v), to2d(pb, o, u, v)
     b2.reverse()  # B's normal is opposite: make it counter-clockwise in A's frame
-    if _area2d(a2) <= 0 or _area2d(b2) <= 0:
+    if area2d(a2) <= 0 or area2d(b2) <= 0:
         return None
     res = boolean_split_2d(a2, b2, tol, min_area)
     if res is None:
         return None
 
-    def to3d(poly, flip):
-        pts = [(o[0] + x * u[0] + y * v[0], o[1] + x * u[1] + y * v[1], o[2] + x * u[2] + y * v[2]) for x, y in poly]
-        return pts[::-1] if flip else pts
-
     both, a_only, b_only = res
     return {
-        "and_a": [to3d(p, False) for p in both],
-        "and_b": [to3d(p, True) for p in both],
-        "a_only": [to3d(p, False) for p in a_only],
-        "b_only": [to3d(p, True) for p in b_only],
+        "and_a": [_to3d(p, o, u, v) for p in both],
+        "and_b": [_to3d(p, o, u, v)[::-1] for p in both],
+        "a_only": [_to3d(p, o, u, v) for p in a_only],
+        "b_only": [_to3d(p, o, u, v)[::-1] for p in b_only],
     }
 
 
@@ -531,7 +505,7 @@ def split_overlap(pa, pb, tol: float = 1e-3, min_area: float = 1e-6):
 
 def _plane_of(poly):
     n = polygon_normal_unit(poly)
-    return n, _dot(n, poly[0])
+    return n, dot(n, poly[0])
 
 
 def cut_polygon_by_polygon(p, q, tol: float = 1e-3, min_area: float = 1e-6):
@@ -544,12 +518,12 @@ def cut_polygon_by_polygon(p, q, tol: float = 1e-3, min_area: float = 1e-6):
     p = [tuple(map(float, x)) for x in p]
     np_, _dp = _plane_of(p)
     nq, dq = _plane_of(q)
-    if _len(_cross(np_, nq)) < 1e-6:
+    if norm(cross(np_, nq)) < 1e-6:
         return [p]
-    side = [_dot(nq, x) - dq > tol for x in p]
+    side = [dot(nq, x) - dq > tol for x in p]
     if all(side) or not any(side):
         return [p]
-    d = _unit(_cross(np_, nq))
+    d = unit(cross(np_, nq))
     # signed distance to q's plane for every vertex; crossings are inserted into a copy of the outline
     verts, crossings = [], []  # crossings: (t along the cut line, index in verts)
     n = len(p)
@@ -557,11 +531,11 @@ def cut_polygon_by_polygon(p, q, tol: float = 1e-3, min_area: float = 1e-6):
         a, b = p[i], p[(i + 1) % n]
         verts.append(a)
         if side[i] != side[(i + 1) % n]:
-            sa, sb = _dot(nq, a) - dq, _dot(nq, b) - dq
+            sa, sb = dot(nq, a) - dq, dot(nq, b) - dq
             k = sa / (sa - sb)
             x = (a[0] + k * (b[0] - a[0]), a[1] + k * (b[1] - a[1]), a[2] + k * (b[2] - a[2]))
             verts.append(x)
-            crossings.append((_dot(x, d), len(verts) - 1))
+            crossings.append((dot(x, d), len(verts) - 1))
     crossings.sort()
     for c in range(0, len(crossings) - 1, 2):  # consecutive crossing pairs bound the inside of the polygon
         (t1, i1), (t2, i2) = crossings[c], crossings[c + 1]
@@ -575,7 +549,7 @@ def cut_polygon_by_polygon(p, q, tol: float = 1e-3, min_area: float = 1e-6):
         a_part = verts[lo : hi + 1]
         b_part = verts[hi:] + verts[: lo + 1]
         pieces = [simplify(a_part), simplify(b_part)]
-        if any(len(x) < 3 or polygon_area_3d(x) <= min_area for x in pieces):
+        if any(len(x) < 3 or polygon_area(x) <= min_area for x in pieces):
             continue
         out = []
         for piece in pieces:  # further chords of a concave polygon are found again on the pieces

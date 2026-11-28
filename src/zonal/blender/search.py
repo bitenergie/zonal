@@ -13,8 +13,8 @@ from bpy.props import (
     StringProperty,
 )
 
+from ..core.geometry import polygon_normal_unit
 from ..core.search_core import CLASSES, CLASSES_WITH_BOUNDARY, SearchCriteria, class_of, matches
-from ..core.tools_geometry import polygon_normal_unit
 from .icons import PanelIcon, ik
 from .props import BOUNDARY_CONDITIONS, SUN_EXPOSURE, WIND_EXPOSURE, category_names
 from .surface_ops import _space_of, _surface_type, _world_polygon, is_loose

@@ -7,7 +7,7 @@ from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, St
 
 from ..core import schema
 from ..core.diagram_core import is_horizontal, plan_spaces
-from ..core.geometry import polygon_normal, unit
+from ..core.geometry import polygon_area, polygon_normal_unit
 from ..core.tools_core import surface_type_from_normal, unique_name
 from ..core.volume_core import order_cells, split_into_cells
 from .icons import ik
@@ -248,7 +248,7 @@ class OBJECT_OT_zonal_spaces_from_mesh(bpy.types.Operator):
             context.scene.collection.children.link(col)
             counts: dict[str, int] = {}
             for poly in cell["polys"]:
-                stype = surface_type_from_normal(unit(polygon_normal(poly))[2])
+                stype = surface_type_from_normal(polygon_normal_unit(poly)[2])
                 label = {"Floor": "Floor", "RoofCeiling": "Roof", "Wall": "Wall"}[stype]
                 counts[label] = counts.get(label, 0) + 1
                 name = unique_name(f"{cname} {label} {counts[label]}", names)
@@ -444,7 +444,6 @@ def hover_lines(context, ob, poly_index: int) -> list[str]:
     """Info Tool text for face ``poly_index`` of ``ob`` (empty for objects that are not OpenStudio surfaces)."""
     from ..core.info_core import describe
     from ..core.search_core import class_of
-    from ..core.tools_geometry import polygon_area_3d, polygon_normal_unit
     from .surface_ops import _surface_type
 
     if ob is None or ob.type != "MESH" or is_loose(ob) or not 0 <= poly_index < len(ob.data.polygons):
@@ -459,7 +458,7 @@ def hover_lines(context, ob, poly_index: int) -> list[str]:
         stype,
         class_of(stype),
         props,
-        polygon_area_3d(pts) * scale * scale,
+        polygon_area(pts) * scale * scale,
         polygon_normal_unit(pts),
         float(context.scene.get("northAxis") or 0.0),
         _space_of(ob),

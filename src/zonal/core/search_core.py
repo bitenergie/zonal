@@ -6,7 +6,8 @@ import math
 from dataclasses import dataclass
 
 from . import schema
-from .tools_geometry import _area2d, _basis, _is_convex, _to2d, polygon_normal_unit
+from .geometry import polygon_normal_unit
+from .tools_geometry import area2d, basis, is_convex, to2d
 
 # SketchUp "Class" -> the surface types it contains
 CLASSES = {
@@ -56,11 +57,11 @@ def is_non_convex(pts3d) -> bool:
     if len(pts3d) < 4:
         return False
     n = polygon_normal_unit(pts3d)
-    u, v = _basis(n)
-    p2 = _to2d(pts3d, pts3d[0], u, v)
-    if _area2d(p2) < 0:
+    u, v = basis(n)
+    p2 = to2d(pts3d, pts3d[0], u, v)
+    if area2d(p2) < 0:
         p2.reverse()
-    return not _is_convex(p2, 1e-9)
+    return not is_convex(p2, 1e-9)
 
 
 @dataclass

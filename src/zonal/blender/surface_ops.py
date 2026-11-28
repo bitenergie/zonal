@@ -7,6 +7,7 @@ from bpy.props import BoolProperty, EnumProperty, FloatProperty
 from mathutils import Vector
 
 from ..core import schema
+from ..core.geometry import polygon_area, polygon_normal_unit
 from ..core.tools_core import LOOSE_COLLECTION, surface_type_from_normal, unique_name
 from ..core.tools_geometry import (
     OverlapIndex,
@@ -16,7 +17,6 @@ from ..core.tools_geometry import (
     project_polygon,
     split_overlap,
 )
-from ..core.tools_geometry import polygon_area_3d as _area3d
 from .ui import sync_subsurface_displace
 
 
@@ -129,8 +129,6 @@ def _cut_crossing(context, want, tol: float) -> int:
     Returns the number of extra pieces created. Surfaces that carry sub surfaces are left alone.
     """
     import numpy as np
-
-    from ..core.tools_geometry import polygon_normal_unit
 
     items = list(_single_face_surfaces(context.scene, schema.BASE_SURFACE_TYPES))
     if len(items) < 2:
@@ -270,8 +268,8 @@ class OBJECT_OT_zonal_match_surfaces(bpy.types.Operator):
                 if (
                     not polys_only
                     and len(polys_and) == 1
-                    and abs(_area3d(polys_and[0]) - _area3d(_world_polygon(ob, ob.data.polygons[0])))
-                    <= 1e-4 * _area3d(polys_and[0])
+                    and abs(polygon_area(polys_and[0]) - polygon_area(_world_polygon(ob, ob.data.polygons[0])))
+                    <= 1e-4 * polygon_area(polys_and[0])
                 ):
                     objs.append(ob)  # identical outline: leave the geometry alone
                 else:

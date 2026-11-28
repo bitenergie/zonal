@@ -18,8 +18,16 @@ from collections import defaultdict
 
 import numpy as np
 
-from .geometry import Vec, boundary_loops, cluster_coplanar, polygon_area, polygon_normal, simplify, unit, weld
-from .tools_geometry import OverlapIndex, polygon_normal_unit, split_overlap
+from .geometry import (
+    Vec,
+    boundary_loops,
+    cluster_coplanar,
+    polygon_area,
+    polygon_normal_unit,
+    simplify,
+    weld,
+)
+from .tools_geometry import OverlapIndex, split_overlap
 
 
 def _index_polygons(polygons, tol):
@@ -172,7 +180,7 @@ def split_into_cells(points, faces, tol: float = 1e-4, merge_coplanar: bool = Tr
         return []
     polys = _split_t_junctions(pts, polys, tol)
     P = np.asarray(pts, dtype=np.float64).reshape(-1, 3)
-    nrm = [unit(polygon_normal([pts[i] for i in poly])) for poly in polys]
+    nrm = [polygon_normal_unit([pts[i] for i in poly]) for poly in polys]
 
     parent = list(range(2 * len(polys)))  # node 2*f = front side (normal side), 2*f+1 = back side
 
