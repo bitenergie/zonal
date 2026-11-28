@@ -495,12 +495,12 @@ class VIEW3D_PT_zonal_scripts_variables(_ScriptsSub, bpy.types.Panel):
             row = self.layout.row(align=True)
             row.alignment = "RIGHT"
             row.scale_x = 1.5
-            row.operator("scene.zonal_scripts_refresh", text="", icon="FILE_REFRESH")
+            row.operator("scene.zonal_scripts_refresh", text="", **ik("refresh", "FILE_REFRESH"))
 
     def draw(self, context):
         s, _script = self._begin(context)
         if not s.args:
-            self.layout.operator("scene.zonal_scripts_refresh", text="Load Variables", icon="FILE_REFRESH")
+            self.layout.operator("scene.zonal_scripts_refresh", text="Load Variables", **ik("refresh", "FILE_REFRESH"))
             return
         col = split_column(self.layout)
         for a in s.args:

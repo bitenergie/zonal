@@ -1137,7 +1137,7 @@ def draw_render_legend(layout, context):
         if item.mode == _live_mode:
             col.prop(item, "color", text=item.name)
     if any(o.mode == _live_mode for o in context.scene.zonal_color_overrides):
-        layout.operator("view3d.zonal_reset_legend_colors", icon="LOOP_BACK")
+        layout.operator("view3d.zonal_reset_legend_colors", **ik("reset", "LOOP_BACK"))
 
 
 def draw_render_modes(layout, context):

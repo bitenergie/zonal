@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import bpy
 
+from .icons import ik
+
 _HEAD = """import bpy
 
 # Objects the script works on: the selection (set ONLY_SELECTED = False for the whole scene).
@@ -209,7 +211,7 @@ class TEXT_MT_zonal_templates(bpy.types.Menu):
 
 
 def _draw_menu(self, context):
-    self.layout.menu(TEXT_MT_zonal_templates.bl_idname, icon="MOD_BUILD")
+    self.layout.menu(TEXT_MT_zonal_templates.bl_idname, **ik("text_template", "MOD_BUILD"))
 
 
 _CLASSES = (TEXT_OT_zonal_insert_template, TEXT_MT_zonal_templates)

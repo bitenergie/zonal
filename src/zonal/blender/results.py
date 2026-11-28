@@ -682,8 +682,8 @@ class VIEW3D_PT_zonal_results(PanelIcon, bpy.types.Panel):
         lay.use_property_decorate = False
         row = lay.row(align=True)
         row.prop(s, "sql_path", text="")
-        row.operator("scene.zonal_results_browse", text="", icon="FILEBROWSER")
-        row.operator("scene.zonal_results_load", text="", icon="FILE_REFRESH")
+        row.operator("scene.zonal_results_browse", text="", **ik("results_browse", "FILEBROWSER"))
+        row.operator("scene.zonal_results_load", text="", **ik("refresh", "FILE_REFRESH"))
         if s.status:
             lay.label(text=s.status)
         if not s.variables:

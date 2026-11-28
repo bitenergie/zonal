@@ -554,7 +554,7 @@ class VIEW3D_PT_zonal_modeling_spaces(bpy.types.Panel):
         col.operator("object.zonal_spaces_from_diagram", **ik("model_diagram", "MOD_BUILD"))
         col.operator("object.zonal_spaces_from_mesh", **ik("model_mesh_spaces", "MESH_CUBE"))
         col.operator("object.zonal_set_space_attributes", **ik("model_attributes", "PROPERTIES"))
-        col.operator("scene.zonal_zone_per_space", icon="GROUP")
+        col.operator("scene.zonal_zone_per_space", **ik("model_render_zone", "GROUP"))
 
 
 class VIEW3D_PT_zonal_modeling_shading(bpy.types.Panel):
@@ -586,7 +586,7 @@ class VIEW3D_MT_PIE_zonal_tools(bpy.types.Menu):
         pie.operator("object.zonal_set_space_attributes", **ik("model_attributes", "PROPERTIES"))
         op = pie.operator("view3d.zonal_render_mode", text="Color by Surface Type")
         op.mode = "SURFACE_TYPE"
-        op = pie.operator("view3d.zonal_render_mode", text="Color Off", icon="LOOP_BACK")
+        op = pie.operator("view3d.zonal_render_mode", text="Color Off", **ik("model_render_off", "LOOP_BACK"))
         op.mode = "OFF"
 
 

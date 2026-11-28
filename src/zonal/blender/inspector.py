@@ -28,7 +28,7 @@ from ..core import inspector_schema as S
 from ..core.search_core import class_of
 from ..core.tools_core import LIBRARY_CATEGORIES, LOOSE_COLLECTION, unique_name
 from . import schedule_ui
-from .icons import PanelIcon, ik
+from .icons import PanelIcon, icon_id, ik
 from .props import _field, category_names, library_add, library_names
 from .surface_ops import _space_of, _surface_type, is_loose
 from .widgets import field as draw_field
@@ -310,6 +310,18 @@ def _type_counts(scene) -> dict[str, int]:
 _TYPE_ITEMS_TTL = (
     3.0  # seconds; the counts in the labels may lag a little, the dropdown must not cost a scan per redraw
 )
+_picker_cache: list = []  # callback enum items must stay referenced
+
+
+def _picker_items(self, context):
+    """Hierarchy / Type selector; custom icons (theme dependent), built-in icons as fallback."""
+    _picker_cache[:] = [
+        ("HIERARCHY", "Hierarchy", "Pick the object in the model tree", icon_id("inspector_hierarchy") or "OUTLINER", 0),
+        ("TYPE", "Type", "Pick a type, then one of its objects", icon_id("inspector_type") or "PRESET", 1),
+    ]
+    return _picker_cache
+
+
 _type_items_state: dict[str, Any] = {"time": 0.0, "scene": None, "n": -1, "items": []}
 
 
@@ -675,14 +687,7 @@ class ZonalInspectorSettings(bpy.types.PropertyGroup):
     tree: CollectionProperty(type=ZonalTreeRow)
     tree_index: IntProperty(default=-1, update=_tree_picked, options={"HIDDEN", "SKIP_SAVE"})
     tree_n: IntProperty(default=-1, options={"HIDDEN"})  # object count at the last rebuild
-    picker: EnumProperty(
-        name="Selector",
-        items=[
-            ("HIERARCHY", "Hierarchy", "Pick the object in the model tree", "OUTLINER", 0),
-            ("TYPE", "Type", "Pick a type, then one of its objects", "PRESET", 1),
-        ],
-        default="HIERARCHY",
-    )
+    picker: EnumProperty(name="Selector", items=_picker_items)
     type: EnumProperty(name="Type", items=_type_items, update=_on_type)
     object: StringProperty(name="Object", search=_object_search, search_options={"SUGGESTION"}, update=_on_object)
     name: StringProperty(name="Name", get=_get_name, set=_set_name)
@@ -882,8 +887,8 @@ class VIEW3D_PT_zonal_inspector(PanelIcon, bpy.types.Panel):
             row = lay.row()
             row.template_list("ZONAL_UL_inspector_tree", "", insp, "tree", insp, "tree_index", rows=6)
             col = row.column(align=True)
-            col.operator("scene.zonal_tree_refresh", text="", icon="FILE_REFRESH")
-            col.operator("scene.zonal_migrate_spaces", text="", icon="IMPORT")
+            col.operator("scene.zonal_tree_refresh", text="", **ik("refresh", "FILE_REFRESH"))
+            col.operator("scene.zonal_migrate_spaces", text="", **ik("inspector_to_spaces", "IMPORT"))
             return
         tdef = S.TYPES.get(insp.type)
         col = lay.column(align=True)

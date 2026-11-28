@@ -13,6 +13,7 @@ import bpy
 from bpy.props import BoolProperty, BoolVectorProperty, EnumProperty, FloatProperty, IntProperty, StringProperty
 
 from ..core import schedule_rules as R
+from .icons import ik
 from .widgets import draw_range
 
 
@@ -324,7 +325,7 @@ def _draw_year_calendar(layout, rule) -> None:
     layout = _plain(layout)
     m = rule.view_month
     split = layout.split(factor=0.1, align=True)
-    _dates_op(split, "GOTO", icon="RECOVER_LAST")
+    _dates_op(split, "GOTO", **ik("reset", "RECOVER_LAST"))
     header = split.split(factor=0.7)
     row = header.row()
     row.label(text=calendar.month_name[m].upper())
@@ -388,11 +389,11 @@ def draw_rules(layout, item) -> None:
     row = layout.row()
     row.template_list("ZONAL_UL_schedule_rules", "", item, "rules", item, "rule_index", rows=4)
     col = row.column(align=True)
-    col.operator("scene.zonal_rule_add", text="", icon="ADD")
-    col.operator("scene.zonal_rule_remove", text="", icon="REMOVE")
+    col.operator("scene.zonal_rule_add", text="", **ik("rule_add", "ADD"))
+    col.operator("scene.zonal_rule_remove", text="", **ik("rule_remove", "REMOVE"))
     col.separator()
-    col.operator("scene.zonal_rule_move", text="", icon="TRIA_UP").direction = "UP"
-    col.operator("scene.zonal_rule_move", text="", icon="TRIA_DOWN").direction = "DOWN"
+    col.operator("scene.zonal_rule_move", text="", **ik("rule_up", "TRIA_UP")).direction = "UP"
+    col.operator("scene.zonal_rule_move", text="", **ik("rule_down", "TRIA_DOWN")).direction = "DOWN"
     if not len(item.rules):
         layout.label(text="No rules: constant schedule (Value above)", icon="INFO")
         return

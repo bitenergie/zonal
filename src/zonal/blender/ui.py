@@ -959,8 +959,8 @@ class SCENE_PT_zonal(PanelIcon, bpy.types.Panel):
         header, body = self.layout.panel("zonal_scene_tools", default_closed=True)
         header.label(text="Tools")
         if body is not None:
-            body.operator("scene.zonal_open_in_app", icon="WINDOW")
-            body.operator("scene.zonal_show_warnings", icon="ERROR")
+            body.operator("scene.zonal_open_in_app", **ik("open_app", "WINDOW"))
+            body.operator("scene.zonal_show_warnings", **ik("show_warnings", "ERROR"))
 
 
 _FORMATS = (
@@ -977,7 +977,7 @@ class SCENE_MT_zonal_import(bpy.types.Menu):
 
     def draw(self, context):
         for key, label in _FORMATS:
-            self.layout.operator(f"import_scene.openstudio_{key}", text=label, icon="IMPORT")
+            self.layout.operator(f"import_scene.openstudio_{key}", text=label, **ik("file_import", "IMPORT"))
 
 
 class SCENE_MT_zonal_export(bpy.types.Menu):
@@ -985,7 +985,7 @@ class SCENE_MT_zonal_export(bpy.types.Menu):
 
     def draw(self, context):
         for key, label in _FORMATS:
-            self.layout.operator(f"export_scene.openstudio_{key}", text=label, icon="EXPORT")
+            self.layout.operator(f"export_scene.openstudio_{key}", text=label, **ik("file_export", "EXPORT"))
 
 
 class SCENE_OT_zonal_init_props(bpy.types.Operator):
