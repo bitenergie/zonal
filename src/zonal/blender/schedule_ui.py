@@ -8,13 +8,36 @@ from __future__ import annotations
 
 import calendar
 import datetime
+import json
 
 import bpy
-from bpy.props import BoolProperty, BoolVectorProperty, EnumProperty, FloatProperty, IntProperty, StringProperty
+from bpy.props import (
+    BoolProperty,
+    BoolVectorProperty,
+    CollectionProperty,
+    EnumProperty,
+    FloatProperty,
+    IntProperty,
+    StringProperty,
+)
 
 from ..core import schedule_rules as R
 from .icons import ik
 from .widgets import draw_range
+
+
+class ZonalTimeValue(bpy.types.PropertyGroup):
+    """One row of a time table: the value that applies until that hour."""
+
+    until: FloatProperty(name="Until", default=24.0, min=0.0, max=24.0, precision=2, description="Hour of the day")
+    value: FloatProperty(name="Value", default=0.0, precision=3, description="Value up to this hour")
+
+
+class ZonalDayProfile(bpy.types.PropertyGroup):
+    """An extra day schedule (design / custom day): `key` of `schedule_rules.EXTRA_DAYS`."""
+
+    key: StringProperty()
+    points: CollectionProperty(type=ZonalTimeValue)
 
 
 class ZonalScheduleRule(bpy.types.PropertyGroup):
@@ -31,6 +54,7 @@ class ZonalScheduleRule(bpy.types.PropertyGroup):
     months: BoolVectorProperty(name="Months", size=12, default=(True,) * 12)
     days: BoolVectorProperty(name="Days of the Month", size=31, default=(True,) * 31)
     view_month: IntProperty(name="Calendar Month", min=1, max=12, default=1)
+    profile: CollectionProperty(type=ZonalTimeValue)  # time table instead of the hour range
 
 
 # Absolute dates of the year. The calendar shows the EFFECTIVE state of every date (weekday / month / day pattern,
@@ -124,7 +148,19 @@ def to_rule(r: ZonalScheduleRule) -> R.Rule:
         tuple(bool(x) for x in r.days),
         included_dates(r),
         excluded_dates(r),
+        _table(r.profile),
     )
+
+
+def _table(points) -> tuple:
+    return tuple((round(p.until, 5), round(p.value, 5)) for p in points)
+
+
+def _fill_table(points, table) -> None:
+    points.clear()
+    for until, value in table:
+        p = points.add()
+        p.until, p.value = until, value
 
 
 def export_rules(item) -> str:
@@ -132,8 +168,47 @@ def export_rules(item) -> str:
     return R.dumps([to_rule(r) for r in item.rules]) if len(item.rules) else ""
 
 
+def export_days(item) -> str:
+    """Default day table, extra days and type limits as the schema's JSON ("" without any)."""
+    days: dict = {d.key: _table(d.points) for d in item.extra_days}
+    days["default"] = _table(item.profile)
+    if item.type_limits:
+        days["limits"] = json.loads(item.type_limits)
+    return R.dumps_days(days)
+
+
+def load_schedule(item, data: dict) -> None:
+    """Fill a store item with the editable schedule `data` ({"value", "rules": [R.Rule], "days"})."""
+    days = data["days"]
+    item.scheduleValue = data["value"]
+    item.type_limits = json.dumps(days["limits"]) if days.get("limits") else ""
+    _fill_table(item.profile, days.get("default", ()))
+    item.extra_days.clear()
+    for key in R.EXTRA_DAYS:
+        if days.get(key):
+            day = item.extra_days.add()
+            day.key = key
+            _fill_table(day.points, days[key])
+    item.rules.clear()
+    for rule in data["rules"]:
+        r = item.rules.add()
+        r.name = rule.name
+        r.hour_from, r.hour_to, r.value = rule.start, rule.end, rule.value
+        r.use_outside = rule.outside is not None
+        r.outside = rule.outside or 0.0
+        r.weekdays, r.months, r.days = rule.weekdays, rule.months, rule.days
+        for key, dates in (("inc", rule.dates), ("exc", rule.exclude)):
+            for m, d in dates:
+                _put(r, key, m, d, True)
+        _fill_table(r.profile, rule.profile)
+    item.rule_index = 0
+
+
 def summary(r: ZonalScheduleRule) -> str:
-    parts = [f"{r.hour_from:g}-{r.hour_to:g} h = {r.value:g}"]
+    if len(r.profile):
+        parts = [f"table ({len(r.profile)})"]
+    else:
+        parts = [f"{r.hour_from:g}-{r.hour_to:g} h = {r.value:g}"]
     wd = sum(r.weekdays)
     if wd < 7:
         parts.append(f"{wd} wd")
@@ -182,6 +257,7 @@ class SCENE_OT_zonal_rule_add(_RuleOp, bpy.types.Operator):
         item = _item(context)
         rule = item.rules.add()
         rule.name = f"Rule {len(item.rules)}"
+        _fill_table(rule.profile, _table(item.profile))  # a time table schedule: start from its default day
         item.rule_index = len(item.rules) - 1
         return {"FINISHED"}
 
@@ -304,6 +380,122 @@ class SCENE_OT_zonal_rule_dates(_RuleOp, bpy.types.Operator):
         return {"FINISHED"}
 
 
+class SCENE_OT_zonal_profile_edit(_RuleOp, bpy.types.Operator):
+    bl_idname = "scene.zonal_profile_edit"
+    bl_label = "Edit Time Table"
+    bl_options = {"REGISTER", "UNDO", "INTERNAL"}
+
+    target: StringProperty()  # "default", "rule" (the active one) or a key of schedule_rules.EXTRA_DAYS
+    mode: EnumProperty(
+        items=[
+            ("NEW", "Create", "Create the time table"),
+            ("ADD", "Add Time", "Split this time span in two"),
+            ("REMOVE", "Remove Time", "Remove this row"),
+            ("CLEAR", "Remove Table", "Remove the whole time table"),
+        ]
+    )
+    index: IntProperty()
+
+    def execute(self, context):
+        item = _item(context)
+        rule = None
+        if self.target == "rule":
+            if not 0 <= item.rule_index < len(item.rules):
+                return {"CANCELLED"}
+            rule = item.rules[item.rule_index]
+        extra = next((i for i, d in enumerate(item.extra_days) if d.key == self.target), -1)
+        if rule is not None:
+            points = rule.profile
+        elif self.target == "default":
+            points = item.profile
+        elif self.target in R.EXTRA_DAYS:
+            if extra < 0 and self.mode == "NEW":
+                item.extra_days.add().key = self.target
+                extra = len(item.extra_days) - 1
+            if extra < 0:
+                return {"CANCELLED"}
+            points = item.extra_days[extra].points
+        else:
+            return {"CANCELLED"}
+        i = self.index
+        if self.mode == "NEW":
+            constant = ((24.0, item.scheduleValue),)
+            if rule is not None:
+                table = R.segments(to_rule(rule), item.scheduleValue)
+            else:
+                table = _table(item.profile) or constant
+            _fill_table(points, table)
+        elif self.mode == "CLEAR":
+            if self.target == "default" and len(points):
+                item.scheduleValue = points[0].value
+            if rule is None and extra >= 0:
+                item.extra_days.remove(extra)
+            else:
+                points.clear()
+        elif not 0 <= i < len(points):
+            return {"CANCELLED"}
+        elif self.mode == "ADD":
+            start = points[i - 1].until if i else 0.0
+            middle, value = round((start + points[i].until) * 2) / 4, points[i].value  # quarter hours
+            p = points.add()
+            p.until, p.value = middle, value
+            points.move(len(points) - 1, i)
+        elif len(points) > 1:
+            points.remove(i)
+            points[len(points) - 1].until = 24.0
+        return {"FINISHED"}
+
+
+def _profile_op(layout, target: str, mode: str, index: int = 0, **kw):
+    op = layout.operator("scene.zonal_profile_edit", **kw)
+    op.target, op.mode, op.index = target, mode, index
+
+
+def _draw_table(layout, points, target: str) -> None:
+    col = _plain(layout).column(align=True)
+    row = col.row(align=True)
+    row.label(text="Until (h)")
+    row.label(text="Value")
+    row.label(text="", icon="BLANK1")
+    row.label(text="", icon="BLANK1")
+    for i, point in enumerate(points):
+        row = col.row(align=True)
+        sub = row.row(align=True)
+        sub.enabled = i < len(points) - 1  # the last span always ends at midnight
+        sub.prop(point, "until", text="")
+        row.prop(point, "value", text="")
+        _profile_op(row, target, "ADD", i, text="", icon="ADD")
+        _profile_op(row, target, "REMOVE", i, text="", icon="REMOVE")
+
+
+def draw_days(layout, item) -> None:
+    """The default day table and the design / custom days (called from the Inspector for a schedule)."""
+    layout.separator()
+    if item.type_limits:
+        layout.label(text=f"Type Limits: {json.loads(item.type_limits).get('name', '')}")
+    if not len(item.profile):
+        _profile_op(layout, "default", "NEW", text="Use Time Table for the Default Day", icon="TIME")
+    else:
+        header, body = layout.panel("zonal_schedule_default_day", default_closed=False)
+        header.label(text="Default Day")
+        if body is not None:
+            _draw_table(body, item.profile, "default")
+            _profile_op(body, "default", "CLEAR", text="Use a Constant Value")
+    present = {d.key: d for d in item.extra_days}
+    for key, (label, _part) in R.EXTRA_DAYS.items():
+        if key not in present:
+            continue
+        header, body = layout.panel(f"zonal_schedule_day_{key}", default_closed=True)
+        header.label(text=label)
+        if body is not None:
+            _draw_table(body, present[key].points, key)
+            _profile_op(body, key, "CLEAR", text=f"Remove {label}", icon="X")
+    row = layout.row(align=True)
+    for key in ("summer", "winter"):
+        if key not in present:
+            _profile_op(row, key, "NEW", text=R.EXTRA_DAYS[key][0], icon="ADD")
+
+
 def _dates_op(layout, mode: str, **kw):
     text = kw.pop("text", "")
     op = layout.operator("scene.zonal_rule_dates", text=text, **kw)
@@ -395,22 +587,28 @@ def draw_rules(layout, item) -> None:
     col.operator("scene.zonal_rule_move", text="", **ik("rule_up", "TRIA_UP")).direction = "UP"
     col.operator("scene.zonal_rule_move", text="", **ik("rule_down", "TRIA_DOWN")).direction = "DOWN"
     if not len(item.rules):
-        layout.label(text="No rules: constant schedule (Value above)", icon="INFO")
+        text = "the default day applies all year" if len(item.profile) else "constant schedule (Value above)"
+        layout.label(text=f"No rules: {text}", icon="INFO")
         return
     if not 0 <= item.rule_index < len(item.rules):
         return
     rule = item.rules[item.rule_index]
     col = layout.column(align=True)
     col.prop(rule, "name")
-    draw_range(col, rule, "hour_from", "hour_to", "Hours")
-    col.prop(rule, "value")
-    row = col.row(align=True)
-    row.prop(rule, "use_outside")
-    sub = row.row(align=True)
-    sub.enabled = rule.use_outside
-    sub.prop(rule, "outside", text="")
-    if not rule.use_outside:
-        col.label(text="Outside the hours: the schedule's default Value")
+    if len(rule.profile):
+        _draw_table(layout, rule.profile, "rule")
+        _profile_op(layout, "rule", "CLEAR", text="Use One Hour Range")
+    else:
+        draw_range(col, rule, "hour_from", "hour_to", "Hours")
+        col.prop(rule, "value")
+        row = col.row(align=True)
+        row.prop(rule, "use_outside")
+        sub = row.row(align=True)
+        sub.enabled = rule.use_outside
+        sub.prop(rule, "outside", text="")
+        if not rule.use_outside:
+            col.label(text="Outside the hours: the schedule's default Value")
+        _profile_op(col, "rule", "NEW", text="Use Time Table", icon="TIME")
 
     header, body = layout.panel("zonal_rule_weekdays", default_closed=False)
     header.label(text=f"Weekdays ({sum(rule.weekdays)}/7)")
@@ -442,6 +640,8 @@ def draw_rules(layout, item) -> None:
 
 
 CLASSES = (
+    ZonalTimeValue,
+    ZonalDayProfile,
     ZonalScheduleRule,
     ZONAL_UL_schedule_rules,
     SCENE_OT_zonal_rule_add,
@@ -449,4 +649,5 @@ CLASSES = (
     SCENE_OT_zonal_rule_move,
     SCENE_OT_zonal_rule_select,
     SCENE_OT_zonal_rule_dates,
+    SCENE_OT_zonal_profile_edit,
 )

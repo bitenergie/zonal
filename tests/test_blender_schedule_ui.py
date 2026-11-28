@@ -122,3 +122,87 @@ def test_draw_rules_with_calendar(clean_scene):
         su.draw_rules(lay, item)
     item.rules.clear()
     su.draw_rules(lay, item)  # no rules: hint only
+
+
+def test_template_schedules_in_library_and_inspector(clean_scene):
+    from zonal.blender import inspector as bi
+
+    bpy = clean_scene
+    scene = bpy.context.scene
+    stale = scene.zonal_library.add()
+    stale.name, stale.category = "Office Bldg Light,   ! Name", "schedule"
+    bpy.ops.scene.zonal_load_template(use_default=True)
+    names = [i.name for i in scene.zonal_library if i.category == "schedule"]
+    assert "Office Bldg Light" in names and not any("!" in n for n in names)
+
+    scene.zonal_library_category = "schedule"
+    bpy.ops.scene.zonal_lib_inspect(category="schedule", name="Office Bldg Light")
+    insp = scene.zonal_inspector
+    assert (insp.type, insp.object) == ("ScheduleConstant", "Office Bldg Light")
+    insp.name = "Renamed"  # template schedules keep their name
+    assert insp.object == "Office Bldg Light"
+    info = bi.template_schedule(scene, insp.object)
+    assert info["kind"] == "ScheduleRuleset"
+    layout = MagicMock()
+    layout.panel.return_value = (MagicMock(), MagicMock())
+    bi._draw_store_fields(layout, scene, bi.S.TYPES[insp.type], bi.get_item(scene, insp.type, insp.object))
+    assert layout.panel.call_count == len(info["sections"])
+
+
+def test_rename_schedule_updates_references(clean_scene):
+    from zonal.blender import inspector as bi
+
+    scene = clean_scene.context.scene
+    bi.ensure_item(scene, "ScheduleConstant", "Heat")
+    zone = bi.ensure_item(scene, "ThermalZone", "Z")
+    zone.heatingSetpoint = "Heat"
+    scene.zonal_inspector.type, scene.zonal_inspector.object = "ScheduleConstant", "Heat"
+    scene.zonal_inspector.name = "Heat 21"
+    assert bi.get_item(scene, "ThermalZone", "Z").heatingSetpoint == "Heat 21"
+
+
+def test_duplicate_and_edit_template_schedule(clean_scene):
+    from zonal.blender import inspector as bi
+
+    bpy = clean_scene
+    scene = bpy.context.scene
+    bpy.ops.scene.zonal_load_template(use_default=True)
+    insp = scene.zonal_inspector
+    insp.picker, insp.type = "TYPE", "ScheduleConstant"
+    insp.object = "Office Bldg Light"
+    assert bpy.ops.scene.zonal_schedule_duplicate(name="My Light") == {"FINISHED"}
+    assert insp.object == "My Light" and bi.template_schedule(scene, "My Light") is None
+    item = bi.get_item(scene, "ScheduleConstant", "My Light")
+    assert len(item.profile) > 1 and len(item.rules) and len(item.rules[0].profile)
+    assert item.rules[0].name.startswith("My Light")
+
+    n = len(item.profile)
+    bpy.ops.scene.zonal_profile_edit(target="default", mode="ADD", index=0)
+    assert len(item.profile) == n + 1 and item.profile[0].until < item.profile[1].until
+    item.profile[0].value = 0.9
+    bpy.ops.scene.zonal_profile_edit(target="default", mode="REMOVE", index=n)
+    assert len(item.profile) == n and item.profile[n - 1].until == 24.0
+
+    layout = MagicMock()
+    layout.panel.return_value = (MagicMock(), MagicMock())
+    bi._draw_store_fields(layout, scene, bi.S.TYPES[insp.type], item)
+
+    exported = json.loads(bi.export_json(scene))["objects"]
+    fields = next(o for o in exported if o["name"] == "My Light")["fields"]
+    assert json.loads(fields["dayProfiles"])["default"][0][1] == 0.9
+    assert json.loads(fields["rules"])[0]["profile"]
+
+    assert bpy.ops.scene.zonal_schedule_duplicate(name="My Light") == {"FINISHED"}  # a copy of the copy
+    other = bi.get_item(scene, "ScheduleConstant", insp.object)
+    assert insp.object != "My Light" and len(other.profile) == n
+
+    bpy.ops.scene.zonal_profile_edit(target="rule", mode="CLEAR")
+    assert not len(other.rules[0].profile)
+    bpy.ops.scene.zonal_profile_edit(target="rule", mode="NEW")
+    assert len(other.rules[0].profile)
+    bpy.ops.scene.zonal_profile_edit(target="default", mode="CLEAR")
+    assert not len(other.profile)
+    bpy.ops.scene.zonal_profile_edit(target="winter", mode="NEW")
+    assert any(d.key == "winter" for d in other.extra_days)
+    bpy.ops.scene.zonal_profile_edit(target="winter", mode="CLEAR")
+    assert not any(d.key == "winter" for d in other.extra_days)

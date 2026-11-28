@@ -17,6 +17,7 @@ from dataclasses import dataclass, field
 
 STRING, FLOAT, INT, BOOL, ENUM, REF, AUTOCALC = "string", "float", "int", "bool", "enum", "ref", "autocalc"
 RULES = "rules"  # JSON rule list of a ScheduleRuleset (see schedule_rules; "" = plain constant schedule)
+DAYS = "days"  # JSON day schedules of a ScheduleRuleset (schedule_rules.dumps_days)
 COLOR = "color"  # "#RRGGBB" string ("" = not set); the Blender side edits it with a colour picker
 FILE = "file"  # string holding a file path (made absolute by the Blender side on export)
 
@@ -49,6 +50,7 @@ class FieldDef:
             FILE: "",
             COLOR: "",
             RULES: "",
+            DAYS: "",
             FLOAT: 0.0,
             INT: 0,
             BOOL: False,
@@ -428,12 +430,13 @@ TYPES: dict[str, TypeDef] = {
         ),
         TypeDef(
             "ScheduleConstant",
-            "ScheduleConstant",
+            "Schedule",
             "Schedules",
             "store",
             category="schedule",
             fields=(
                 _f("scheduleValue", "Value", FLOAT, setter="setValue"),
+                _f("dayProfiles", "Day Profiles", DAYS),  # time tables (default / design days) + type limits
                 _f("rules", "Rules", RULES),  # no setter: the builder makes a ScheduleRuleset from it
             ),
         ),

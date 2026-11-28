@@ -102,3 +102,90 @@ def test_read_from_models_first_wins(models):
     assert II.read_from_models(models, "Construction", name)["layer1"]
     assert II.read_from_models(models, "Construction", "nope") is None
     assert II.read_from_models([], "Construction", name) is None
+
+
+def test_describe_template_schedules(models):
+    from zonal.core.tools_core import scan_osm_names
+
+    names = scan_osm_names(TEMPLATE.read_text(encoding="utf-8"))["schedule"]
+    assert names and all(II.describe_from_models(models, n)["sections"] for n in names)
+    info = II.describe_from_models(models, "Office Bldg Light")
+    assert info["kind"] == "ScheduleRuleset" and info["limits"] == "Fraction"
+    default = next(s for s in info["sections"] if s["title"] == "Default Day")
+    assert default["values"][0] == ("05:00", pytest.approx(0.05)) and default["values"][-1][0] == "24:00"
+    assert info["sections"][0]["when"].startswith("Sun")
+    assert II.describe_from_models(models, "nope") is None
+
+
+def test_template_schedules_on_export():
+    from zonal.core.gltf_reader import GltfScene
+    from zonal.core.osm_builder import BuildOptions, _Builder
+
+    m = _model()
+    constant = openstudio.model.ScheduleConstant(m)
+    constant.setName("Const")
+    ruleset = openstudio.model.ScheduleRuleset(m)
+    ruleset.setName("Rules")
+    b = _Builder(GltfScene([], {}, ""), BuildOptions())
+    b.model, b.opts.template_osm = m, "template.osm"
+    b.apply_store_schedule("Const", {"scheduleValue": 0.7})
+    assert constant.value() == pytest.approx(0.7) and not b.report.warnings
+    b.cache.clear()
+    b.apply_store_schedule("Rules", {})
+    assert not b.report.warnings
+    b.apply_store_schedule("Rules", {"scheduleValue": 2.0})
+    assert len(b.report.warnings) == 1 and len(m.getScheduleRulesets()) == 1
+    b.store = [{"type": "ScheduleConstant", "name": "New", "fields": {}}]
+    b.apply_store_schedule("New", {})
+    b.prune_schedules()
+    assert m.getScheduleByName("New").is_initialized() and not m.getScheduleByName("Rules").is_initialized()
+
+
+def _day_values(rs, month, day):
+    """Hourly values of the ruleset on that date."""
+    date = rs.model().getYearDescription().makeDate(month, day)
+    d = rs.getDaySchedules(date, date)[0]
+    return [round(d.getValue(openstudio.Time(0, h, 30)), 4) for h in range(24)]
+
+
+def test_schedule_copy_matches_the_original(models):
+    """Reading a ruleset and building it again gives the same values on every day of the year."""
+    import calendar
+
+    from zonal.core import schedule_rules as R
+    from zonal.core.gltf_reader import GltfScene
+    from zonal.core.osm_builder import BuildOptions, _Builder
+    from zonal.core.tools_core import scan_osm_names
+
+    source = models[0]
+    extra = openstudio.model.Model()  # must outlive its schedule
+    partial = openstudio.model.ScheduleRuleset(extra)
+    partial.setName("Partial")
+    partial.defaultDaySchedule().addValue(openstudio.Time(0, 24, 0), 0.0)
+    for name, first, last in (("mid", (6, 15), (9, 10)), ("wrap", (11, 20), (2, 5))):
+        rule = openstudio.model.ScheduleRule(partial)
+        rule.setName(name)
+        rule.daySchedule().addValue(openstudio.Time(0, 12, 30), len(name))
+        rule.daySchedule().addValue(openstudio.Time(0, 24, 0), 0.5)
+        rule.setApplyMonday(True)
+        rule.setStartDate(openstudio.Date(openstudio.MonthOfYear(first[0]), first[1]))
+        rule.setEndDate(openstudio.Date(openstudio.MonthOfYear(last[0]), last[1]))
+    names = scan_osm_names(TEMPLATE.read_text(encoding="utf-8"))["schedule"]
+    cases = [(source, n) for n in names] + [(extra, "Partial")]
+    for model, name in cases:
+        data = II.read_schedule(model, name)
+        b = _Builder(GltfScene([], {}, ""), BuildOptions())
+        b.store = []
+        fields = {
+            "scheduleValue": data["value"],
+            "rules": R.dumps(data["rules"]) if data["rules"] else "",
+            "dayProfiles": R.dumps_days(data["days"]),
+        }
+        b.apply_store_schedule(name, fields)
+        assert not b.report.warnings
+        original = model.getScheduleRulesetByName(name).get()
+        copy = b.model.getScheduleRulesetByName(name).get()
+        for m in range(1, 13):
+            for d in range(1, calendar.monthrange(2009, m)[1] + 1):
+                assert _day_values(copy, m, d) == _day_values(original, m, d), (name, m, d)
+        assert II.read_schedule(b.model, name)["days"] == data["days"]

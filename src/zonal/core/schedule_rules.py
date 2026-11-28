@@ -15,6 +15,13 @@ from dataclasses import dataclass
 YEAR = 2009  # OpenStudio's default assumed year (decides which dates fall on which weekday)
 WEEKDAY_NAMES = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
 MONTH_NAMES = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+# optional day schedules of a ruleset besides the default day: key -> (label, OpenStudio name part)
+EXTRA_DAYS = {
+    "summer": ("Summer Design Day", "SummerDesignDay"),
+    "winter": ("Winter Design Day", "WinterDesignDay"),
+    "custom1": ("Custom Day 1", "CustomDay1"),
+    "custom2": ("Custom Day 2", "CustomDay2"),
+}
 
 
 @dataclass
@@ -29,10 +36,24 @@ class Rule:
     days: tuple = (True,) * 31
     dates: tuple = ()  # absolute dates ((month, day), ...) added to the pattern above
     exclude: tuple = ()  # absolute dates taken out of the pattern
+    profile: tuple = ()  # time table ((until hour, value), ...); replaces start / end / value / outside
+
+
+def normalize_profile(points) -> list[tuple[float, float]]:
+    """A time table sorted by time, hours clipped to 0..24, one value per time, always ending at 24 h."""
+    out: list[tuple[float, float]] = []
+    for until, value in sorted(((min(24.0, float(u)), float(v)) for u, v in points), key=lambda p: p[0]):
+        if until > (out[-1][0] if out else 0.0):
+            out.append((until, value))
+    if out and out[-1][0] < 24.0:
+        out[-1] = (24.0, out[-1][1])
+    return out
 
 
 def segments(rule: Rule, default: float) -> list[tuple[float, float]]:
     """The rule's day as [(end hour, value)] covering 0..24 (an empty / inverted range means the whole day)."""
+    if table := normalize_profile(rule.profile):
+        return table
     s, e = min(24.0, max(0.0, rule.start)), min(24.0, max(0.0, rule.end))
     if e <= s:
         return [(24.0, rule.value)]
@@ -122,6 +143,31 @@ def _flags(values, n: int) -> tuple:
     return tuple(v + [True] * (n - len(v)))
 
 
+def _points(data) -> tuple:
+    return tuple((float(u), float(v)) for u, v in data)
+
+
+def dumps_days(days: dict) -> str:
+    """The day schedules besides the rules as JSON ("" when empty).
+
+    Keys: ``default`` and `EXTRA_DAYS` -> [(until, value)], ``limits`` -> {name, lower, upper, numeric, unit}.
+    """
+    data = {k: v for k, v in days.items() if v}
+    return json.dumps(data, separators=(",", ":")) if data else ""
+
+
+def loads_days(text) -> dict:
+    """Inverse of `dumps_days` (tolerant: bad input -> {})."""
+    try:
+        data = json.loads(text) if isinstance(text, str) and text else {}
+        out: dict = {k: _points(data[k]) for k in ("default", *EXTRA_DAYS) if data.get(k)}
+        if isinstance(data.get("limits"), dict):
+            out["limits"] = data["limits"]
+        return out
+    except (ValueError, TypeError, AttributeError):
+        return {}
+
+
 def dumps(rules: list[Rule]) -> str:
     return json.dumps(
         [
@@ -136,6 +182,7 @@ def dumps(rules: list[Rule]) -> str:
                 "days": list(r.days),
                 "dates": [list(x) for x in r.dates],
                 "exclude": [list(x) for x in r.exclude],
+                **({"profile": [list(x) for x in r.profile]} if r.profile else {}),
             }
             for r in rules
         ],
@@ -159,6 +206,7 @@ def loads(text) -> list[Rule]:
                 days=_flags(d.get("days"), 31),
                 dates=tuple((int(m), int(day)) for m, day in d.get("dates", [])),
                 exclude=tuple((int(m), int(day)) for m, day in d.get("exclude", [])),
+                profile=_points(d.get("profile", [])),
             )
             for d in data
         ]

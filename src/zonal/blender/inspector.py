@@ -79,6 +79,10 @@ def template_models(scene) -> list:
             stamp.append((p, 0))
     if _models_cache["key"] != stamp:
         osm_paths = []
+        if paths:
+            from .ui import load_openstudio
+
+            load_openstudio()
         for p in paths:
             if p.lower().endswith(".idf"):
                 from ..core.osm_reader import idf_to_osm_file
@@ -92,6 +96,22 @@ def template_models(scene) -> list:
             osm_paths.append(p)
         _models_cache.update(key=stamp, models=inspector_import.load_models(osm_paths) if osm_paths else [])
     return _models_cache["models"]
+
+
+_schedule_cache: dict = {"models": None, "info": {}}
+
+
+def template_schedule(scene, name: str) -> dict | None:
+    """Summary of the template schedule `name` (None: not in a template, i.e. an editable Inspector schedule)."""
+    from ..core import inspector_import
+
+    models = template_models(scene)
+    if _schedule_cache["models"] is not models:
+        _schedule_cache.update(models=models, info={})
+    info = _schedule_cache["info"]
+    if name not in info:
+        info[name] = inspector_import.describe_from_models(models, name)
+    return info[name]
 
 
 def populate_from_template(scene, item) -> bool:
@@ -172,9 +192,11 @@ def export_json(scene) -> str:
         for fd in t.fields:
             if fd.key in SCENE_ONLY_KEYS:
                 continue
-            v = getattr(item, fd.key)
+            v = None if fd.kind in (S.RULES, S.DAYS) else getattr(item, fd.key)
             if fd.kind == S.RULES:
                 v = schedule_ui.export_rules(item)
+            elif fd.kind == S.DAYS:
+                v = schedule_ui.export_days(item)
             elif fd.kind == S.COLOR:
                 v = S.rgb_to_hex(v) if getattr(item, f"{fd.key}_set") else ""
             elif fd.kind == S.FILE and v:
@@ -232,8 +254,8 @@ def _make_prop(fd: S.FieldDef) -> dict:
         return {fd.key: StringProperty(name=label, search=_ref_search(fd.ref), search_options={"SUGGESTION"})}
     if fd.kind == S.FILE:
         return {fd.key: StringProperty(name=label, update=_on_epw)}
-    if fd.kind == S.RULES:
-        return {}  # the `rules` collection is declared by schedule_ui
+    if fd.kind in (S.RULES, S.DAYS):
+        return {}  # collections declared on ZonalModelObject, see schedule_ui
     if fd.kind == S.COLOR:
         return {
             fd.key: FloatVectorProperty(name=label, subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.8, 0.8, 0.8)),
@@ -266,6 +288,9 @@ class ZonalModelObject(bpy.types.PropertyGroup):
     type: StringProperty()
     rules: CollectionProperty(type=schedule_ui.ZonalScheduleRule)  # ScheduleConstant: prioritised rule list
     rule_index: IntProperty(default=0)
+    profile: CollectionProperty(type=schedule_ui.ZonalTimeValue)  # schedule: default day time table
+    extra_days: CollectionProperty(type=schedule_ui.ZonalDayProfile)  # schedule: design / custom days
+    type_limits: StringProperty()  # schedule: ScheduleTypeLimits as JSON
 
 
 for _fd in S.ALL_FIELDS.values():
@@ -495,6 +520,8 @@ def _set_name(self, value):
         return
     if self.type in S.SINGLETONS:
         return
+    if self.type == "ScheduleConstant" and template_schedule(sc, old) is not None:
+        return  # a template schedule is found by its name
     existing = set(object_names(sc, self.type)) - {old}
     new = unique_name(value, existing)
     if self.type == "Space":
@@ -506,13 +533,19 @@ def _set_name(self, value):
     else:
         item = get_item(sc, self.type, old)
         entry = LIBRARY_CATEGORIES.get(t.category)
-        if entry:  # the old name lives on surfaces and in the library: rename it there too
+        if entry:  # the old name lives on surfaces: rename it there too
             for ob in sc.objects:
                 if ob.type == "MESH" and ob.get(entry[0]) == old:
                     ob[entry[0]] = new
+        if t.category:  # ... in the library and in the reference fields of other objects
             for lib in sc.zonal_library:
                 if lib.category == t.category and lib.name == old:
                     lib.name = new
+            for other in sc.zonal_model:
+                other_type = S.TYPES.get(other.type)
+                for fd in other_type.fields if other_type else ():
+                    if fd.kind == S.REF and fd.ref == t.category and getattr(other, fd.key) == old:
+                        setattr(other, fd.key, new)
     if item is not None:
         item.name = new
     self.object = new
@@ -796,6 +829,75 @@ class SCENE_OT_zonal_model_remove(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class SCENE_OT_zonal_schedule_duplicate(bpy.types.Operator):
+    bl_idname = "scene.zonal_schedule_duplicate"
+    bl_label = "Duplicate and Edit"
+    bl_description = (
+        "Copy the selected schedule (also a read-only template ruleset) into a new editable one. "
+        "Objects using the original keep using it"
+    )
+    bl_options = {"REGISTER", "UNDO"}
+
+    name: StringProperty(name="Name")
+
+    @classmethod
+    def poll(cls, context):
+        insp = context.scene.zonal_inspector
+        if insp.type != "ScheduleConstant" or not insp.object:
+            return False
+        info = template_schedule(context.scene, insp.object)
+        if info is not None:
+            return info["kind"] in ("ScheduleConstant", "ScheduleRuleset")
+        return get_item(context.scene, insp.type, insp.object) is not None
+
+    def invoke(self, context, event):
+        self.name = _free_schedule_name(context.scene, f"{context.scene.zonal_inspector.object} Copy")
+        return context.window_manager.invoke_props_dialog(self)
+
+    def execute(self, context):
+        from ..core import inspector_import
+        from ..core import schedule_rules as R
+
+        scene, insp = context.scene, context.scene.zonal_inspector
+        source = insp.object
+        name = _free_schedule_name(scene, self.name or f"{source} Copy")
+        item = get_item(scene, "ScheduleConstant", source)
+        data = None
+        info = template_schedule(scene, source)
+        if info is not None:
+            data = inspector_import.read_schedule_from_models(template_models(scene), source)
+            if data is not None and item is not None and info["kind"] == "ScheduleConstant":
+                data["value"] = item.scheduleValue  # edited in the Inspector
+        elif item is not None:
+            data = {
+                "value": item.scheduleValue,
+                "rules": [schedule_ui.to_rule(r) for r in item.rules],
+                "days": R.loads_days(schedule_ui.export_days(item)),
+            }
+        if data is None:
+            self.report({"WARNING"}, f"'{source}' cannot be copied")
+            return {"CANCELLED"}
+        for rule in data["rules"]:  # "<source> Rule 1" -> "<copy> Rule 1"
+            if rule.name.startswith(source):
+                rule.name = name + rule.name[len(source) :]
+        copy = scene.zonal_model.add()
+        copy.type, copy.name = "ScheduleConstant", name
+        schedule_ui.load_schedule(copy, data)
+        library_add(scene, "schedule", name)
+        insp.object = name
+        return {"FINISHED"}
+
+
+def _free_schedule_name(scene, base: str) -> str:
+    """`base`, numbered until neither the scene nor a template has a schedule of that name."""
+    taken = set(ref_names(scene, "schedule"))
+    name = unique_name(base, taken)
+    while template_schedule(scene, name) is not None:
+        taken.add(name)
+        name = unique_name(base, taken)
+    return name
+
+
 # --- panel ----------------------------------------------------------------------------
 
 
@@ -826,7 +928,38 @@ def _draw_weather_fields(layout, item):
             row.operator("scene.zonal_weather_reload", text="", **ik("weather_reload", "LOOP_BACK")).key = fd.key
 
 
+def _draw_template_schedule(layout, item, info: dict):
+    """A schedule of the template: its profiles, read-only (only the value of a constant can be changed)."""
+    col = layout.column(align=True)
+    col.label(text=f"OS:{info['kind']} (from template)", icon="FILE_BLEND")
+    if info["limits"]:
+        col.label(text=f"Type Limits: {info['limits']}")
+    if info["kind"] == "ScheduleConstant" and item is not None:
+        draw_field(split_column(layout), item, "scheduleValue")
+        return
+    col.label(text="Read-only, exported unchanged", icon="LOCKED")
+    if info["kind"] == "ScheduleRuleset":
+        col.label(text="Duplicate and Edit (above) makes an editable copy", icon="DUPLICATE")
+    if not info["sections"]:
+        col.label(text="No preview for this schedule class", icon="INFO")
+    for i, section in enumerate(info["sections"]):
+        header, body = layout.panel(f"zonal_schedule_section_{i}", default_closed=section["title"] != "Default Day")
+        header.label(text=section["title"])
+        if body is None:
+            continue
+        values = body.column(align=True)
+        if section["when"]:
+            values.label(text=section["when"], icon="SORTTIME")
+        for until, value in section["values"]:
+            row = values.split(factor=0.5, align=True)
+            row.label(text=f"until {until}")
+            row.label(text=f"{value:g}")
+
+
 def _draw_store_fields(layout, scene, tdef: S.TypeDef, item):
+    if tdef.name == "ScheduleConstant" and (info := template_schedule(scene, item.name)) is not None:
+        _draw_template_schedule(layout, item, info)
+        return
     if tdef.name == "WeatherFile":
         _draw_weather_fields(layout, item)
         return
@@ -837,8 +970,12 @@ def _draw_store_fields(layout, scene, tdef: S.TypeDef, item):
                 draw_field(col, scene, '["northAxis"]', "North Axis (deg)")
             else:
                 col.operator("scene.zonal_init_props", text="+ North Axis")
+        elif fd.kind == S.DAYS:
+            schedule_ui.draw_days(layout, item)
         elif fd.kind == S.RULES:
             schedule_ui.draw_rules(layout, item)
+        elif fd.key == "scheduleValue" and len(item.profile):
+            continue  # the default day table replaces the constant value
         elif fd.kind == S.COLOR:
             row = field_row(col, fd.label)
             row.prop(item, f"{fd.key}_set", text="")
@@ -898,6 +1035,8 @@ class VIEW3D_PT_zonal_inspector(PanelIcon, bpy.types.Panel):
         if tdef and tdef.backing == "store" and tdef.name not in S.NOT_CREATABLE:
             row.operator("scene.zonal_model_add", text="", **ik("inspector_add", "ADD"))
             row.operator("scene.zonal_model_remove", text="", **ik("inspector_remove", "REMOVE"))
+            if tdef.name == "ScheduleConstant":
+                row.operator("scene.zonal_schedule_duplicate", text="", icon="DUPLICATE")
         if tdef is None or not insp.object:
             has = tdef is not None and object_names(sc, tdef.name)
             lay.label(text="Pick an object above" if has else "No objects of this type")
@@ -935,6 +1074,11 @@ class VIEW3D_PT_zonal_inspector_props(_InspectorSub, bpy.types.Panel):
                 _draw_object_fields(lay, context, tdef.name, ob)
             return
         item = get_item(sc, tdef.name, insp.object)
+        if item is None and tdef.name == "ScheduleConstant":
+            info = template_schedule(sc, insp.object)
+            if info is not None and info["kind"] != "ScheduleConstant":
+                _draw_template_schedule(lay, None, info)
+                return
         if item is None:
             lay.operator("scene.zonal_model_add", text="Create", **ik("inspector_add", "ADD"))
             return
@@ -953,6 +1097,7 @@ CLASSES = (
     SCENE_OT_zonal_migrate_spaces,
     SCENE_OT_zonal_model_add,
     SCENE_OT_zonal_model_remove,
+    SCENE_OT_zonal_schedule_duplicate,
     SCENE_OT_zonal_weather_browse,
     SCENE_OT_zonal_weather_reload,
     VIEW3D_PT_zonal_inspector,

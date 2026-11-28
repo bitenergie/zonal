@@ -202,9 +202,10 @@ class _Builder:
         """Drop template schedules nothing refers to (after the Inspector store had its chance to reference them)."""
         if not self.has_template or self.keep_schedules:
             return
+        own = {o["name"] for o in self.store if o["type"] == "ScheduleConstant"}  # made / edited in the Inspector
         for getter in (self.model.getScheduleRulesets, self.model.getScheduleConstants):
             for o in list(getter()):
-                if o.directUseCount() == 0:
+                if o.directUseCount() == 0 and o.nameString() not in own:
                     o.remove()
 
     def pts(self, poly):
@@ -397,10 +398,8 @@ class _Builder:
             for o in self.store:
                 if o["type"] == tname:
                     fields = o.get("fields") or {}
-                    rules = schedule_rules.loads(fields.get("rules")) if cat == "schedule" else []
-                    if rules:
-                        default = float(fields.get("scheduleValue") or 0.0)
-                        self.named("schedule", o["name"], lambda r=rules, d=default: self.rules_schedule(d, r))
+                    if cat == "schedule":
+                        self.apply_store_schedule(o["name"], fields)
                         continue
                     if cat == "construction":
                         obj = self.named("construction", o["name"], lambda: self.osm.Construction(self.model))
@@ -415,6 +414,32 @@ class _Builder:
                             loops = [n.strip() for n in str(fields.get("airLoops") or "").split(",") if n.strip()]
                             self.attach_air_loops(obj, o["name"], loops)
                             self.apply_zone_hvac(obj, fields, label)
+
+    def apply_store_schedule(self, name: str, fields: dict):
+        """A new constant / rule based schedule, or the new value of a template constant. Other template schedules
+        (rulesets, compact...) are exported unchanged."""
+        rules = schedule_rules.loads(fields.get("rules"))
+        days = schedule_rules.loads_days(fields.get("dayProfiles"))
+        tables = any(k != "limits" for k in days)
+        existing = self.lookup("schedule", name)
+        if existing is None and (rules or tables):
+            default = float(fields.get("scheduleValue") or 0.0)
+            self.named("schedule", name, lambda: self.rules_schedule(default, rules, days))
+            return
+        obj = self.schedule(name)
+        if obj is None:
+            return
+        label = f"ScheduleConstant '{name}'"
+        if existing is not None:
+            constant = existing.to_ScheduleConstant()
+            if rules or tables or (fields and not constant.is_initialized()):
+                self.warn(f"{label}: the template already has this schedule, Inspector rules / values ignored")
+            if not constant.is_initialized():
+                return
+            obj = constant.get()
+        elif limits := self.type_limits(days.get("limits")):
+            obj.setScheduleTypeLimits(limits)
+        self.apply_fields(obj, inspector_schema.TYPES["ScheduleConstant"], fields, label)
 
     def apply_zone_hvac(self, tz, fields: dict, label: str):
         """Ideal air loads and the four setpoint schedules of a thermal zone.
@@ -460,18 +485,55 @@ class _Builder:
             h, m = h + 1, 0
         return self.os.Time(0, h, m)
 
-    def rules_schedule(self, default: float, rules):
-        """A ScheduleRuleset: constant default day + one ScheduleRule per rule calendar entry (list order = priority)."""
+    def type_limits(self, data):
+        """The ScheduleTypeLimits of that name (created from the stored data when the model has none)."""
+        if not data or not data.get("name"):
+            return None
+        found = self.model.getScheduleTypeLimitsByName(data["name"])
+        if found.is_initialized():
+            return found.get()
+        limits = self.osm.ScheduleTypeLimits(self.model)
+        limits.setName(data["name"])
+        for key, setter in (("lower", "setLowerLimitValue"), ("upper", "setUpperLimitValue")):
+            if data.get(key) is not None:
+                getattr(limits, setter)(float(data[key]))
+        if data.get("numeric"):
+            limits.setNumericType(data["numeric"])
+        if data.get("unit"):
+            limits.setUnitType(data["unit"])
+        return limits
+
+    def _fill_day(self, day, points):
+        day.clearValues()
+        for until, value in schedule_rules.normalize_profile(points):
+            day.addValue(self._time(until), value)
+
+    def rules_schedule(self, default: float, rules, days: dict | None = None):
+        """A ScheduleRuleset: default day (time table or the constant `default`), the design / custom days and one
+        ScheduleRule per rule calendar entry (list order = priority)."""
+        days = days or {}
         rs = self.osm.ScheduleRuleset(self.model)
-        rs.defaultDaySchedule().addValue(self._time(24), default)
+        limits = self.type_limits(days.get("limits"))
+        if limits:
+            rs.setScheduleTypeLimits(limits)
+        self._fill_day(rs.defaultDaySchedule(), days.get("default") or [(24.0, default)])
+        for key, (_label, part) in schedule_rules.EXTRA_DAYS.items():
+            if days.get(key):
+                day = self.osm.ScheduleDay(self.model)
+                if limits:
+                    day.setScheduleTypeLimits(limits)
+                self._fill_day(day, days[key])
+                getattr(rs, f"set{part}Schedule")(day)  # clones it
+                day.remove()
         apply = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
         for rule in reversed(rules):  # a new ScheduleRule gets index 0 (highest priority): create the lowest first
             apps = schedule_rules.applications(rule)
             for i, app in enumerate(apps):
                 sr = self.osm.ScheduleRule(rs)
                 sr.setName(rule.name if len(apps) == 1 else f"{rule.name} {i + 1}")
-                for end, value in schedule_rules.segments(rule, default):
-                    sr.daySchedule().addValue(self._time(end), value)
+                if limits:
+                    sr.daySchedule().setScheduleTypeLimits(limits)
+                self._fill_day(sr.daySchedule(), schedule_rules.segments(rule, default))
                 for day, on in zip(apply, app["weekdays"], strict=True):
                     getattr(sr, f"setApply{day}")(bool(on))
                 if app["dates"]:

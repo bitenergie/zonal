@@ -73,21 +73,16 @@ def unique_name(base: str, existing) -> str:
 def scan_osm_names(text: str) -> dict[str, list[str]]:
     """Names of template objects in an .osm file, by library category (no openstudio needed).
 
-    OSM is IDF text: an object is `OS:SpaceType,` then one field per line (`value,  !- Field`); the
-    handle is field 1 and the name field 2.
+    OSM is IDF text: comma separated fields, `;` ends an object, `!` starts a comment (OpenStudio writes
+    `!- Field`, hand written files also `! Field`). After the class name, field 1 is the handle and field 2 the name.
     """
     out: dict[str, list[str]] = {c: [] for c in (*LIBRARY_CATEGORIES, *INSPECTOR_CATEGORIES)}
-    for block in text.split(";"):
-        lines = [ln for ln in block.splitlines() if ln.strip()]
-        while lines and not lines[0].startswith("OS:"):  # trailing comment of the previous object
-            lines.pop(0)
-        if len(lines) < 3:
-            continue
-        cat = _TEMPLATE_IDD.get(lines[0].strip().rstrip(","))
-        if cat:
-            name = lines[2].split("!-")[0].strip().rstrip(",").strip()
-            if name and name not in out[cat]:
-                out[cat].append(name)
+    code = "\n".join(line.split("!", 1)[0] for line in text.splitlines())  # comments may hold "," and ";"
+    for block in code.split(";"):
+        fields = [f.strip() for f in block.split(",")]
+        cat = _TEMPLATE_IDD.get(fields[0]) if len(fields) > 2 else None
+        if cat and fields[2] and fields[2] not in out[cat]:
+            out[cat].append(fields[2])
     return out
 
 

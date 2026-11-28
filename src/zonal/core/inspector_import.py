@@ -8,7 +8,11 @@ caller (the model is passed in), so this module stays importable without it.
 
 from __future__ import annotations
 
+import calendar
+import datetime
+
 from . import inspector_schema as S
+from . import schedule_rules as R
 
 _GETTER_CACHE: dict[tuple[type, str], str | None] = {}
 
@@ -98,6 +102,143 @@ def schedule_kind(model, name: str) -> str:
     """OpenStudio class of the named schedule ("" when absent), e.g. ``ScheduleRuleset`` (not editable as a constant)."""
     found = model.getScheduleByName(name)
     return found.get().iddObject().name().replace("OS:", "").replace(":", "") if found.is_initialized() else ""
+
+
+_DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+
+
+def _profile(day) -> list[tuple[str, float]]:
+    """A ScheduleDay as [(until "HH:MM", value)]."""
+    return [
+        (f"{t.days() * 24 + t.hours():02d}:{t.minutes():02d}", v)
+        for t, v in zip(day.times(), day.values(), strict=True)
+    ]
+
+
+def _date(d) -> str:
+    return f"{d.dayOfMonth()} {d.monthOfYear().valueName()}"
+
+
+def _rule_calendar(rule) -> str:
+    days = [d[:3] for d in _DAYS if getattr(rule, f"apply{d}")()]
+    weekdays = "Every day" if len(days) == 7 else " ".join(days) or "No weekday"
+    if rule.dateSpecificationType() == "SpecificDates":
+        dates = [_date(d) for d in rule.specificDates()]
+        more = f" (+{len(dates) - 6} more)" if len(dates) > 6 else ""
+        return f"{weekdays}; {', '.join(dates[:6])}{more}"
+    start, end = rule.startDate(), rule.endDate()
+    if start.is_initialized() and end.is_initialized():
+        return f"{weekdays}; {_date(start.get())} - {_date(end.get())}"
+    return weekdays
+
+
+def describe_schedule(model, name: str) -> dict | None:
+    """Read-only summary of a schedule of any class (None: no such schedule).
+
+    ``{"kind", "limits", "sections": [{"title", "when", "values": [(until, value)]}]}``; a ruleset lists its rules in
+    priority order, then the default day and the design days it defines.
+    """
+    found = model.getScheduleByName(name)
+    if not found.is_initialized():
+        return None
+    obj = found.get()
+    kind = schedule_kind(model, name)
+    out: dict = {"kind": kind, "limits": "", "sections": []}
+
+    def add(title, values, when=""):
+        out["sections"].append({"title": title, "when": when, "values": values})
+
+    typed = getattr(obj, f"to_{kind}", None)
+    typed = typed().get() if typed else obj
+    limits = getattr(typed, "scheduleTypeLimits", None)
+    if limits is not None and limits().is_initialized():
+        out["limits"] = limits().get().nameString()
+    if kind == "ScheduleConstant":
+        add("Constant", [("24:00", typed.value())])
+    elif kind == "ScheduleRuleset":
+        for rule in typed.scheduleRules():  # priority order
+            add(rule.nameString(), _profile(rule.daySchedule()), _rule_calendar(rule))
+        add("Default Day", _profile(typed.defaultDaySchedule()))
+        for season in ("Summer", "Winter"):
+            if not getattr(typed, f"is{season}DesignDayScheduleDefaulted")():
+                add(f"{season} Design Day", _profile(getattr(typed, f"{season.lower()}DesignDaySchedule")()))
+    return out
+
+
+def describe_from_models(models, name: str) -> dict | None:
+    """First model that has the schedule wins."""
+    for m in models:
+        info = describe_schedule(m, name)
+        if info is not None:
+            return info
+    return None
+
+
+def _points(day) -> tuple:
+    return tuple((t.totalSeconds() / 3600, v) for t, v in zip(day.times(), day.values(), strict=True))
+
+
+def _month_day(d) -> tuple[int, int]:
+    return d.monthOfYear().value(), d.dayOfMonth()
+
+
+def _read_rule(rule) -> R.Rule:
+    """A ScheduleRule as an Inspector rule: the same dates (of `schedule_rules.YEAR`) and time table."""
+    weekdays = tuple(bool(getattr(rule, f"apply{d}")()) for d in _DAYS)
+    out = R.Rule(rule.nameString(), weekdays=weekdays, profile=_points(rule.daySchedule()))
+    if rule.dateSpecificationType() == "SpecificDates":
+        out.months = (False,) * 12
+        specific = [_month_day(d) for d in rule.specificDates()]
+        out.dates = tuple((m, d) for m, d in specific if weekdays[datetime.date(R.YEAR, m, d).weekday()])
+        return out
+    start, end = rule.startDate(), rule.endDate()
+    if not (start.is_initialized() and end.is_initialized()):
+        return out
+    first, last = _month_day(start.get()), _month_day(end.get())
+
+    def inside(md) -> bool:
+        return first <= md <= last if first <= last else md >= first or md <= last  # may wrap around new year
+
+    year = [(m, d) for m in range(1, 13) for d in range(1, calendar.monthrange(R.YEAR, m)[1] + 1)]
+    out.months = tuple(any(inside(md) for md in year if md[0] == m) for m in range(1, 13))
+    out.exclude = tuple(md for md in R.pattern_dates(out) if not inside(md))
+    return out
+
+
+def read_schedule(model, name: str) -> dict | None:
+    """An editable copy of a constant or ruleset schedule: ``{"value", "rules", "days"}`` (None: other classes)."""
+    kind = schedule_kind(model, name)
+    if kind not in ("ScheduleConstant", "ScheduleRuleset"):
+        return None
+    obj = getattr(model.getScheduleByName(name).get(), f"to_{kind}")().get()
+    days: dict = {}
+    found = obj.scheduleTypeLimits()
+    if found.is_initialized():
+        limits = found.get()
+        lower, upper, numeric = limits.lowerLimitValue(), limits.upperLimitValue(), limits.numericType()
+        days["limits"] = {
+            "name": limits.nameString(),
+            "lower": lower.get() if lower.is_initialized() else None,
+            "upper": upper.get() if upper.is_initialized() else None,
+            "numeric": numeric.get() if numeric.is_initialized() else "",
+            "unit": limits.unitType(),
+        }
+    if kind == "ScheduleConstant":
+        return {"value": obj.value(), "rules": [], "days": days}
+    days["default"] = _points(obj.defaultDaySchedule())
+    for key, (_label, part) in R.EXTRA_DAYS.items():
+        if not getattr(obj, f"is{part}ScheduleDefaulted")():
+            day = getattr(obj, f"{part[0].lower()}{part[1:]}Schedule")()
+            days[key] = _points(day.get() if hasattr(day, "is_initialized") else day)
+    return {"value": 0.0, "rules": [_read_rule(r) for r in obj.scheduleRules()], "days": days}
+
+
+def read_schedule_from_models(models, name: str) -> dict | None:
+    """`read_schedule` of the first model that has the schedule."""
+    for m in models:
+        if m.getScheduleByName(name).is_initialized():
+            return read_schedule(m, name)
+    return None
 
 
 def load_models(paths) -> list:

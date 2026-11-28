@@ -45,6 +45,18 @@ def test_project_result_normal_follows_host():
     assert polygon_normal_unit(res)[2] > 0.99
 
 
+def test_scan_osm_names_plain_comments():
+    txt = """! header; with, separators
+OS:Schedule:Ruleset,
+  {a},                          ! Handle
+  Large Office HtgSetp,         ! Name
+  {b};                          ! Default Day; Schedule, Name
+
+OS:Schedule:Constant, {c}, Always On, , 1;
+"""
+    assert scan_osm_names(txt)["schedule"] == ["Large Office HtgSetp", "Always On"]
+
+
 def test_scan_osm_names():
     txt = (
         "OS:SpaceType,\n  {abc},  !- Handle\n  Office,  !- Name\n  ;\n"
