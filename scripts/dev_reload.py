@@ -5,14 +5,14 @@ Usage (one of):
     Text Editor > Open scripts/dev_reload.py > Run Script   # inside a running Blender
 
 Notes
-- Disable/uninstall the installed OpenStudio extension first, otherwise its classes clash with these.
+- Disable/uninstall the installed Zonal extension first, otherwise its classes clash with these.
 - Edit a file in src/zonal and save: within ~1 s the add-on is unregistered, its modules are
   dropped from sys.modules, re-imported and registered again. A reload error is printed to the console and the
   watcher keeps running, so just fix the file and save again.
 - Also adds .venv site-packages to sys.path (same CPython ABI as Blender 5.x) so `openstudio` imports;
   Blender 5.x only (4.x is not supported).
-- Manual reload: F3 > "Reload OpenStudio add-on".
-- Stop the watcher with `bpy.app.driver_namespace["osm_dev_reload_stop"]()`.
+- Manual reload: F3 > "Reload Zonal add-on".
+- Stop the watcher with `bpy.app.driver_namespace["zonal_dev_reload_stop"]()`.
 """
 
 import importlib
@@ -24,12 +24,12 @@ import bpy
 
 
 def _find_root() -> Path:
-    """Repo root: $OSM_DEV_ROOT, else walk up from this file (or the .blend, when run from a text block)."""
+    """Repo root: $ZONAL_DEV_ROOT, else walk up from this file (or the .blend, when run from a text block)."""
     import os
 
     cands = []
-    if os.environ.get("OSM_DEV_ROOT"):
-        cands.append(Path(os.environ["OSM_DEV_ROOT"]))
+    if os.environ.get("ZONAL_DEV_ROOT"):
+        cands.append(Path(os.environ["ZONAL_DEV_ROOT"]))
     cands.append(Path(__file__).resolve())
     if bpy.data.filepath:
         cands.append(Path(bpy.data.filepath).resolve())
@@ -38,7 +38,7 @@ def _find_root() -> Path:
             if (p / "src" / "zonal").is_dir():
                 return p
     raise RuntimeError(
-        "Cannot locate the repo (src/zonal). Set the OSM_DEV_ROOT env var, "
+        "Cannot locate the repo (src/zonal). Set the ZONAL_DEV_ROOT env var, "
         "or run the script from disk: blender --python scripts/dev_reload.py"
     )
 
@@ -75,19 +75,19 @@ def reload_now() -> bool:
         importlib.import_module(PKG).register()
     except Exception:
         traceback.print_exc()
-        print("[osm-dev] reload FAILED - fix the error and save again")
+        print("[zonal-dev] reload FAILED - fix the error and save again")
         return False
-    print("[osm-dev] reloaded", PKG)
+    print("[zonal-dev] reloaded", PKG)
     return True
 
 
-class WM_OT_osm_dev_reload(bpy.types.Operator):
-    bl_idname = "wm.osm_dev_reload"
-    bl_label = "Reload OpenStudio add-on"
+class WM_OT_zonal_dev_reload(bpy.types.Operator):
+    bl_idname = "wm.zonal_dev_reload"
+    bl_label = "Reload Zonal add-on"
 
     def execute(self, context):
         ok = reload_now()
-        self.report({"INFO" if ok else "ERROR"}, "OpenStudio add-on reloaded" if ok else "Reload failed, see console")
+        self.report({"INFO" if ok else "ERROR"}, "Zonal add-on reloaded" if ok else "Reload failed, see console")
         return {"FINISHED" if ok else "CANCELLED"}
 
 
@@ -113,19 +113,19 @@ def stop() -> None:
 
 def start() -> None:
     # re-running this script: stop the previous watcher and operator
-    prev = bpy.app.driver_namespace.get("osm_dev_reload_stop")
+    prev = bpy.app.driver_namespace.get("zonal_dev_reload_stop")
     if prev:
         prev()
     try:
-        bpy.utils.unregister_class(WM_OT_osm_dev_reload)
+        bpy.utils.unregister_class(WM_OT_zonal_dev_reload)
     except RuntimeError:
         pass
-    bpy.utils.register_class(WM_OT_osm_dev_reload)
-    bpy.app.driver_namespace["osm_dev_reload_stop"] = stop
+    bpy.utils.register_class(WM_OT_zonal_dev_reload)
+    bpy.app.driver_namespace["zonal_dev_reload_stop"] = stop
     reload_now()
     _state.update(stamp=_stamp(), running=True)
     bpy.app.timers.register(_watch, first_interval=INTERVAL, persistent=True)
-    print(f"[osm-dev] watching {SRC / PKG}")
+    print(f"[zonal-dev] watching {SRC / PKG}")
 
 
 start()

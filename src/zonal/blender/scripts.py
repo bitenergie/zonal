@@ -60,7 +60,7 @@ def _choice_items(self, context):
 # --- property groups -------------------------------------------------------------------------
 
 
-class OSMScriptArg(bpy.types.PropertyGroup):
+class ZonalScriptArg(bpy.types.PropertyGroup):
     key: StringProperty()
     label: StringProperty()
     type: StringProperty()
@@ -149,10 +149,10 @@ _UPDATE_TIP = (
 )
 
 
-class OSMScriptsSettings(bpy.types.PropertyGroup):
+class ZonalScriptsSettings(bpy.types.PropertyGroup):
     category: EnumProperty(name="Folder", description="Script folder", items=_category_items, update=_on_category)
     script: EnumProperty(name="Script", description="Script to run", items=_script_items, update=_on_script)
-    args: CollectionProperty(type=OSMScriptArg)
+    args: CollectionProperty(type=ZonalScriptArg)
     source: EnumProperty(
         name="Input",
         description="Model the script runs on",
@@ -217,7 +217,7 @@ def _load_model(path: str):
 
 
 def _input_model(context, script):
-    s = context.scene.osm_scripts
+    s = context.scene.zonal_scripts
     from .ui import load_openstudio
 
     load_openstudio()
@@ -257,11 +257,11 @@ def _save_template(context, model):
     import openstudio
 
     base = Path(bpy.path.abspath("//")) if bpy.data.filepath else Path(tempfile.gettempdir())
-    stem = Path(bpy.data.filepath).stem if bpy.data.filepath else "osm"
+    stem = Path(bpy.data.filepath).stem if bpy.data.filepath else "zonal"
     path = base / f"{stem}_template.osm"
     if not model.save(openstudio.path(str(path)), True):
         raise RuntimeError(f"could not write '{path}'")
-    context.scene.osm_template_path = str(path)
+    context.scene.zonal_template_path = str(path)
     return path
 
 
@@ -277,13 +277,13 @@ def _inspector_hand_offs(context, ctx):
             setattr(item, key, value)
 
 
-class SCENE_OT_osm_scripts_refresh(bpy.types.Operator):
-    bl_idname = "scene.osm_scripts_refresh"
+class SCENE_OT_zonal_scripts_refresh(bpy.types.Operator):
+    bl_idname = "scene.zonal_scripts_refresh"
     bl_label = "Refresh Variables"
     bl_description = "Rebuild the variable list; model dependent choices are read from the current input model"
 
     def execute(self, context):
-        s = context.scene.osm_scripts
+        s = context.scene.zonal_scripts
         script = current_script(s)
         model = None
         if script is not None and script.model_dependent:
@@ -306,14 +306,14 @@ def _redraw_all(context):
         pass
 
 
-class SCENE_OT_osm_run_script(bpy.types.Operator):
-    bl_idname = "scene.osm_run_script"
+class SCENE_OT_zonal_run_script(bpy.types.Operator):
+    bl_idname = "scene.zonal_run_script"
     bl_label = "Run Script"
     bl_description = "Run the selected OpenStudio script on the model"
     bl_options = {"REGISTER", "UNDO"}
 
     def invoke(self, context, event):
-        script = current_script(context.scene.osm_scripts)
+        script = current_script(context.scene.zonal_scripts)
         if script is not None and script.confirm_message:
             msg = script.confirm_message + " Continue?"
             try:
@@ -341,7 +341,7 @@ class SCENE_OT_osm_run_script(bpy.types.Operator):
         from ..core.osm_reader import read_model
         from .ui import build_scene
 
-        s = context.scene.osm_scripts
+        s = context.scene.zonal_scripts
         script = current_script(s)
         if script is None:
             self.report({"ERROR"}, "No script selected")
@@ -431,18 +431,18 @@ def _draw_arg(layout, a):
     field(layout, a, prop, a.label)
 
 
-class VIEW3D_PT_osm_scripts(PanelIcon, bpy.types.Panel):
-    osm_icon = "panel_scripts"
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "OpenStudio"
+class VIEW3D_PT_zonal_scripts(PanelIcon, bpy.types.Panel):
+    zonal_icon = "panel_scripts"
+    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_label = "Scripts"
-    bl_idname = "VIEW3D_PT_osm_scripts"
+    bl_idname = "VIEW3D_PT_zonal_scripts"
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw_header(self, context):
         self.layout.label(**ik("panel_scripts", "SCRIPT"))
 
     def draw(self, context):
-        s, lay = context.scene.osm_scripts, self.layout
+        s, lay = context.scene.zonal_scripts, self.layout
         lay.use_property_split = False
         lay.use_property_decorate = False
         script = current_script(s)
@@ -461,8 +461,8 @@ class VIEW3D_PT_osm_scripts(PanelIcon, bpy.types.Panel):
 
 
 class _ScriptsSub:
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "OpenStudio"
-    bl_parent_id = "VIEW3D_PT_osm_scripts"
+    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
+    bl_parent_id = "VIEW3D_PT_zonal_scripts"
 
     @classmethod
     def _script(cls, context):
@@ -470,22 +470,22 @@ class _ScriptsSub:
 
         if prefs() is not None and prefs().disable_user_scripts:
             return None
-        return current_script(context.scene.osm_scripts)
+        return current_script(context.scene.zonal_scripts)
 
     def _begin(self, context):
         self.layout.use_property_split = False
         self.layout.use_property_decorate = False
-        return context.scene.osm_scripts, current_script(context.scene.osm_scripts)
+        return context.scene.zonal_scripts, current_script(context.scene.zonal_scripts)
 
 
-class VIEW3D_PT_osm_scripts_variables(_ScriptsSub, bpy.types.Panel):
+class VIEW3D_PT_zonal_scripts_variables(_ScriptsSub, bpy.types.Panel):
     bl_label = "Variables"
-    bl_idname = "VIEW3D_PT_osm_scripts_variables"
+    bl_idname = "VIEW3D_PT_zonal_scripts_variables"
     bl_options = {"HEADER_LAYOUT_EXPAND"}
 
     @classmethod
     def poll(cls, context):
-        s = context.scene.osm_scripts
+        s = context.scene.zonal_scripts
         script = cls._script(context)
         return script is not None and bool(s.args or script.arguments(None))
 
@@ -495,23 +495,23 @@ class VIEW3D_PT_osm_scripts_variables(_ScriptsSub, bpy.types.Panel):
             row = self.layout.row(align=True)
             row.alignment = "RIGHT"
             row.scale_x = 1.5
-            row.operator("scene.osm_scripts_refresh", text="", icon="FILE_REFRESH")
+            row.operator("scene.zonal_scripts_refresh", text="", icon="FILE_REFRESH")
 
     def draw(self, context):
         s, _script = self._begin(context)
         if not s.args:
-            self.layout.operator("scene.osm_scripts_refresh", text="Load Variables", icon="FILE_REFRESH")
+            self.layout.operator("scene.zonal_scripts_refresh", text="Load Variables", icon="FILE_REFRESH")
             return
         col = split_column(self.layout)
         for a in s.args:
             _draw_arg(col, a)
 
 
-class VIEW3D_PT_osm_scripts_run(_ScriptsSub, bpy.types.Panel):
+class VIEW3D_PT_zonal_scripts_run(_ScriptsSub, bpy.types.Panel):
     """Headerless last section: status + Run."""
 
     bl_label = "Run"
-    bl_idname = "VIEW3D_PT_osm_scripts_run"
+    bl_idname = "VIEW3D_PT_zonal_scripts_run"
     bl_options = {"HIDE_HEADER"}
 
     @classmethod
@@ -524,12 +524,12 @@ class VIEW3D_PT_osm_scripts_run(_ScriptsSub, bpy.types.Panel):
             self.layout.label(text=s.status)
         row = self.layout.row()
         row.scale_y = BUTTON_SCALE
-        row.operator("scene.osm_run_script", text="Run", **ik("script_run", "PLAY"))
+        row.operator("scene.zonal_run_script", text="Run", **ik("script_run", "PLAY"))
 
 
-class VIEW3D_PT_osm_scripts_io(_ScriptsSub, bpy.types.Panel):
+class VIEW3D_PT_zonal_scripts_io(_ScriptsSub, bpy.types.Panel):
     bl_label = "Input / Output"
-    bl_idname = "VIEW3D_PT_osm_scripts_io"
+    bl_idname = "VIEW3D_PT_zonal_scripts_io"
 
     @classmethod
     def poll(cls, context):
@@ -548,9 +548,9 @@ class VIEW3D_PT_osm_scripts_io(_ScriptsSub, bpy.types.Panel):
                 field_row(col, "").prop(s, "output_path", text="")
 
 
-class VIEW3D_PT_osm_scripts_help(_ScriptsSub, bpy.types.Panel):
+class VIEW3D_PT_zonal_scripts_help(_ScriptsSub, bpy.types.Panel):
     bl_label = "Help"
-    bl_idname = "VIEW3D_PT_osm_scripts_help"
+    bl_idname = "VIEW3D_PT_zonal_scripts_help"
     bl_options = {"DEFAULT_CLOSED"}
 
     @classmethod
@@ -575,21 +575,21 @@ class VIEW3D_PT_osm_scripts_help(_ScriptsSub, bpy.types.Panel):
 # --- registration ----------------------------------------------------------------------------
 
 CLASSES = (
-    OSMScriptArg,
-    OSMScriptsSettings,
-    SCENE_OT_osm_scripts_refresh,
-    SCENE_OT_osm_run_script,
-    VIEW3D_PT_osm_scripts,
-    VIEW3D_PT_osm_scripts_variables,
-    VIEW3D_PT_osm_scripts_run,
-    VIEW3D_PT_osm_scripts_io,
-    VIEW3D_PT_osm_scripts_help,
+    ZonalScriptArg,
+    ZonalScriptsSettings,
+    SCENE_OT_zonal_scripts_refresh,
+    SCENE_OT_zonal_run_script,
+    VIEW3D_PT_zonal_scripts,
+    VIEW3D_PT_zonal_scripts_variables,
+    VIEW3D_PT_zonal_scripts_run,
+    VIEW3D_PT_zonal_scripts_io,
+    VIEW3D_PT_zonal_scripts_help,
 )
 
 
 def _init_scenes():
     for scene in bpy.data.scenes:
-        s = scene.osm_scripts
+        s = scene.zonal_scripts
         if s.script and not s.args:
             rebuild_args(s)
 
@@ -602,7 +602,7 @@ def _load_post(_dummy=None):
 def register():
     for c in CLASSES:
         bpy.utils.register_class(c)
-    bpy.types.Scene.osm_scripts = PointerProperty(type=OSMScriptsSettings)
+    bpy.types.Scene.zonal_scripts = PointerProperty(type=ZonalScriptsSettings)
     if _load_post not in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.append(_load_post)
     bpy.app.timers.register(_init_scenes, first_interval=0.5)
@@ -613,6 +613,6 @@ def unregister():
         bpy.app.handlers.load_post.remove(_load_post)
     if bpy.app.timers.is_registered(_init_scenes):
         bpy.app.timers.unregister(_init_scenes)
-    del bpy.types.Scene.osm_scripts
+    del bpy.types.Scene.zonal_scripts
     for c in reversed(CLASSES):
         bpy.utils.unregister_class(c)

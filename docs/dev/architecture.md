@@ -76,8 +76,8 @@ flowchart LR
 ```
 
 1. **`scene.collect_scene`** reads the evaluated Blender meshes and their custom properties directly into `Face` objects (world-space planar polygons plus
-   the `extras`); there is no glTF file. Objects of the collection `OpenStudio - Loose Geometry` are never exported. The operator merges the scene extras
-   (`northAxis`, `modelObjectMetaData`, the Inspector store as `osmModel`, ...) and per-object defaults such as `spaceName` = collection name.
+   the `extras`); there is no glTF file. Objects of the collection `Zonal - Loose Geometry` are never exported. The operator merges the scene extras
+   (`northAxis`, `modelObjectMetaData`, the Inspector store as `zonalModel`, ...) and per-object defaults such as `spaceName` = collection name.
 2. **`osm_builder.build_model`** creates the OpenStudio model from the scene and a `BuildOptions` (scale, default space name,
    template `.osm`, per-node `overrides`, optional `match_surfaces`). It returns the model plus a `BuildReport` (counts and warnings).
 3. The model is saved as `.osm` (`scene_to_osm`), or translated to gbXML (`scene_to_gbxml`), SDD (`scene_to_sdd`) or IDF.
@@ -115,7 +115,7 @@ Per-node data is read from the node `extras` using the OpenStudio schema keys li
 1. operator defaults,
 2. mesh extras,
 3. node (object) extras,
-4. the Inspector **store** (`osmModel`), which wins over per-surface extras for the store-backed types.
+4. the Inspector **store** (`zonalModel`), which wins over per-surface extras for the store-backed types.
 
 Two kinds of data do not follow this order: the **space of a surface** and the **space attributes** have a single source of truth, see below.
 
@@ -125,16 +125,16 @@ A space has one story, one space type, one thermal zone and so on, so these valu
 hard to check and reset for users, so they are not stored per surface any more.
 
 - **The space of a surface is its collection.** `surface_ops.space_collection(ob)` returns the first collection of the object that is neither the scene
-  root nor `OpenStudio - Loose Geometry`; `surface_ops._space_of` is the resolver every module uses. Only the original collection counts: an object linked into
+  root nor `Zonal - Loose Geometry`; `surface_ops._space_of` is the resolver every module uses. Only the original collection counts: an object linked into
   several collections is a space member only through the first one (Blender does not record where an object was first linked, so this is the first match in
   its collection order). A `spaceName` custom property is ignored for surfaces. Space shading surfaces keep it, because for them it names the space the
   shading group belongs to, and objects outside any collection fall back to it.
 - **Space attributes live on the Space.** `spaceTypeName`, `thermalZoneName`, `buildingStoryName`, `buildingUnitName` and `constructionSetName` are the
-  fields `spaceType`, `thermalZone`, `buildingStory`, `buildingUnit` and `defaultConstructionSet` of the `Space` item in `Scene.osm_model`
-  (`inspector.SPACE_ATTR_FIELD` maps the keys to the fields). `inspector.get_space_attr` / `set_space_attr` read and write them, and the `osm_<key>`
+  fields `spaceType`, `thermalZone`, `buildingStory`, `buildingUnit` and `defaultConstructionSet` of the `Space` item in `Scene.zonal_model`
+  (`inspector.SPACE_ATTR_FIELD` maps the keys to the fields). `inspector.get_space_attr` / `set_space_attr` read and write them, and the `zonal_<key>`
   proxies on `Object` use these helpers, so editing the value on any surface edits it for the whole space. The Properties editor says so. The tools that
   used to write per-surface values (Create Spaces From Diagram, Set Attributes for Selected Spaces, Set as Interior Partition, the library "New" and "Clear"
-  buttons, `object.osm_set_prop`) write to the store or move the object to a collection instead.
+  buttons, `object.zonal_set_prop`) write to the store or move the object to a collection instead.
 - **Import** (`ui.build_scene`, shared by `.osm`, gbXML, IDF, SDD and glTF) puts these values on the space's store item (air loops on the zone's item),
   and creates the space collection; it does not write them on the surfaces. `osm_reader` reads each zone's air loops.
 - **Export** reads the store. Old scenes may still carry per-surface values, so `ui.default_space_overrides` uses them as a fallback only: it takes one value
@@ -147,7 +147,7 @@ hard to check and reset for users, so they are not stored per surface any more.
   the export forces them onto every surface of the zone and ignores per-surface leftovers; otherwise the legacy per-surface values are unified per zone
   (all spaces that end up in the same zone get one value, with a warning on conflicts, `ui.ZONE_ATTR_KEYS`). OpenStudio can connect a zone to only one
   air loop in practice, so expect a single name.
-- **Migration.** The Inspector operator `scene.osm_migrate_spaces` ("Move Values to Spaces") moves per-surface values to the store item of the space (the
+- **Migration.** The Inspector operator `scene.zonal_migrate_spaces` ("Move Values to Spaces") moves per-surface values to the store item of the space (the
   first non-empty value wins, conflicts are reported; air loops go to the zone's item), deletes the keys from objects and meshes, and moves a surface whose `spaceName` differed from its
   collection into that space, so the effective space stays the same as before.
 - **Standalone glTF export.** A glTF file has no collections, so `export_gltf_objects` temporarily writes `spaceName`, the space attributes and the zone's air loops onto
@@ -174,7 +174,7 @@ origin and relative north are set (`apply_space_transform`).
 
 `BuildOptions.template_osm` clones a template model and strips its spaces, zones, stories and so on, keeping space types, construction sets, constructions (with
 materials and schedules). `templates/MinimalTemplate.osm` is the bundled default. `BuildOptions.extra_templates` (`[(path, [types])]`, scene property
-`osm_extra_templates`, operator `scene.osm_import_resources`) merges only the chosen categories (`SpaceType`, `DefaultConstructionSet`, `Construction`,
+`zonal_extra_templates`, operator `scene.zonal_import_resources`) merges only the chosen categories (`SpaceType`, `DefaultConstructionSet`, `Construction`,
 `Schedule`) of further files; the first file wins on name clashes. An `.idf` template is translated first (`osm_reader.idf_to_osm_file`).
 
 ## Import pipeline
@@ -205,15 +205,15 @@ collection per space. gbXML has no pipeline of its own: it goes through the Open
 | Spaces & Groups (Create Spaces From Diagram / Mesh), Info Tool | `modeling` | `diagram_core`, `volume_core`, `info_core` |
 | Schedule rules (Inspector) | `schedule_ui` | `schedule_rules` (builder: `osm_builder.rules_schedule`) |
 
-Properties of surfaces are Object custom properties; the `osm_<key>` properties registered on `bpy.types.Object` are proxies that read and write them,
+Properties of surfaces are Object custom properties; the `zonal_<key>` properties registered on `bpy.types.Object` are proxies that read and write them,
 which gives dropdowns and search fields instead of free text. The exceptions are `spaceName` and the space attributes, which are proxies for the
 collection and the Space store item (see [Spaces: one source of truth](#spaces-one-source-of-truth)).
 
 ### Inspector
 
 Object-backed types (Surface, SubSurface, ShadingSurface, InteriorPartitionSurface) edit object custom properties through the proxies. Store-backed types
-(Building, Space, ThermalZone, BuildingStory, BuildingUnit, SpaceType, WeatherFile, Default* sets) live in `Scene.osm_model`, are exported as the scene
-extra `osmModel` (JSON) and applied by `osm_builder.apply_store_resources` / `apply_store_spaces` through the `FieldDef.setter` names.
+(Building, Space, ThermalZone, BuildingStory, BuildingUnit, SpaceType, WeatherFile, Default* sets) live in `Scene.zonal_model`, are exported as the scene
+extra `zonalModel` (JSON) and applied by `osm_builder.apply_store_resources` / `apply_store_spaces` through the `FieldDef.setter` names.
 To add a type or field, add one entry to `inspector_schema.TYPES`; a test checks that the setter exists in OpenStudio.
 `inspector_import` reads the values of existing OpenStudio objects (for example template constructions) back into the store so the panel shows them.
 Besides plain fields there are the kinds `COLOR` (colour picker) and `RULES` (a JSON rule list on `ScheduleConstant`, built into a `ScheduleRuleset`;
@@ -221,9 +221,9 @@ reading an existing `ScheduleRuleset` back into rules is not implemented).
 
 ### Results
 
-`results_core.SqlResults` wraps `openstudio.SqlFile`. `results` keyframes a float custom property `osm_result` on surfaces (key = object name) and zones
+`results_core.SqlResults` wraps `openstudio.SqlFile`. `results` keyframes a float custom property `zonal_result` on surfaces (key = object name) and zones
 (key = `thermalZoneName`, or space / collection). A shared heatmap material reads it through an Attribute node. Labels are a Geometry Nodes group
-`OSM_ValueLabel` with a keyframed Value input, so they animate and render without a handler. Geometry Nodes inputs are `mod.properties.inputs.<id>.value` and actions use the 5.x channelbag API (helpers `_set_input`, `_input_path`, `_fcurves`).
+`Zonal_ValueLabel` with a keyframed Value input, so they animate and render without a handler. Geometry Nodes inputs are `mod.properties.inputs.<id>.value` and actions use the 5.x channelbag API (helpers `_set_input`, `_input_path`, `_fcurves`).
 
 ## OpenStudio bindings
 

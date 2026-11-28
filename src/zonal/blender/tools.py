@@ -107,8 +107,8 @@ def separate_faces(context, objects, set_surface_type: bool = True, max_faces: i
     return len(created)
 
 
-class OBJECT_OT_osm_separate_faces(bpy.types.Operator):
-    bl_idname = "object.osm_separate_faces"
+class OBJECT_OT_zonal_separate_faces(bpy.types.Operator):
+    bl_idname = "object.zonal_separate_faces"
     bl_label = "Separate Faces"
     bl_description = (
         "Split every face of the selected meshes into its own object (one OpenStudio surface each); "
@@ -135,7 +135,7 @@ class OBJECT_OT_osm_separate_faces(bpy.types.Operator):
 
 # --- draw tool helpers ---------------------------------------------------------------
 
-DRAW_OP = "view3d.osm_draw_rectangle"
+DRAW_OP = "view3d.zonal_draw_rectangle"
 
 
 def _active_draw_props(context):
@@ -196,12 +196,12 @@ def _draw_preview(op):
 
 _drawing = False  # a draw operator is running: it shows its own marker, the hover preview stays hidden
 _hovering = False
-DRAW_TOOL_IDS = ("openstudio.draw_rectangle",)
+DRAW_TOOL_IDS = ("zonal.draw_rectangle",)
 
 
 def _draw_snap_marker(op):
     """Small square at the active snap point (screen space), coloured by snap kind."""
-    if op.snap is None or (_drawing and isinstance(op, VIEW3D_OT_osm_draw_hover)):
+    if op.snap is None or (_drawing and isinstance(op, VIEW3D_OT_zonal_draw_hover)):
         return
     pos, kind = op.snap
     sp = view3d_utils.location_3d_to_region_2d(op.region, op.region_data, pos)
@@ -390,7 +390,7 @@ def _hover_watch():
                     region = next((r for r in area.regions if r.type == "WINDOW"), None)
                     if area.type == "VIEW_3D" and region is not None:
                         with bpy.context.temp_override(window=win, area=area, region=region):
-                            bpy.ops.view3d.osm_draw_hover("INVOKE_DEFAULT")
+                            bpy.ops.view3d.zonal_draw_hover("INVOKE_DEFAULT")
                         return 0.3
     except Exception:
         pass
@@ -414,10 +414,10 @@ class _HoverState:
         return _pick_ray(self, context, event)
 
 
-class VIEW3D_OT_osm_draw_hover(bpy.types.Operator):
+class VIEW3D_OT_zonal_draw_hover(bpy.types.Operator):
     """Shows the snap marker while a draw tool is active, before the first click (never swallows events)."""
 
-    bl_idname = "view3d.osm_draw_hover"
+    bl_idname = "view3d.zonal_draw_hover"
     bl_label = "Draw Tool Snap Preview"
     bl_options = {"INTERNAL"}
 
@@ -603,14 +603,14 @@ class _DrawBase:
         ob.select_set(True)
         context.view_layer.objects.active = ob
         if auto_boundary:
-            res = bpy.ops.object.osm_project_loose(scope="SELECTED", surface_type="AUTO")
+            res = bpy.ops.object.zonal_project_loose(scope="SELECTED", surface_type="AUTO")
             if "FINISHED" not in res:
                 self.report({"WARNING"}, "Auto Boundary: the rectangle does not lie on any surface")
         return {"FINISHED"}
 
 
-class VIEW3D_OT_osm_draw_rectangle(_DrawBase, bpy.types.Operator):
-    bl_idname = "view3d.osm_draw_rectangle"
+class VIEW3D_OT_zonal_draw_rectangle(_DrawBase, bpy.types.Operator):
+    bl_idname = "view3d.zonal_draw_rectangle"
     bl_label = "Draw Rectangle Surface"
     bl_description = (
         "Click a corner, then drag/click the opposite corner to draw a rectangular OpenStudio surface. "
@@ -736,21 +736,21 @@ class VIEW3D_OT_osm_draw_rectangle(_DrawBase, bpy.types.Operator):
         return self._create(context, self._corners(self.width, self.height), n)
 
 
-class OSM_WT_draw_rectangle(bpy.types.WorkSpaceTool):
+class ZONAL_WT_draw_rectangle(bpy.types.WorkSpaceTool):
     bl_space_type = "VIEW_3D"
     bl_context_mode = "OBJECT"
-    bl_idname = "openstudio.draw_rectangle"
+    bl_idname = "zonal.draw_rectangle"
     bl_label = "Draw Rectangle"
     bl_description = "Draw a rectangular OpenStudio surface with optional fixed width and height"
     bl_icon = "ops.mesh.primitive_plane_add_gizmo"
     bl_widget = None
     bl_keymap = (
-        ("view3d.osm_draw_rectangle", {"type": "LEFTMOUSE", "value": "PRESS"}, None),
-        ("view3d.osm_draw_hover", {"type": "MOUSEMOVE", "value": "ANY"}, None),
+        ("view3d.zonal_draw_rectangle", {"type": "LEFTMOUSE", "value": "PRESS"}, None),
+        ("view3d.zonal_draw_hover", {"type": "MOUSEMOVE", "value": "ANY"}, None),
     )
 
     def draw_settings(context, layout, tool):
-        props = tool.operator_properties("view3d.osm_draw_rectangle")
+        props = tool.operator_properties("view3d.zonal_draw_rectangle")
         for key in ("fixed_width", "fixed_height", "snap_increment", "clone_to_loose", "auto_boundary"):
             layout.prop(props, key)
 
@@ -848,17 +848,17 @@ def _legend_changed(self, context):
     if _legend_busy:
         return
     sc = context.scene
-    for o in sc.osm_color_overrides:
+    for o in sc.zonal_color_overrides:
         if o.mode == self.mode and o.name == self.name:
             o.color = self.color
             break
     else:
-        o = sc.osm_color_overrides.add()
+        o = sc.zonal_color_overrides.add()
         o.mode, o.name, o.color = self.mode, self.name, self.color
     apply_render_mode(sc, self.mode, rebuild_legend=False)
 
 
-class OSMLegendItem(bpy.types.PropertyGroup):
+class ZonalLegendItem(bpy.types.PropertyGroup):
     name: StringProperty()
     mode: StringProperty()
     color: FloatVectorProperty(
@@ -866,7 +866,7 @@ class OSMLegendItem(bpy.types.PropertyGroup):
     )
 
 
-class OSMColorOverride(bpy.types.PropertyGroup):
+class ZonalColorOverride(bpy.types.PropertyGroup):
     """A user-edited colour of one name in one render mode (no update callback)."""
 
     name: StringProperty()
@@ -876,7 +876,7 @@ class OSMColorOverride(bpy.types.PropertyGroup):
 
 def apply_render_mode(scene, mode: str, rebuild_legend: bool = True) -> None:
     global _legend_busy
-    overrides = {o.name: tuple(o.color) for o in getattr(scene, "osm_color_overrides", ()) if o.mode == mode}
+    overrides = {o.name: tuple(o.color) for o in getattr(scene, "zonal_color_overrides", ()) if o.mode == mode}
     legend: dict[str, tuple] = {}
     for ob in scene.objects:
         if ob.type != "MESH":
@@ -902,31 +902,31 @@ def apply_render_mode(scene, mode: str, rebuild_legend: bool = True) -> None:
         new = (*rgb, 1.0)
         if any(abs(a - b) > 1e-6 for a, b in zip(ob.color, new)):  # unchanged writes would re-trigger the depsgraph
             ob.color = new
-    if rebuild_legend and hasattr(scene, "osm_legend"):
-        cur = {i.name: tuple(i.color) for i in scene.osm_legend}
+    if rebuild_legend and hasattr(scene, "zonal_legend"):
+        cur = {i.name: tuple(i.color) for i in scene.zonal_legend}
         if (
             cur.keys() == legend.keys()
             and all(all(abs(a - b) < 1e-6 for a, b in zip(cur[k], legend[k])) for k in cur)
-            and all(i.mode == mode for i in scene.osm_legend)
+            and all(i.mode == mode for i in scene.zonal_legend)
         ):
             return
         _legend_busy = True
         try:
-            scene.osm_legend.clear()
+            scene.zonal_legend.clear()
             for label in sorted(legend):
-                item = scene.osm_legend.add()
+                item = scene.zonal_legend.add()
                 item.name, item.mode, item.color = label, mode, legend[label]
         finally:
             _legend_busy = False
 
 
 # Live colouring: while a render mode is on, edits of surfaceType / outsideBoundaryCondition made through the
-# osm_<key> proxies (UI or Python) re-colour the scene via the message bus. Subscriptions die on file load.
+# zonal_<key> proxies (UI or Python) re-colour the scene via the message bus. Subscriptions die on file load.
 _live_mode = "OFF"
 _msgbus_owner = object()
 
 
-def _on_osm_prop_changed():
+def _on_zonal_prop_changed():
     if _live_mode != "OFF":
         apply_render_mode(bpy.context.scene, _live_mode)
 
@@ -962,16 +962,16 @@ def _live_depsgraph_handler(scene, depsgraph=None):
 
 def _subscribe_msgbus():
     for key in (
-        "osm_surfaceType",
-        "osm_outsideBoundaryCondition",
-        "osm_constructionName",
-        "osm_thermalZoneName",
-        "osm_spaceTypeName",
-        "osm_buildingStoryName",
+        "zonal_surfaceType",
+        "zonal_outsideBoundaryCondition",
+        "zonal_constructionName",
+        "zonal_thermalZoneName",
+        "zonal_spaceTypeName",
+        "zonal_buildingStoryName",
     ):
         if key not in bpy.types.Object.bl_rna.properties:
             continue
-        bpy.msgbus.subscribe_rna(key=(bpy.types.Object, key), owner=_msgbus_owner, args=(), notify=_on_osm_prop_changed)
+        bpy.msgbus.subscribe_rna(key=(bpy.types.Object, key), owner=_msgbus_owner, args=(), notify=_on_zonal_prop_changed)
 
 
 @persistent
@@ -982,8 +982,8 @@ def _load_post(_dummy=None):
     _subscribe_msgbus()
 
 
-class VIEW3D_OT_osm_render_mode(bpy.types.Operator):
-    bl_idname = "view3d.osm_render_mode"
+class VIEW3D_OT_zonal_render_mode(bpy.types.Operator):
+    bl_idname = "view3d.zonal_render_mode"
     bl_label = "Render Mode"
     bl_description = "Colour objects in the viewport by OpenStudio data (writes Object > Viewport Display > Color)"
     bl_options = {"REGISTER", "UNDO"}
@@ -1027,8 +1027,8 @@ class VIEW3D_OT_osm_render_mode(bpy.types.Operator):
 # --- sidebar -------------------------------------------------------------------------
 
 
-class SCENE_OT_osm_zone_per_space(bpy.types.Operator):
-    bl_idname = "scene.osm_zone_per_space"
+class SCENE_OT_zonal_zone_per_space(bpy.types.Operator):
+    bl_idname = "scene.zonal_zone_per_space"
     bl_label = "Zone per Space"
     bl_description = "Give every space its own thermal zone (named like the space)"
     bl_options = {"REGISTER", "UNDO"}
@@ -1055,48 +1055,48 @@ class SCENE_OT_osm_zone_per_space(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class _OSMPanel:
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "OpenStudio"
+class _ZonalPanel:
+    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
 
 
-class VIEW3D_PT_osm_modeling(PanelIcon, _OSMPanel, bpy.types.Panel):
-    osm_icon = "panel_modeling"
+class VIEW3D_PT_zonal_modeling(PanelIcon, _ZonalPanel, bpy.types.Panel):
+    zonal_icon = "panel_modeling"
     bl_label = "Modeling"
-    bl_idname = "VIEW3D_PT_osm_modeling"
+    bl_idname = "VIEW3D_PT_zonal_modeling"
 
     def draw(self, context):
-        self.layout.operator("view3d.osm_info_tool", **ik("model_info", "INFO"))
+        self.layout.operator("view3d.zonal_info_tool", **ik("model_info", "INFO"))
 
 
-class VIEW3D_PT_osm_modeling_matching(_OSMPanel, bpy.types.Panel):
+class VIEW3D_PT_zonal_modeling_matching(_ZonalPanel, bpy.types.Panel):
     bl_label = "Surface"
-    bl_idname = "VIEW3D_PT_osm_modeling_matching"
-    bl_parent_id = "VIEW3D_PT_osm_modeling"
+    bl_idname = "VIEW3D_PT_zonal_modeling_matching"
+    bl_parent_id = "VIEW3D_PT_zonal_modeling"
 
     def draw(self, context):
         lay, sc = self.layout, context.scene
-        field_row(lay, "Scope").prop(sc, "osm_match_scope", expand=True)
+        field_row(lay, "Scope").prop(sc, "zonal_match_scope", expand=True)
         row = lay.row(align=True)
         for mode, label in (("MATCH", "Match"), ("UNMATCH", "Unmatch"), ("INTERSECT", "Intersect")):
-            op = row.operator("object.osm_match_surfaces", text=label)
-            op.mode, op.scope = mode, sc.osm_match_scope
-        lay.operator("object.osm_separate_faces", **ik("model_separate_faces", "MOD_EXPLODE"))
+            op = row.operator("object.zonal_match_surfaces", text=label)
+            op.mode, op.scope = mode, sc.zonal_match_scope
+        lay.operator("object.zonal_separate_faces", **ik("model_separate_faces", "MOD_EXPLODE"))
 
 
-class VIEW3D_PT_osm_modeling_loose(_OSMPanel, bpy.types.Panel):
+class VIEW3D_PT_zonal_modeling_loose(_ZonalPanel, bpy.types.Panel):
     bl_label = "Subsurface"
-    bl_idname = "VIEW3D_PT_osm_modeling_loose"
-    bl_parent_id = "VIEW3D_PT_osm_modeling"
+    bl_idname = "VIEW3D_PT_zonal_modeling_loose"
+    bl_parent_id = "VIEW3D_PT_zonal_modeling"
 
     def draw(self, context):
         lay = self.layout
-        lay.operator("object.osm_to_loose", **ik("model_to_loose", "MESH_PLANE"))
+        lay.operator("object.zonal_to_loose", **ik("model_to_loose", "MESH_PLANE"))
         row = lay.row(align=True)
         op = row.operator(
-            "object.osm_project_loose", text="Project Selected", **ik("model_project_loose", "MOD_SHRINKWRAP")
+            "object.zonal_project_loose", text="Project Selected", **ik("model_project_loose", "MOD_SHRINKWRAP")
         )
         op.scope = "SELECTED"
-        op = row.operator("object.osm_project_loose", text="Project All", **ik("model_project_loose", "MOD_SHRINKWRAP"))
+        op = row.operator("object.zonal_project_loose", text="Project All", **ik("model_project_loose", "MOD_SHRINKWRAP"))
         op.scope = "ALL"
 
 
@@ -1117,7 +1117,7 @@ def draw_render_buttons(layout):
     grid = layout.grid_flow(row_major=True, columns=2, even_columns=True, even_rows=True, align=True)
     for mode, label, icon in RENDER_MODES:
         grid.operator(
-            "view3d.osm_render_mode",
+            "view3d.zonal_render_mode",
             text=label,
             depress=(mode == _live_mode),
             **ik(f"model_render_{mode.lower()}", icon),
@@ -1125,7 +1125,7 @@ def draw_render_buttons(layout):
 
 
 def has_legend(context) -> bool:
-    return _live_mode != "OFF" and bool(len(getattr(context.scene, "osm_legend", ())))
+    return _live_mode != "OFF" and bool(len(getattr(context.scene, "zonal_legend", ())))
 
 
 def draw_render_legend(layout, context):
@@ -1133,11 +1133,11 @@ def draw_render_legend(layout, context):
     layout.use_property_split = True
     layout.use_property_decorate = False
     col = layout.column(align=True)
-    for item in context.scene.osm_legend:
+    for item in context.scene.zonal_legend:
         if item.mode == _live_mode:
             col.prop(item, "color", text=item.name)
-    if any(o.mode == _live_mode for o in context.scene.osm_color_overrides):
-        layout.operator("view3d.osm_reset_legend_colors", icon="LOOP_BACK")
+    if any(o.mode == _live_mode for o in context.scene.zonal_color_overrides):
+        layout.operator("view3d.zonal_reset_legend_colors", icon="LOOP_BACK")
 
 
 def draw_render_modes(layout, context):
@@ -1148,14 +1148,14 @@ def draw_render_modes(layout, context):
         draw_render_legend(layout, context)
 
 
-class VIEW3D_OT_osm_reset_legend_colors(bpy.types.Operator):
-    bl_idname = "view3d.osm_reset_legend_colors"
+class VIEW3D_OT_zonal_reset_legend_colors(bpy.types.Operator):
+    bl_idname = "view3d.zonal_reset_legend_colors"
     bl_label = "Reset Colors"
     bl_description = "Forget the edited colors of the active render mode"
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
-        ov = context.scene.osm_color_overrides
+        ov = context.scene.zonal_color_overrides
         for i in reversed(range(len(ov))):
             if ov[i].mode == _live_mode:
                 ov.remove(i)
@@ -1163,20 +1163,20 @@ class VIEW3D_OT_osm_reset_legend_colors(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class VIEW3D_PT_osm_render(PanelIcon, _OSMPanel, bpy.types.Panel):
-    osm_icon = "panel_render"
+class VIEW3D_PT_zonal_render(PanelIcon, _ZonalPanel, bpy.types.Panel):
+    zonal_icon = "panel_render"
     bl_label = "Rendering"
-    bl_idname = "VIEW3D_PT_osm_render"
+    bl_idname = "VIEW3D_PT_zonal_render"
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
         draw_render_buttons(self.layout)
 
 
-class VIEW3D_PT_osm_render_colors(_OSMPanel, bpy.types.Panel):
+class VIEW3D_PT_zonal_render_colors(_ZonalPanel, bpy.types.Panel):
     bl_label = "Colors"
-    bl_idname = "VIEW3D_PT_osm_render_colors"
-    bl_parent_id = "VIEW3D_PT_osm_render"
+    bl_idname = "VIEW3D_PT_zonal_render_colors"
+    bl_parent_id = "VIEW3D_PT_zonal_render"
 
     @classmethod
     def poll(cls, context):
@@ -1189,13 +1189,13 @@ class VIEW3D_PT_osm_render_colors(_OSMPanel, bpy.types.Panel):
 # --- viewport shading popover -------------------------------------------------------
 
 
-class VIEW3D_PT_osm_shading(bpy.types.Panel):
+class VIEW3D_PT_zonal_shading(bpy.types.Panel):
     """Own section in the header's shading popover (next to Lighting / Color / Options)."""
 
     bl_space_type, bl_region_type = "VIEW_3D", "HEADER"
     bl_parent_id = "VIEW3D_PT_shading"
-    bl_label = "OpenStudio"
-    bl_idname = "VIEW3D_PT_osm_shading"
+    bl_label = "Zonal"
+    bl_idname = "VIEW3D_PT_zonal_shading"
 
     def draw_header(self, context):
         self.layout.label(**ik("panel_render"))
@@ -1207,20 +1207,20 @@ class VIEW3D_PT_osm_shading(bpy.types.Panel):
 # --- registration --------------------------------------------------------------------
 
 CLASSES = (
-    OBJECT_OT_osm_separate_faces,
-    VIEW3D_OT_osm_draw_hover,
-    VIEW3D_OT_osm_draw_rectangle,
-    OSMLegendItem,
-    OSMColorOverride,
-    VIEW3D_OT_osm_render_mode,
-    VIEW3D_OT_osm_reset_legend_colors,
-    SCENE_OT_osm_zone_per_space,
-    VIEW3D_PT_osm_modeling,
-    VIEW3D_PT_osm_modeling_matching,
-    VIEW3D_PT_osm_modeling_loose,
-    VIEW3D_PT_osm_render,
-    VIEW3D_PT_osm_render_colors,
-    VIEW3D_PT_osm_shading,
+    OBJECT_OT_zonal_separate_faces,
+    VIEW3D_OT_zonal_draw_hover,
+    VIEW3D_OT_zonal_draw_rectangle,
+    ZonalLegendItem,
+    ZonalColorOverride,
+    VIEW3D_OT_zonal_render_mode,
+    VIEW3D_OT_zonal_reset_legend_colors,
+    SCENE_OT_zonal_zone_per_space,
+    VIEW3D_PT_zonal_modeling,
+    VIEW3D_PT_zonal_modeling_matching,
+    VIEW3D_PT_zonal_modeling_loose,
+    VIEW3D_PT_zonal_render,
+    VIEW3D_PT_zonal_render_colors,
+    VIEW3D_PT_zonal_shading,
 )
 
 
@@ -1228,18 +1228,18 @@ def register():
     from . import props as blender_props
     from . import surface_ops as blender_surface_ops
 
-    OSM_WT_draw_rectangle.bl_icon = tool_icon("tool_draw_rectangle")
+    ZONAL_WT_draw_rectangle.bl_icon = tool_icon("tool_draw_rectangle")
     blender_props.register()
     blender_surface_ops.register()
     for c in CLASSES:
         bpy.utils.register_class(c)
-    bpy.types.Scene.osm_match_scope = EnumProperty(
+    bpy.types.Scene.zonal_match_scope = EnumProperty(
         name="Scope",
         items=[("SELECTED", "Selection", "Pairs with at least one selected surface"), ("ALL", "Entire Model", "")],
         default="SELECTED",
     )
-    bpy.types.Scene.osm_legend = CollectionProperty(type=OSMLegendItem)
-    bpy.types.Scene.osm_color_overrides = CollectionProperty(type=OSMColorOverride)
+    bpy.types.Scene.zonal_legend = CollectionProperty(type=ZonalLegendItem)
+    bpy.types.Scene.zonal_color_overrides = CollectionProperty(type=ZonalColorOverride)
     from . import inspector as blender_inspector
     from . import modeling as blender_modeling
     from . import results as blender_results
@@ -1255,9 +1255,9 @@ def register():
 
     blender_text_templates.register()
     try:
-        bpy.utils.register_tool(OSM_WT_draw_rectangle, after={"builtin.primitive_cube_add"}, separator=True)
+        bpy.utils.register_tool(ZONAL_WT_draw_rectangle, after={"builtin.primitive_cube_add"}, separator=True)
     except Exception:
-        bpy.utils.register_tool(OSM_WT_draw_rectangle)
+        bpy.utils.register_tool(ZONAL_WT_draw_rectangle)
     if _geo_dirty_handler not in bpy.app.handlers.depsgraph_update_post:
         bpy.app.handlers.depsgraph_update_post.append(_geo_dirty_handler)
     if _live_depsgraph_handler not in bpy.app.handlers.depsgraph_update_post:
@@ -1279,7 +1279,7 @@ def unregister():
         bpy.app.handlers.depsgraph_update_post.remove(_geo_dirty_handler)
     if _live_depsgraph_handler in bpy.app.handlers.depsgraph_update_post:
         bpy.app.handlers.depsgraph_update_post.remove(_live_depsgraph_handler)
-    bpy.utils.unregister_tool(OSM_WT_draw_rectangle)
+    bpy.utils.unregister_tool(ZONAL_WT_draw_rectangle)
     from . import inspector as blender_inspector
     from . import results as blender_results
     from . import scripts as blender_scripts
@@ -1294,9 +1294,9 @@ def unregister():
     from . import modeling as blender_modeling
 
     blender_modeling.unregister()
-    del bpy.types.Scene.osm_color_overrides
-    del bpy.types.Scene.osm_match_scope
-    del bpy.types.Scene.osm_legend
+    del bpy.types.Scene.zonal_color_overrides
+    del bpy.types.Scene.zonal_match_scope
+    del bpy.types.Scene.zonal_legend
     for c in reversed(CLASSES):
         bpy.utils.unregister_class(c)
     from . import props as blender_props

@@ -49,7 +49,7 @@ extra-paths = ["typings"]
 
 [tool.ty.rules]
 invalid-type-form = "ignore"
-# Blender/OpenStudio are dynamic: custom Scene/Object properties (`osm_*`), operator mixins, `gltf.__new__`
+# Blender/OpenStudio are dynamic: custom Scene/Object properties (`zonal_*`), operator mixins, `gltf.__new__`
 # stubs, Optional layouts and UserScript.run(**kwargs) overrides cannot be expressed in the stubs.
 missing-attribute = "ignore"
 missing-union-attribute = "ignore"

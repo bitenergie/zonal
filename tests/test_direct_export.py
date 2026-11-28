@@ -29,7 +29,7 @@ def _scene(bpy):
     cube["thermalZoneName"] = "Zone A"
     bpy.ops.object.select_all(action="DESELECT")
     cube.select_set(True)
-    bpy.ops.object.osm_separate_faces()
+    bpy.ops.object.zonal_separate_faces()
     return scene
 
 
@@ -145,13 +145,13 @@ def test_export_extras_priority_and_selection(clean_scene, tmp_path):
 def test_export_store_and_unwritable(clean_scene, tmp_path):
     bpy = clean_scene
     scene = _scene(bpy)
-    item = scene.osm_model.add()
+    item = scene.zonal_model.add()
     item.type, item.name = "ThermalZone", "Zone A"
     item.multiplier = 3
     out = tmp_path / "s.osm"
     assert _export(bpy, out) == {"FINISHED"}
     assert _load(out).getThermalZoneByName("Zone A").get().multiplier() == 3
-    assert "osmModel" not in scene  # the scene is left untouched
+    assert "zonalModel" not in scene  # the scene is left untouched
     with pytest.raises(RuntimeError):
         _export(bpy, tmp_path / "no" / "dir" / "x.osm")
 
@@ -173,23 +173,23 @@ def test_scene_extras_and_idprops(clean_scene):
     scene["modelObjectMetaData"] = {"a": {"b": 1}}
     scene["_private"] = 1
     scene["arr"] = [1, 2, 3]
-    scene["osmModel"] = "stale"
+    scene["zonalModel"] = "stale"
     ob = next(o for o in scene.objects if o.type == "MESH")
     gs = bsn.collect_scene(bpy.context, {ob.name: {}}, store_json='{"x": 1}')
     ex = gs.scene_extras
     assert ex["northAxis"] == 5.0 and ex["modelObjectMetaData"] == {"a": {"b": 1}} and ex["arr"] == [1, 2, 3]
-    assert "_private" not in ex and ex["osmModel"] == '{"x": 1}'
+    assert "_private" not in ex and ex["zonalModel"] == '{"x": 1}'
     assert len(gs.faces) == 1
     assert bsn.plain(object()) is None
     assert bsn.plain((1, 2)) == [1, 2] and bsn.plain({"k": (1,)}) == {"k": [1]}
     json.dumps(ex)
-    assert "osmModel" not in bsn.collect_scene(bpy.context, {ob.name: {}}).scene_extras  # stale value never leaks
+    assert "zonalModel" not in bsn.collect_scene(bpy.context, {ob.name: {}}).scene_extras  # stale value never leaks
 
 
 def test_standalone_gltf_export_and_import(clean_scene, tmp_path):
     bpy = clean_scene
     scene = _scene(bpy)
-    scene.osm_template_path = ""
+    scene.zonal_template_path = ""
     glb = tmp_path / "s.glb"
     assert bpy.ops.export_scene.openstudio_gltf(filepath=str(glb)) == {"FINISHED"}
     assert glb.exists()
@@ -199,7 +199,7 @@ def test_standalone_gltf_export_and_import(clean_scene, tmp_path):
     assert bpy.ops.import_scene.openstudio_gltf(filepath=str(glb)) == {"FINISHED"}
     meshes = [o for o in bpy.data.objects if o.type == "MESH"]
     assert len(meshes) == 6
-    spaces = [i for i in bpy.context.scene.osm_model if i.type == "Space"]
+    spaces = [i for i in bpy.context.scene.zonal_model if i.type == "Space"]
     assert spaces and all(i.thermalZone == "Zone A" for i in spaces)  # one value per space, on the space
     assert sorted(o["surfaceType"] for o in meshes if "surfaceType" in o) == ["Floor", "RoofCeiling"] + ["Wall"] * 4
 
@@ -273,12 +273,12 @@ def test_standalone_gltf_carries_inspector_store(clean_scene, tmp_path):
     from zonal.core.gltf_reader import read_gltf
 
     scene = _scene(bpy)
-    item = scene.osm_model.add()
+    item = scene.zonal_model.add()
     item.type, item.name = "ThermalZone", "Zone A"
     glb = tmp_path / "store.glb"
     assert bpy.ops.export_scene.openstudio_gltf(filepath=str(glb)) == {"FINISHED"}
-    assert "osmModel" not in scene
-    assert "Zone A" in read_gltf(glb).scene_extras["osmModel"]
+    assert "zonalModel" not in scene
+    assert "Zone A" in read_gltf(glb).scene_extras["zonalModel"]
 
 
 def test_gltf_export_operator_reports_errors(clean_scene, tmp_path, monkeypatch):
@@ -314,7 +314,7 @@ def test_air_loops_are_set_on_the_zone(clean_scene, tmp_path):
     scene = _scene(bpy)
     meshes = [o for o in scene.objects if o.type == "MESH"]
     meshes[0]["airLoopHVACNames"] = {"0": "Stale Loop"}
-    item = scene.osm_model.add()
+    item = scene.zonal_model.add()
     item.type, item.name = "ThermalZone", "Zone A"
     item.airLoops = "Loop 1"
     out = tmp_path / "a.osm"

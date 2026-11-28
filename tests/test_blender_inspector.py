@@ -26,7 +26,7 @@ def _setup(bpy):
     col.objects.link(cube)
     bpy.ops.object.select_all(action="DESELECT")
     cube.select_set(True)
-    bpy.ops.object.osm_separate_faces()
+    bpy.ops.object.zonal_separate_faces()
     surfaces = sorted((o for o in scene.objects if o.type == "MESH"), key=lambda o: o.name)
     return scene, surfaces
 
@@ -40,13 +40,13 @@ def test_data_access(clean_scene):
     from zonal.blender import inspector as bi
 
     scene, _surfaces = _setup(bpy)
-    loose = bpy.data.collections.new("OpenStudio - Loose Geometry")
+    loose = bpy.data.collections.new("Zonal - Loose Geometry")
     scene.collection.children.link(loose)
     assert bi.space_names(scene) == ["Office"]
 
     assert bi.ensure_item(scene, "ThermalZone", "") is None
     bi.ensure_item(scene, "ThermalZone", "Z")
-    assert bi.ensure_item(scene, "ThermalZone", "Z").name == "Z" and len(scene.osm_model) == 1
+    assert bi.ensure_item(scene, "ThermalZone", "Z").name == "Z" and len(scene.zonal_model) == 1
     assert [i.name for i in bi.store_items(scene, "ThermalZone")] == ["Z"]
     assert bi.get_item(scene, "ThermalZone", "nope") is None
 
@@ -104,7 +104,7 @@ def test_export_json(clean_scene, tmp_path):
     bi.ensure_item(scene, "Building", "Building")
     wf = bi.ensure_item(scene, "WeatherFile", "Weather File")
     wf.epwPath = str(tmp_path / "x.epw")  # unreadable: update hook finds nothing
-    bad = scene.osm_model.add()
+    bad = scene.zonal_model.add()
     bad.type, bad.name = "Unknown", "u"
     payload = json.loads(bi.export_json(scene))
     names = {(o["type"], o["name"]) for o in payload["objects"]}
@@ -140,7 +140,7 @@ def test_sync_and_handlers(clean_scene):
     from zonal.blender import inspector as bi
 
     scene, surfaces = _setup(bpy)
-    insp = scene.osm_inspector
+    insp = scene.zonal_inspector
     ctx = _ctx(bpy)
 
     # guards
@@ -219,7 +219,7 @@ def test_rename(clean_scene):
     from zonal.blender.props import library_add
 
     scene, surfaces = _setup(bpy)
-    insp = scene.osm_inspector
+    insp = scene.zonal_inspector
     _ctx(bpy)
     assert insp.name == insp.object
 
@@ -261,7 +261,7 @@ def test_rename(clean_scene):
     insp.object = "Zold"
     insp.name = "Znew"
     assert surfaces[1]["thermalZoneName"] == "Znew" and insp.object == "Znew"
-    assert "Znew" in [i.name for i in scene.osm_library]
+    assert "Znew" in [i.name for i in scene.zonal_library]
 
 
 def test_operators(clean_scene, tmp_path):
@@ -269,37 +269,37 @@ def test_operators(clean_scene, tmp_path):
     from zonal.blender import inspector as bi
 
     scene, _ = _setup(bpy)
-    insp = scene.osm_inspector
+    insp = scene.zonal_inspector
     insp.type = "ThermalZone"
-    assert bpy.ops.scene.osm_model_add("EXEC_DEFAULT", name="ZA") == {"FINISHED"}
-    assert bpy.ops.scene.osm_model_add("EXEC_DEFAULT", name="ZA") == {"CANCELLED"}
-    assert bpy.ops.scene.osm_model_add("EXEC_DEFAULT", name="") == {"CANCELLED"}
-    assert bpy.ops.scene.osm_model_remove() == {"FINISHED"}
+    assert bpy.ops.scene.zonal_model_add("EXEC_DEFAULT", name="ZA") == {"FINISHED"}
+    assert bpy.ops.scene.zonal_model_add("EXEC_DEFAULT", name="ZA") == {"CANCELLED"}
+    assert bpy.ops.scene.zonal_model_add("EXEC_DEFAULT", name="") == {"CANCELLED"}
+    assert bpy.ops.scene.zonal_model_remove() == {"FINISHED"}
     # remove with no other names -> object ""
     bi.ensure_item(scene, "ThermalZone", "ZB")
     insp.object = "ZB"
-    bpy.ops.scene.osm_model_remove()
+    bpy.ops.scene.zonal_model_remove()
     # poll false for object-backed type
     insp.type = "Surface"
-    assert not bi.SCENE_OT_osm_model_add.poll(_ctx(bpy))
-    assert not bi.SCENE_OT_osm_model_remove.poll(_ctx(bpy))
+    assert not bi.SCENE_OT_zonal_model_add.poll(_ctx(bpy))
+    assert not bi.SCENE_OT_zonal_model_remove.poll(_ctx(bpy))
     insp["type"] = 9999
-    assert not bi.SCENE_OT_osm_model_remove.poll(_ctx(bpy))
+    assert not bi.SCENE_OT_zonal_model_remove.poll(_ctx(bpy))
 
     # remove NOT_CREATABLE recreates defaults
     bi._type_items_state["items"] = []
     insp.type = "Building"
-    assert bpy.ops.scene.osm_model_remove() == {"FINISHED"}
+    assert bpy.ops.scene.zonal_model_remove() == {"FINISHED"}
     assert bi.get_item(scene, "Building", "Building") is not None
 
     # invoke of add
     insp.type = "ThermalZone"
     wm = MagicMock()
     me = SimpleNamespace(name="")
-    bi.SCENE_OT_osm_model_add.invoke(me, SimpleNamespace(scene=scene, window_manager=wm), None)
+    bi.SCENE_OT_zonal_model_add.invoke(me, SimpleNamespace(scene=scene, window_manager=wm), None)
     assert me.name and wm.invoke_props_dialog.called
     insp.type = "Space"
-    bi.SCENE_OT_osm_model_add.invoke(me, SimpleNamespace(scene=scene, window_manager=wm), None)
+    bi.SCENE_OT_zonal_model_add.invoke(me, SimpleNamespace(scene=scene, window_manager=wm), None)
 
     # weather operators
     f = tmp_path / "w.epw"
@@ -307,26 +307,26 @@ def test_operators(clean_scene, tmp_path):
     bi._type_items_state["items"] = []
     me = SimpleNamespace(filepath="")
     ctx = SimpleNamespace(scene=scene, window_manager=wm)
-    assert bi.SCENE_OT_osm_weather_browse.invoke(me, ctx, None) == {"RUNNING_MODAL"}
+    assert bi.SCENE_OT_zonal_weather_browse.invoke(me, ctx, None) == {"RUNNING_MODAL"}
     assert me.filepath == ""
     wf = bi._weather_item(scene)
     wf.epwPath = str(f)
     me = SimpleNamespace(filepath="")
-    bi.SCENE_OT_osm_weather_browse.invoke(me, ctx, None)
+    bi.SCENE_OT_zonal_weather_browse.invoke(me, ctx, None)
     assert me.filepath == str(f)
     reports = []
     me = SimpleNamespace(filepath=str(f), report=lambda *a: reports.append(a))
-    assert bi.SCENE_OT_osm_weather_browse.execute(me, ctx) == {"FINISHED"} and not reports
+    assert bi.SCENE_OT_zonal_weather_browse.execute(me, ctx) == {"FINISHED"} and not reports
     me.filepath = str(tmp_path / "none.epw")
-    bi.SCENE_OT_osm_weather_browse.execute(me, ctx)
+    bi.SCENE_OT_zonal_weather_browse.execute(me, ctx)
     assert reports and reports[0][0] == {"WARNING"}
 
     wf.epwPath = str(f)
     wf.city = "Zurich"
-    assert bpy.ops.scene.osm_weather_reload(key="city") == {"FINISHED"}
+    assert bpy.ops.scene.zonal_weather_reload(key="city") == {"FINISHED"}
     wf.epwPath = ""
     me = SimpleNamespace(key="", report=lambda *a: reports.append(a))
-    assert bi.SCENE_OT_osm_weather_reload.execute(me, ctx) == {"CANCELLED"}
+    assert bi.SCENE_OT_zonal_weather_reload.execute(me, ctx) == {"CANCELLED"}
 
 
 def _fake_layout():
@@ -341,9 +341,9 @@ def test_panel_draw(clean_scene, tmp_path):
     from zonal.core import inspector_schema as S
 
     scene, surfaces = _setup(bpy)
-    insp = scene.osm_inspector
+    insp = scene.zonal_inspector
     ctx = _ctx(bpy)
-    panels = (bi.VIEW3D_PT_osm_inspector, bi.VIEW3D_PT_osm_inspector_props)
+    panels = (bi.VIEW3D_PT_zonal_inspector, bi.VIEW3D_PT_zonal_inspector_props)
 
     def draw():
         for panel in panels:
@@ -423,7 +423,7 @@ def test_search_callbacks_and_exception_path(clean_scene):
     from zonal.blender import inspector as bi
 
     scene, surfaces = _setup(bpy)
-    insp = scene.osm_inspector
+    insp = scene.zonal_inspector
     ctx = SimpleNamespace(scene=scene)
     assert bi._ref_search("zone")(insp, ctx, "") == []
     insp.type = "Surface"
@@ -441,7 +441,7 @@ def test_search_callbacks_and_exception_path(clean_scene):
         o.select_set(False)
     surfaces[2].select_set(True)
     bpy.context.view_layer.objects.active = surfaces[2]
-    bi._on_depsgraph(SimpleNamespace(osm_inspector=None))
+    bi._on_depsgraph(SimpleNamespace(zonal_inspector=None))
 
 
 def test_template_objects_show_their_properties(clean_scene):
@@ -460,7 +460,7 @@ def test_template_objects_show_their_properties(clean_scene):
     template = (
         Path(__file__).resolve().parent.parent / "src" / "zonal" / "templates" / "MinimalTemplate.osm"
     )
-    scene.osm_template_path = str(template)
+    scene.zonal_template_path = str(template)
     m = openstudio.osversion.VersionTranslator().loadModel(openstudio.path(str(template))).get()
 
     con = m.getConstructions()[0]
@@ -483,7 +483,7 @@ def test_template_objects_show_their_properties(clean_scene):
 
     # an object that is not in the template stays blank; no template -> blank
     assert bi.ensure_item(scene, "Construction", "Brand New").layer1 == ""
-    scene.osm_template_path = ""
+    scene.zonal_template_path = ""
     assert bi.ensure_item(scene, "Construction", con.nameString() + " x").layer1 == ""
 
 
@@ -530,14 +530,14 @@ def test_zone_add_and_clear_operators_apply_to_selection():
     for ob in obs:
         ob.select_set(True)
     bpy.context.view_layer.objects.active = obs[0]
-    bpy.ops.object.osm_zone_add(key="coolingSetpoint", name="Cool 24")
+    bpy.ops.object.zonal_zone_add(key="coolingSetpoint", name="Cool 24")
     assert bi.get_item(sc, "ScheduleConstant", "Cool 24") is not None
     for z in ("ZC", "ZD"):
         assert bi.get_item(sc, "ThermalZone", z).coolingSetpoint == "Cool 24"
-    bpy.ops.object.osm_zone_clear(key="coolingSetpoint")
+    bpy.ops.object.zonal_zone_clear(key="coolingSetpoint")
     for z in ("ZC", "ZD"):
         assert bi.get_item(sc, "ThermalZone", z).coolingSetpoint == ""
-    assert props.zone_prop_name("coolingSetpoint") == "osm_zone_coolingSetpoint"
+    assert props.zone_prop_name("coolingSetpoint") == "zonal_zone_coolingSetpoint"
 
 
 def test_pick_object_operator_registered_and_drawn_for_surface_fields():
@@ -545,5 +545,5 @@ def test_pick_object_operator_registered_and_drawn_for_surface_fields():
 
     from zonal.blender import props
 
-    assert hasattr(bpy.ops.object, "osm_pick_object")
+    assert hasattr(bpy.ops.object, "zonal_pick_object")
     assert set(props.PICKABLE_FIELDS) == {"surfaceName", "outsideBoundaryConditionObjectName"}

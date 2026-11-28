@@ -1,8 +1,8 @@
 """OpenStudio Inspector panel: pick an OpenStudio type, pick an object of that type, edit its fields (imports bpy).
 
-Object-backed types (Surface, SubSurface, ...) edit the mesh objects' custom properties through the `osm_<key>`
+Object-backed types (Surface, SubSurface, ...) edit the mesh objects' custom properties through the `zonal_<key>`
 proxies of blender_props. Store-backed types (Space, ThermalZone, BuildingStory, construction sets, ...) live in
-`Scene.osm_model` and are exported as the scene extra ``osmModel`` (see inspector_schema / osm_builder).
+`Scene.zonal_model` and are exported as the scene extra ``zonalModel`` (see inspector_schema / osm_builder).
 """
 
 from __future__ import annotations
@@ -51,11 +51,11 @@ def space_names(scene) -> list[str]:
 
 
 def store_items(scene, tname: str):
-    return [i for i in scene.osm_model if i.type == tname]
+    return [i for i in scene.zonal_model if i.type == tname]
 
 
 def get_item(scene, tname: str, name: str):
-    return next((i for i in scene.osm_model if i.type == tname and i.name == name), None)
+    return next((i for i in scene.zonal_model if i.type == tname and i.name == name), None)
 
 
 _models_cache: dict = {"key": None, "models": []}
@@ -68,8 +68,8 @@ def template_models(scene) -> list:
     from ..core import inspector_import
     from ..core.tools_core import decode_extra_templates
 
-    paths = [getattr(scene, "osm_template_path", "")]
-    paths += [p for p, _types in decode_extra_templates(getattr(scene, "osm_extra_templates", ""))]
+    paths = [getattr(scene, "zonal_template_path", "")]
+    paths += [p for p, _types in decode_extra_templates(getattr(scene, "zonal_extra_templates", ""))]
     paths = [bpy.path.abspath(p) for p in paths if p]
     stamp = []
     for p in paths:
@@ -122,7 +122,7 @@ def populate_from_template(scene, item) -> bool:
 def ensure_item(scene, tname: str, name: str):
     item = get_item(scene, tname, name)
     if item is None and name:
-        item = scene.osm_model.add()
+        item = scene.zonal_model.add()
         item.type, item.name = tname, name
         populate_from_template(scene, item)
     return item
@@ -161,10 +161,10 @@ def ref_names(scene, category: str) -> list[str]:
 
 
 def export_json(scene) -> str:
-    """The store as JSON for the ``osmModel`` scene extra ("" when there is nothing to export)."""
+    """The store as JSON for the ``zonalModel`` scene extra ("" when there is nothing to export)."""
     spaces = set(space_names(scene))
     objs = []
-    for item in scene.osm_model:
+    for item in scene.zonal_model:
         t = S.TYPES.get(item.type)
         if t is None or (item.type == "Space" and item.name not in spaces):
             continue
@@ -260,17 +260,17 @@ def _make_prop(fd: S.FieldDef) -> dict:
     return {fd.key: StringProperty(name=label)}
 
 
-class OSMModelObject(bpy.types.PropertyGroup):
+class ZonalModelObject(bpy.types.PropertyGroup):
     """One OpenStudio object of the Inspector store; the field properties are added below from inspector_schema."""
 
     type: StringProperty()
-    rules: CollectionProperty(type=schedule_ui.OSMScheduleRule)  # ScheduleConstant: prioritised rule list
+    rules: CollectionProperty(type=schedule_ui.ZonalScheduleRule)  # ScheduleConstant: prioritised rule list
     rule_index: IntProperty(default=0)
 
 
 for _fd in S.ALL_FIELDS.values():
     if _fd.key not in SCENE_ONLY_KEYS:
-        OSMModelObject.__annotations__.update(_make_prop(_fd))
+        ZonalModelObject.__annotations__.update(_make_prop(_fd))
 
 
 def _type_counts(scene) -> dict[str, int]:
@@ -408,7 +408,7 @@ def sync_from_object(scene, ob) -> None:
     global _syncing
     if ob is None or ob.type != "MESH" or not ob.data.polygons or is_loose(ob):
         return
-    insp = scene.osm_inspector
+    insp = scene.zonal_inspector
     t = S.TYPES.get(insp.type)
     if t is None:
         return
@@ -439,9 +439,9 @@ def _on_depsgraph(scene, depsgraph=None):
         if ob is None or ob.name == _last_active:
             return
         _last_active = ob.name
-        if hasattr(scene, "osm_inspector") and ob.select_get():
+        if hasattr(scene, "zonal_inspector") and ob.select_get():
             sync_from_object(scene, ob)
-        if hasattr(scene, "osm_inspector") and scene.osm_inspector.tree_n != len(scene.objects):
+        if hasattr(scene, "zonal_inspector") and scene.zonal_inspector.tree_n != len(scene.objects):
             build_tree(scene)
     except Exception:
         pass
@@ -498,7 +498,7 @@ def _set_name(self, value):
             for ob in sc.objects:
                 if ob.type == "MESH" and ob.get(entry[0]) == old:
                     ob[entry[0]] = new
-            for lib in sc.osm_library:
+            for lib in sc.zonal_library:
                 if lib.category == t.category and lib.name == old:
                     lib.name = new
     if item is not None:
@@ -509,7 +509,7 @@ def _set_name(self, value):
 # --- hierarchy picker (flattened tree in a UIList; Blender has no Python tree view API) -----------
 
 
-class OSMTreeRow(bpy.types.PropertyGroup):
+class ZonalTreeRow(bpy.types.PropertyGroup):
     """One row of the hierarchy: `name` = object name, `kind` = Inspector type ("" = group header)."""
 
     kind: StringProperty()
@@ -524,11 +524,11 @@ def _surface_kinds() -> dict[str, str]:
 
 
 def build_tree(scene) -> None:
-    """Rebuild `scene.osm_inspector.tree` from the scene (keeps the collapsed state of rows that still exist)."""
+    """Rebuild `scene.zonal_inspector.tree` from the scene (keeps the collapsed state of rows that still exist)."""
     from ..core import inspector_tree as T
     from .search import _story_of
 
-    insp = scene.osm_inspector
+    insp = scene.zonal_inspector
     collapsed = {r.kind + ":" + r.name for r in insp.tree if not r.expanded}
     kinds = _surface_kinds()
     tree: dict[str, dict[str, list[tuple[str, str]]]] = {}
@@ -569,7 +569,7 @@ def _tree_picked(self, context):
     self.object = row.name
 
 
-class OSM_UL_inspector_tree(bpy.types.UIList):
+class ZONAL_UL_inspector_tree(bpy.types.UIList):
     def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
         row = layout.row(align=True)
         for _ in range(item.depth):
@@ -590,8 +590,8 @@ class OSM_UL_inspector_tree(bpy.types.UIList):
         return [self.bitflag_filter_item if m else 0 for m in mask], []
 
 
-class SCENE_OT_osm_tree_refresh(bpy.types.Operator):
-    bl_idname = "scene.osm_tree_refresh"
+class SCENE_OT_zonal_tree_refresh(bpy.types.Operator):
+    bl_idname = "scene.zonal_tree_refresh"
     bl_label = "Refresh Hierarchy"
     bl_description = "Rebuild the Building / Story / Space / Surface list from the scene"
 
@@ -600,8 +600,8 @@ class SCENE_OT_osm_tree_refresh(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class SCENE_OT_osm_migrate_spaces(bpy.types.Operator):
-    bl_idname = "scene.osm_migrate_spaces"
+class SCENE_OT_zonal_migrate_spaces(bpy.types.Operator):
+    bl_idname = "scene.zonal_migrate_spaces"
     bl_label = "Move Values to Spaces"
     bl_description = (
         "Older scenes keep space type / zone / story / unit / construction set (and spaceName) on every surface. "
@@ -660,7 +660,7 @@ class SCENE_OT_osm_migrate_spaces(bpy.types.Operator):
                     for src in (o, o.data):
                         if "airLoopHVACNames" in src:
                             del src["airLoopHVACNames"]
-        if hasattr(scene, "osm_inspector"):
+        if hasattr(scene, "zonal_inspector"):
             build_tree(scene)
         for c in conflicts:
             self.report({"WARNING"}, c)
@@ -671,8 +671,8 @@ class SCENE_OT_osm_migrate_spaces(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class OSMInspectorSettings(bpy.types.PropertyGroup):
-    tree: CollectionProperty(type=OSMTreeRow)
+class ZonalInspectorSettings(bpy.types.PropertyGroup):
+    tree: CollectionProperty(type=ZonalTreeRow)
     tree_index: IntProperty(default=-1, update=_tree_picked, options={"HIDDEN", "SKIP_SAVE"})
     tree_n: IntProperty(default=-1, options={"HIDDEN"})  # object count at the last rebuild
     picker: EnumProperty(
@@ -691,8 +691,8 @@ class OSMInspectorSettings(bpy.types.PropertyGroup):
 # --- operators ------------------------------------------------------------------------
 
 
-class SCENE_OT_osm_model_add(bpy.types.Operator):
-    bl_idname = "scene.osm_model_add"
+class SCENE_OT_zonal_model_add(bpy.types.Operator):
+    bl_idname = "scene.zonal_model_add"
     bl_label = "New OpenStudio Object"
     bl_description = "Create a new object of the selected type"
     bl_options = {"REGISTER", "UNDO"}
@@ -701,17 +701,17 @@ class SCENE_OT_osm_model_add(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
-        t = S.TYPES.get(context.scene.osm_inspector.type)
+        t = S.TYPES.get(context.scene.zonal_inspector.type)
         return t is not None and t.backing == "store" and t.name not in S.NOT_CREATABLE
 
     def invoke(self, context, event):
-        tname = context.scene.osm_inspector.type
+        tname = context.scene.zonal_inspector.type
         label = LIBRARY_CATEGORIES.get(S.TYPES[tname].category, (None, tname))[1]
         self.name = unique_name(label, ref_names(context.scene, S.TYPES[tname].category))
         return context.window_manager.invoke_props_dialog(self)
 
     def execute(self, context):
-        insp = context.scene.osm_inspector
+        insp = context.scene.zonal_inspector
         tname = insp.type
         if not self.name or get_item(context.scene, tname, self.name) is not None:
             return {"CANCELLED"}
@@ -727,8 +727,8 @@ def _weather_item(scene):
     return ensure_item(scene, "WeatherFile", S.SINGLETONS["WeatherFile"])
 
 
-class SCENE_OT_osm_weather_browse(bpy.types.Operator):
-    bl_idname = "scene.osm_weather_browse"
+class SCENE_OT_zonal_weather_browse(bpy.types.Operator):
+    bl_idname = "scene.zonal_weather_browse"
     bl_label = "Choose Weather File"
     bl_description = "Pick an .epw file; its location data fills the fields below"
 
@@ -750,8 +750,8 @@ class SCENE_OT_osm_weather_browse(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class SCENE_OT_osm_weather_reload(bpy.types.Operator):
-    bl_idname = "scene.osm_weather_reload"
+class SCENE_OT_zonal_weather_reload(bpy.types.Operator):
+    bl_idname = "scene.zonal_weather_reload"
     bl_label = "Reset to .epw Value"
     bl_description = "Read the value from the .epw file again (all fields when no field is given)"
     bl_options = {"REGISTER", "UNDO"}
@@ -765,23 +765,23 @@ class SCENE_OT_osm_weather_reload(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class SCENE_OT_osm_model_remove(bpy.types.Operator):
-    bl_idname = "scene.osm_model_remove"
+class SCENE_OT_zonal_model_remove(bpy.types.Operator):
+    bl_idname = "scene.zonal_model_remove"
     bl_label = "Remove OpenStudio Object"
     bl_description = "Remove the selected Inspector object (a Space or Building only loses its Inspector values)"
     bl_options = {"REGISTER", "UNDO"}
 
     @classmethod
     def poll(cls, context):
-        insp = context.scene.osm_inspector
+        insp = context.scene.zonal_inspector
         t = S.TYPES.get(insp.type)
         return t is not None and t.backing == "store" and get_item(context.scene, insp.type, insp.object) is not None
 
     def execute(self, context):
-        insp = context.scene.osm_inspector
-        for i, item in enumerate(context.scene.osm_model):
+        insp = context.scene.zonal_inspector
+        for i, item in enumerate(context.scene.zonal_model):
             if item.type == insp.type and item.name == insp.object:
-                context.scene.osm_model.remove(i)
+                context.scene.zonal_model.remove(i)
                 break
         if insp.type in S.NOT_CREATABLE:
             ensure_item(context.scene, insp.type, insp.object)  # back to defaults
@@ -799,7 +799,7 @@ def _draw_weather_fields(layout, item):
     col = layout.column(align=True)
     row = col.row(align=True)
     row.prop(item, "epwPath", text="")
-    row.operator("scene.osm_weather_browse", text="", **ik("weather_browse", "FILEBROWSER"))
+    row.operator("scene.zonal_weather_browse", text="", **ik("weather_browse", "FILEBROWSER"))
     data = epw_data(item)
     if item.epwPath and data is None:
         col.label(text="Not a readable .epw file", icon="ERROR")
@@ -808,7 +808,7 @@ def _draw_weather_fields(layout, item):
         row = col.row(align=True)
         row.enabled = bool(changed)
         row.operator(
-            "scene.osm_weather_reload",
+            "scene.zonal_weather_reload",
             text="Reset All to .epw" if changed else "Matches .epw",
             **ik("weather_reload", "LOOP_BACK"),
         ).key = ""
@@ -818,7 +818,7 @@ def _draw_weather_fields(layout, item):
             continue
         row = draw_field(col, item, fd.key)
         if fd.key in changed:
-            row.operator("scene.osm_weather_reload", text="", **ik("weather_reload", "LOOP_BACK")).key = fd.key
+            row.operator("scene.zonal_weather_reload", text="", **ik("weather_reload", "LOOP_BACK")).key = fd.key
 
 
 def _draw_store_fields(layout, scene, tdef: S.TypeDef, item):
@@ -831,7 +831,7 @@ def _draw_store_fields(layout, scene, tdef: S.TypeDef, item):
             if "northAxis" in scene:
                 draw_field(col, scene, '["northAxis"]', "North Axis (deg)")
             else:
-                col.operator("scene.osm_init_props", text="+ North Axis")
+                col.operator("scene.zonal_init_props", text="+ North Axis")
         elif fd.kind == S.RULES:
             schedule_ui.draw_rules(layout, item)
         elif fd.kind == S.COLOR:
@@ -865,25 +865,25 @@ def _draw_object_fields(layout, context, tname: str, ob):
         col.label(text="Unset values use OpenStudio's defaults", icon="INFO")
 
 
-class VIEW3D_PT_osm_inspector(PanelIcon, bpy.types.Panel):
-    osm_icon = "panel_inspector"
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "OpenStudio"
+class VIEW3D_PT_zonal_inspector(PanelIcon, bpy.types.Panel):
+    zonal_icon = "panel_inspector"
+    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_label = "OpenStudio Inspector"
-    bl_idname = "VIEW3D_PT_osm_inspector"
+    bl_idname = "VIEW3D_PT_zonal_inspector"
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
         sc, lay = context.scene, self.layout
-        insp = sc.osm_inspector
+        insp = sc.zonal_inspector
         lay.use_property_split = False
         lay.use_property_decorate = False
         lay.row(align=True).prop(insp, "picker", expand=True)
         if insp.picker == "HIERARCHY":
             row = lay.row()
-            row.template_list("OSM_UL_inspector_tree", "", insp, "tree", insp, "tree_index", rows=6)
+            row.template_list("ZONAL_UL_inspector_tree", "", insp, "tree", insp, "tree_index", rows=6)
             col = row.column(align=True)
-            col.operator("scene.osm_tree_refresh", text="", icon="FILE_REFRESH")
-            col.operator("scene.osm_migrate_spaces", text="", icon="IMPORT")
+            col.operator("scene.zonal_tree_refresh", text="", icon="FILE_REFRESH")
+            col.operator("scene.zonal_migrate_spaces", text="", icon="IMPORT")
             return
         tdef = S.TYPES.get(insp.type)
         col = lay.column(align=True)
@@ -891,32 +891,32 @@ class VIEW3D_PT_osm_inspector(PanelIcon, bpy.types.Panel):
         row = col.row(align=True)
         row.prop(insp, "object", text="", icon="DOWNARROW_HLT")
         if tdef and tdef.backing == "store" and tdef.name not in S.NOT_CREATABLE:
-            row.operator("scene.osm_model_add", text="", **ik("inspector_add", "ADD"))
-            row.operator("scene.osm_model_remove", text="", **ik("inspector_remove", "REMOVE"))
+            row.operator("scene.zonal_model_add", text="", **ik("inspector_add", "ADD"))
+            row.operator("scene.zonal_model_remove", text="", **ik("inspector_remove", "REMOVE"))
         if tdef is None or not insp.object:
             has = tdef is not None and object_names(sc, tdef.name)
             lay.label(text="Pick an object above" if has else "No objects of this type")
 
 
 class _InspectorSub:
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "OpenStudio"
-    bl_parent_id = "VIEW3D_PT_osm_inspector"
+    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
+    bl_parent_id = "VIEW3D_PT_zonal_inspector"
 
 
-class VIEW3D_PT_osm_inspector_props(_InspectorSub, bpy.types.Panel):
+class VIEW3D_PT_zonal_inspector_props(_InspectorSub, bpy.types.Panel):
     """Fields of the chosen object."""
 
     bl_label = "Properties"
-    bl_idname = "VIEW3D_PT_osm_inspector_props"
+    bl_idname = "VIEW3D_PT_zonal_inspector_props"
 
     @classmethod
     def poll(cls, context):
-        insp = context.scene.osm_inspector
+        insp = context.scene.zonal_inspector
         return S.TYPES.get(insp.type) is not None and bool(insp.object)
 
     def draw(self, context):
         sc, lay = context.scene, self.layout
-        insp = sc.osm_inspector
+        insp = sc.zonal_inspector
         tdef = S.TYPES[insp.type]
         lay.use_property_decorate = False
         lay.label(text=f"OS:{tdef.label}")
@@ -931,7 +931,7 @@ class VIEW3D_PT_osm_inspector_props(_InspectorSub, bpy.types.Panel):
             return
         item = get_item(sc, tdef.name, insp.object)
         if item is None:
-            lay.operator("scene.osm_model_add", text="Create", **ik("inspector_add", "ADD"))
+            lay.operator("scene.zonal_model_add", text="Create", **ik("inspector_add", "ADD"))
             return
         _draw_store_fields(lay, sc, tdef, item)
         if tdef.name == "Space":
@@ -940,26 +940,26 @@ class VIEW3D_PT_osm_inspector_props(_InspectorSub, bpy.types.Panel):
 
 CLASSES = (
     *schedule_ui.CLASSES,
-    OSMModelObject,
-    OSMTreeRow,
-    OSMInspectorSettings,
-    OSM_UL_inspector_tree,
-    SCENE_OT_osm_tree_refresh,
-    SCENE_OT_osm_migrate_spaces,
-    SCENE_OT_osm_model_add,
-    SCENE_OT_osm_model_remove,
-    SCENE_OT_osm_weather_browse,
-    SCENE_OT_osm_weather_reload,
-    VIEW3D_PT_osm_inspector,
-    VIEW3D_PT_osm_inspector_props,
+    ZonalModelObject,
+    ZonalTreeRow,
+    ZonalInspectorSettings,
+    ZONAL_UL_inspector_tree,
+    SCENE_OT_zonal_tree_refresh,
+    SCENE_OT_zonal_migrate_spaces,
+    SCENE_OT_zonal_model_add,
+    SCENE_OT_zonal_model_remove,
+    SCENE_OT_zonal_weather_browse,
+    SCENE_OT_zonal_weather_reload,
+    VIEW3D_PT_zonal_inspector,
+    VIEW3D_PT_zonal_inspector_props,
 )
 
 
 def register():
     for c in CLASSES:
         bpy.utils.register_class(c)
-    bpy.types.Scene.osm_model = CollectionProperty(type=OSMModelObject)
-    bpy.types.Scene.osm_inspector = PointerProperty(type=OSMInspectorSettings)
+    bpy.types.Scene.zonal_model = CollectionProperty(type=ZonalModelObject)
+    bpy.types.Scene.zonal_inspector = PointerProperty(type=ZonalInspectorSettings)
     if _on_depsgraph not in bpy.app.handlers.depsgraph_update_post:
         bpy.app.handlers.depsgraph_update_post.append(_on_depsgraph)
 
@@ -967,7 +967,7 @@ def register():
 def unregister():
     if _on_depsgraph in bpy.app.handlers.depsgraph_update_post:
         bpy.app.handlers.depsgraph_update_post.remove(_on_depsgraph)
-    del bpy.types.Scene.osm_inspector
-    del bpy.types.Scene.osm_model
+    del bpy.types.Scene.zonal_inspector
+    del bpy.types.Scene.zonal_model
     for c in reversed(CLASSES):
         bpy.utils.unregister_class(c)

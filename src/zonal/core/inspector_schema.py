@@ -2,9 +2,9 @@
 
 Two kinds of inspector types:
 * ``backing == "object"``: the "object" is a Blender mesh object; its fields are the object custom properties the
-  exporter already reads (shown through the `osm_<key>` proxies of blender_props).
-* ``backing == "store"``: the object lives in ``Scene.osm_model`` (one item per OpenStudio object); the items are
-  serialised to the scene custom property ``osmModel`` (JSON) on export and applied by `osm_builder`.
+  exporter already reads (shown through the `zonal_<key>` proxies of blender_props).
+* ``backing == "store"``: the object lives in ``Scene.zonal_model`` (one item per OpenStudio object); the items are
+  serialised to the scene custom property ``zonalModel`` (JSON) on export and applied by `osm_builder`.
 
 Field kinds: string, float, int, bool, enum, ref (name of another object, see ``ref``), autocalc (float that may be
 "hard sized"; stored as ``<key>`` + ``<key>_hard``).
@@ -577,7 +577,7 @@ SINGLETONS = {"Building": "Building", "WeatherFile": "Weather File"}
 NOT_CREATABLE = (*SINGLETONS, "Space")
 BUILDING_NAME = SINGLETONS["Building"]
 
-# Object-backed types: (custom property key, label) in display order, shown through the osm_<key> proxies
+# Object-backed types: (custom property key, label) in display order, shown through the zonal_<key> proxies
 OBJECT_FIELDS = {
     "Surface": (
         ("surfaceType", "Surface Type"),
@@ -631,7 +631,7 @@ def export_fields(type_name: str, values: dict) -> dict:
 
 
 def dumps_model(objects: list[dict]) -> str:
-    """``objects``: [{"type", "name", "values"}] -> JSON for the ``osmModel`` scene property."""
+    """``objects``: [{"type", "name", "values"}] -> JSON for the ``zonalModel`` scene property."""
     out = []
     for o in objects:
         if o["type"] not in TYPES or TYPES[o["type"]].backing != "store":

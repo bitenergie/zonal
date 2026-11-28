@@ -31,7 +31,7 @@ b = quad("Floor B", [(1, 0, 3), (1, 2, 3), (3, 2, 3), (3, 0, 3)], "B")  # faces 
 for o in (a, b):
     o["surfaceType"] = "RoofCeiling" if o is a else "Floor"
     o.select_set(True)
-bpy.ops.object.osm_match_surfaces(mode="MATCH", scope="SELECTED")
+bpy.ops.object.zonal_match_surfaces(mode="MATCH", scope="SELECTED")
 
 bpy.data.objects.remove(bpy.data.objects["Cube"])
 objs = [o for o in bpy.context.scene.objects if o.type == "MESH"]
@@ -46,6 +46,6 @@ assert len(matched) == 2 and all(matched[matched[k]] == k for k in matched)
 assert any(abs(area[k] - 2.0) < 1e-6 for k in matched)
 
 # changing the space moves the object into that collection (created when missing)
-a.osm_spaceName = "Kitchen"
+a.zonal_spaceName = "Kitchen"
 assert [c.name for c in a.users_collection] == ["Kitchen"], [c.name for c in a.users_collection]
 print("OK")

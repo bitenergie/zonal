@@ -102,7 +102,7 @@ def object_faces(ob, depsgraph, *, scale: float = 1.0, overrides: dict | None = 
 def collect_scene(context, overrides: dict[str, dict], *, scale: float = 1.0, store_json: str = "") -> GltfScene:
     """Faces of the objects named in `overrides` (see `blender_ui.default_space_overrides`) plus scene extras.
 
-    `store_json` is the Inspector store (`blender_inspector.export_json`), passed as the `osmModel` scene extra.
+    `store_json` is the Inspector store (`blender_inspector.export_json`), passed as the `zonalModel` scene extra.
     """
     scene = context.scene
     faces: list[Face] = []
@@ -113,7 +113,7 @@ def collect_scene(context, overrides: dict[str, dict], *, scale: float = 1.0, st
             if ob.type == "MESH" and ob.name in overrides:
                 faces.extend(object_faces(ob, depsgraph, scale=scale, overrides=overrides))
     extras = custom_props(scene)
-    extras.pop("osmModel", None)  # only the live Inspector store counts, never a stale scene property
+    extras.pop("zonalModel", None)  # only the live Inspector store counts, never a stale scene property
     if store_json:
-        extras["osmModel"] = store_json
+        extras["zonalModel"] = store_json
     return GltfScene(faces, extras, "Blender")

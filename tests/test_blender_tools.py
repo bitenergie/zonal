@@ -135,13 +135,13 @@ def test_separate_faces_select_errors(clean_scene):
 def test_separate_operator(clean_scene):
     bpy = clean_scene
     t = tools()
-    assert not bpy.ops.object.osm_separate_faces.poll()
+    assert not bpy.ops.object.zonal_separate_faces.poll()
     c = cube(bpy)
     select(bpy, c)
-    assert bpy.ops.object.osm_separate_faces() == {"FINISHED"}
+    assert bpy.ops.object.zonal_separate_faces() == {"FINISHED"}
     # nothing to separate any more
     select(bpy, *[o for o in bpy.data.objects][:1])
-    assert bpy.ops.object.osm_separate_faces() == {"CANCELLED"}
+    assert bpy.ops.object.zonal_separate_faces() == {"CANCELLED"}
     # edit mode branch
     inst = MagicMock()
     inst.set_surface_type = True
@@ -150,7 +150,7 @@ def test_separate_operator(clean_scene):
     ctx.selected_objects = []
     fake_bpy = MagicMock()
     with patch.object(t, "bpy", fake_bpy):
-        assert t.OBJECT_OT_osm_separate_faces.execute(inst, ctx) == {"CANCELLED"}
+        assert t.OBJECT_OT_zonal_separate_faces.execute(inst, ctx) == {"CANCELLED"}
         fake_bpy.ops.object.mode_set.assert_called_once_with(mode="OBJECT")
 
 
@@ -161,9 +161,9 @@ def test_active_draw_props(clean_scene):
     t = tools()
     ctx = MagicMock()
     ctx.workspace.tools.from_space_view3d_mode.return_value = SimpleNamespace(
-        idname="openstudio.draw_rectangle", operator_properties=lambda n: n
+        idname="zonal.draw_rectangle", operator_properties=lambda n: n
     )
-    assert t._active_draw_props(ctx) == "view3d.osm_draw_rectangle"
+    assert t._active_draw_props(ctx) == "view3d.zonal_draw_rectangle"
     ctx.workspace.tools.from_space_view3d_mode.return_value = SimpleNamespace(idname="other")
     assert t._active_draw_props(ctx) is None
     ctx.workspace.tools.from_space_view3d_mode.return_value = None
@@ -268,7 +268,7 @@ def test_draw_snap_marker():
     ):
         t._draw_snap_marker(op)
     # hover marker hidden while drawing
-    hover = MagicMock(spec=t.VIEW3D_OT_osm_draw_hover)
+    hover = MagicMock(spec=t.VIEW3D_OT_zonal_draw_hover)
     hover.snap = (Vector((0, 0, 0)), "x")
     t._drawing = True
     try:
@@ -498,12 +498,12 @@ def test_hover_watch():
     w_other = MagicMock()
     w_other.workspace.tools.from_space_view3d_mode.return_value = SimpleNamespace(idname="x")
     w_draw = MagicMock()
-    w_draw.workspace.tools.from_space_view3d_mode.return_value = SimpleNamespace(idname="openstudio.draw_rectangle")
+    w_draw.workspace.tools.from_space_view3d_mode.return_value = SimpleNamespace(idname="zonal.draw_rectangle")
     w_draw.screen.areas = [SimpleNamespace(type="OUTLINER", regions=[region]), area_nr, area]
     fake_bpy.context.window_manager.windows = [w_err, w_none, w_other, w_draw]
     with patch.object(t, "bpy", fake_bpy):
         assert t._hover_watch() == 0.3
-        fake_bpy.ops.view3d.osm_draw_hover.assert_called_once_with("INVOKE_DEFAULT")
+        fake_bpy.ops.view3d.zonal_draw_hover.assert_called_once_with("INVOKE_DEFAULT")
     # already hovering
     t._hovering = True
     with patch.object(t, "bpy", fake_bpy):
@@ -527,7 +527,7 @@ def hover_cls(t):
         (),
         {
             k: v
-            for k, v in vars(t.VIEW3D_OT_osm_draw_hover).items()
+            for k, v in vars(t.VIEW3D_OT_zonal_draw_hover).items()
             if callable(v) and not isinstance(v, classmethod) and k in ("invoke", "_stop", "modal")
         },
     )
@@ -536,7 +536,7 @@ def hover_cls(t):
 def test_hover_operator(clean_scene):
     _ = clean_scene
     t = tools()
-    H = t.VIEW3D_OT_osm_draw_hover
+    H = t.VIEW3D_OT_zonal_draw_hover
     assert H.poll(SimpleNamespace(area=None, region_data=None)) is False
     assert H.poll(SimpleNamespace(area=SimpleNamespace(type="VIEW_3D"), region_data=1)) is True
     cls = hover_cls(t)
@@ -555,7 +555,7 @@ def test_hover_operator(clean_scene):
     me.region = SimpleNamespace(width=100, height=100)
     me.state = t._HoverState()
     ctx = MagicMock()
-    ctx.workspace.tools.from_space_view3d_mode.return_value = SimpleNamespace(idname="openstudio.draw_rectangle")
+    ctx.workspace.tools.from_space_view3d_mode.return_value = SimpleNamespace(idname="zonal.draw_rectangle")
     event = SimpleNamespace(type="MOUSEMOVE", mouse_region_x=10, mouse_region_y=10)
     with (
         patch.object(t, "_active_draw_props", return_value=SimpleNamespace(snap_increment=0.5)),
@@ -612,7 +612,7 @@ def draw_surface_fake(t, **attrs):
 
 
 def rect_fake(t, **attrs):
-    R = t.VIEW3D_OT_osm_draw_rectangle
+    R = t.VIEW3D_OT_zonal_draw_rectangle
     methods = {k: vars(R)[k] for k in ("_ref", "_corners", "_size_from", "invoke", "modal", "execute", "draw")}
     cls = type(
         "DR",
@@ -656,9 +656,9 @@ def test_draw_base_basics():
     with patch.object(t, "_pick_point", return_value=("p", False)) as pp:
         assert d._pick(ctx, None) == ("p", False)
         pp.assert_called_once()
-    assert t.VIEW3D_OT_osm_draw_rectangle.poll(SimpleNamespace(area=None, region_data=None)) is False
+    assert t.VIEW3D_OT_zonal_draw_rectangle.poll(SimpleNamespace(area=None, region_data=None)) is False
     assert (
-        t.VIEW3D_OT_osm_draw_rectangle.poll(SimpleNamespace(area=SimpleNamespace(type="VIEW_3D"), region_data=1))
+        t.VIEW3D_OT_zonal_draw_rectangle.poll(SimpleNamespace(area=SimpleNamespace(type="VIEW_3D"), region_data=1))
         is True
     )
     del p
@@ -768,12 +768,12 @@ def test_create_and_finish(clean_scene):
     dl = draw_surface_fake(t, clone_to_loose=True)
     assert dl._create(ctx, sq, Vector((0, 0, 1))) == {"FINISHED"}
     new = bpy.context.view_layer.objects.active
-    assert [c.name for c in new.users_collection] == ["OpenStudio - Loose Geometry"]
+    assert [c.name for c in new.users_collection] == ["Zonal - Loose Geometry"]
     assert "surfaceType" not in new
     # auto boundary: loose rectangle, then Project Selected with automatic type
     proj = MagicMock(return_value={"FINISHED"})
     da = draw_surface_fake(t, auto_boundary=True)
-    with patch.object(t.bpy.ops, "object", SimpleNamespace(osm_project_loose=proj)):
+    with patch.object(t.bpy.ops, "object", SimpleNamespace(zonal_project_loose=proj)):
         assert da._create(ctx, sq, Vector((0, 0, 1))) == {"FINISHED"}
         proj.assert_called_once_with(scope="SELECTED", surface_type="AUTO")
         assert not getattr(da, "reports", [])
@@ -890,7 +890,7 @@ def test_workspace_tools_draw_settings():
     t = tools()
     layout = MagicMock()
     tool = MagicMock()
-    t.OSM_WT_draw_rectangle.draw_settings(MagicMock(), layout, tool)
+    t.ZONAL_WT_draw_rectangle.draw_settings(MagicMock(), layout, tool)
     assert layout.prop.call_count == 5
 
 
@@ -961,29 +961,29 @@ def test_render_mode_operator_and_msgbus(clean_scene):
     bpy = clean_scene
     t = tools()
     a = make_obj(bpy, "a", CUBE_V[:4], [[0, 1, 2, 3]], surfaceType="Wall")
-    assert bpy.ops.view3d.osm_render_mode(mode="SURFACE_TYPE") == {"FINISHED"}
+    assert bpy.ops.view3d.zonal_render_mode(mode="SURFACE_TYPE") == {"FINISHED"}
     assert t._live_mode == "SURFACE_TYPE"
     # live recolour via the message bus callback
     a["surfaceType"] = "Floor"
-    t._on_osm_prop_changed()
+    t._on_zonal_prop_changed()
     assert tuple(a.color)[:3] == pytest.approx(t.SURFACE_COLORS["Floor"])
     # shading branch
     inst = SimpleNamespace(mode="OFF")
     ctx = MagicMock()
     ctx.space_data.type = "VIEW_3D"
-    t.VIEW3D_OT_osm_render_mode.execute(inst, ctx)
+    t.VIEW3D_OT_zonal_render_mode.execute(inst, ctx)
     assert ctx.space_data.shading.color_type == "MATERIAL"
     inst.mode = "NORMAL"
-    t.VIEW3D_OT_osm_render_mode.execute(inst, ctx)
+    t.VIEW3D_OT_zonal_render_mode.execute(inst, ctx)
     assert ctx.space_data.shading.color_type == "OBJECT"
     # off: callback does nothing
     t._live_mode = "OFF"
-    t._on_osm_prop_changed()
+    t._on_zonal_prop_changed()
     for mode in ("SURFACE_TYPE", "BOUNDARY", "NORMAL", "CONSTRUCTION", "ZONE", "SPACE_TYPE", "STORY", "OFF"):
-        assert t.VIEW3D_OT_osm_render_mode.description(None, SimpleNamespace(mode=mode))
+        assert t.VIEW3D_OT_zonal_render_mode.description(None, SimpleNamespace(mode=mode))
     assert (
-        t.VIEW3D_OT_osm_render_mode.description(None, SimpleNamespace(mode="?"))
-        == t.VIEW3D_OT_osm_render_mode.bl_description
+        t.VIEW3D_OT_zonal_render_mode.description(None, SimpleNamespace(mode="?"))
+        == t.VIEW3D_OT_zonal_render_mode.bl_description
     )
     # load_post resets state
     t._live_mode = "ZONE"
@@ -1015,17 +1015,17 @@ def test_zone_per_space(clean_scene):
     a = make_obj(bpy, "a", CUBE_V[:4], [[0, 1, 2, 3]], col=col)
     loose = make_obj(bpy, "l", CUBE_V[:4], [[0, 1, 2, 3]])
     so.loose_collection(create=True).objects.link(loose)
-    bpy.data.collections["OpenStudio - Loose Geometry"].objects.link(loose) if False else None
+    bpy.data.collections["Zonal - Loose Geometry"].objects.link(loose) if False else None
     nospace = bpy.data.objects.new("empty", None)
     sc.collection.objects.link(nospace)
     item = blender_inspector.ensure_item(sc, "Space", "Office")
-    assert bpy.ops.scene.osm_zone_per_space() == {"FINISHED"}
+    assert bpy.ops.scene.zonal_zone_per_space() == {"FINISHED"}
     assert a["thermalZoneName"] == "Office" and item.thermalZone == "Office"
 
 
 def test_panels_draw(clean_scene):
     t = tools()
-    for cls in (t.VIEW3D_PT_osm_modeling, t.VIEW3D_PT_osm_render):
+    for cls in (t.VIEW3D_PT_zonal_modeling, t.VIEW3D_PT_zonal_render):
         me = SimpleNamespace(layout=MagicMock())
         cls.draw(me, MagicMock())
         assert me.layout.method_calls
@@ -1047,7 +1047,7 @@ def test_register_fallbacks(clean_scene):
 
     with patch.object(bpy.utils, "register_tool", side_effect=flaky):
         t.register()
-    assert ("openstudio.draw_rectangle", True) in calls and ("openstudio.draw_rectangle", False) in calls
+    assert ("zonal.draw_rectangle", True) in calls and ("zonal.draw_rectangle", False) in calls
     # re-register is idempotent for handlers/timers (guards already satisfied)
     assert t._geo_dirty_handler in bpy.app.handlers.depsgraph_update_post
     assert bpy.app.timers.is_registered(t._hover_watch)

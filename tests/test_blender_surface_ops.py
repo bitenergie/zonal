@@ -115,23 +115,23 @@ def test_match_full_overlap_and_unmatch(clean_scene):
     w1 = quad(bpy, "Win A", [(0.5, 0.5, 3), (1, 0.5, 3), (1, 1, 3), (0.5, 1, 3)], "A", "FixedWindow")
     w2 = quad(bpy, "Win B", [(0.5, 0.5, 3), (0.5, 1, 3), (1, 1, 3), (1, 0.5, 3)], "B", "FixedWindow")
     select(bpy, a, b, w1, w2)
-    assert bpy.ops.object.osm_match_surfaces(mode="MATCH", scope="SELECTED") == {"FINISHED"}
+    assert bpy.ops.object.zonal_match_surfaces(mode="MATCH", scope="SELECTED") == {"FINISHED"}
     assert a["outsideBoundaryCondition"] == "Surface" and a["outsideBoundaryConditionObjectName"] == "Floor B"
     assert w1["outsideBoundaryConditionObjectName"] == "Win B"
     assert len([o for o in bpy.data.objects]) == 4  # identical outlines: no split
     # unmatch with scope selection of only one side clears both
     select(bpy, a)
-    bpy.ops.object.osm_match_surfaces(mode="UNMATCH", scope="SELECTED")
+    bpy.ops.object.zonal_match_surfaces(mode="UNMATCH", scope="SELECTED")
     assert "outsideBoundaryCondition" not in a and "outsideBoundaryCondition" not in b
     assert w1.get("outsideBoundaryCondition") == "Surface"
     # unmatch an object whose partner is missing; ALL scope
     w1["outsideBoundaryConditionObjectName"] = "nope"
-    bpy.ops.object.osm_match_surfaces(mode="UNMATCH", scope="ALL")
+    bpy.ops.object.zonal_match_surfaces(mode="UNMATCH", scope="ALL")
     assert "outsideBoundaryCondition" not in w1 and "outsideBoundaryCondition" not in w2
     # unmatch with nothing selected: object not wanted
     w1["outsideBoundaryCondition"] = "Surface"
     select(bpy)
-    bpy.ops.object.osm_match_surfaces(mode="UNMATCH", scope="SELECTED")
+    bpy.ops.object.zonal_match_surfaces(mode="UNMATCH", scope="SELECTED")
     assert w1["outsideBoundaryCondition"] == "Surface"
 
 
@@ -155,7 +155,7 @@ def test_match_partial_split_with_stale_and_clone_selection(clean_scene):
     )
     c = quad(bpy, "Floor C", [(10, 0, 3), (10, 2, 3), (12, 2, 3), (12, 0, 3)], "A", "Floor")
     select(bpy, a, b, c)
-    bpy.ops.object.osm_match_surfaces(mode="MATCH", scope="SELECTED")
+    bpy.ops.object.zonal_match_surfaces(mode="MATCH", scope="SELECTED")
     objs = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     assert len(objs) == 5
     assert abs(sum(o.data.polygons[0].area for o in objs) - 8 - 4) < 1e-6  # incl. 4 for C
@@ -163,7 +163,7 @@ def test_match_partial_split_with_stale_and_clone_selection(clean_scene):
     assert len(stale) == 2
     # scope ALL with same-space pair skipped and non-wanted pair skipped
     select(bpy, c)
-    assert bpy.ops.object.osm_match_surfaces(mode="MATCH", scope="SELECTED") == {"FINISHED"}
+    assert bpy.ops.object.zonal_match_surfaces(mode="MATCH", scope="SELECTED") == {"FINISHED"}
 
 
 def test_match_unselected_clone_and_same_space(clean_scene):
@@ -172,7 +172,7 @@ def test_match_unselected_clone_and_same_space(clean_scene):
     quad(bpy, "Floor B", [(1, 0, 3), (1, 2, 3), (3, 2, 3), (3, 0, 3)], "B", "Floor")
     d = quad(bpy, "Floor A2", [(1, 0, 3), (1, 2, 3), (3, 2, 3), (3, 0, 3)], "A", "Floor")
     select(bpy)
-    bpy.ops.object.osm_match_surfaces(mode="MATCH", scope="ALL")
+    bpy.ops.object.zonal_match_surfaces(mode="MATCH", scope="ALL")
     assert a.get("outsideBoundaryCondition") == "Surface"
     del d
 
@@ -190,24 +190,24 @@ def test_to_loose_and_project(clean_scene):
     win = quad(bpy, "WinAid", [(1, 0, 1), (2, 0, 1), (2, 0, 2), (1, 0, 2)])
     off = quad(bpy, "Off", [(1, 5, 1), (2, 5, 1), (2, 5, 2), (1, 5, 2)])
     select(bpy, win, off)
-    assert bpy.ops.object.osm_to_loose() == {"FINISHED"}
+    assert bpy.ops.object.zonal_to_loose() == {"FINISHED"}
     assert so.is_loose(win) and so.is_loose(off)
     assert [c.name for c in win.users_collection] == [so.LOOSE_COLLECTION]
     # project selected: only win selected
     select(bpy, win)
-    assert bpy.ops.object.osm_project_loose(scope="SELECTED", surface_type="Door") == {"FINISHED"}
-    subs = [o for o in bpy.data.objects if o.get("osm_source")]
+    assert bpy.ops.object.zonal_project_loose(scope="SELECTED", surface_type="Door") == {"FINISHED"}
+    subs = [o for o in bpy.data.objects if o.get("zonal_source")]
     assert len(subs) == 1 and subs[0]["surfaceType"] == "Door" and subs[0]["surfaceName"] == "Wall"
     assert subs[0].users_collection[0].name == "R"  # same space as its host
     assert subs[0].modifiers  # displace
     # re-run all: replaces earlier projection; 'off' ignored, multi skipped
     select(bpy)
-    res = bpy.ops.object.osm_project_loose(scope="ALL", replace=True)
+    res = bpy.ops.object.zonal_project_loose(scope="ALL", replace=True)
     assert res == {"FINISHED"}
-    assert len([o for o in bpy.data.objects if o.get("osm_source")]) == 1
+    assert len([o for o in bpy.data.objects if o.get("zonal_source")]) == 1
     # no replace -> duplicates
-    bpy.ops.object.osm_project_loose(scope="ALL", replace=False)
-    assert len([o for o in bpy.data.objects if o.get("osm_source")]) == 2
+    bpy.ops.object.zonal_project_loose(scope="ALL", replace=False)
+    assert len([o for o in bpy.data.objects if o.get("zonal_source")]) == 2
 
 
 def test_project_loose_cancel_paths(clean_scene):
@@ -215,16 +215,16 @@ def test_project_loose_cancel_paths(clean_scene):
     from zonal.blender import surface_ops as so
 
     # nothing: poll false
-    assert not bpy.ops.object.osm_project_loose.poll()
+    assert not bpy.ops.object.zonal_project_loose.poll()
     # picked mesh, no hosts -> made 0 -> CANCELLED (warning)
     m = quad(bpy, "Aid", [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)])
     select(bpy, m)
-    assert bpy.ops.object.osm_project_loose() == {"CANCELLED"}
+    assert bpy.ops.object.zonal_project_loose() == {"CANCELLED"}
     assert so.is_loose(m)
     # execute directly with no loose collection and nothing selected
     bpy.data.objects.remove(m)
     bpy.data.collections.remove(so.loose_collection())
-    op = so.OBJECT_OT_osm_project_loose
+    op = so.OBJECT_OT_zonal_project_loose
     from unittest.mock import MagicMock
 
     inst = MagicMock()
@@ -237,7 +237,7 @@ def test_project_loose_cancel_paths(clean_scene):
 
 def test_to_loose_poll(clean_scene):
     bpy = clean_scene
-    assert not bpy.ops.object.osm_to_loose.poll()
+    assert not bpy.ops.object.zonal_to_loose.poll()
 
 
 def test_register_unregister_cycle(clean_scene):
@@ -252,7 +252,7 @@ def test_intersect_cuts_a_wall_where_a_slab_passes_through(clean_scene):
     wall = quad(bpy, "wall", [(0, 0, 0), (10, 0, 0), (10, 0, 3), (0, 0, 3)], space="A", stype="Wall")
     slab = quad(bpy, "slab", [(-1, -1, 1.5), (-1, 5, 1.5), (11, 5, 1.5), (11, -1, 1.5)], space="B", stype="Floor")
     select(bpy, wall, slab)
-    assert bpy.ops.object.osm_match_surfaces(mode="INTERSECT", scope="ALL") == {"FINISHED"}
+    assert bpy.ops.object.zonal_match_surfaces(mode="INTERSECT", scope="ALL") == {"FINISHED"}
     walls = [o for o in bpy.data.objects if o.name.startswith("wall")]
     assert len(walls) == 2
     areas = sorted(round(o.data.polygons[0].area, 6) for o in walls)
@@ -275,7 +275,7 @@ def test_intersect_skips_surfaces_with_sub_surfaces(clean_scene):
     )
     quad(bpy, "slab", [(-1, -1, 1.5), (-1, 5, 1.5), (11, 5, 1.5), (11, -1, 1.5)], space="B", stype="Floor")
     select(bpy, wall)
-    assert bpy.ops.object.osm_match_surfaces(mode="INTERSECT", scope="ALL") == {"FINISHED"}
+    assert bpy.ops.object.zonal_match_surfaces(mode="INTERSECT", scope="ALL") == {"FINISHED"}
     assert len([o for o in bpy.data.objects if o.name.startswith("wall")]) == 1
 
 

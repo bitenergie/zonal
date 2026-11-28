@@ -1,6 +1,6 @@
 """Results panel: read an EnergyPlus .sql, keyframe a variable onto surfaces / zones (imports bpy).
 
-Per matched object the custom prop `osm_result` is keyframed (a shared heatmap material reads it through an Attribute
+Per matched object the custom prop `zonal_result` is keyframed (a shared heatmap material reads it through an Attribute
 node); optional text labels are mesh objects with a Geometry Nodes group (Value to String -> String to Curves -> Fill)
 whose Value input is keyframed, so they animate and render without any handler.
 """
@@ -25,13 +25,13 @@ from ..core.results_core import ObjectInfo, SqlResults, frame_times, key_kind, k
 from .icons import PanelIcon, ik
 from .surface_ops import is_loose
 
-PROP = "osm_result"  # keyframed float custom prop on result objects
-LABEL_PROP = "osm_result_label"  # marks label objects the add-on created
-ORIG_MATS = "osm_result_orig_mats"
-GROUP_NAME = "OSM_ValueLabel"
-MOD_NAME = "OSM Value Label"
-HEATMAP_MAT = "OSM Result Heatmap"
-LABEL_MAT = "OSM Result Label"
+PROP = "zonal_result"  # keyframed float custom prop on result objects
+LABEL_PROP = "zonal_result_label"  # marks label objects the add-on created
+ORIG_MATS = "zonal_result_orig_mats"
+GROUP_NAME = "Zonal_ValueLabel"
+MOD_NAME = "Zonal Value Label"
+HEATMAP_MAT = "Zonal Result Heatmap"
+LABEL_MAT = "Zonal Result Label"
 
 _cache: dict = {"path": "", "sql": None}
 _env_items: list = []
@@ -84,7 +84,7 @@ def _env_changed(self, context):
     _refill_variables(self, context)
 
 
-class OSMResultVar(bpy.types.PropertyGroup):
+class ZonalResultVar(bpy.types.PropertyGroup):
     """`name` = EnergyPlus variable name."""
 
 
@@ -120,7 +120,7 @@ def _preset_changed(self, context):
         apply_heatmap_preset(node, self.preset)
 
 
-class OSMResultsSettings(bpy.types.PropertyGroup):
+class ZonalResultsSettings(bpy.types.PropertyGroup):
     preset: EnumProperty(
         name="Preset",
         items=[
@@ -135,7 +135,7 @@ class OSMResultsSettings(bpy.types.PropertyGroup):
     sql_path: StringProperty(name="SQL File", description="EnergyPlus eplusout.sql")
     env: EnumProperty(name="Period", items=_envs, update=_env_changed, description="Environment / run period")
     freq: EnumProperty(name="Frequency", items=_freqs, update=_env_changed, description="Reporting frequency")
-    variables: CollectionProperty(type=OSMResultVar)
+    variables: CollectionProperty(type=ZonalResultVar)
     active: IntProperty(default=0)
     key_filter: StringProperty(name="Key Filter", description="Only keys containing this text (case-insensitive)")
     only_selected: BoolProperty(
@@ -479,8 +479,8 @@ def _add_label(context, s, name: str, where: Vector, frames, values, units: str,
 # --- operators -------------------------------------------------------------------------------
 
 
-class SCENE_OT_osm_results_browse(bpy.types.Operator):
-    bl_idname = "scene.osm_results_browse"
+class SCENE_OT_zonal_results_browse(bpy.types.Operator):
+    bl_idname = "scene.zonal_results_browse"
     bl_label = "Choose SQL File"
     bl_description = "Pick an EnergyPlus eplusout.sql and load it"
 
@@ -488,24 +488,24 @@ class SCENE_OT_osm_results_browse(bpy.types.Operator):
     filter_glob: StringProperty(default="*.sql", options={"HIDDEN"})
 
     def invoke(self, context, event):
-        current = bpy.path.abspath(context.scene.osm_results.sql_path)
+        current = bpy.path.abspath(context.scene.zonal_results.sql_path)
         if current:
             self.filepath = current
         context.window_manager.fileselect_add(self)
         return {"RUNNING_MODAL"}
 
     def execute(self, context):
-        context.scene.osm_results.sql_path = self.filepath
-        return bpy.ops.scene.osm_results_load()
+        context.scene.zonal_results.sql_path = self.filepath
+        return bpy.ops.scene.zonal_results_load()
 
 
-class SCENE_OT_osm_results_load(bpy.types.Operator):
-    bl_idname = "scene.osm_results_load"
+class SCENE_OT_zonal_results_load(bpy.types.Operator):
+    bl_idname = "scene.zonal_results_load"
     bl_label = "Load Results"
     bl_description = "Open the SQL file and list its periods, frequencies and variables"
 
     def execute(self, context):
-        s = context.scene.osm_results
+        s = context.scene.zonal_results
         _cache["sql"] = None
         try:
             sql = _sql(s)
@@ -540,15 +540,15 @@ def _clear(context):
                 for m in names:
                     if m in bpy.data.materials:
                         ob.data.materials.append(bpy.data.materials[m])
-            for k in (PROP, ORIG_MATS, "osm_result_var", "osm_result_units"):
+            for k in (PROP, ORIG_MATS, "zonal_result_var", "zonal_result_units"):
                 if k in ob:
                     del ob[k]
             n += 1
     return n
 
 
-class SCENE_OT_osm_results_clear(bpy.types.Operator):
-    bl_idname = "scene.osm_results_clear"
+class SCENE_OT_zonal_results_clear(bpy.types.Operator):
+    bl_idname = "scene.zonal_results_clear"
     bl_label = "Clear"
     bl_description = "Remove result keyframes and labels, restore the original materials"
     bl_options = {"REGISTER", "UNDO"}
@@ -558,14 +558,14 @@ class SCENE_OT_osm_results_clear(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class SCENE_OT_osm_results_apply(bpy.types.Operator):
-    bl_idname = "scene.osm_results_apply"
+class SCENE_OT_zonal_results_apply(bpy.types.Operator):
+    bl_idname = "scene.zonal_results_apply"
     bl_label = "Apply Variable"
     bl_description = "Keyframe the selected variable onto the matching surfaces / zones"
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
-        s = context.scene.osm_results
+        s = context.scene.zonal_results
         if not s.variables:
             self.report({"WARNING"}, "Load an SQL file first")
             return {"CANCELLED"}
@@ -615,7 +615,7 @@ class SCENE_OT_osm_results_apply(bpy.types.Operator):
             frames = frame_times(len(vals), s.start_frame, s.frames_per_step)
             for ob in objs:
                 ob[PROP] = float(vals[0])
-                ob["osm_result_var"], ob["osm_result_units"] = var, units
+                ob["zonal_result_var"], ob["zonal_result_units"] = var, units
                 write_keys(ob, f'["{PROP}"]', frames, vals, s.interp)
                 if mat is not None and ob.type == "MESH":
                     ob[ORIG_MATS] = [m.name for m in ob.data.materials if m]
@@ -645,7 +645,7 @@ class SCENE_OT_osm_results_apply(bpy.types.Operator):
 # --- UI --------------------------------------------------------------------------------------
 
 
-class OSM_UL_results_vars(bpy.types.UIList):
+class ZONAL_UL_results_vars(bpy.types.UIList):
     def draw_item(self, context, layout, data, item, icon, active_data, active_prop, index):
         row = layout.row(align=True)
         row.label(text=item.name)
@@ -656,34 +656,34 @@ class OSM_UL_results_vars(bpy.types.UIList):
 class _ResultsSub:
     """Sub-panel of Results: only shown once a result file is loaded."""
 
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "OpenStudio"
-    bl_parent_id = "VIEW3D_PT_osm_results"
+    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
+    bl_parent_id = "VIEW3D_PT_zonal_results"
 
     @classmethod
     def poll(cls, context):
-        return bool(context.scene.osm_results.variables)
+        return bool(context.scene.zonal_results.variables)
 
     def _begin(self, context):
         self.layout.use_property_split = True
         self.layout.use_property_decorate = False
-        return context.scene.osm_results
+        return context.scene.zonal_results
 
 
-class VIEW3D_PT_osm_results(PanelIcon, bpy.types.Panel):
-    osm_icon = "panel_results"
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "OpenStudio"
+class VIEW3D_PT_zonal_results(PanelIcon, bpy.types.Panel):
+    zonal_icon = "panel_results"
+    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_label = "Results"
-    bl_idname = "VIEW3D_PT_osm_results"
+    bl_idname = "VIEW3D_PT_zonal_results"
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
-        s, lay = context.scene.osm_results, self.layout
+        s, lay = context.scene.zonal_results, self.layout
         lay.use_property_split = True
         lay.use_property_decorate = False
         row = lay.row(align=True)
         row.prop(s, "sql_path", text="")
-        row.operator("scene.osm_results_browse", text="", icon="FILEBROWSER")
-        row.operator("scene.osm_results_load", text="", icon="FILE_REFRESH")
+        row.operator("scene.zonal_results_browse", text="", icon="FILEBROWSER")
+        row.operator("scene.zonal_results_load", text="", icon="FILE_REFRESH")
         if s.status:
             lay.label(text=s.status)
         if not s.variables:
@@ -691,23 +691,23 @@ class VIEW3D_PT_osm_results(PanelIcon, bpy.types.Panel):
         col = lay.column(align=True)
         col.prop(s, "env")
         col.prop(s, "freq")
-        lay.template_list("OSM_UL_results_vars", "", s, "variables", s, "active", rows=6)
+        lay.template_list("ZONAL_UL_results_vars", "", s, "variables", s, "active", rows=6)
         col = lay.column(align=True)
         col.prop(s, "key_filter")
         col.prop(s, "only_selected")
         row = lay.row(align=True)
         row.scale_y = 1.3
-        row.operator("scene.osm_results_apply", **ik("results_apply", "PLAY"))
-        row.operator("scene.osm_results_clear", **ik("results_clear", "X"))
+        row.operator("scene.zonal_results_apply", **ik("results_apply", "PLAY"))
+        row.operator("scene.zonal_results_clear", **ik("results_clear", "X"))
 
 
-class VIEW3D_PT_osm_results_heatmap(_ResultsSub, bpy.types.Panel):
+class VIEW3D_PT_zonal_results_heatmap(_ResultsSub, bpy.types.Panel):
     bl_label = "Heatmap"
-    bl_idname = "VIEW3D_PT_osm_results_heatmap"
+    bl_idname = "VIEW3D_PT_zonal_results_heatmap"
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw_header(self, context):
-        self.layout.prop(context.scene.osm_results, "heatmap", text="")
+        self.layout.prop(context.scene.zonal_results, "heatmap", text="")
 
     def draw(self, context):
         s = self._begin(context)
@@ -728,13 +728,13 @@ class VIEW3D_PT_osm_results_heatmap(_ResultsSub, bpy.types.Panel):
             box.label(text="Apply results to edit the color ramp", icon="INFO")
 
 
-class VIEW3D_PT_osm_results_labels(_ResultsSub, bpy.types.Panel):
+class VIEW3D_PT_zonal_results_labels(_ResultsSub, bpy.types.Panel):
     bl_label = "Labels"
-    bl_idname = "VIEW3D_PT_osm_results_labels"
+    bl_idname = "VIEW3D_PT_zonal_results_labels"
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw_header(self, context):
-        self.layout.prop(context.scene.osm_results, "labels", text="")
+        self.layout.prop(context.scene.zonal_results, "labels", text="")
 
     def draw(self, context):
         s = self._begin(context)
@@ -746,9 +746,9 @@ class VIEW3D_PT_osm_results_labels(_ResultsSub, bpy.types.Panel):
         col.prop(s, "label_offset")
 
 
-class VIEW3D_PT_osm_results_animation(_ResultsSub, bpy.types.Panel):
+class VIEW3D_PT_zonal_results_animation(_ResultsSub, bpy.types.Panel):
     bl_label = "Animation"
-    bl_idname = "VIEW3D_PT_osm_results_animation"
+    bl_idname = "VIEW3D_PT_zonal_results_animation"
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
@@ -762,28 +762,28 @@ class VIEW3D_PT_osm_results_animation(_ResultsSub, bpy.types.Panel):
 
 
 CLASSES_TO_REGISTER = (
-    OSMResultVar,
-    OSMResultsSettings,
-    SCENE_OT_osm_results_browse,
-    SCENE_OT_osm_results_load,
-    SCENE_OT_osm_results_apply,
-    SCENE_OT_osm_results_clear,
-    OSM_UL_results_vars,
-    VIEW3D_PT_osm_results,
-    VIEW3D_PT_osm_results_heatmap,
-    VIEW3D_PT_osm_results_labels,
-    VIEW3D_PT_osm_results_animation,
+    ZonalResultVar,
+    ZonalResultsSettings,
+    SCENE_OT_zonal_results_browse,
+    SCENE_OT_zonal_results_load,
+    SCENE_OT_zonal_results_apply,
+    SCENE_OT_zonal_results_clear,
+    ZONAL_UL_results_vars,
+    VIEW3D_PT_zonal_results,
+    VIEW3D_PT_zonal_results_heatmap,
+    VIEW3D_PT_zonal_results_labels,
+    VIEW3D_PT_zonal_results_animation,
 )
 
 
 def register():
     for c in CLASSES_TO_REGISTER:
         bpy.utils.register_class(c)
-    bpy.types.Scene.osm_results = PointerProperty(type=OSMResultsSettings)
+    bpy.types.Scene.zonal_results = PointerProperty(type=ZonalResultsSettings)
 
 
 def unregister():
-    del bpy.types.Scene.osm_results
+    del bpy.types.Scene.zonal_results
     for c in reversed(CLASSES_TO_REGISTER):
         bpy.utils.unregister_class(c)
     _cache.update(path="", sql=None)

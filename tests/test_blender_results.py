@@ -7,8 +7,8 @@ from unittest.mock import MagicMock
 import pytest
 from mathutils import Vector
 
-SAMPLE = os.environ.get("OSM_SAMPLE_SQL", "")
-needs_sql = pytest.mark.skipif(not os.path.exists(SAMPLE), reason="sample eplusout.sql not available (OSM_SAMPLE_SQL)")
+SAMPLE = os.environ.get("ZONAL_SAMPLE_SQL", "")
+needs_sql = pytest.mark.skipif(not os.path.exists(SAMPLE), reason="sample eplusout.sql not available (ZONAL_SAMPLE_SQL)")
 
 
 @pytest.fixture
@@ -58,7 +58,7 @@ def test_enum_helpers(br):
 
 
 def test_refill_variables(br, clean_scene):
-    s = clean_scene.context.scene.osm_results
+    s = clean_scene.context.scene.zonal_results
     br._cache["sql"] = None
     br._refill_variables(s)
     assert len(s.variables) == 0
@@ -91,15 +91,15 @@ def test_materials_and_group(br, clean_scene):
 def test_write_keys_and_fcurves(br, clean_scene):
     bpy = clean_scene
     ob = _plane(bpy, "A")
-    ob["osm_result"] = 1.0
+    ob["zonal_result"] = 1.0
     assert list(br._fcurves(ob)) == []
-    br.write_keys(ob, '["osm_result"]', [1, 2, 3], [1.0, 2.0, 3.0], "LINEAR")
-    fc = br._find_fcurve(ob, '["osm_result"]')
+    br.write_keys(ob, '["zonal_result"]', [1, 2, 3], [1.0, 2.0, 3.0], "LINEAR")
+    fc = br._find_fcurve(ob, '["zonal_result"]')
     assert len(fc.keyframe_points) == 3
-    br.write_keys(ob, '["osm_result"]', [1, 2], [5.0, 6.0], "CONSTANT")  # replaces
-    assert len(br._find_fcurve(ob, '["osm_result"]').keyframe_points) == 2
-    br._remove_fcurve(ob, '["osm_result"]')
-    assert br._find_fcurve(ob, '["osm_result"]') is None
+    br.write_keys(ob, '["zonal_result"]', [1, 2], [5.0, 6.0], "CONSTANT")  # replaces
+    assert len(br._find_fcurve(ob, '["zonal_result"]').keyframe_points) == 2
+    br._remove_fcurve(ob, '["zonal_result"]')
+    assert br._find_fcurve(ob, '["zonal_result"]') is None
     br._remove_fcurve(ob, '["nope"]')  # no-op
 
 
@@ -210,7 +210,7 @@ def test_free_spot_sideways_and_nonrect(br, clean_scene):
 
 def test_add_label_both_rotations(br, clean_scene):
     bpy = clean_scene
-    s = bpy.context.scene.osm_results
+    s = bpy.context.scene.zonal_results
     ctx = _fake_ctx(bpy)
     ob1 = br._add_label(ctx, s, "n1", Vector((1, 2, 3)), [1, 2], [1.0, 2.0], "C")
     assert br.LABEL_PROP in ob1 and ob1.rotation_euler[0] > 1.0
@@ -231,11 +231,11 @@ def test_clear(br, clean_scene):
     a.data.materials.append(br.heatmap_material(0, 1))
     b = _plane(bpy, "B")  # object with PROP, no ORIG_MATS
     b[br.PROP] = 2.0
-    br._add_label(_fake_ctx(bpy), bpy.context.scene.osm_results, "l", Vector(), [1, 2], [1.0, 2.0], "")
+    br._add_label(_fake_ctx(bpy), bpy.context.scene.zonal_results, "l", Vector(), [1, 2], [1.0, 2.0], "")
     assert br._clear(None) == 3
     assert br.PROP not in a and [m.name for m in a.data.materials] == ["orig"]
     assert br._clear(None) == 0
-    assert bpy.ops.scene.osm_results_clear() == {"FINISHED"}
+    assert bpy.ops.scene.zonal_results_clear() == {"FINISHED"}
 
 
 # --- operators without SQL -------------------------------------------------------------------
@@ -243,22 +243,22 @@ def test_clear(br, clean_scene):
 
 def test_load_failure_and_apply_without_vars(br, clean_scene, tmp_path):
     bpy = clean_scene
-    s = bpy.context.scene.osm_results
-    assert bpy.ops.scene.osm_results_apply() == {"CANCELLED"}
+    s = bpy.context.scene.zonal_results
+    assert bpy.ops.scene.zonal_results_apply() == {"CANCELLED"}
     s.sql_path = str(tmp_path / "missing.sql")
     with pytest.raises(RuntimeError):  # ERROR reports raise through bpy.ops
-        bpy.ops.scene.osm_results_load()
+        bpy.ops.scene.zonal_results_load()
     assert s.status
 
 
 def test_browse_operator(br, clean_scene):
     bpy = clean_scene
-    op = br.SCENE_OT_osm_results_browse
+    op = br.SCENE_OT_zonal_results_browse
     wm = MagicMock()
     fake = SimpleNamespace(filepath="")
     ctx = SimpleNamespace(scene=bpy.context.scene, window_manager=wm)
     assert op.invoke(fake, ctx, None) == {"RUNNING_MODAL"}  # empty path
-    bpy.context.scene.osm_results.sql_path = "//x.sql"
+    bpy.context.scene.zonal_results.sql_path = "//x.sql"
     assert op.invoke(fake, ctx, None) == {"RUNNING_MODAL"}
     assert fake.filepath.endswith("x.sql")
     wm.fileselect_add.assert_called()
@@ -269,7 +269,7 @@ def test_browse_operator(br, clean_scene):
 def test_apply_with_mocked_sql(br, clean_scene):
     """Drives apply() through every branch using a fake SqlResults."""
     bpy = clean_scene
-    s = bpy.context.scene.osm_results
+    s = bpy.context.scene.zonal_results
     _plane(bpy, "Cube", loc=(0, 0, 0))
     _plane(bpy, "Cube 1", loc=(2, 0, 0), rot=(1.5707963, 0, 0))
     win = _plane(bpy, "Win", loc=(2, 0, 0), size=0.2, rot=(1.5707963, 0, 0))
@@ -296,28 +296,28 @@ def test_apply_with_mocked_sql(br, clean_scene):
     s.active = 0
     s.stride = 2
     s.manual_range, s.range_min, s.range_max = True, 0.0, 10.0
-    assert bpy.ops.scene.osm_results_apply() == {"FINISHED"}, s.status
+    assert bpy.ops.scene.zonal_results_apply() == {"FINISHED"}, s.status
     assert "Surface Inside Face Temperature" in s.status
     assert bpy.data.objects["Cube 1"].data.materials[0].name == br.HEATMAP_MAT
     # zone variable, no heatmap, no set_range
     s.active, s.heatmap, s.set_range, s.manual_range, s.stride = 1, False, False, False, 1
-    assert bpy.ops.scene.osm_results_apply() == {"FINISHED"}
+    assert bpy.ops.scene.zonal_results_apply() == {"FINISHED"}
     # meter, labels off, only selected
     s.active, s.labels, s.only_selected = 2, False, False
-    assert bpy.ops.scene.osm_results_apply() == {"FINISHED"}
+    assert bpy.ops.scene.zonal_results_apply() == {"FINISHED"}
     s.labels = True
-    assert bpy.ops.scene.osm_results_apply() == {"FINISHED"}  # kind other -> one label at building centre
+    assert bpy.ops.scene.zonal_results_apply() == {"FINISHED"}  # kind other -> one label at building centre
     # key filter removing everything / no match
     s.key_filter = "zzz"
-    assert bpy.ops.scene.osm_results_apply() == {"CANCELLED"}
+    assert bpy.ops.scene.zonal_results_apply() == {"CANCELLED"}
     # sql error
     fake.keys.side_effect = RuntimeError("boom")
     with pytest.raises(RuntimeError):
-        bpy.ops.scene.osm_results_apply()
+        bpy.ops.scene.zonal_results_apply()
     # surface var with no matching objects
     fake.keys.side_effect = lambda e, f, v: ["UNMATCHED"]
     s.key_filter, s.active = "", 0
-    assert bpy.ops.scene.osm_results_apply() == {"CANCELLED"}
+    assert bpy.ops.scene.zonal_results_apply() == {"CANCELLED"}
     br._cache.update(path="", sql=None)
 
 
@@ -330,20 +330,20 @@ def test_real_sql_load_and_apply(br, clean_scene):
     bpy = clean_scene
     for i, name in enumerate(("Cube", "Cube 1")):
         _plane(bpy, name, loc=(i * 2, 0, 0))
-    s = bpy.context.scene.osm_results
+    s = bpy.context.scene.zonal_results
     s.sql_path = SAMPLE
-    assert bpy.ops.scene.osm_results_load() == {"FINISHED"}, s.status
+    assert bpy.ops.scene.zonal_results_load() == {"FINISHED"}, s.status
     names = [v.name for v in s.variables]
     assert "Zone Air Temperature" in names
     s.active = names.index("Zone Air Temperature")
     s.stride = 100
-    assert bpy.ops.scene.osm_results_apply() == {"FINISHED"}, s.status
+    assert bpy.ops.scene.zonal_results_apply() == {"FINISHED"}, s.status
     # same path: cached sql reused
     assert br._sql(s) is br._cache["sql"]
     s.env = s.env  # triggers update callbacks
-    assert bpy.ops.scene.osm_results_clear() == {"FINISHED"}
+    assert bpy.ops.scene.zonal_results_clear() == {"FINISHED"}
     # browse execute path loads the file
-    assert br.SCENE_OT_osm_results_browse.execute(SimpleNamespace(filepath=SAMPLE), bpy.context) == {"FINISHED"}
+    assert br.SCENE_OT_zonal_results_browse.execute(SimpleNamespace(filepath=SAMPLE), bpy.context) == {"FINISHED"}
 
 
 # --- UI --------------------------------------------------------------------------------------
@@ -351,9 +351,9 @@ def test_real_sql_load_and_apply(br, clean_scene):
 
 def test_panel_and_list_draw(br, clean_scene):
     bpy = clean_scene
-    s = bpy.context.scene.osm_results
+    s = bpy.context.scene.zonal_results
     ctx = SimpleNamespace(scene=bpy.context.scene)
-    panel = br.VIEW3D_PT_osm_results
+    panel = br.VIEW3D_PT_zonal_results
     fake = SimpleNamespace(layout=MagicMock())
     panel.draw(fake, ctx)  # no variables
     s.status = "hello"
@@ -367,5 +367,5 @@ def test_panel_and_list_draw(br, clean_scene):
     for name in ("Surface Inside Face Temperature", "Electricity:Facility"):
         item = SimpleNamespace(name=name)
         layout = MagicMock()
-        br.OSM_UL_results_vars.draw_item(None, ctx, layout, None, item, 0, None, None, 0)
+        br.ZONAL_UL_results_vars.draw_item(None, ctx, layout, None, item, 0, None, None, 0)
         assert layout.row.return_value.label.call_count == 2

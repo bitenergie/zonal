@@ -137,7 +137,7 @@ def test_site_follows_weather_fields():
 
     fields = {"city": "Bern", "latitude": 46.9, "longitude": 7.4, "timeZone": 1.0, "elevation": 540.0}
     store = json.dumps({"objects": [{"type": "WeatherFile", "name": "w", "fields": fields}]})
-    m, _ = build_model(GltfScene([_face("W", WALL)], {"osmModel": store}, "t"), BuildOptions())
+    m, _ = build_model(GltfScene([_face("W", WALL)], {"zonalModel": store}, "t"), BuildOptions())
     site = m.getSite()
     assert (site.nameString(), site.latitude(), site.longitude(), site.timeZone(), site.elevation()) == (
         "Bern",

@@ -102,11 +102,11 @@ def test_prefs_draw(clean_scene):
     class Fake:
         layout = L()
 
-    ui.OSMPreferences.draw(Fake, None)
+    ui.ZonalPreferences.draw(Fake, None)
     assert len(Fake.layout.calls) == 19
     ui._status = (False, "bad")
     Fake.layout = L()
-    ui.OSMPreferences.draw(Fake, None)
+    ui.ZonalPreferences.draw(Fake, None)
     assert Fake.layout.calls[-1][1]["icon"] == "ERROR"
     ui._status = None
 
@@ -187,7 +187,7 @@ def test_export_osm_gbxml_and_import(clean_scene, tmp_path):
     box["thermalZoneName"] = "Zone 1"
     win = _window(bpy)
     bpy.context.scene["northAxis"] = 20.0
-    bpy.context.scene.osm_template_path = ""
+    bpy.context.scene.zonal_template_path = ""
 
     # modifier muting path: displace is visible during export_gltf and restored afterwards
     ui.sync_subsurface_displace(win)
@@ -195,7 +195,7 @@ def test_export_osm_gbxml_and_import(clean_scene, tmp_path):
     assert bpy.ops.export_scene.openstudio_osm(filepath=str(out), match_surfaces=True) == {"FINISHED"}
     assert out.exists() and not out.with_suffix(".glb").exists()  # direct export: no intermediate glTF
     assert win.modifiers[ui.DISPLACE_NAME].show_viewport
-    assert "osmModel" not in bpy.context.scene
+    assert "zonalModel" not in bpy.context.scene
 
     xml = tmp_path / "m.xml"
     assert bpy.ops.export_scene.openstudio_gbxml(filepath=str(xml), apply_unit_scale=False) == {"FINISHED"}
@@ -229,13 +229,13 @@ def test_export_with_store_and_template(clean_scene, tmp_path):
     insp.export_json = lambda scene: '{"Building": {}}'
     try:
         tpl = __import__("pathlib").Path(ui_mod.__file__).parent / "templates" / "MinimalTemplate.osm"
-        bpy.context.scene.osm_template_path = str(tpl)
+        bpy.context.scene.zonal_template_path = str(tpl)
         out = tmp_path / "t.osm"
         res = bpy.ops.export_scene.openstudio_osm(filepath=str(out))
         assert res == {"FINISHED"}
     finally:
         insp.export_json = orig
-        bpy.context.scene.osm_template_path = ""
+        bpy.context.scene.zonal_template_path = ""
 
 
 def test_export_errors(clean_scene, tmp_path):
@@ -317,20 +317,20 @@ def test_set_prop_init_props_and_menus(clean_scene):
     box = _room(bpy)
     for o in bpy.context.view_layer.objects:
         o.select_set(o is box)
-    assert bpy.ops.object.osm_set_prop(key="spaceName", value="X") == {"FINISHED"}
+    assert bpy.ops.object.zonal_set_prop(key="spaceName", value="X") == {"FINISHED"}
     assert box.users_collection[0].name == "X"
     # no selection: falls back to the active object
     for o in bpy.context.view_layer.objects:
         o.select_set(False)
-    bpy.ops.object.osm_set_prop(key="k", value="v")
+    bpy.ops.object.zonal_set_prop(key="k", value="v")
     assert box["k"] == "v"
     # active empty is skipped
     bpy.ops.object.empty_add()
-    bpy.ops.object.osm_set_prop(key="k2", value="v")
+    bpy.ops.object.zonal_set_prop(key="k2", value="v")
     assert "k2" not in bpy.context.object
 
     assert "northAxis" not in bpy.context.scene
-    assert bpy.ops.scene.osm_init_props() == {"FINISHED"}
+    assert bpy.ops.scene.zonal_init_props() == {"FINISHED"}
     assert bpy.context.scene["northAxis"] == 0.0
 
     class L:
@@ -355,9 +355,9 @@ def test_panels(clean_scene):
     class Ctx:
         object = None
 
-    assert not ui.OBJECT_PT_openstudio.poll(Ctx)
+    assert not ui.OBJECT_PT_zonal.poll(Ctx)
     Ctx.object = _room(bpy)
-    assert ui.OBJECT_PT_openstudio.poll(Ctx)
+    assert ui.OBJECT_PT_zonal.poll(Ctx)
 
     drawn = []
     from zonal.blender import props
@@ -369,7 +369,7 @@ def test_panels(clean_scene):
         class P:
             layout = None
 
-        ui.OBJECT_PT_openstudio.draw(P, Ctx)
+        ui.OBJECT_PT_zonal.draw(P, Ctx)
     finally:
         props.draw_object_fields = orig
     assert drawn
@@ -406,8 +406,8 @@ def test_panels(clean_scene):
         scene = bpy.context.scene
 
     p = type("P", (), {"layout": Sub()})
-    ui.SCENE_PT_openstudio.draw(p, SC)
-    for op in ("export_scene.openstudio_osm", "import_scene.openstudio_osm", "scene.osm_open_in_app"):
+    ui.SCENE_PT_zonal.draw(p, SC)
+    for op in ("export_scene.openstudio_osm", "import_scene.openstudio_osm", "scene.zonal_open_in_app"):
         assert op in p.layout.log
 
 
@@ -471,7 +471,7 @@ def test_icons(clean_scene, monkeypatch):
             Lay.kw = kw
 
     class PI(ic.PanelIcon):
-        osm_icon = names[0]
+        zonal_icon = names[0]
         layout = Lay()
 
     PI().draw_header(None)
@@ -528,7 +528,7 @@ def test_warning_report_and_preferences(clean_scene, monkeypatch):
     prefs.unit_system = "SI"
     ui._on_unit_system(prefs, bpy.context)
     assert bpy.context.scene.unit_settings.system == "METRIC"
-    assert bpy.ops.scene.osm_show_warnings.poll()
+    assert bpy.ops.scene.zonal_show_warnings.poll()
     prefs.disable_user_scripts = True
     with pytest.raises(RuntimeError, match="disabled"):
-        bpy.ops.scene.osm_run_script()
+        bpy.ops.scene.zonal_run_script()

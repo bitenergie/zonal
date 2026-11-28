@@ -46,7 +46,7 @@ def _val(v: str) -> str:
     return "" if v == ANY else v
 
 
-class OSMSearchHit(bpy.types.PropertyGroup):
+class ZonalSearchHit(bpy.types.PropertyGroup):
     name: StringProperty()
 
 
@@ -64,14 +64,14 @@ def _hit_picked(self, context):
     context.view_layer.objects.active = ob
 
 
-class OSM_UL_search_hits(bpy.types.UIList):
+class ZONAL_UL_search_hits(bpy.types.UIList):
     def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
         ob = context.scene.objects.get(item.name)
         layout.label(text=item.name, icon="MESH_DATA" if ob is None or ob.visible_get() else "HIDE_ON")
 
 
-class OSMSearchSettings(bpy.types.PropertyGroup):
-    hits: CollectionProperty(type=OSMSearchHit)
+class ZonalSearchSettings(bpy.types.PropertyGroup):
+    hits: CollectionProperty(type=ZonalSearchHit)
     hit_index: IntProperty(default=-1, update=_hit_picked, options={"HIDDEN", "SKIP_SAVE"})
     cls: EnumProperty(name="Class", items=_items(CLASSES), description="Kind of OpenStudio object to look for")
     name: StringProperty(name="Name", description="Case-insensitive part of the object name")
@@ -147,7 +147,7 @@ def _facts(ob, poly, north: float) -> dict:
     }
 
 
-def criteria_from(s: OSMSearchSettings) -> SearchCriteria:
+def criteria_from(s: ZonalSearchSettings) -> SearchCriteria:
     return SearchCriteria(
         cls=_val(s.cls),
         name=s.name.strip(),
@@ -173,7 +173,7 @@ def _story_of(scene, ob) -> str:
     """Building story of the object's space: the Inspector store wins over the per-object custom property."""
     from .inspector import get_item
 
-    item = get_item(scene, "Space", _space_of(ob)) if hasattr(scene, "osm_model") else None
+    item = get_item(scene, "Space", _space_of(ob)) if hasattr(scene, "zonal_model") else None
     story = getattr(item, "buildingStory", "") if item is not None else ""
     if story:
         return story
@@ -205,7 +205,7 @@ class _SearchBase:
         raise NotImplementedError
 
     def execute(self, context):
-        s = context.scene.osm_search
+        s = context.scene.zonal_search
         found = find_objects(context.scene, criteria_from(s), self.candidates(context))
         for ob in context.view_layer.objects:
             if ob.select_get():
@@ -235,8 +235,8 @@ class _SearchBase:
         return {"FINISHED"}
 
 
-class OBJECT_OT_osm_search_model(_SearchBase, bpy.types.Operator):
-    bl_idname = "object.osm_search_model"
+class OBJECT_OT_zonal_search_model(_SearchBase, bpy.types.Operator):
+    bl_idname = "object.zonal_search_model"
     bl_label = "Search Entire Model"
     bl_description = "Select every object with a face matching the search"
 
@@ -244,8 +244,8 @@ class OBJECT_OT_osm_search_model(_SearchBase, bpy.types.Operator):
         return list(context.scene.objects)
 
 
-class OBJECT_OT_osm_search_selection(_SearchBase, bpy.types.Operator):
-    bl_idname = "object.osm_search_selection"
+class OBJECT_OT_zonal_search_selection(_SearchBase, bpy.types.Operator):
+    bl_idname = "object.zonal_search_selection"
     bl_label = "Search Selection"
     bl_description = "Narrow the current selection to objects with a face matching the search"
 
@@ -253,14 +253,14 @@ class OBJECT_OT_osm_search_selection(_SearchBase, bpy.types.Operator):
         return list(context.selected_objects)
 
 
-class OBJECT_OT_osm_search_unhide(bpy.types.Operator):
-    bl_idname = "object.osm_search_unhide"
+class OBJECT_OT_zonal_search_unhide(bpy.types.Operator):
+    bl_idname = "object.zonal_search_unhide"
     bl_label = "Unhide All"
     bl_description = "Show the objects hidden by a search with 'Hide Everything Else'"
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
-        s = context.scene.osm_search
+        s = context.scene.zonal_search
         n = 0
         for name in s.hidden.splitlines():
             ob = context.scene.objects.get(name)
@@ -272,8 +272,8 @@ class OBJECT_OT_osm_search_unhide(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class OBJECT_OT_osm_search_view_layer(bpy.types.Operator):
-    bl_idname = "object.osm_search_view_layer"
+class OBJECT_OT_zonal_search_view_layer(bpy.types.Operator):
+    bl_idname = "object.zonal_search_view_layer"
     bl_label = "View Layer From Result"
     bl_description = "Create a view layer that shows only the objects found by the last search"
     bl_options = {"REGISTER", "UNDO"}
@@ -285,7 +285,7 @@ class OBJECT_OT_osm_search_view_layer(bpy.types.Operator):
 
     def execute(self, context):
         scene = context.scene
-        names = set(scene.osm_search.report.splitlines())
+        names = set(scene.zonal_search.report.splitlines())
         if not names:
             self.report({"WARNING"}, "Run a search first")
             return {"CANCELLED"}
@@ -300,8 +300,8 @@ class OBJECT_OT_osm_search_view_layer(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class OBJECT_OT_osm_search_report(bpy.types.Operator):
-    bl_idname = "object.osm_search_report"
+class OBJECT_OT_zonal_search_report(bpy.types.Operator):
+    bl_idname = "object.zonal_search_report"
     bl_label = "Last Report"
     bl_description = "List the objects found by the last search"
 
@@ -312,7 +312,7 @@ class OBJECT_OT_osm_search_report(bpy.types.Operator):
         return context.window_manager.invoke_props_dialog(self, width=300)
 
     def draw(self, context):
-        s = context.scene.osm_search
+        s = context.scene.zonal_search
         names = s.report.splitlines()
         col = self.layout.column(align=True)
         col.label(text=f"{len(names)} object(s) found" if s.count >= 0 else "No search run yet")
@@ -322,34 +322,34 @@ class OBJECT_OT_osm_search_report(bpy.types.Operator):
             col.label(text=f"… {len(names) - 40} more")
 
 
-class VIEW3D_PT_osm_search(PanelIcon, bpy.types.Panel):
-    osm_icon = "panel_search"
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "OpenStudio"
+class VIEW3D_PT_zonal_search(PanelIcon, bpy.types.Panel):
+    zonal_icon = "panel_search"
+    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_label = "Surface Search"
-    bl_idname = "VIEW3D_PT_osm_search"
+    bl_idname = "VIEW3D_PT_zonal_search"
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
-        s = context.scene.osm_search
+        s = context.scene.zonal_search
         col = split_column(self.layout)
         for prop in ("cls", "type", "construction", "story"):
             field(col, s, prop)
 
 
 class _SearchSub:
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "OpenStudio"
-    bl_parent_id = "VIEW3D_PT_osm_search"
+    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
+    bl_parent_id = "VIEW3D_PT_zonal_search"
     bl_options = {"DEFAULT_CLOSED"}
 
     def _begin(self, context):
         self.layout.use_property_split = False
         self.layout.use_property_decorate = False
-        return context.scene.osm_search
+        return context.scene.zonal_search
 
 
-class VIEW3D_PT_osm_search_boundary(_SearchSub, bpy.types.Panel):
+class VIEW3D_PT_zonal_search_boundary(_SearchSub, bpy.types.Panel):
     bl_label = "Boundary"
-    bl_idname = "VIEW3D_PT_osm_search_boundary"
+    bl_idname = "VIEW3D_PT_zonal_search_boundary"
 
     def draw(self, context):
         s = self._begin(context)
@@ -360,9 +360,9 @@ class VIEW3D_PT_osm_search_boundary(_SearchSub, bpy.types.Panel):
         field(col, s, "wind")
 
 
-class VIEW3D_PT_osm_search_orientation(_SearchSub, bpy.types.Panel):
+class VIEW3D_PT_zonal_search_orientation(_SearchSub, bpy.types.Panel):
     bl_label = "Orientation"
-    bl_idname = "VIEW3D_PT_osm_search_orientation"
+    bl_idname = "VIEW3D_PT_zonal_search_orientation"
 
     def draw(self, context):
         s = self._begin(context)
@@ -373,9 +373,9 @@ class VIEW3D_PT_osm_search_orientation(_SearchSub, bpy.types.Panel):
         col.prop(s, "exclude_horizontal")
 
 
-class VIEW3D_PT_osm_search_geometry(_SearchSub, bpy.types.Panel):
+class VIEW3D_PT_zonal_search_geometry(_SearchSub, bpy.types.Panel):
     bl_label = "Geometry"
-    bl_idname = "VIEW3D_PT_osm_search_geometry"
+    bl_idname = "VIEW3D_PT_zonal_search_geometry"
 
     def draw(self, context):
         s = self._begin(context)
@@ -388,9 +388,9 @@ class VIEW3D_PT_osm_search_geometry(_SearchSub, bpy.types.Panel):
         sub.prop(s, "min_vertices", text="")
 
 
-class VIEW3D_PT_osm_search_options(_SearchSub, bpy.types.Panel):
+class VIEW3D_PT_zonal_search_options(_SearchSub, bpy.types.Panel):
     bl_label = "Options"
-    bl_idname = "VIEW3D_PT_osm_search_options"
+    bl_idname = "VIEW3D_PT_zonal_search_options"
 
     def draw(self, context):
         s = self._begin(context)
@@ -400,55 +400,55 @@ class VIEW3D_PT_osm_search_options(_SearchSub, bpy.types.Panel):
         col.prop(s, "hide_others")
 
 
-class VIEW3D_PT_osm_search_run(_SearchSub, bpy.types.Panel):
+class VIEW3D_PT_zonal_search_run(_SearchSub, bpy.types.Panel):
     """Headerless last section: search buttons in one row, view helpers, result list."""
 
     bl_label = "Search"
-    bl_idname = "VIEW3D_PT_osm_search_run"
+    bl_idname = "VIEW3D_PT_zonal_search_run"
     bl_options = {"HIDE_HEADER"}
 
     def draw(self, context):
         s, lay = self._begin(context), self.layout
         row = lay.row(align=True)
         row.scale_y = PRIMARY_SCALE
-        row.operator("object.osm_search_model", text="Model", **ik("search_model", "VIEWZOOM"))
-        row.operator("object.osm_search_selection", text="Selection", **ik("search_selection", "RESTRICT_SELECT_OFF"))
+        row.operator("object.zonal_search_model", text="Model", **ik("search_model", "VIEWZOOM"))
+        row.operator("object.zonal_search_selection", text="Selection", **ik("search_selection", "RESTRICT_SELECT_OFF"))
         row = lay.row(align=True)
-        row.operator("object.osm_search_unhide", **ik("search_unhide", "HIDE_OFF"))
-        row.operator("object.osm_search_view_layer", text="View Layer", **ik("search_view_layer", "RENDERLAYERS"))
+        row.operator("object.zonal_search_unhide", **ik("search_unhide", "HIDE_OFF"))
+        row.operator("object.zonal_search_view_layer", text="View Layer", **ik("search_view_layer", "RENDERLAYERS"))
         if s.count >= 0:
             row = lay.row(align=True)
             row.label(text=f"{s.count} found")
-            row.operator("object.osm_search_report", text="Report", **ik("search_report", "TEXT"))
+            row.operator("object.zonal_search_report", text="Report", **ik("search_report", "TEXT"))
             if len(s.hits):
-                lay.template_list("OSM_UL_search_hits", "", s, "hits", s, "hit_index", rows=min(6, len(s.hits) + 1))
+                lay.template_list("ZONAL_UL_search_hits", "", s, "hits", s, "hit_index", rows=min(6, len(s.hits) + 1))
 
 
 CLASSES_TO_REGISTER = (
-    OSMSearchHit,
-    OSMSearchSettings,
-    OSM_UL_search_hits,
-    OBJECT_OT_osm_search_model,
-    OBJECT_OT_osm_search_selection,
-    OBJECT_OT_osm_search_unhide,
-    OBJECT_OT_osm_search_view_layer,
-    OBJECT_OT_osm_search_report,
-    VIEW3D_PT_osm_search,
-    VIEW3D_PT_osm_search_boundary,
-    VIEW3D_PT_osm_search_orientation,
-    VIEW3D_PT_osm_search_geometry,
-    VIEW3D_PT_osm_search_options,
-    VIEW3D_PT_osm_search_run,
+    ZonalSearchHit,
+    ZonalSearchSettings,
+    ZONAL_UL_search_hits,
+    OBJECT_OT_zonal_search_model,
+    OBJECT_OT_zonal_search_selection,
+    OBJECT_OT_zonal_search_unhide,
+    OBJECT_OT_zonal_search_view_layer,
+    OBJECT_OT_zonal_search_report,
+    VIEW3D_PT_zonal_search,
+    VIEW3D_PT_zonal_search_boundary,
+    VIEW3D_PT_zonal_search_orientation,
+    VIEW3D_PT_zonal_search_geometry,
+    VIEW3D_PT_zonal_search_options,
+    VIEW3D_PT_zonal_search_run,
 )
 
 
 def register():
     for c in CLASSES_TO_REGISTER:
         bpy.utils.register_class(c)
-    bpy.types.Scene.osm_search = PointerProperty(type=OSMSearchSettings)
+    bpy.types.Scene.zonal_search = PointerProperty(type=ZonalSearchSettings)
 
 
 def unregister():
-    del bpy.types.Scene.osm_search
+    del bpy.types.Scene.zonal_search
     for c in reversed(CLASSES_TO_REGISTER):
         bpy.utils.unregister_class(c)

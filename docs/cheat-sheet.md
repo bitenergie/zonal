@@ -6,7 +6,7 @@ Keys act on the area under the mouse pointer. Details: [Get started](get-started
 
 | Key | Action | Key | Action |
 | --- | --- | --- | --- |
-| ++n++ | Sidebar (OpenStudio tab) | ++lmb++ / ++shift+lmb++ | Select / add, make active |
+| ++n++ | Sidebar (Zonal tab) | ++lmb++ / ++shift+lmb++ | Select / add, make active |
 | ++mmb++ | Orbit | ++a++ / ++alt+a++ / ++ctrl+i++ | All / none / invert |
 | ++shift+mmb++ | Pan | ++b++ | Box select |
 | mouse wheel | Zoom | ++l++ | Select linked |

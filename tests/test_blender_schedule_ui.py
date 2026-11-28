@@ -14,8 +14,8 @@ def _schedule(bpy):
 
     scene = bpy.context.scene
     item = bi.ensure_item(scene, "ScheduleConstant", "Occ")
-    scene.osm_inspector.type, scene.osm_inspector.object = "ScheduleConstant", "Occ"
-    bpy.ops.scene.osm_rule_add()
+    scene.zonal_inspector.type, scene.zonal_inspector.object = "ScheduleConstant", "Occ"
+    bpy.ops.scene.zonal_rule_add()
     return scene, item, item.rules[0]
 
 
@@ -33,7 +33,7 @@ def test_calendar_follows_the_pattern(clean_scene):
     rule.months[5] = False  # untick June in the pattern -> the calendar changes at once
     assert not any(_cal(rule, 6))
     assert all(_cal(rule, 7)[:31])
-    bpy.ops.scene.osm_rule_select(what="WEEKDAYS", mode="WEEKEND")  # only Sat / Sun
+    bpy.ops.scene.zonal_rule_select(what="WEEKDAYS", mode="WEEKEND")  # only Sat / Sun
     jan = _cal(rule, 1)
     assert [d + 1 for d, on in enumerate(jan) if on] == [3, 4, 10, 11, 17, 18, 24, 25, 31]  # January 2009
     rule.days[2] = False  # day 3 off in the pattern
@@ -61,7 +61,7 @@ def test_calendar_edits_become_overrides(clean_scene):
     assert su.included_dates(rule) == ((12, 1),) and _cal(rule, 12)[0]
     rule.months[11] = True  # pattern back on: Dec 25 is still excluded, Dec 1 is on in both ways
     assert not _cal(rule, 12)[24] and _cal(rule, 12)[0]
-    bpy.ops.scene.osm_rule_dates(mode="RESET")
+    bpy.ops.scene.zonal_rule_dates(mode="RESET")
     assert all(_cal(rule, 12)[:31]) and not su.included_dates(rule) and not su.excluded_dates(rule)
 
 
@@ -70,27 +70,27 @@ def test_navigation_and_bulk_operators(clean_scene):
 
     bpy = clean_scene
     _scene, item, rule = _schedule(bpy)
-    bpy.ops.scene.osm_rule_dates(mode="PREV")
+    bpy.ops.scene.zonal_rule_dates(mode="PREV")
     assert rule.view_month == 12
-    bpy.ops.scene.osm_rule_dates(mode="NEXT")
-    bpy.ops.scene.osm_rule_dates(mode="NEXT")
+    bpy.ops.scene.zonal_rule_dates(mode="NEXT")
+    bpy.ops.scene.zonal_rule_dates(mode="NEXT")
     assert rule.view_month == 2
-    bpy.ops.scene.osm_rule_dates(mode="MONTH_OFF")
+    bpy.ops.scene.zonal_rule_dates(mode="MONTH_OFF")
     assert not any(_cal(rule, 2)) and len(su.excluded_dates(rule)) == 28
-    bpy.ops.scene.osm_rule_dates(mode="MONTH_ON")
+    bpy.ops.scene.zonal_rule_dates(mode="MONTH_ON")
     assert all(_cal(rule, 2)[:28]) and not su.excluded_dates(rule)
 
     monday = datetime.date(2009, 2, 2).toordinal()
-    bpy.ops.scene.osm_rule_dates(mode="WEEK", ordinal=monday)  # all on -> toggles the week off
+    bpy.ops.scene.zonal_rule_dates(mode="WEEK", ordinal=monday)  # all on -> toggles the week off
     assert [d + 1 for d, on in enumerate(_cal(rule, 2)) if on and d < 28] == [1] + list(range(9, 29))
-    bpy.ops.scene.osm_rule_dates(mode="WEEK", ordinal=monday)
+    bpy.ops.scene.zonal_rule_dates(mode="WEEK", ordinal=monday)
     assert all(_cal(rule, 2)[:28])
 
     su.set_date(rule, 12, 25, False)
     rule.view_month = 5
-    bpy.ops.scene.osm_rule_dates(mode="GOTO")
+    bpy.ops.scene.zonal_rule_dates(mode="GOTO")
     assert rule.view_month == 12
-    bpy.ops.scene.osm_rule_dates(mode="CLEAR")
+    bpy.ops.scene.zonal_rule_dates(mode="CLEAR")
     assert not any(rule.months) and su.effective_count(rule) == 0
 
 

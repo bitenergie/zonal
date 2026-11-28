@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 # Meshes in this collection are drawing aids ("loose geometry"): never exported, projected on demand
-LOOSE_COLLECTION = "OpenStudio - Loose Geometry"
+LOOSE_COLLECTION = "Zonal - Loose Geometry"
 
 # Library categories: category -> (object custom property, label)
 LIBRARY_CATEGORIES = {

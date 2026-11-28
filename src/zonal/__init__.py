@@ -1,9 +1,9 @@
-"""OpenStudio for Blender: export the scene to an OpenStudio model (.osm).
+"""Zonal: building energy modeling for Blender, exports the scene to an OpenStudio model (.osm).
 
-Pipeline: Blender glTF exporter (custom properties -> glTF `extras`, following the
-OpenStudio glTF schema) -> `gltf_reader` -> `osm_builder` (openstudio python bindings).
+Pipeline: `blender.scene` reads the evaluated meshes and custom properties (following the OpenStudio glTF
+`extras` schema) -> `core.osm_builder` (openstudio python bindings) -> `.osm`.
 
-Everything except `blender_ui` is importable without bpy.
+The package is importable without bpy: `blender.ui` is only imported on register.
 """
 
 bl_info = {

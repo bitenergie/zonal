@@ -120,7 +120,7 @@ def fakes():
 
 
 def _set(bs_mod, bpy, category, script):
-    s = bpy.context.scene.osm_scripts
+    s = bpy.context.scene.zonal_scripts
     s.category = category
     s.script = script
     return s
@@ -131,7 +131,7 @@ def _building(bpy):
     s = _set(None, bpy, SHAPES, "Set L-Shape Floor Plan")
     {a.key: a for a in s.args}["perimeter_zone_depth"].float_value = 0.0
     s.output = "SCENE"
-    assert bpy.ops.scene.osm_run_script() == {"FINISHED"}, s.status
+    assert bpy.ops.scene.zonal_run_script() == {"FINISHED"}, s.status
     return s
 
 
@@ -139,7 +139,7 @@ def _building(bpy):
 
 
 def test_enum_items(bs, clean_scene):
-    s = clean_scene.context.scene.osm_scripts
+    s = clean_scene.context.scene.zonal_scripts
     assert [i[0] for i in bs._category_items(s, None)] == sc.categories()
     s.category = SHAPES
     items = bs._script_items(s, None)
@@ -198,17 +198,17 @@ def test_rebuild_and_category_callbacks(bs, clean_scene, fakes):
 def test_model_dependent_refresh(bs, clean_scene, fakes):
     bpy = clean_scene
     s = _set(bs, bpy, FAKE_CAT, "No Choices")
-    assert bpy.ops.scene.osm_scripts_refresh() == {"FINISHED"}  # empty scene: warning, no model
+    assert bpy.ops.scene.zonal_scripts_refresh() == {"FINISHED"}  # empty scene: warning, no model
     assert [a.key for a in s.args] == ["c"]
     s.source = "FILE"
     s.input_path = ""
-    assert bpy.ops.scene.osm_scripts_refresh() == {"FINISHED"}
+    assert bpy.ops.scene.zonal_scripts_refresh() == {"FINISHED"}
     s.script = "Report"  # not model dependent
-    assert bpy.ops.scene.osm_scripts_refresh() == {"FINISHED"}
+    assert bpy.ops.scene.zonal_scripts_refresh() == {"FINISHED"}
     s.source = "SCENE"
     s.script = "Failing"
     s.category = SHAPES
-    assert bpy.ops.scene.osm_scripts_refresh() == {"FINISHED"}
+    assert bpy.ops.scene.zonal_scripts_refresh() == {"FINISHED"}
 
 
 # --- model plumbing ------------------------------------------------------------------------
@@ -216,7 +216,7 @@ def test_model_dependent_refresh(bs, clean_scene, fakes):
 
 def test_input_model_variants(bs, clean_scene, fakes, tmp_path):
     bpy = clean_scene
-    s = bpy.context.scene.osm_scripts
+    s = bpy.context.scene.zonal_scripts
     ctx = bpy.context
     s.source = "FILE"
     with pytest.raises(RuntimeError, match="Scene"):
@@ -252,21 +252,21 @@ def test_scene_model_selection(bs, clean_scene, fakes):
     target = meshes[0]
     target.select_set(True)
     bpy.context.view_layer.objects.active = target
-    bpy.context.scene["osmModel"] = "stale"  # exercised: removed afterwards
+    bpy.context.scene["zonalModel"] = "stale"  # exercised: removed afterwards
     scene = bpy.context.scene
-    ins = bpy.context.scene.osm_model.add()
+    ins = bpy.context.scene.zonal_model.add()
     ins.type, ins.name = "Building", "Test Building"
     src = bs._scene_model(bpy.context)
     assert target.name in src.names
     assert len(src.replace_objs) == len(meshes)
-    assert scene["osmModel"] == "stale"  # the direct path never touches scene properties
+    assert scene["zonalModel"] == "stale"  # the direct path never touches scene properties
     assert target.select_get() and not meshes[-1].select_get() or len(meshes) == 1
     from zonal.blender.surface_ops import _space_of
 
     assert src.space_of[target.name] == _space_of(target)
     # a template path / unit scale
     scene.unit_settings.scale_length = 1.0
-    scene.osm_template_path = ""
+    scene.zonal_template_path = ""
     assert bs._scene_model(bpy.context).model is not None
 
 
@@ -294,8 +294,8 @@ def test_save_template_and_hand_offs(bs, clean_scene, tmp_path, monkeypatch):
     bpy = clean_scene
     model = openstudio.model.Model()
     path = bs._save_template(bpy.context, model)
-    assert path.is_file() and bpy.context.scene.osm_template_path == str(path)
-    assert path.name == "osm_template.osm"
+    assert path.is_file() and bpy.context.scene.zonal_template_path == str(path)
+    assert path.name == "zonal_template.osm"
     path.unlink()
     # saved .blend path -> stem + folder
     monkeypatch.setattr(bpy.data, "filepath", str(tmp_path / "proj.blend"), raising=False) if False else None
@@ -308,7 +308,7 @@ def test_save_template_and_hand_offs(bs, clean_scene, tmp_path, monkeypatch):
     ctx.weather_file = "C:/w/x.epw"
     ctx.building_defaults = {"spaceType": "ST"}
     bs._inspector_hand_offs(bpy.context, ctx)
-    items = {(i.type, i.name): i for i in bpy.context.scene.osm_model}
+    items = {(i.type, i.name): i for i in bpy.context.scene.zonal_model}
     assert any(k[0] == "WeatherFile" for k in items)
     assert any(k[0] == "Building" and v.spaceType == "ST" for k, v in items.items())
 
@@ -328,18 +328,18 @@ def test_save_template_with_saved_blend(bs, clean_scene, tmp_path):
 
 def test_run_without_script(bs, clean_scene):
     bpy = clean_scene
-    s = bpy.context.scene.osm_scripts
+    s = bpy.context.scene.zonal_scripts
     s.category = SHAPES
     fake = SimpleNamespace(report=MagicMock())
-    fake._run = lambda context: bs.SCENE_OT_osm_run_script._run(fake, context)
-    ctx = SimpleNamespace(scene=SimpleNamespace(osm_scripts=SimpleNamespace(category="NoSuch", script="x")))
-    assert bs.SCENE_OT_osm_run_script.execute(fake, ctx) == {"CANCELLED"}
+    fake._run = lambda context: bs.SCENE_OT_zonal_run_script._run(fake, context)
+    ctx = SimpleNamespace(scene=SimpleNamespace(zonal_scripts=SimpleNamespace(category="NoSuch", script="x")))
+    assert bs.SCENE_OT_zonal_run_script.execute(fake, ctx) == {"CANCELLED"}
 
 
 def test_run_invoke_confirm_paths(bs, clean_scene, fakes):
     bpy = clean_scene
     _set(bs, bpy, FAKE_CAT, "Everything")
-    op = bs.SCENE_OT_osm_run_script
+    op = bs.SCENE_OT_zonal_run_script
     wm = MagicMock()
     wm.invoke_confirm.return_value = {"RUNNING_MODAL"}
     ctx = SimpleNamespace(scene=bpy.context.scene, window_manager=wm)
@@ -370,57 +370,57 @@ def test_run_creates_and_alters_scene(bs, clean_scene, fakes):
         o.select_set(False)
     walls[0].select_set(True)
     bpy.context.view_layer.objects.active = walls[0]
-    assert bpy.ops.scene.osm_run_script() == {"FINISHED"}, s.status
+    assert bpy.ops.scene.zonal_run_script() == {"FINISHED"}, s.status
     wins = [o for o in scene.objects if o.type == "MESH" and o.get("surfaceType") in ("FixedWindow", "OperableWindow")]
     assert len(wins) == 1
     # result as a file
     n = len(scene.objects)
     out = Path(bpy.app.tempdir) / "res.osm"
     s.output, s.output_path = "FILE", str(out)
-    assert bpy.ops.scene.osm_run_script() == {"FINISHED"}
+    assert bpy.ops.scene.zonal_run_script() == {"FINISHED"}
     assert out.is_file() and len(scene.objects) == n
     s.output_path = "/nonexistent_dir_zz/x/y.osm"
     with pytest.raises(RuntimeError):
-        bpy.ops.scene.osm_run_script()
+        bpy.ops.scene.zonal_run_script()
     s.output_path = ""
     with pytest.raises(RuntimeError):
-        bpy.ops.scene.osm_run_script()
+        bpy.ops.scene.zonal_run_script()
 
 
 def test_run_fake_script_variants(bs, clean_scene, fakes):
     bpy = clean_scene
     scene = bpy.context.scene
     _building(bpy)
-    s = scene.osm_scripts
+    s = scene.zonal_scripts
     # args reach the script
     _set(bs, bpy, FAKE_CAT, "Everything")
     s.output = "SCENE"
-    assert bpy.ops.scene.osm_run_script() == {"FINISHED"}
+    assert bpy.ops.scene.zonal_run_script() == {"FINISHED"}
     assert fakes["args"]["f"] == 1.5 and fakes["args"]["c"] == "a"
     # error + >15 messages
     _set(bs, bpy, FAKE_CAT, "Failing")
-    assert bpy.ops.scene.osm_run_script() == {"CANCELLED"}  # the ERROR is message 21: only 15 are reported
+    assert bpy.ops.scene.zonal_run_script() == {"CANCELLED"}  # the ERROR is message 21: only 15 are reported
     # returns False
     _set(bs, bpy, FAKE_CAT, "Not Ok")
-    assert bpy.ops.scene.osm_run_script() == {"CANCELLED"} and s.status == "Failed"
+    assert bpy.ops.scene.zonal_run_script() == {"CANCELLED"} and s.status == "Failed"
     # report (no changes), no-geometry-edit and the template / weather hand-off
     _set(bs, bpy, FAKE_CAT, "Report")
-    assert bpy.ops.scene.osm_run_script() == {"FINISHED"} and "done" in s.status
+    assert bpy.ops.scene.zonal_run_script() == {"FINISHED"} and "done" in s.status
     _set(bs, bpy, FAKE_CAT, "Noop")
-    assert bpy.ops.scene.osm_run_script() == {"FINISHED"} and "done" in s.status
+    assert bpy.ops.scene.zonal_run_script() == {"FINISHED"} and "done" in s.status
     n = len(scene.objects)
     _set(bs, bpy, FAKE_CAT, "Handoff")
-    assert bpy.ops.scene.osm_run_script() == {"FINISHED"}
+    assert bpy.ops.scene.zonal_run_script() == {"FINISHED"}
     assert "template" in s.status and "weather file" in s.status
-    assert Path(scene.osm_template_path).is_file() and len(scene.objects) == n
-    Path(scene.osm_template_path).unlink()
+    assert Path(scene.zonal_template_path).is_file() and len(scene.objects) == n
+    Path(scene.zonal_template_path).unlink()
     # viewport script
     _set(bs, bpy, FAKE_CAT, "Viewport")
-    assert bpy.ops.scene.osm_run_script() == {"FINISHED"} and "done" in s.status
+    assert bpy.ops.scene.zonal_run_script() == {"FINISHED"} and "done" in s.status
     assert "ZZ Layer" in scene.view_layers
     s.source = "FILE"
     with pytest.raises(RuntimeError):
-        bpy.ops.scene.osm_run_script()  # viewport scripts need the scene as input
+        bpy.ops.scene.zonal_run_script()  # viewport scripts need the scene as input
     # template save failure
     s.source = "SCENE"
 
@@ -435,7 +435,7 @@ def test_run_template_save_failure(bs, clean_scene, fakes, monkeypatch):
 
     monkeypatch.setattr(bs, "_save_template", boom)
     with pytest.raises(RuntimeError, match="cannot save"):
-        bpy.ops.scene.osm_run_script()
+        bpy.ops.scene.zonal_run_script()
     assert s.script == "Handoff"
 
 
@@ -455,7 +455,7 @@ def test_run_replaces_model_with_warnings(bs, clean_scene, fakes, monkeypatch):
     monkeypatch.setattr(osm_reader, "read_model", with_warnings)
     s = _set(bs, bpy, FAKE_CAT, "Everything")
     s.output = "SCENE"
-    assert bpy.ops.scene.osm_run_script() == {"FINISHED"}
+    assert bpy.ops.scene.zonal_run_script() == {"FINISHED"}
     assert any(o.type == "MESH" for o in bpy.context.scene.objects)
 
 
@@ -483,18 +483,18 @@ def test_draw_arg(bs):
 
 def test_panel_draw_variants(bs, clean_scene, fakes):
     bpy = clean_scene
-    panel = bs.VIEW3D_PT_osm_scripts
+    panel = bs.VIEW3D_PT_zonal_scripts
     ctx = SimpleNamespace(scene=bpy.context.scene)
-    s = bpy.context.scene.osm_scripts
+    s = bpy.context.scene.zonal_scripts
 
     def draw():
         fake = SimpleNamespace(layout=MagicMock())
         panel.draw(fake, ctx)
         for sub in (
-            bs.VIEW3D_PT_osm_scripts_help,
-            bs.VIEW3D_PT_osm_scripts_variables,
-            bs.VIEW3D_PT_osm_scripts_io,
-            bs.VIEW3D_PT_osm_scripts_run,
+            bs.VIEW3D_PT_zonal_scripts_help,
+            bs.VIEW3D_PT_zonal_scripts_variables,
+            bs.VIEW3D_PT_zonal_scripts_io,
+            bs.VIEW3D_PT_zonal_scripts_run,
         ):
             sfake = SimpleNamespace(layout=fake.layout)
             sfake._begin = lambda c, sfake=sfake: bs._ScriptsSub._begin(sfake, c)
@@ -516,7 +516,7 @@ def test_panel_draw_variants(bs, clean_scene, fakes):
     # no args yet -> Load Variables button
     s.args.clear()
     lay = draw()
-    assert any("osm_scripts_refresh" in str(c) for c in lay.operator.call_args_list)
+    assert any("zonal_scripts_refresh" in str(c) for c in lay.operator.call_args_list)
     # viewport script
     _set(bs, bpy, FAKE_CAT, "Viewport")
     draw()
@@ -525,7 +525,7 @@ def test_panel_draw_variants(bs, clean_scene, fakes):
     draw()
     ghost = SimpleNamespace(category="NoSuch", script="x", args=[])
     fake = SimpleNamespace(layout=MagicMock())
-    panel.draw(fake, SimpleNamespace(scene=SimpleNamespace(osm_scripts=ghost)))
+    panel.draw(fake, SimpleNamespace(scene=SimpleNamespace(zonal_scripts=ghost)))
     fake.layout.label.assert_any_call(text="No scripts available", icon="ERROR")
 
 
@@ -544,10 +544,10 @@ def test_init_scenes_and_load_post(bs, clean_scene, fakes):
 def test_register_unregister_cycle(bs, clean_scene):
     bpy = clean_scene
     bs.unregister()
-    assert not hasattr(bpy.types.Scene, "osm_scripts")
+    assert not hasattr(bpy.types.Scene, "zonal_scripts")
     bs.register()
     bs.register_handlers = None
-    assert hasattr(bpy.types.Scene, "osm_scripts")
+    assert hasattr(bpy.types.Scene, "zonal_scripts")
     assert bs._load_post in bpy.app.handlers.load_post
     # the choice list survives a JSON round trip
     json.dumps([["a", "A"]])

@@ -1,6 +1,6 @@
 """Interactive OpenStudio properties: dropdown fields, name library with +/- buttons, .osm templates (imports bpy).
 
-The values still live in plain object custom properties (what the exporter reads); the `osm_*` properties
+The values still live in plain object custom properties (what the exporter reads); the `zonal_*` properties
 registered on `bpy.types.Object` are proxies that read/write those custom properties, which gives search
 dropdowns and enum menus instead of free text fields.
 """
@@ -55,19 +55,19 @@ SPACE = "space"  # pseudo library category: spaces are collections
 
 
 def prop_name(key: str) -> str:
-    return f"osm_{key}"
+    return f"zonal_{key}"
 
 
 # --- library -------------------------------------------------------------------------
 
 
-class OSMLibraryItem(bpy.types.PropertyGroup):
+class ZonalLibraryItem(bpy.types.PropertyGroup):
     name: StringProperty()
     category: StringProperty()
 
 
 def library_names(scene, category: str) -> list[str]:
-    return [i.name for i in scene.osm_library if i.category == category]
+    return [i.name for i in scene.zonal_library if i.category == category]
 
 
 def used_names(scene, category: str) -> set[str]:
@@ -81,7 +81,7 @@ def used_names(scene, category: str) -> set[str]:
 
     field = SPACE_ATTR_FIELD.get(key)
     if field:  # values set on the spaces (Inspector store)
-        names.update(v for i in getattr(scene, "osm_model", ()) if i.type == "Space" and (v := getattr(i, field, "")))
+        names.update(v for i in getattr(scene, "zonal_model", ()) if i.type == "Space" and (v := getattr(i, field, "")))
     return names
 
 
@@ -92,14 +92,14 @@ def category_names(scene, category: str) -> list[str]:
     names = set(library_names(scene, category)) | used_names(scene, category)
     tname = inspector_schema.type_for_category(category)
     if tname:
-        names.update(i.name for i in getattr(scene, "osm_model", ()) if i.type == tname)
+        names.update(i.name for i in getattr(scene, "zonal_model", ()) if i.type == tname)
     return sorted(names)
 
 
 def library_add(scene, category: str, name: str) -> bool:
     if not name or name in library_names(scene, category):
         return False
-    item = scene.osm_library.add()
+    item = scene.zonal_library.add()
     item.name, item.category = name, category
     return True
 
@@ -207,8 +207,8 @@ def _targets(context):
     return objs or ([context.object] if context.object and context.object.type == "MESH" else [])
 
 
-class OBJECT_OT_osm_lib_add(bpy.types.Operator):
-    bl_idname = "object.osm_lib_add"
+class OBJECT_OT_zonal_lib_add(bpy.types.Operator):
+    bl_idname = "object.zonal_lib_add"
     bl_label = "New"
     bl_description = "Create a new named object (zone, space type, construction...) and assign it to the selection"
     bl_options = {"REGISTER", "UNDO"}
@@ -244,8 +244,8 @@ class OBJECT_OT_osm_lib_add(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class OBJECT_OT_osm_lib_clear(bpy.types.Operator):
-    bl_idname = "object.osm_lib_clear"
+class OBJECT_OT_zonal_lib_clear(bpy.types.Operator):
+    bl_idname = "object.zonal_lib_clear"
     bl_label = "Clear"
     bl_description = "Remove this property from the selected objects"
     bl_options = {"REGISTER", "UNDO"}
@@ -265,8 +265,8 @@ class OBJECT_OT_osm_lib_clear(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class SCENE_OT_osm_lib_remove(bpy.types.Operator):
-    bl_idname = "scene.osm_lib_remove"
+class SCENE_OT_zonal_lib_remove(bpy.types.Operator):
+    bl_idname = "scene.zonal_lib_remove"
     bl_label = "Remove from Library"
     bl_options = {"REGISTER", "UNDO"}
 
@@ -274,7 +274,7 @@ class SCENE_OT_osm_lib_remove(bpy.types.Operator):
     name: StringProperty(options={"HIDDEN"})
 
     def execute(self, context):
-        lib = context.scene.osm_library
+        lib = context.scene.zonal_library
         for i, item in enumerate(lib):
             if item.category == self.category and item.name == self.name:
                 lib.remove(i)
@@ -301,8 +301,8 @@ def template_source(path: Path) -> tuple[Path, list[str]]:
     return out, ([] if out.exists() else idf_to_osm_file(path, out))
 
 
-class SCENE_OT_osm_load_template(bpy.types.Operator):
-    bl_idname = "scene.osm_load_template"
+class SCENE_OT_zonal_load_template(bpy.types.Operator):
+    bl_idname = "scene.zonal_load_template"
     bl_label = "Load Template (.osm)"
     bl_description = (
         "Use an .osm as template: its space types, construction sets and constructions fill the "
@@ -329,18 +329,18 @@ class SCENE_OT_osm_load_template(bpy.types.Operator):
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
         added = sum(library_add(context.scene, cat, n) for cat, ns in names.items() for n in ns)
-        context.scene.osm_template_path = str(path)
+        context.scene.zonal_template_path = str(path)
         self.report({"INFO"}, f"Template {path.name}: {added} names added to the library")
         return {"FINISHED"}
 
 
-class SCENE_OT_osm_clear_template(bpy.types.Operator):
-    bl_idname = "scene.osm_clear_template"
+class SCENE_OT_zonal_clear_template(bpy.types.Operator):
+    bl_idname = "scene.zonal_clear_template"
     bl_label = "Clear Template"
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
-        context.scene.osm_template_path = ""
+        context.scene.zonal_template_path = ""
         return {"FINISHED"}
 
 
@@ -352,8 +352,8 @@ _RESOURCE_FLAGS = (  # operator property -> template type
 )
 
 
-class SCENE_OT_osm_import_resources(bpy.types.Operator):
-    bl_idname = "scene.osm_import_resources"
+class SCENE_OT_zonal_import_resources(bpy.types.Operator):
+    bl_idname = "scene.zonal_import_resources"
     bl_label = "Open .osm Template"
     bl_description = (
         "Take the chosen kinds (space types, construction sets, constructions, schedules) of an .osm / .idf file "
@@ -393,25 +393,25 @@ class SCENE_OT_osm_import_resources(bpy.types.Operator):
         added = sum(
             library_add(context.scene, wanted[t], n) for t in types if t in wanted for n in names.get(wanted[t], ())
         )
-        entries = decode_extra_templates(context.scene.osm_extra_templates)
+        entries = decode_extra_templates(context.scene.zonal_extra_templates)
         entries.append((str(path), types))
-        context.scene.osm_extra_templates = encode_extra_templates(entries)
+        context.scene.zonal_extra_templates = encode_extra_templates(entries)
         self.report({"INFO"}, f"{Path(self.filepath).name}: {added} names added to the library")
         return {"FINISHED"}
 
 
-class SCENE_OT_osm_remove_extra_template(bpy.types.Operator):
-    bl_idname = "scene.osm_remove_extra_template"
+class SCENE_OT_zonal_remove_extra_template(bpy.types.Operator):
+    bl_idname = "scene.zonal_remove_extra_template"
     bl_label = "Remove Imported Resources"
     bl_options = {"REGISTER", "UNDO"}
 
     index: bpy.props.IntProperty()
 
     def execute(self, context):
-        entries = decode_extra_templates(context.scene.osm_extra_templates)
+        entries = decode_extra_templates(context.scene.zonal_extra_templates)
         if 0 <= self.index < len(entries):
             del entries[self.index]
-        context.scene.osm_extra_templates = encode_extra_templates(entries)
+        context.scene.zonal_extra_templates = encode_extra_templates(entries)
         return {"FINISHED"}
 
 
@@ -424,11 +424,11 @@ def _field(col, ob, key):
     row = field_row(col, ob.bl_rna.properties[pn].name)
     row.prop(ob, pn, text="")
     if cat:
-        row.operator("object.osm_lib_add", text="", **ik("lib_add", "ADD")).category = cat
+        row.operator("object.zonal_lib_add", text="", **ik("lib_add", "ADD")).category = cat
     if key in PICKABLE_FIELDS:
-        row.operator("object.osm_pick_object", text="", **ik("pick_object", "EYEDROPPER")).key = key
+        row.operator("object.zonal_pick_object", text="", **ik("pick_object", "EYEDROPPER")).key = key
     if key not in ENUM_FIELDS and key != "spaceName":
-        row.operator("object.osm_lib_clear", text="", **ik("lib_clear", "REMOVE")).key = key
+        row.operator("object.zonal_lib_clear", text="", **ik("lib_clear", "REMOVE")).key = key
 
 
 def draw_surface_fields(layout, context, ob):
@@ -453,7 +453,7 @@ def draw_space_fields(layout, context, ob):
 
 
 def zone_prop_name(key: str) -> str:
-    return f"osm_zone_{key}"
+    return f"zonal_zone_{key}"
 
 
 def _zone_item(ob, create: bool):
@@ -509,8 +509,8 @@ def draw_zone_fields(layout, context, ob):
     col.separator()
     for key in inspector_schema.ZONE_SETPOINTS:
         row = field(col, ob, zone_prop_name(key))
-        row.operator("object.osm_zone_add", text="", **ik("lib_add", "ADD")).key = key
-        row.operator("object.osm_zone_clear", text="", **ik("lib_clear", "REMOVE")).key = key
+        row.operator("object.zonal_zone_add", text="", **ik("lib_add", "ADD")).key = key
+        row.operator("object.zonal_zone_clear", text="", **ik("lib_clear", "REMOVE")).key = key
 
 
 def pick_target(context, event):
@@ -538,8 +538,8 @@ def pick_target(context, event):
     return None
 
 
-class OBJECT_OT_osm_pick_object(bpy.types.Operator):
-    bl_idname = "object.osm_pick_object"
+class OBJECT_OT_zonal_pick_object(bpy.types.Operator):
+    bl_idname = "object.zonal_pick_object"
     bl_label = "Pick Surface"
     bl_description = (
         "Eyedropper: click a surface in the 3D viewport to use it for this field (Esc / right click cancels)"
@@ -582,8 +582,8 @@ class OBJECT_OT_osm_pick_object(bpy.types.Operator):
         return {"RUNNING_MODAL"}
 
 
-class OBJECT_OT_osm_zone_add(bpy.types.Operator):
-    bl_idname = "object.osm_zone_add"
+class OBJECT_OT_zonal_zone_add(bpy.types.Operator):
+    bl_idname = "object.zonal_zone_add"
     bl_label = "New Schedule"
     bl_description = "Create a new constant schedule and use it as this setpoint of the zones of the selected objects"
     bl_options = {"REGISTER", "UNDO"}
@@ -607,8 +607,8 @@ class OBJECT_OT_osm_zone_add(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class OBJECT_OT_osm_zone_clear(bpy.types.Operator):
-    bl_idname = "object.osm_zone_clear"
+class OBJECT_OT_zonal_zone_clear(bpy.types.Operator):
+    bl_idname = "object.zonal_zone_clear"
     bl_label = "Clear"
     bl_description = "Remove this setpoint schedule from the zones of the selected objects"
     bl_options = {"REGISTER", "UNDO"}
@@ -637,9 +637,9 @@ def draw_object_fields(layout, context, ob):
     """Editor for the OpenStudio properties of `ob` in one flat layout (Properties editor)."""
     draw_surface_fields(layout, context, ob)
     for idname, label, drawer in (
-        ("osm_obj_space", "Space", draw_space_fields),
-        ("osm_obj_zone", "Thermal Zone", draw_zone_fields),
-        ("osm_obj_boundary", "Boundary", draw_boundary_fields),
+        ("zonal_obj_space", "Space", draw_space_fields),
+        ("zonal_obj_zone", "Thermal Zone", draw_zone_fields),
+        ("zonal_obj_boundary", "Boundary", draw_boundary_fields),
     ):
         header, body = layout.panel(idname, default_closed=False)
         header.label(text=label)
@@ -648,13 +648,13 @@ def draw_object_fields(layout, context, ob):
 
 
 class _SidebarPanel:
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "OpenStudio"
+    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
 
 
-class VIEW3D_PT_osm_properties(PanelIcon, _SidebarPanel, bpy.types.Panel):
-    osm_icon = "panel_properties"
+class VIEW3D_PT_zonal_properties(PanelIcon, _SidebarPanel, bpy.types.Panel):
+    zonal_icon = "panel_properties"
     bl_label = "Properties"
-    bl_idname = "VIEW3D_PT_osm_properties"
+    bl_idname = "VIEW3D_PT_zonal_properties"
 
     @classmethod
     def poll(cls, context):
@@ -665,41 +665,41 @@ class VIEW3D_PT_osm_properties(PanelIcon, _SidebarPanel, bpy.types.Panel):
 
 
 class _PropertiesSub(_SidebarPanel):
-    bl_parent_id = "VIEW3D_PT_osm_properties"
+    bl_parent_id = "VIEW3D_PT_zonal_properties"
 
     @classmethod
     def poll(cls, context):
         return context.object is not None and context.object.type == "MESH"
 
 
-class VIEW3D_PT_osm_properties_space(_PropertiesSub, bpy.types.Panel):
+class VIEW3D_PT_zonal_properties_space(_PropertiesSub, bpy.types.Panel):
     bl_label = "Space"
-    bl_idname = "VIEW3D_PT_osm_properties_space"
+    bl_idname = "VIEW3D_PT_zonal_properties_space"
 
     def draw(self, context):
         draw_space_fields(self.layout, context, context.object)
 
 
-class VIEW3D_PT_osm_properties_zone(_PropertiesSub, bpy.types.Panel):
+class VIEW3D_PT_zonal_properties_zone(_PropertiesSub, bpy.types.Panel):
     bl_label = "Thermal Zone"
-    bl_idname = "VIEW3D_PT_osm_properties_zone"
+    bl_idname = "VIEW3D_PT_zonal_properties_zone"
 
     def draw(self, context):
         draw_zone_fields(self.layout, context, context.object)
 
 
-class VIEW3D_PT_osm_properties_boundary(_PropertiesSub, bpy.types.Panel):
+class VIEW3D_PT_zonal_properties_boundary(_PropertiesSub, bpy.types.Panel):
     bl_label = "Boundary"
-    bl_idname = "VIEW3D_PT_osm_properties_boundary"
+    bl_idname = "VIEW3D_PT_zonal_properties_boundary"
 
     def draw(self, context):
         draw_boundary_fields(self.layout, context, context.object)
 
 
-class VIEW3D_PT_osm_library(PanelIcon, _SidebarPanel, bpy.types.Panel):
-    osm_icon = "panel_library"
+class VIEW3D_PT_zonal_library(PanelIcon, _SidebarPanel, bpy.types.Panel):
+    zonal_icon = "panel_library"
     bl_label = "Template & Library"
-    bl_idname = "VIEW3D_PT_osm_library"
+    bl_idname = "VIEW3D_PT_zonal_library"
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
@@ -709,29 +709,29 @@ class VIEW3D_PT_osm_library(PanelIcon, _SidebarPanel, bpy.types.Panel):
 
         lay.label(text="Template")
         row = lay.row(align=True)
-        row.operator("scene.osm_load_template", text="Default", **ik("template_load", "FILE_BLEND")).use_default = True
-        row.operator("scene.osm_import_resources", text="Open .osm…", **ik("template_load", "FILEBROWSER"))
-        if sc.osm_template_path:
+        row.operator("scene.zonal_load_template", text="Default", **ik("template_load", "FILE_BLEND")).use_default = True
+        row.operator("scene.zonal_import_resources", text="Open .osm…", **ik("template_load", "FILEBROWSER"))
+        if sc.zonal_template_path:
             row = lay.row(align=True)
-            row.label(text=Path(sc.osm_template_path).name, icon="CHECKMARK")
-            row.operator("scene.osm_clear_template", text="", **ik("template_clear", "X"))
+            row.label(text=Path(sc.zonal_template_path).name, icon="CHECKMARK")
+            row.operator("scene.zonal_clear_template", text="", **ik("template_clear", "X"))
             lay.label(text="Copy from template")
-            lay.row(align=True).prop(sc, "osm_template_types", expand=True)
-        for i, (path, types) in enumerate(decode_extra_templates(sc.osm_extra_templates)):
+            lay.row(align=True).prop(sc, "zonal_template_types", expand=True)
+        for i, (path, types) in enumerate(decode_extra_templates(sc.zonal_extra_templates)):
             row = lay.row(align=True)
             row.label(text=f"{Path(path).name}: {', '.join(types)}", icon="CHECKMARK")
-            row.operator("scene.osm_remove_extra_template", text="", **ik("template_clear", "X")).index = i
+            row.operator("scene.zonal_remove_extra_template", text="", **ik("template_clear", "X")).index = i
 
 
-class OSM_UL_library(bpy.types.UIList):
-    """Library items of the category chosen in `scene.osm_library_category` (built-in filter + sort by name)."""
+class ZONAL_UL_library(bpy.types.UIList):
+    """Library items of the category chosen in `scene.zonal_library_category` (built-in filter + sort by name)."""
 
     def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
         layout.prop(item, "name", text="", emboss=False, icon="DOT")
 
     def filter_items(self, context, data, propname):
         items = getattr(data, propname)
-        cat = context.scene.osm_library_category
+        cat = context.scene.zonal_library_category
         flt = [self.bitflag_filter_item if i.category == cat else 0 for i in items]
         if self.filter_name:
             needle = self.filter_name.lower()
@@ -740,25 +740,25 @@ class OSM_UL_library(bpy.types.UIList):
         return flt, order
 
 
-class VIEW3D_PT_osm_library_list(_SidebarPanel, bpy.types.Panel):
+class VIEW3D_PT_zonal_library_list(_SidebarPanel, bpy.types.Panel):
     bl_label = "Library"
-    bl_idname = "VIEW3D_PT_osm_library_list"
-    bl_parent_id = "VIEW3D_PT_osm_library"
+    bl_idname = "VIEW3D_PT_zonal_library_list"
+    bl_parent_id = "VIEW3D_PT_zonal_library"
 
     def draw(self, context):
         sc, lay = context.scene, self.layout
         lay.use_property_decorate = False
-        cat = sc.osm_library_category
-        field(lay, sc, "osm_library_category", "Kind")
+        cat = sc.zonal_library_category
+        field(lay, sc, "zonal_library_category", "Kind")
         row = lay.row()
-        row.template_list("OSM_UL_library", "", sc, "osm_library", sc, "osm_library_index", rows=4)
+        row.template_list("ZONAL_UL_library", "", sc, "zonal_library", sc, "zonal_library_index", rows=4)
         side = row.column(align=True)
-        side.operator("object.osm_lib_add", text="", **ik("lib_add", "ADD")).category = cat
-        active = [i for i in sc.osm_library if i.category == cat]
-        idx = sc.osm_library_index
-        if 0 <= idx < len(sc.osm_library) and sc.osm_library[idx].category == cat:
-            op = side.operator("scene.osm_lib_remove", text="", **ik("lib_remove", "REMOVE"))
-            op.category, op.name = cat, sc.osm_library[idx].name
+        side.operator("object.zonal_lib_add", text="", **ik("lib_add", "ADD")).category = cat
+        active = [i for i in sc.zonal_library if i.category == cat]
+        idx = sc.zonal_library_index
+        if 0 <= idx < len(sc.zonal_library) and sc.zonal_library[idx].category == cat:
+            op = side.operator("scene.zonal_lib_remove", text="", **ik("lib_remove", "REMOVE"))
+            op.category, op.name = cat, sc.zonal_library[idx].name
         extra = len(category_names(sc, cat)) - len(active)
         if extra > 0:
             lay.label(text=f"+ {extra} from objects / model (not removable here)", icon="INFO")
@@ -767,24 +767,24 @@ class VIEW3D_PT_osm_library_list(_SidebarPanel, bpy.types.Panel):
 # --- registration --------------------------------------------------------------------
 
 CLASSES = (
-    OSMLibraryItem,
-    OBJECT_OT_osm_lib_add,
-    OBJECT_OT_osm_lib_clear,
-    OBJECT_OT_osm_pick_object,
-    OBJECT_OT_osm_zone_add,
-    OBJECT_OT_osm_zone_clear,
-    SCENE_OT_osm_lib_remove,
-    SCENE_OT_osm_load_template,
-    SCENE_OT_osm_clear_template,
-    SCENE_OT_osm_import_resources,
-    SCENE_OT_osm_remove_extra_template,
-    VIEW3D_PT_osm_properties,
-    VIEW3D_PT_osm_properties_space,
-    VIEW3D_PT_osm_properties_zone,
-    VIEW3D_PT_osm_properties_boundary,
-    VIEW3D_PT_osm_library,
-    OSM_UL_library,
-    VIEW3D_PT_osm_library_list,
+    ZonalLibraryItem,
+    OBJECT_OT_zonal_lib_add,
+    OBJECT_OT_zonal_lib_clear,
+    OBJECT_OT_zonal_pick_object,
+    OBJECT_OT_zonal_zone_add,
+    OBJECT_OT_zonal_zone_clear,
+    SCENE_OT_zonal_lib_remove,
+    SCENE_OT_zonal_load_template,
+    SCENE_OT_zonal_clear_template,
+    SCENE_OT_zonal_import_resources,
+    SCENE_OT_zonal_remove_extra_template,
+    VIEW3D_PT_zonal_properties,
+    VIEW3D_PT_zonal_properties_space,
+    VIEW3D_PT_zonal_properties_zone,
+    VIEW3D_PT_zonal_properties_boundary,
+    VIEW3D_PT_zonal_library,
+    ZONAL_UL_library,
+    VIEW3D_PT_zonal_library_list,
 )
 
 _STRING_KEYS = tuple(LIBRARY_FIELDS) + ("spaceName", "outsideBoundaryConditionObjectName", "surfaceName")
@@ -793,14 +793,14 @@ _STRING_KEYS = tuple(LIBRARY_FIELDS) + ("spaceName", "outsideBoundaryConditionOb
 def register():
     for c in CLASSES:
         bpy.utils.register_class(c)
-    bpy.types.Scene.osm_library = CollectionProperty(type=OSMLibraryItem)
-    bpy.types.Scene.osm_library_category = EnumProperty(
+    bpy.types.Scene.zonal_library = CollectionProperty(type=ZonalLibraryItem)
+    bpy.types.Scene.zonal_library_category = EnumProperty(
         name="Kind", items=[(c, label, "") for c, (_k, label) in LIBRARY_CATEGORIES.items()]
     )
-    bpy.types.Scene.osm_library_index = IntProperty()
-    bpy.types.Scene.osm_template_path = StringProperty(name="Template", subtype="FILE_PATH")
-    bpy.types.Scene.osm_extra_templates = StringProperty(name="Imported Resources", default="")  # JSON, see tools_core
-    bpy.types.Scene.osm_template_types = EnumProperty(
+    bpy.types.Scene.zonal_library_index = IntProperty()
+    bpy.types.Scene.zonal_template_path = StringProperty(name="Template", subtype="FILE_PATH")
+    bpy.types.Scene.zonal_extra_templates = StringProperty(name="Imported Resources", default="")  # JSON, see tools_core
+    bpy.types.Scene.zonal_template_types = EnumProperty(
         name="Template Content",
         items=TEMPLATE_TYPE_ITEMS,
         options={"ENUM_FLAG"},
@@ -819,11 +819,11 @@ def unregister():
         delattr(bpy.types.Object, prop_name(key))
     for fd in ZONE_FIELDS:
         delattr(bpy.types.Object, zone_prop_name(fd.key))
-    del bpy.types.Scene.osm_library_index
-    del bpy.types.Scene.osm_library_category
-    del bpy.types.Scene.osm_template_types
-    del bpy.types.Scene.osm_template_path
-    del bpy.types.Scene.osm_extra_templates
-    del bpy.types.Scene.osm_library
+    del bpy.types.Scene.zonal_library_index
+    del bpy.types.Scene.zonal_library_category
+    del bpy.types.Scene.zonal_template_types
+    del bpy.types.Scene.zonal_template_path
+    del bpy.types.Scene.zonal_extra_templates
+    del bpy.types.Scene.zonal_library
     for c in reversed(CLASSES):
         bpy.utils.unregister_class(c)

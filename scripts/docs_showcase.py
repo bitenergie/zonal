@@ -26,13 +26,13 @@ if SPACE_OF is None:
 
 
 def run_script(category, name, **values):
-    st = scene.osm_scripts
+    st = scene.zonal_scripts
     st.category, st.script = category, name
     for a in st.args:
         if a.key in values:
             a.set_value(values[a.key])
     st.source, st.output = "SCENE", "SCENE"
-    bpy.ops.scene.osm_run_script("EXEC_DEFAULT")
+    bpy.ops.scene.zonal_run_script("EXEC_DEFAULT")
 
 
 def meshes(stype):
@@ -45,9 +45,9 @@ def add_block(name, loc, dims):
     b.name = name
     b.scale = dims
     bpy.ops.object.transform_apply(scale=True)
-    bpy.ops.object.osm_separate_faces()
+    bpy.ops.object.zonal_separate_faces()
     select_objs([o for o in scene.objects if o.name.startswith(name)])
-    bpy.ops.object.osm_set_shading(group="SiteShading")
+    bpy.ops.object.zonal_set_shading(group="SiteShading")
 
 
 def build(shape, params, wwr, overhang, blocks):
@@ -55,10 +55,10 @@ def build(shape, params, wwr, overhang, blocks):
         bpy.data.objects.remove(ob)
     for col in list(bpy.data.collections):
         bpy.data.collections.remove(col)
-    bpy.ops.scene.osm_load_template("EXEC_DEFAULT", use_default=True)
+    bpy.ops.scene.zonal_load_template("EXEC_DEFAULT", use_default=True)
     run_script("Create Standard Building Shapes", shape, **params)
     select_objs([])
-    bpy.ops.object.osm_match_surfaces(mode="MATCH", scope="ALL")
+    bpy.ops.object.zonal_match_surfaces(mode="MATCH", scope="ALL")
     select_objs(meshes("Wall"))
     run_script("Alter or Add Model Elements", "Set Window to Wall Ratio", wwr=wwr, offset=0.9)
     if overhang:

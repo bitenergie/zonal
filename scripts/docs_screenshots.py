@@ -139,14 +139,14 @@ def blender_main():
 
     def run_script(category, name, **values):
         """Run a Scripts-panel script exactly like the Run button (scene in, scene out)."""
-        st = scene.osm_scripts
+        st = scene.zonal_scripts
         st.category = category
         st.script = name
         for a in st.args:
             if a.key in values:
                 a.set_value(values[a.key])
         st.source, st.output = "SCENE", "SCENE"
-        res = bpy.ops.scene.osm_run_script("EXEC_DEFAULT")
+        res = bpy.ops.scene.zonal_run_script("EXEC_DEFAULT")
         print("script", name, res, st.status)
 
     def select_objs(objs, active=None):
@@ -162,7 +162,7 @@ def blender_main():
     def meshes(stype):
         return [o for o in scene.objects if o.type == "MESH" and o.get("surfaceType") == stype]
 
-    bpy.ops.scene.osm_load_template("EXEC_DEFAULT", use_default=True)
+    bpy.ops.scene.zonal_load_template("EXEC_DEFAULT", use_default=True)
 
     # 1. four storeys from the L-shape floor plan script (perimeter + core zones)
     run_script(
@@ -178,7 +178,7 @@ def blender_main():
         perimeter_zone_depth=4.5,
     )
     select_objs([])
-    bpy.ops.object.osm_match_surfaces(mode="MATCH", scope="ALL")
+    bpy.ops.object.zonal_match_surfaces(mode="MATCH", scope="ALL")
     # 2. windows: window-to-wall ratio on every outer wall
     select_objs(meshes("Wall"))
     run_script("Alter or Add Model Elements", "Set Window to Wall Ratio", wwr=0.35, offset=0.9)
@@ -193,9 +193,9 @@ def blender_main():
     block.name = "Neighbour"
     block.scale = (10.0, 18.0, 14.0)
     bpy.ops.object.transform_apply(scale=True)
-    bpy.ops.object.osm_separate_faces()
+    bpy.ops.object.zonal_separate_faces()
     select_objs([o for o in scene.objects if o.name.startswith("Neighbour")])
-    bpy.ops.object.osm_set_shading(group="SiteShading")
+    bpy.ops.object.zonal_set_shading(group="SiteShading")
     scene["northAxis"] = 0.0
     wall = next(o for o in meshes("Wall") if space_of(o).startswith("Story 1 South"))
     window = next(o for o in meshes("FixedWindow") if space_of(o).startswith("Story 2"))
@@ -238,7 +238,7 @@ def blender_main():
         path = out / f"{name}.png"
         # always render into a fresh temp file and move it over the target: never depends on the old file
         # (an existing image is not overwritten by screenshot_area on some setups, and may be locked by a viewer)
-        tmp = Path(tempfile.mkdtemp(prefix="osm_shot_")) / f"{name}.png"
+        tmp = Path(tempfile.mkdtemp(prefix="zonal_shot_")) / f"{name}.png"
         with override(area3d):
             bpy.ops.screen.screenshot_area(filepath=str(tmp))
         if crop or trim:
@@ -280,14 +280,14 @@ def blender_main():
 
     ui = next(r for r in area3d.regions if r.type == "UI")
     PANELS = {
-        "modeling": blender_tools.VIEW3D_PT_osm_modeling,
-        "rendering": blender_tools.VIEW3D_PT_osm_render,
-        "properties": blender_props.VIEW3D_PT_osm_properties,
-        "library": blender_props.VIEW3D_PT_osm_library,
-        "search": blender_search.VIEW3D_PT_osm_search,
-        "inspector": blender_inspector.VIEW3D_PT_osm_inspector,
-        "scripts": blender_scripts.VIEW3D_PT_osm_scripts,
-        "results": blender_results.VIEW3D_PT_osm_results,
+        "modeling": blender_tools.VIEW3D_PT_zonal_modeling,
+        "rendering": blender_tools.VIEW3D_PT_zonal_render,
+        "properties": blender_props.VIEW3D_PT_zonal_properties,
+        "library": blender_props.VIEW3D_PT_zonal_library,
+        "search": blender_search.VIEW3D_PT_zonal_search,
+        "inspector": blender_inspector.VIEW3D_PT_zonal_inspector,
+        "scripts": blender_scripts.VIEW3D_PT_zonal_scripts,
+        "results": blender_results.VIEW3D_PT_zonal_results,
     }
     ORIG_OPTS = {cls: set(getattr(cls, "bl_options", set())) for cls in PANELS.values()}
     orig_scale, orig_overlap = bpy.context.preferences.view.ui_scale, bpy.context.preferences.system.use_region_overlap
@@ -341,7 +341,7 @@ def blender_main():
             DEMO.append(d)
         space.show_region_ui = True
         try:
-            ui.active_panel_category = "OpenStudio"
+            ui.active_panel_category = "Zonal"
         except Exception:
             pass
         redraw()
@@ -358,7 +358,7 @@ def blender_main():
         bpy.utils.register_class(PANELS[key])
         space.show_region_ui = True
         try:
-            ui.active_panel_category = "OpenStudio"
+            ui.active_panel_category = "Zonal"
         except Exception:
             pass
         redraw()
@@ -380,9 +380,9 @@ def blender_main():
     def render_mode(mode):
         """Reset the viewport colours first so every shot starts from fresh colours, then apply the mode."""
         with override(area3d):
-            bpy.ops.view3d.osm_render_mode(mode="OFF")
+            bpy.ops.view3d.zonal_render_mode(mode="OFF")
             if mode != "OFF":
-                bpy.ops.view3d.osm_render_mode(mode=mode)
+                bpy.ops.view3d.zonal_render_mode(mode=mode)
         space.shading.color_type = "MATERIAL" if mode == "OFF" else "OBJECT"
 
     # ---- the shot list ---------------------------------------------------------
@@ -407,17 +407,17 @@ def blender_main():
         yield from panel_shot("rendering")
         yield from panel_shot("library")
 
-        s = scene.osm_search
+        s = scene.zonal_search
         s.type = "Floor"
         with override(area3d):
-            bpy.ops.object.osm_search_model()
+            bpy.ops.object.zonal_search_model()
         yield from panel_shot("search", "panel-search")
         render_mode("SURFACE_TYPE")
         yield from viewport_shot("view-search-result")
         s.type = "ANY"
 
         try:
-            insp = scene.osm_inspector
+            insp = scene.zonal_inspector
             insp.type = "Surface"
             insp.object = window.name
         except Exception as e:
@@ -432,7 +432,7 @@ def blender_main():
             print("inspector zone setup failed:", e)
         yield from panel_shot("inspector", "panel-inspector-zone")
 
-        st = scene.osm_scripts
+        st = scene.zonal_scripts
         st.category = "Alter or Add Model Elements"
         st.script = "Set Window to Wall Ratio"
         yield from panel_shot("scripts")
@@ -448,9 +448,9 @@ def blender_main():
         render_mode("SURFACE_TYPE")
 
         with override(area3d):
-            bpy.ops.wm.tool_set_by_id(name="openstudio.draw_rectangle")
+            bpy.ops.wm.tool_set_by_id(name="zonal.draw_rectangle")
         rect = bpy.context.workspace.tools.from_space_view3d_mode("OBJECT").operator_properties(
-            "view3d.osm_draw_rectangle"
+            "view3d.zonal_draw_rectangle"
         )
         rect.fixed_width, rect.fixed_height = 1.0, 2.0
         select(wall)
@@ -473,7 +473,7 @@ def blender_main():
         colours switch from surface type to building story while the model is apart."""
         import shutil
 
-        frames_dir = Path(tempfile.mkdtemp(prefix="osm_hero_"))
+        frames_dir = Path(tempfile.mkdtemp(prefix="zonal_hero_"))
         movers = [(o, story_of(o), o.location.z) for o in scene.objects if o.type == "MESH" and story_of(o) > 0]
         gap = 4.5  # metres between storeys when fully apart
         clean_view(True)

@@ -4,10 +4,10 @@ hide:
   - toc
 ---
 
-<div class="osm-hero" markdown>
-<div class="osm-hero__text" markdown>
+<div class="zonal-hero" markdown>
+<div class="zonal-hero__text" markdown>
 
-<span class="osm-badge">Beta &middot; in testing</span>
+<span class="zonal-badge">Beta &middot; in testing</span>
 
 # Model buildings in Blender. Simulate in OpenStudio.
 
@@ -19,7 +19,7 @@ OpenStudio / EnergyPlus in one click. Existing OpenStudio models can be imported
 [Usage guide](interface-guide.md){ .md-button }
 
 </div>
-<div class="osm-hero__img" markdown>
+<div class="zonal-hero__img" markdown>
 ![A four-storey model: the storeys lift apart, change colour and settle again](img/hero.webp)
 </div>
 </div>
@@ -68,7 +68,7 @@ OpenStudio / EnergyPlus in one click. Existing OpenStudio models can be imported
 
 ## How it works
 
-<div class="grid cards osm-steps" markdown>
+<div class="grid cards zonal-steps" markdown>
 
 -   **Model in Blender**
 
@@ -101,8 +101,8 @@ OpenStudio / EnergyPlus in one click. Existing OpenStudio models can be imported
 A complete model in 40 seconds: a space, a window, a second space, matching and export.
 New to Blender? The [Get started](get-started.md) page walks through every click.
 
-<div class="osm-window">
-<video class="osm-video" autoplay loop muted playsinline controls preload="metadata" src="img/walkthrough.mp4"></video>
+<div class="zonal-window">
+<video class="zonal-video" autoplay loop muted playsinline controls preload="metadata" src="img/walkthrough.mp4"></video>
 </div>
 
 ## Showcase
@@ -110,7 +110,7 @@ New to Blender? The [Get started](get-started.md) page walks through every click
 Every building below was made inside Blender with Zonal: standard floor-plan scripts for the shape, then
 Match Surfaces, window-to-wall ratio, overhangs and site shading. Colours show the render modes.
 
-<div class="grid cards osm-gallery" markdown>
+<div class="grid cards zonal-gallery" markdown>
 
 -   ![Courtyard building coloured by surface type](img/showcase/courtyard.webp)
 

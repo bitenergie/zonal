@@ -332,7 +332,7 @@ class _Builder:
     def defsubsurf(self, n):
         return self.named("defsubsurf", n, lambda: self.osm.DefaultSubSurfaceConstructions(self.model))
 
-    # -- Inspector store (scene extras "osmModel", see inspector_schema) ---------------------
+    # -- Inspector store (scene extras "zonalModel", see inspector_schema) ---------------------
     def resolve_ref(self, cat: str, name: str):
         """The model object a reference field points at (created when it is a plain named resource)."""
         if not name:
@@ -678,7 +678,7 @@ class _Builder:
                 }.get(kind, lambda n: None)(md["name"])
         for name in schema.indexed(sc.get("buildingStoryNames")):
             self.story(name)
-        self.store = inspector_schema.loads_model(sc.get("osmModel"))
+        self.store = inspector_schema.loads_model(sc.get("zonalModel"))
         self.apply_store_resources()
         self.model.getWeatherFile()  # singleton: creates an empty OS:WeatherFile unless the template has one
         self.model.getRunPeriod()  # singleton: OpenStudio's weather/simulation setup fails without an OS:RunPeriod

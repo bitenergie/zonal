@@ -167,8 +167,8 @@ def _cut_crossing(context, want, tol: float) -> int:
     return created
 
 
-class OBJECT_OT_osm_match_surfaces(bpy.types.Operator):
-    bl_idname = "object.osm_match_surfaces"
+class OBJECT_OT_zonal_match_surfaces(bpy.types.Operator):
+    bl_idname = "object.zonal_match_surfaces"
     bl_label = "Surface Matching"
     bl_description = (
         "Set boundary condition 'Surface' on facing surfaces of different spaces, or clear it again. "
@@ -312,8 +312,8 @@ class OBJECT_OT_osm_match_surfaces(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class OBJECT_OT_osm_to_loose(bpy.types.Operator):
-    bl_idname = "object.osm_to_loose"
+class OBJECT_OT_zonal_to_loose(bpy.types.Operator):
+    bl_idname = "object.zonal_to_loose"
     bl_label = "Move to Loose Geometry"
     bl_description = f"Move the selected objects to the '{LOOSE_COLLECTION}' collection (never exported)"
     bl_options = {"REGISTER", "UNDO"}
@@ -331,8 +331,8 @@ class OBJECT_OT_osm_to_loose(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class OBJECT_OT_osm_project_loose(bpy.types.Operator):
-    bl_idname = "object.osm_project_loose"
+class OBJECT_OT_zonal_project_loose(bpy.types.Operator):
+    bl_idname = "object.zonal_project_loose"
     bl_label = "Project Loose Geometry"
     bl_description = (
         "Project faces from the Loose Geometry collection onto the coplanar surfaces of the model, "
@@ -382,7 +382,7 @@ class OBJECT_OT_osm_project_loose(bpy.types.Operator):
         )
         if self.replace:
             src_names = {o.name for o in sources}
-            for o in [o for o in bpy.data.objects if str(o.get("osm_source", "")).rsplit(":", 1)[0] in src_names]:
+            for o in [o for o in bpy.data.objects if str(o.get("zonal_source", "")).rsplit(":", 1)[0] in src_names]:
                 bpy.data.objects.remove(o, do_unlink=True)
         names = {o.name for o in bpy.data.objects}
         made = ignored = 0
@@ -408,7 +408,7 @@ class OBJECT_OT_osm_project_loose(bpy.types.Operator):
                         c.objects.link(ob)
                     ob["surfaceType"] = stype
                     ob["surfaceName"] = host.name
-                    ob["osm_source"] = f"{src.name}:{poly.index}"
+                    ob["zonal_source"] = f"{src.name}:{poly.index}"
                     sync_subsurface_displace(ob)
                     made += 1
                 ignored += not hit
@@ -421,7 +421,7 @@ class OBJECT_OT_osm_project_loose(bpy.types.Operator):
         return {"FINISHED"} if made else {"CANCELLED"}
 
 
-CLASSES = (OBJECT_OT_osm_match_surfaces, OBJECT_OT_osm_to_loose, OBJECT_OT_osm_project_loose)
+CLASSES = (OBJECT_OT_zonal_match_surfaces, OBJECT_OT_zonal_to_loose, OBJECT_OT_zonal_project_loose)
 
 
 def register():

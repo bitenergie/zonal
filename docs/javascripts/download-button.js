@@ -2,9 +2,9 @@
 (function () {
   function add() {
     var inner = document.querySelector(".md-header__inner");
-    if (!inner || inner.querySelector(".osm-download")) return;
+    if (!inner || inner.querySelector(".zonal-download")) return;
     var a = document.createElement("a");
-    a.className = "osm-download";
+    a.className = "zonal-download";
     a.href = "https://github.com/bitenergie/zonal/releases/latest";
     a.title = "Download the latest release of the Zonal add-on";
     a.innerHTML =

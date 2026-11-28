@@ -4,7 +4,7 @@ import pytest
 
 from zonal.core import results_core as rc
 
-SAMPLE = os.environ.get("OSM_SAMPLE_SQL", "")
+SAMPLE = os.environ.get("ZONAL_SAMPLE_SQL", "")
 
 
 def test_key_kind():
@@ -38,7 +38,7 @@ def test_frame_times():
     assert rc.frame_times(3, 1, 0.5) == [1, 1.5, 2.0]
 
 
-@pytest.mark.skipif(not os.path.exists(SAMPLE), reason="sample eplusout.sql not available (set OSM_SAMPLE_SQL)")
+@pytest.mark.skipif(not os.path.exists(SAMPLE), reason="sample eplusout.sql not available (set ZONAL_SAMPLE_SQL)")
 def test_sample_sql():
     pytest.importorskip("openstudio")
     r = rc.SqlResults(SAMPLE)

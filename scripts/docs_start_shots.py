@@ -51,7 +51,7 @@ def view(name, sidebar=False):
     yield from snap(name, "area")
 
 
-def panel(name, category="OpenStudio"):
+def panel(name, category="Zonal"):
     space.show_region_ui = True
     try:
         ui_region.active_panel_category = category
@@ -77,7 +77,7 @@ def start_shots():
     for col in list(bpy.data.collections):
         bpy.data.collections.remove(col)
     try:
-        bpy.ops.scene.osm_clear_template()
+        bpy.ops.scene.zonal_clear_template()
     except Exception:
         pass
     space.shading.type = "SOLID"
@@ -115,10 +115,10 @@ def start_shots():
     for ob in [o for o in scene.objects]:
         bpy.data.objects.remove(ob)
     yield from set_panels(["library", "library_list"])
-    bpy.ops.scene.osm_load_template("EXEC_DEFAULT", use_default=True)
+    bpy.ops.scene.zonal_load_template("EXEC_DEFAULT", use_default=True)
     try:
-        items = scene.bl_rna.properties["osm_library_category"].enum_items
-        scene.osm_library_category = next(i.identifier for i in items if "Construction Set" in i.name)
+        items = scene.bl_rna.properties["zonal_library_category"].enum_items
+        scene.zonal_library_category = next(i.identifier for i in items if "Construction Set" in i.name)
     except Exception as e:
         log(f"library kind {e}")
     yield from panel("02-template-panel")
@@ -140,9 +140,9 @@ def start_shots():
     yield from view("04a-box")
     # draw tool in the toolbar
     with ov():
-        bpy.ops.wm.tool_set_by_id(name="openstudio.draw_rectangle")
+        bpy.ops.wm.tool_set_by_id(name="zonal.draw_rectangle")
     try:
-        rect = bpy.context.workspace.tools.from_space_view3d_mode("OBJECT").operator_properties("view3d.osm_draw_rectangle")
+        rect = bpy.context.workspace.tools.from_space_view3d_mode("OBJECT").operator_properties("view3d.zonal_draw_rectangle")
         rect.fixed_width, rect.fixed_height = 0.0, 0.0
         rect.clone_to_loose, rect.auto_boundary = False, False
     except Exception as e:
@@ -160,7 +160,7 @@ def start_shots():
     select_objs([box])
     yield from panel("05a-modeling-panel")
     with ov():
-        bpy.ops.object.osm_separate_faces()
+        bpy.ops.object.zonal_separate_faces()
     render_mode(mode_id("SURFACE_TYPE", "TYPE"))
     select_objs([])
     yield from view("05b-separated")
@@ -168,7 +168,7 @@ def start_shots():
     # --- 6 window from loose geometry -------------------------------------------------------------
     from mathutils import Matrix
 
-    loose = bpy.data.collections.get("OpenStudio - Loose Geometry") or bpy.data.collections.new("OpenStudio - Loose Geometry")
+    loose = bpy.data.collections.get("Zonal - Loose Geometry") or bpy.data.collections.new("Zonal - Loose Geometry")
     if loose.name not in scene.collection.children:
         scene.collection.children.link(loose)
     bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 0, 0))
@@ -183,7 +183,7 @@ def start_shots():
     yield from view("06a-loose-rectangle")
     yield from panel("06a-subsurface-panel")
     with ov():
-        bpy.ops.object.osm_project_loose("EXEC_DEFAULT", scope="SELECTED")
+        bpy.ops.object.zonal_project_loose("EXEC_DEFAULT", scope="SELECTED")
     loose.hide_viewport = True
     select_objs([])
     yield from view("06b-window")
@@ -194,12 +194,12 @@ def start_shots():
 
     south = min((o for o in surfaces("Office") if o.get("surfaceType") == "Wall"), key=cy)
     try:
-        bpy.ops.object.osm_zone_add(key="thermalZoneName", name="Office Zone")
+        bpy.ops.object.zonal_zone_add(key="thermalZoneName", name="Office Zone")
     except Exception as e:
         log(f"zone {e}")
     for o in surfaces("Office"):
         try:
-            o.osm_thermalZoneName = "Office Zone"
+            o.zonal_thermalZoneName = "Office Zone"
         except Exception:
             pass
     set_outdoor_bc(surfaces("Office"))
@@ -225,14 +225,14 @@ def start_shots():
     cor = add_box("Corridor", (5, 2, 3), (0, 3))
     select_objs([cor])
     with ov():
-        bpy.ops.object.osm_separate_faces()
+        bpy.ops.object.zonal_separate_faces()
     set_outdoor_bc(surfaces("Corridor"))
     cam(-35, 60, 17, (0, 1.5, 1.5))
     yield from set_panels(["modeling", "matching", "loose"])
     select_objs([])
     yield from view("09a-two-spaces")
     with ov():
-        bpy.ops.object.osm_match_surfaces(mode="MATCH", scope="ALL")
+        bpy.ops.object.zonal_match_surfaces(mode="MATCH", scope="ALL")
     render_mode(mode_id("BOUNDARY"))
     faces = [(o, o.location.copy()) for o in surfaces("Corridor")]
     for o, home in faces:
@@ -249,10 +249,10 @@ def start_shots():
     cam(-35, 60, 17, (0, 1.5, 1.5))
     render_mode(mode_id("SURFACE_TYPE", "TYPE"))
     try:
-        bpy.utils.unregister_class(m_ui.SCENE_PT_openstudio)
+        bpy.utils.unregister_class(m_ui.SCENE_PT_zonal)
     except RuntimeError:
         pass
-    d = demo_clone(m_ui.SCENE_PT_openstudio)
+    d = demo_clone(m_ui.SCENE_PT_zonal)
     bpy.utils.register_class(d)
     DEMO.append(d)
     yield from set_panels([])

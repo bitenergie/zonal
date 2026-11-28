@@ -39,15 +39,15 @@ def report_messages(op, warnings) -> None:
         op.report({"WARNING"}, f"{len(LAST_MESSAGES) - limit} more: File > Show Errors and Warnings")
 
 
-class SCENE_OT_osm_show_warnings(bpy.types.Operator):
-    bl_idname = "scene.osm_show_warnings"
+class SCENE_OT_zonal_show_warnings(bpy.types.Operator):
+    bl_idname = "scene.zonal_show_warnings"
     bl_label = "Show Errors and Warnings"
     bl_description = (
-        "List every warning of the last OpenStudio export / import (also written to the text 'OpenStudio Report')"
+        "List every warning of the last OpenStudio export / import (also written to the text 'Zonal Report')"
     )
 
     def invoke(self, context, event):
-        text = bpy.data.texts.get("OpenStudio Report") or bpy.data.texts.new("OpenStudio Report")
+        text = bpy.data.texts.get("Zonal Report") or bpy.data.texts.new("Zonal Report")
         text.clear()
         text.write("\n".join(LAST_MESSAGES) if LAST_MESSAGES else "No warnings.")
         return context.window_manager.invoke_props_dialog(self, width=520)
@@ -64,7 +64,7 @@ class SCENE_OT_osm_show_warnings(bpy.types.Operator):
         for w in LAST_MESSAGES[:20]:
             col.label(text=w if len(w) < 90 else w[:87] + "...")
         if len(LAST_MESSAGES) > 20:
-            col.label(text="... see the text 'OpenStudio Report'")
+            col.label(text="... see the text 'Zonal Report'")
 
 
 def _on_unit_system(self, context):
@@ -81,7 +81,7 @@ def _on_path_changed(self, context):
     _status = None
 
 
-class OSMPreferences(bpy.types.AddonPreferences):
+class ZonalPreferences(bpy.types.AddonPreferences):
     bl_idname = ADDON_ID
 
     openstudio_path: StringProperty(
@@ -203,12 +203,12 @@ class OSMPreferences(bpy.types.AddonPreferences):
         self.layout.prop(self, "auto_refresh_render")
         self.layout.prop(self, "warning_banner_max")
         self.layout.prop(self, "disable_user_scripts")
-        header, body = self.layout.panel("osm_prefs_draw", default_closed=True)
+        header, body = self.layout.panel("zonal_prefs_draw", default_closed=True)
         header.label(text="Draw Tools")
         if body is not None:
             for key in ("snap_radius_px", "snap_max_edges", "displace_offset"):
                 body.prop(self, key)
-        header, body = self.layout.panel("osm_prefs_repair", default_closed=True)
+        header, body = self.layout.panel("zonal_prefs_repair", default_closed=True)
         header.label(text="Geometry Repair on Export")
         if body is not None:
             for key in ("plane_fix_tol", "plane_warn_dist", "sub_plane_dist", "sub_parallel"):
@@ -332,7 +332,7 @@ def default_space_overrides(objects) -> dict[str, dict]:
     return out
 
 
-DISPLACE_NAME = "OSM Displace"
+DISPLACE_NAME = "Zonal Displace"
 DISPLACE_OFFSET = 0.08  # scene units along the normal; avoids z-fighting between sub surface and host
 
 
@@ -405,8 +405,8 @@ def build_options(
     context, overrides: dict, *, scale: float, create_constructions: bool = True, match_surfaces: bool = False
 ) -> BuildOptions:
     sc = context.scene
-    template = bpy.path.abspath(sc.osm_template_path) if getattr(sc, "osm_template_path", "") else ""
-    ttypes = sorted(getattr(sc, "osm_template_types", ())) if template else []
+    template = bpy.path.abspath(sc.zonal_template_path) if getattr(sc, "zonal_template_path", "") else ""
+    ttypes = sorted(getattr(sc, "zonal_template_types", ())) if template else []
     p = prefs()
     tolerances = (
         {k: getattr(p, k) for k in ("plane_fix_tol", "plane_warn_dist", "sub_plane_dist", "sub_parallel")}
@@ -425,7 +425,7 @@ def build_options(
         template_types=ttypes,
         extra_templates=[
             (bpy.path.abspath(path), types)
-            for path, types in decode_extra_templates(getattr(sc, "osm_extra_templates", ""))
+            for path, types in decode_extra_templates(getattr(sc, "zonal_extra_templates", ""))
         ],
     )
 
@@ -561,8 +561,8 @@ class EXPORT_SCENE_OT_openstudio_sdd(_ExportOptions, bpy.types.Operator, ExportH
     fmt = "sdd"
 
 
-class SCENE_OT_osm_open_in_app(bpy.types.Operator):
-    bl_idname = "scene.osm_open_in_app"
+class SCENE_OT_zonal_open_in_app(bpy.types.Operator):
+    bl_idname = "scene.zonal_open_in_app"
     bl_label = "Open in OpenStudioApplication"
     bl_description = (
         "Export the scene as an .osm (next to the .blend file, or in the temp folder when it is "
@@ -599,7 +599,7 @@ class SCENE_OT_osm_open_in_app(bpy.types.Operator):
 
 
 def export_gltf_objects(context, filepath: str, names) -> None:
-    """Standalone glTF export of the named objects; the Inspector store travels as the scene extra `osmModel`."""
+    """Standalone glTF export of the named objects; the Inspector store travels as the scene extra `zonalModel`."""
     from .inspector import export_json  # lazy: blender_inspector imports blender_props
 
     keep = [o for o in context.view_layer.objects if o.select_get()]
@@ -608,7 +608,7 @@ def export_gltf_objects(context, filepath: str, names) -> None:
         o.select_set(o.name in names)
     store = export_json(context.scene)
     if store:
-        context.scene["osmModel"] = store
+        context.scene["zonalModel"] = store
     # the glTF has no collections: write the space (and its attributes) on every surface for the file only
     from .inspector import SPACE_ATTR_FIELD, get_item, get_space_attr
     from .surface_ops import space_collection
@@ -641,8 +641,8 @@ def export_gltf_objects(context, filepath: str, names) -> None:
                     del ob[k]
             else:
                 ob[k] = old
-        if "osmModel" in context.scene:
-            del context.scene["osmModel"]
+        if "zonalModel" in context.scene:
+            del context.scene["zonalModel"]
         for o in context.view_layer.objects:
             o.select_set(o in keep)
         context.view_layer.objects.active = active
@@ -898,8 +898,8 @@ OBJECT_FIELDS = (
 )
 
 
-class OBJECT_OT_osm_set_prop(bpy.types.Operator):
-    bl_idname = "object.osm_set_prop"
+class OBJECT_OT_zonal_set_prop(bpy.types.Operator):
+    bl_idname = "object.zonal_set_prop"
     bl_label = "Set OpenStudio Property"
     bl_options = {"REGISTER", "UNDO"}
     key: StringProperty()
@@ -921,9 +921,9 @@ class OBJECT_OT_osm_set_prop(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class OBJECT_PT_openstudio(PanelIcon, bpy.types.Panel):
-    osm_icon = "panel_openstudio"
-    bl_label = "OpenStudio"
+class OBJECT_PT_zonal(PanelIcon, bpy.types.Panel):
+    zonal_icon = "panel_zonal"
+    bl_label = "Zonal"
     bl_space_type, bl_region_type, bl_context = "PROPERTIES", "WINDOW", "object"
 
     @classmethod
@@ -936,9 +936,9 @@ class OBJECT_PT_openstudio(PanelIcon, bpy.types.Panel):
         draw_object_fields(self.layout, context, context.object)
 
 
-class SCENE_PT_openstudio(PanelIcon, bpy.types.Panel):
-    osm_icon = "panel_openstudio"
-    bl_label = "OpenStudio"
+class SCENE_PT_zonal(PanelIcon, bpy.types.Panel):
+    zonal_icon = "panel_zonal"
+    bl_label = "Zonal"
     bl_space_type, bl_region_type, bl_context = "PROPERTIES", "WINDOW", "scene"
 
     def draw(self, context):
@@ -952,15 +952,15 @@ class SCENE_PT_openstudio(PanelIcon, bpy.types.Panel):
         main = col.row(align=True)
         main.scale_y = 1.3
         main.operator("export_scene.openstudio_osm", text="Export .osm", **ik("file_export", "EXPORT"))
-        main.menu("SCENE_MT_osm_export", text="", icon="DOWNARROW_HLT")
+        main.menu("SCENE_MT_zonal_export", text="", icon="DOWNARROW_HLT")
         row = col.row(align=True)
         row.operator("import_scene.openstudio_osm", text="Import .osm", **ik("file_import", "IMPORT"))
-        row.menu("SCENE_MT_osm_import", text="", icon="DOWNARROW_HLT")
-        header, body = self.layout.panel("osm_scene_tools", default_closed=True)
+        row.menu("SCENE_MT_zonal_import", text="", icon="DOWNARROW_HLT")
+        header, body = self.layout.panel("zonal_scene_tools", default_closed=True)
         header.label(text="Tools")
         if body is not None:
-            body.operator("scene.osm_open_in_app", icon="WINDOW")
-            body.operator("scene.osm_show_warnings", icon="ERROR")
+            body.operator("scene.zonal_open_in_app", icon="WINDOW")
+            body.operator("scene.zonal_show_warnings", icon="ERROR")
 
 
 _FORMATS = (
@@ -972,7 +972,7 @@ _FORMATS = (
 )
 
 
-class SCENE_MT_osm_import(bpy.types.Menu):
+class SCENE_MT_zonal_import(bpy.types.Menu):
     bl_label = "Import"
 
     def draw(self, context):
@@ -980,7 +980,7 @@ class SCENE_MT_osm_import(bpy.types.Menu):
             self.layout.operator(f"import_scene.openstudio_{key}", text=label, icon="IMPORT")
 
 
-class SCENE_MT_osm_export(bpy.types.Menu):
+class SCENE_MT_zonal_export(bpy.types.Menu):
     bl_label = "Export"
 
     def draw(self, context):
@@ -988,8 +988,8 @@ class SCENE_MT_osm_export(bpy.types.Menu):
             self.layout.operator(f"export_scene.openstudio_{key}", text=label, icon="EXPORT")
 
 
-class SCENE_OT_osm_init_props(bpy.types.Operator):
-    bl_idname = "scene.osm_init_props"
+class SCENE_OT_zonal_init_props(bpy.types.Operator):
+    bl_idname = "scene.zonal_init_props"
     bl_label = "Add OpenStudio scene properties"
 
     def execute(self, context):
@@ -1038,9 +1038,9 @@ def menu_func_import_idf(self, context):
 
 
 CLASSES = (
-    OSMPreferences,
-    SCENE_MT_osm_import,
-    SCENE_MT_osm_export,
+    ZonalPreferences,
+    SCENE_MT_zonal_import,
+    SCENE_MT_zonal_export,
     EXPORT_SCENE_OT_openstudio_osm,
     IMPORT_SCENE_OT_openstudio_osm,
     EXPORT_SCENE_OT_openstudio_gbxml,
@@ -1049,14 +1049,14 @@ CLASSES = (
     IMPORT_SCENE_OT_openstudio_idf,
     EXPORT_SCENE_OT_openstudio_sdd,
     IMPORT_SCENE_OT_openstudio_sdd,
-    SCENE_OT_osm_open_in_app,
-    SCENE_OT_osm_show_warnings,
+    SCENE_OT_zonal_open_in_app,
+    SCENE_OT_zonal_show_warnings,
     EXPORT_SCENE_OT_openstudio_gltf,
     IMPORT_SCENE_OT_openstudio_gltf,
-    OBJECT_OT_osm_set_prop,
-    OBJECT_PT_openstudio,
-    SCENE_OT_osm_init_props,
-    SCENE_PT_openstudio,
+    OBJECT_OT_zonal_set_prop,
+    OBJECT_PT_zonal,
+    SCENE_OT_zonal_init_props,
+    SCENE_PT_zonal,
 )
 
 

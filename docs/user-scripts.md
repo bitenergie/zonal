@@ -4,7 +4,7 @@ The **Scripts** panel runs Python ports of the original OpenStudio SketchUp plug
 of the plug-in are available, grouped in the same folders. The scripts work on an OpenStudio model, so nothing needs
 to be installed besides the add-on.
 
-The panel is in the 3D viewport sidebar (press **N**), in the **OpenStudio** tab.
+The panel is in the 3D viewport sidebar (press **N**), in the **Zonal** tab.
 
 ## Using the panel
 

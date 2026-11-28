@@ -40,19 +40,19 @@ from bl_ext.user_default.zonal.blender import tools as m_tools
 from bl_ext.user_default.zonal.blender import ui as m_ui
 
 P = {
-    "library": m_props.VIEW3D_PT_osm_library,
-    "library_list": m_props.VIEW3D_PT_osm_library_list,
-    "modeling": m_tools.VIEW3D_PT_osm_modeling,
-    "matching": m_tools.VIEW3D_PT_osm_modeling_matching,
-    "loose": m_tools.VIEW3D_PT_osm_modeling_loose,
-    "spaces": m_modeling.VIEW3D_PT_osm_modeling_spaces,
-    "shading": m_modeling.VIEW3D_PT_osm_modeling_shading,
-    "render": m_tools.VIEW3D_PT_osm_render,
-    "render_colors": m_tools.VIEW3D_PT_osm_render_colors,
-    "properties": m_props.VIEW3D_PT_osm_properties,
-    "p_space": m_props.VIEW3D_PT_osm_properties_space,
-    "p_zone": m_props.VIEW3D_PT_osm_properties_zone,
-    "p_boundary": m_props.VIEW3D_PT_osm_properties_boundary,
+    "library": m_props.VIEW3D_PT_zonal_library,
+    "library_list": m_props.VIEW3D_PT_zonal_library_list,
+    "modeling": m_tools.VIEW3D_PT_zonal_modeling,
+    "matching": m_tools.VIEW3D_PT_zonal_modeling_matching,
+    "loose": m_tools.VIEW3D_PT_zonal_modeling_loose,
+    "spaces": m_modeling.VIEW3D_PT_zonal_modeling_spaces,
+    "shading": m_modeling.VIEW3D_PT_zonal_modeling_shading,
+    "render": m_tools.VIEW3D_PT_zonal_render,
+    "render_colors": m_tools.VIEW3D_PT_zonal_render_colors,
+    "properties": m_props.VIEW3D_PT_zonal_properties,
+    "p_space": m_props.VIEW3D_PT_zonal_properties_space,
+    "p_zone": m_props.VIEW3D_PT_zonal_properties_zone,
+    "p_boundary": m_props.VIEW3D_PT_zonal_properties_boundary,
 }
 # every Zonal sidebar panel that is registered now (so we can hide the rest and restore at the end)
 from bl_ext.user_default.zonal.blender import inspector as m_insp
@@ -61,36 +61,36 @@ from bl_ext.user_default.zonal.blender import scripts as m_scr
 from bl_ext.user_default.zonal.blender import search as m_search
 
 OTHER = [
-    m_search.VIEW3D_PT_osm_search,
-    m_search.VIEW3D_PT_osm_search_boundary,
-    m_search.VIEW3D_PT_osm_search_orientation,
-    m_search.VIEW3D_PT_osm_search_geometry,
-    m_search.VIEW3D_PT_osm_search_options,
-    m_search.VIEW3D_PT_osm_search_run,
-    m_insp.VIEW3D_PT_osm_inspector,
-    m_insp.VIEW3D_PT_osm_inspector_props,
-    m_scr.VIEW3D_PT_osm_scripts,
-    m_scr.VIEW3D_PT_osm_scripts_variables,
-    m_scr.VIEW3D_PT_osm_scripts_run,
-    m_scr.VIEW3D_PT_osm_scripts_io,
-    m_scr.VIEW3D_PT_osm_scripts_help,
-    m_res.VIEW3D_PT_osm_results,
-    m_res.VIEW3D_PT_osm_results_heatmap,
-    m_res.VIEW3D_PT_osm_results_labels,
-    m_res.VIEW3D_PT_osm_results_animation,
+    m_search.VIEW3D_PT_zonal_search,
+    m_search.VIEW3D_PT_zonal_search_boundary,
+    m_search.VIEW3D_PT_zonal_search_orientation,
+    m_search.VIEW3D_PT_zonal_search_geometry,
+    m_search.VIEW3D_PT_zonal_search_options,
+    m_search.VIEW3D_PT_zonal_search_run,
+    m_insp.VIEW3D_PT_zonal_inspector,
+    m_insp.VIEW3D_PT_zonal_inspector_props,
+    m_scr.VIEW3D_PT_zonal_scripts,
+    m_scr.VIEW3D_PT_zonal_scripts_variables,
+    m_scr.VIEW3D_PT_zonal_scripts_run,
+    m_scr.VIEW3D_PT_zonal_scripts_io,
+    m_scr.VIEW3D_PT_zonal_scripts_help,
+    m_res.VIEW3D_PT_zonal_results,
+    m_res.VIEW3D_PT_zonal_results_heatmap,
+    m_res.VIEW3D_PT_zonal_results_labels,
+    m_res.VIEW3D_PT_zonal_results_animation,
 ]
 # original sidebar order (parents before their children)
 ORIGINAL = [
     P["library"], P["library_list"], P["modeling"], P["matching"], P["loose"], P["spaces"], P["shading"],
-    P["render"], P["render_colors"], m_search.VIEW3D_PT_osm_search, m_search.VIEW3D_PT_osm_search_boundary,
-    m_search.VIEW3D_PT_osm_search_orientation, m_search.VIEW3D_PT_osm_search_geometry,
-    m_search.VIEW3D_PT_osm_search_options, m_search.VIEW3D_PT_osm_search_run, m_insp.VIEW3D_PT_osm_inspector,
-    m_insp.VIEW3D_PT_osm_inspector_props, m_scr.VIEW3D_PT_osm_scripts, m_scr.VIEW3D_PT_osm_scripts_variables,
-    m_scr.VIEW3D_PT_osm_scripts_run, m_scr.VIEW3D_PT_osm_scripts_io, m_scr.VIEW3D_PT_osm_scripts_help,
-    m_res.VIEW3D_PT_osm_results, m_res.VIEW3D_PT_osm_results_heatmap, m_res.VIEW3D_PT_osm_results_labels,
-    m_res.VIEW3D_PT_osm_results_animation, P["properties"], P["p_space"], P["p_zone"], P["p_boundary"],
+    P["render"], P["render_colors"], m_search.VIEW3D_PT_zonal_search, m_search.VIEW3D_PT_zonal_search_boundary,
+    m_search.VIEW3D_PT_zonal_search_orientation, m_search.VIEW3D_PT_zonal_search_geometry,
+    m_search.VIEW3D_PT_zonal_search_options, m_search.VIEW3D_PT_zonal_search_run, m_insp.VIEW3D_PT_zonal_inspector,
+    m_insp.VIEW3D_PT_zonal_inspector_props, m_scr.VIEW3D_PT_zonal_scripts, m_scr.VIEW3D_PT_zonal_scripts_variables,
+    m_scr.VIEW3D_PT_zonal_scripts_run, m_scr.VIEW3D_PT_zonal_scripts_io, m_scr.VIEW3D_PT_zonal_scripts_help,
+    m_res.VIEW3D_PT_zonal_results, m_res.VIEW3D_PT_zonal_results_heatmap, m_res.VIEW3D_PT_zonal_results_labels,
+    m_res.VIEW3D_PT_zonal_results_animation, P["properties"], P["p_space"], P["p_zone"], P["p_boundary"],
 ]
-ORIG_OPTS = {c: set(getattr(c, "bl_options", set())) for c in ORIGINAL + [m_ui.SCENE_PT_openstudio]}
+ORIG_OPTS = {c: set(getattr(c, "bl_options", set())) for c in ORIGINAL + [m_ui.SCENE_PT_zonal]}
 orig_ui_scale = bpy.context.preferences.view.ui_scale
 
 S = {"T": 0.0, "i": 0, "az": -40.0, "manifest": [], "target": (Vector((0, 0, 0)), 14.0, 62.0), "orbit": 3.0}
@@ -159,7 +159,7 @@ def restore_panels():
         except ValueError:
             pass
     try:
-        bpy.utils.register_class(m_ui.SCENE_PT_openstudio)
+        bpy.utils.register_class(m_ui.SCENE_PT_zonal)
     except ValueError:
         pass
 
@@ -245,7 +245,7 @@ def set_outdoor_bc(objs):
     for o in objs:
         t = o.get("surfaceType")
         try:
-            o.osm_outsideBoundaryCondition = "Ground" if t == "Floor" else "Outdoors"
+            o.zonal_outsideBoundaryCondition = "Ground" if t == "Floor" else "Outdoors"
         except Exception as e:
             log(f"bc {e}")
             return
@@ -253,14 +253,14 @@ def set_outdoor_bc(objs):
 
 def render_mode(mode):
     with ov():
-        bpy.ops.view3d.osm_render_mode(mode="OFF")
+        bpy.ops.view3d.zonal_render_mode(mode="OFF")
         if mode != "OFF":
-            bpy.ops.view3d.osm_render_mode(mode=mode)
+            bpy.ops.view3d.zonal_render_mode(mode=mode)
     space.shading.color_type = "MATERIAL" if mode == "OFF" else "OBJECT"
 
 
 def mode_id(*needles):
-    items = [i.identifier for i in bpy.ops.view3d.osm_render_mode.get_rna_type().properties["mode"].enum_items]
+    items = [i.identifier for i in bpy.ops.view3d.zonal_render_mode.get_rna_type().properties["mode"].enum_items]
     for n in needles:
         for i in items:
             if n in i:
@@ -274,10 +274,10 @@ def reset():
         bpy.data.objects.remove(ob)
     for col in list(bpy.data.collections):
         bpy.data.collections.remove(col)
-    for k in ("osm_library",):
+    for k in ("zonal_library",):
         pass
     try:
-        bpy.ops.scene.osm_clear_template()
+        bpy.ops.scene.zonal_clear_template()
     except Exception:
         pass
     bpy.context.preferences.view.ui_scale = 1.35
@@ -314,10 +314,10 @@ def walkthrough():
 
     # 1 template
     yield from set_panels(["library", "library_list"])
-    yield from run(1.5, "1 · Open the OpenStudio tab and load the default template")
+    yield from run(1.5, "1 · Open the Zonal tab and load the default template")
     with ov():
-        bpy.ops.scene.osm_load_template("EXEC_DEFAULT", use_default=True)
-    yield from run(2.5, "1 · Open the OpenStudio tab and load the default template")
+        bpy.ops.scene.zonal_load_template("EXEC_DEFAULT", use_default=True)
+    yield from run(2.5, "1 · Open the Zonal tab and load the default template")
     yield from still("01-template")
 
     # 2 space = collection
@@ -341,7 +341,7 @@ def walkthrough():
     # 4 separate faces -> one surface per face, typed from its normal
     select_objs([box])
     with ov():
-        bpy.ops.object.osm_separate_faces()
+        bpy.ops.object.zonal_separate_faces()
     render_mode(mode_id("SURFACE_TYPE", "TYPE"))
     faces = surfaces("Office")
     homes = [(o, o.location.copy()) for o in faces]
@@ -362,8 +362,8 @@ def walkthrough():
     yield from still("04-separate-faces")
 
     # 5 window from loose geometry
-    loose = bpy.data.collections.get("OpenStudio - Loose Geometry") or bpy.data.collections.new(
-        "OpenStudio - Loose Geometry"
+    loose = bpy.data.collections.get("Zonal - Loose Geometry") or bpy.data.collections.new(
+        "Zonal - Loose Geometry"
     )
     if loose.name not in scene.collection.children:
         scene.collection.children.link(loose)
@@ -388,7 +388,7 @@ def walkthrough():
     win_ob.location.y = 0.0
     bpy.context.view_layer.update()
     with ov():
-        r = bpy.ops.object.osm_project_loose("EXEC_DEFAULT", scope="SELECTED")
+        r = bpy.ops.object.zonal_project_loose("EXEC_DEFAULT", scope="SELECTED")
     log(f"project {r}")
     loose.hide_viewport = True
     yield from run(2.4, "5 · Project Selected: it becomes a window (sub surface) on the wall behind")
@@ -402,12 +402,12 @@ def walkthrough():
     select_objs([south])
     yield from set_panels(["properties", "p_space", "p_zone", "p_boundary"])
     try:
-        bpy.ops.object.osm_zone_add(key="thermalZoneName", name="Office Zone")
+        bpy.ops.object.zonal_zone_add(key="thermalZoneName", name="Office Zone")
     except Exception as e:
         log(f"zone_add: {e}")
     for o in surfaces("Office"):
         try:
-            o.osm_thermalZoneName = "Office Zone"
+            o.zonal_thermalZoneName = "Office Zone"
         except Exception:
             pass
     set_outdoor_bc(surfaces("Office"))
@@ -432,12 +432,12 @@ def walkthrough():
     cor = add_box("Corridor", (5, 2, 3), (0, 3))
     select_objs([cor])
     with ov():
-        bpy.ops.object.osm_separate_faces()
+        bpy.ops.object.zonal_separate_faces()
     set_outdoor_bc(surfaces("Corridor"))
     render_mode(mode_id("SURFACE_TYPE", "TYPE"))
     yield from run(2.4, "8 · Add a second space, “Corridor”, next to the office")
     with ov():
-        bpy.ops.object.osm_match_surfaces(mode="MATCH", scope="ALL")
+        bpy.ops.object.zonal_match_surfaces(mode="MATCH", scope="ALL")
     render_mode(mode_id("BOUNDARY"))
     cor_faces = [(o, o.location.copy()) for o in surfaces("Corridor")]
 
@@ -455,10 +455,10 @@ def walkthrough():
     render_mode(mode_id("SURFACE_TYPE", "TYPE"))
     yield from set_panels(["render"])
     try:
-        bpy.utils.unregister_class(m_ui.SCENE_PT_openstudio)
+        bpy.utils.unregister_class(m_ui.SCENE_PT_zonal)
     except RuntimeError:
         pass
-    d = demo_clone(m_ui.SCENE_PT_openstudio)
+    d = demo_clone(m_ui.SCENE_PT_zonal)
     bpy.utils.register_class(d)
     DEMO.append(d)
     redraw()

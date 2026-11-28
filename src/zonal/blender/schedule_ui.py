@@ -16,7 +16,7 @@ from ..core import schedule_rules as R
 from .widgets import draw_range
 
 
-class OSMScheduleRule(bpy.types.PropertyGroup):
+class ZonalScheduleRule(bpy.types.PropertyGroup):
     name: StringProperty(name="Name", default="Rule")
     hour_from: FloatProperty(name="From", default=0.0, min=0.0, max=24.0, precision=2, description="Start hour")
     hour_to: FloatProperty(name="To", default=24.0, min=0.0, max=24.0, precision=2, description="End hour")
@@ -108,10 +108,10 @@ def _make_dates_prop(month: int):
 
 
 for _m in range(1, 13):
-    OSMScheduleRule.__annotations__[date_prop(_m)] = _make_dates_prop(_m)
+    ZonalScheduleRule.__annotations__[date_prop(_m)] = _make_dates_prop(_m)
 
 
-def to_rule(r: OSMScheduleRule) -> R.Rule:
+def to_rule(r: ZonalScheduleRule) -> R.Rule:
     return R.Rule(
         r.name,
         round(r.hour_from, 5),  # drop single-precision noise
@@ -131,7 +131,7 @@ def export_rules(item) -> str:
     return R.dumps([to_rule(r) for r in item.rules]) if len(item.rules) else ""
 
 
-def summary(r: OSMScheduleRule) -> str:
+def summary(r: ZonalScheduleRule) -> str:
     parts = [f"{r.hour_from:g}-{r.hour_to:g} h = {r.value:g}"]
     wd = sum(r.weekdays)
     if wd < 7:
@@ -151,13 +151,13 @@ def summary(r: OSMScheduleRule) -> str:
 def _item(context):
     from .inspector import get_item
 
-    insp = context.scene.osm_inspector
+    insp = context.scene.zonal_inspector
     if insp.type != "ScheduleConstant" or not insp.object:
         return None
     return get_item(context.scene, insp.type, insp.object)
 
 
-class OSM_UL_schedule_rules(bpy.types.UIList):
+class ZONAL_UL_schedule_rules(bpy.types.UIList):
     def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
         row = layout.row(align=True)
         row.label(text=f"{index + 1}")
@@ -171,8 +171,8 @@ class _RuleOp:
         return _item(context) is not None
 
 
-class SCENE_OT_osm_rule_add(_RuleOp, bpy.types.Operator):
-    bl_idname = "scene.osm_rule_add"
+class SCENE_OT_zonal_rule_add(_RuleOp, bpy.types.Operator):
+    bl_idname = "scene.zonal_rule_add"
     bl_label = "Add Rule"
     bl_description = "Add a rule at the end of the list (lowest priority)"
     bl_options = {"REGISTER", "UNDO"}
@@ -185,8 +185,8 @@ class SCENE_OT_osm_rule_add(_RuleOp, bpy.types.Operator):
         return {"FINISHED"}
 
 
-class SCENE_OT_osm_rule_remove(_RuleOp, bpy.types.Operator):
-    bl_idname = "scene.osm_rule_remove"
+class SCENE_OT_zonal_rule_remove(_RuleOp, bpy.types.Operator):
+    bl_idname = "scene.zonal_rule_remove"
     bl_label = "Remove Rule"
     bl_options = {"REGISTER", "UNDO"}
 
@@ -202,8 +202,8 @@ class SCENE_OT_osm_rule_remove(_RuleOp, bpy.types.Operator):
         return {"FINISHED"}
 
 
-class SCENE_OT_osm_rule_move(_RuleOp, bpy.types.Operator):
-    bl_idname = "scene.osm_rule_move"
+class SCENE_OT_zonal_rule_move(_RuleOp, bpy.types.Operator):
+    bl_idname = "scene.zonal_rule_move"
     bl_label = "Move Rule"
     bl_description = "Change the priority: the top rule wins"
     bl_options = {"REGISTER", "UNDO"}
@@ -220,8 +220,8 @@ class SCENE_OT_osm_rule_move(_RuleOp, bpy.types.Operator):
         return {"FINISHED"}
 
 
-class SCENE_OT_osm_rule_select(_RuleOp, bpy.types.Operator):
-    bl_idname = "scene.osm_rule_select"
+class SCENE_OT_zonal_rule_select(_RuleOp, bpy.types.Operator):
+    bl_idname = "scene.zonal_rule_select"
     bl_label = "Select"
     bl_options = {"REGISTER", "UNDO"}
 
@@ -252,10 +252,10 @@ class SCENE_OT_osm_rule_select(_RuleOp, bpy.types.Operator):
         return {"FINISHED"}
 
 
-class SCENE_OT_osm_rule_dates(_RuleOp, bpy.types.Operator):
+class SCENE_OT_zonal_rule_dates(_RuleOp, bpy.types.Operator):
     """Navigation and bulk selection of the year calendar of the active rule."""
 
-    bl_idname = "scene.osm_rule_dates"
+    bl_idname = "scene.zonal_rule_dates"
     bl_label = "Dates"
     bl_options = {"REGISTER", "UNDO", "INTERNAL"}
 
@@ -305,7 +305,7 @@ class SCENE_OT_osm_rule_dates(_RuleOp, bpy.types.Operator):
 
 def _dates_op(layout, mode: str, **kw):
     text = kw.pop("text", "")
-    op = layout.operator("scene.osm_rule_dates", text=text, **kw)
+    op = layout.operator("scene.zonal_rule_dates", text=text, **kw)
     op.mode = mode
     return op
 
@@ -374,7 +374,7 @@ def _draw_days_of_month(layout, rule) -> None:
 def _buttons(layout, what: str, modes):
     row = layout.row(align=True)
     for mode, label in modes:
-        op = row.operator("scene.osm_rule_select", text=label)
+        op = row.operator("scene.zonal_rule_select", text=label)
         op.what, op.mode = what, mode
 
 
@@ -386,13 +386,13 @@ def draw_rules(layout, item) -> None:
     layout.separator()
     layout.label(text="Rules (top = highest priority)", icon="SORTTIME")
     row = layout.row()
-    row.template_list("OSM_UL_schedule_rules", "", item, "rules", item, "rule_index", rows=4)
+    row.template_list("ZONAL_UL_schedule_rules", "", item, "rules", item, "rule_index", rows=4)
     col = row.column(align=True)
-    col.operator("scene.osm_rule_add", text="", icon="ADD")
-    col.operator("scene.osm_rule_remove", text="", icon="REMOVE")
+    col.operator("scene.zonal_rule_add", text="", icon="ADD")
+    col.operator("scene.zonal_rule_remove", text="", icon="REMOVE")
     col.separator()
-    col.operator("scene.osm_rule_move", text="", icon="TRIA_UP").direction = "UP"
-    col.operator("scene.osm_rule_move", text="", icon="TRIA_DOWN").direction = "DOWN"
+    col.operator("scene.zonal_rule_move", text="", icon="TRIA_UP").direction = "UP"
+    col.operator("scene.zonal_rule_move", text="", icon="TRIA_DOWN").direction = "DOWN"
     if not len(item.rules):
         layout.label(text="No rules: constant schedule (Value above)", icon="INFO")
         return
@@ -411,7 +411,7 @@ def draw_rules(layout, item) -> None:
     if not rule.use_outside:
         col.label(text="Outside the hours: the schedule's default Value")
 
-    header, body = layout.panel("osm_rule_weekdays", default_closed=False)
+    header, body = layout.panel("zonal_rule_weekdays", default_closed=False)
     header.label(text=f"Weekdays ({sum(rule.weekdays)}/7)")
     if body is not None:
         row = _plain(body).row(align=True)
@@ -419,7 +419,7 @@ def draw_rules(layout, item) -> None:
             row.prop(rule, "weekdays", index=i, text=name, toggle=True)
         _buttons(body, "WEEKDAYS", (("WORKDAYS", "Mon-Fri"), ("WEEKEND", "Sat-Sun"), *_BASIC))
 
-    header, body = layout.panel("osm_rule_months", default_closed=False)
+    header, body = layout.panel("zonal_rule_months", default_closed=False)
     header.label(text=f"Months ({sum(rule.months)}/12)")
     if body is not None:
         grid = _plain(body).grid_flow(row_major=True, columns=4, even_columns=True, align=True)
@@ -427,25 +427,25 @@ def draw_rules(layout, item) -> None:
             grid.prop(rule, "months", index=i, text=name)
         _buttons(body, "MONTHS", _BASIC)
 
-    header, body = layout.panel("osm_rule_days", default_closed=True)
+    header, body = layout.panel("zonal_rule_days", default_closed=True)
     header.label(text=f"Days of the Month ({sum(rule.days)}/31)")
     if body is not None:
         _draw_days_of_month(body, rule)
         body.label(text="Click or drag across days to multi-select")
         _buttons(body, "DAYS", _BASIC)
 
-    header, body = layout.panel("osm_rule_dates", default_closed=False)
+    header, body = layout.panel("zonal_rule_dates", default_closed=False)
     header.label(text=f"Dates of the Year ({effective_count(rule)} days)")
     if body is not None:
         _draw_year_calendar(body, rule)
 
 
 CLASSES = (
-    OSMScheduleRule,
-    OSM_UL_schedule_rules,
-    SCENE_OT_osm_rule_add,
-    SCENE_OT_osm_rule_remove,
-    SCENE_OT_osm_rule_move,
-    SCENE_OT_osm_rule_select,
-    SCENE_OT_osm_rule_dates,
+    ZonalScheduleRule,
+    ZONAL_UL_schedule_rules,
+    SCENE_OT_zonal_rule_add,
+    SCENE_OT_zonal_rule_remove,
+    SCENE_OT_zonal_rule_move,
+    SCENE_OT_zonal_rule_select,
+    SCENE_OT_zonal_rule_dates,
 )

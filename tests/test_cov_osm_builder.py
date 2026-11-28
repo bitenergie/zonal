@@ -115,7 +115,7 @@ def test_space_transform_with_shading_and_partition(tmp_path):
         ("SH", [[(0, 0, 3), (1, 0, 3), (1, 1, 3)]], {"surfaceType": "SpaceShading", "spaceName": "Office"}),
         ("P", [Q["south"]], {"surfaceType": "InteriorPartitionSurface", "spaceName": "Office"}),
     ]
-    m, rep = build(tmp_path, objs, {"osmModel": store})
+    m, rep = build(tmp_path, objs, {"zonalModel": store})
     assert rep.partitions == 1 and rep.shading_surfaces == 1
     sp = m.getSpaceByName("Office").get()
     assert sp.xOrigin() == 5.0
@@ -229,7 +229,7 @@ def test_store_materials_constructions_schedules(tmp_path):
         ]
     )
     objs = [("F", [Q["floor"]], {"spaceName": "Office", "surfaceType": "Floor", "constructionName": "Wall"})]
-    m, rep = build(tmp_path, objs, {"osmModel": store})
+    m, rep = build(tmp_path, objs, {"zonalModel": store})
     brick = m.getStandardOpaqueMaterialByName("Brick").get()
     assert brick.thickness() == 0.2 and brick.roughness() == "Rough"
     assert m.getSimpleGlazingByName("Glass").get().uFactor() == 1.8

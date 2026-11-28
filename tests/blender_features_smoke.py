@@ -34,41 +34,41 @@ try:
         col.objects.link(cube)
         bpy.ops.object.select_all(action="DESELECT")
         cube.select_set(True)
-        bpy.ops.object.osm_separate_faces()
+        bpy.ops.object.zonal_separate_faces()
 
     # --- properties proxies + library + template
     ob = next(o for o in scene.objects if o.get("surfaceType") == "Wall")
-    ob.osm_thermalZoneName = "Zone 1"
+    ob.zonal_thermalZoneName = "Zone 1"
     assert ob["thermalZoneName"] == "Zone 1"
-    ob.osm_thermalZoneName = ""
+    ob.zonal_thermalZoneName = ""
     assert "thermalZoneName" not in ob
-    ob.osm_outsideBoundaryCondition = "Ground"
-    assert ob["outsideBoundaryCondition"] == "Ground" and ob.osm_outsideBoundaryCondition == "Ground"
-    ob.osm_outsideBoundaryCondition = "DEFAULT"
+    ob.zonal_outsideBoundaryCondition = "Ground"
+    assert ob["outsideBoundaryCondition"] == "Ground" and ob.zonal_outsideBoundaryCondition == "Ground"
+    ob.zonal_outsideBoundaryCondition = "DEFAULT"
     assert "outsideBoundaryCondition" not in ob
     bpy.ops.object.select_all(action="DESELECT")
     ob.select_set(True)
     bpy.context.view_layer.objects.active = ob
-    assert bpy.ops.object.osm_lib_add("EXEC_DEFAULT", category="zone", name="Zone 9") == {"FINISHED"}
-    assert ob["thermalZoneName"] == "Zone 9" and [i.name for i in scene.osm_library] == ["Zone 9"]
-    assert bpy.ops.scene.osm_load_template("EXEC_DEFAULT", use_default=True) == {"FINISHED"}
-    cats = {i.category for i in scene.osm_library}
+    assert bpy.ops.object.zonal_lib_add("EXEC_DEFAULT", category="zone", name="Zone 9") == {"FINISHED"}
+    assert ob["thermalZoneName"] == "Zone 9" and [i.name for i in scene.zonal_library] == ["Zone 9"]
+    assert bpy.ops.scene.zonal_load_template("EXEC_DEFAULT", use_default=True) == {"FINISHED"}
+    cats = {i.category for i in scene.zonal_library}
     assert {"construction", "spacetype", "cset", "zone"} <= cats, cats
-    assert scene.osm_template_path.endswith("MinimalTemplate.osm")
-    cname = next(i.name for i in scene.osm_library if i.category == "construction")
-    ob.osm_constructionName = cname
-    ob.osm_thermalZoneName = ""
+    assert scene.zonal_template_path.endswith("MinimalTemplate.osm")
+    cname = next(i.name for i in scene.zonal_library if i.category == "construction")
+    ob.zonal_constructionName = cname
+    ob.zonal_thermalZoneName = ""
 
     # --- surface matching
     bpy.ops.object.select_all(action="DESELECT")
-    assert bpy.ops.object.osm_match_surfaces(mode="MATCH", scope="ALL") == {"FINISHED"}
+    assert bpy.ops.object.zonal_match_surfaces(mode="MATCH", scope="ALL") == {"FINISHED"}
     matched = [o for o in scene.objects if o.get("outsideBoundaryCondition") == "Surface"]
     assert len(matched) == 2, [o.name for o in matched]
     a, b = matched
     assert a["outsideBoundaryConditionObjectName"] == b.name and b["outsideBoundaryConditionObjectName"] == a.name
-    assert bpy.ops.object.osm_match_surfaces(mode="UNMATCH", scope="ALL") == {"FINISHED"}
+    assert bpy.ops.object.zonal_match_surfaces(mode="UNMATCH", scope="ALL") == {"FINISHED"}
     assert not [o for o in scene.objects if "outsideBoundaryCondition" in o]
-    bpy.ops.object.osm_match_surfaces(mode="MATCH", scope="ALL")
+    bpy.ops.object.zonal_match_surfaces(mode="MATCH", scope="ALL")
 
     # --- loose geometry -> window on RoomA's south wall (y = -1)
     me = bpy.data.meshes.new("aid")
@@ -77,13 +77,13 @@ try:
     scene.collection.objects.link(aid)
     bpy.ops.object.select_all(action="DESELECT")
     aid.select_set(True)
-    bpy.ops.object.osm_to_loose()
-    assert [c.name for c in aid.users_collection] == ["OpenStudio - Loose Geometry"]
-    assert bpy.ops.object.osm_project_loose(scope="ALL", surface_type="FixedWindow") == {"FINISHED"}
+    bpy.ops.object.zonal_to_loose()
+    assert [c.name for c in aid.users_collection] == ["Zonal - Loose Geometry"]
+    assert bpy.ops.object.zonal_project_loose(scope="ALL", surface_type="FixedWindow") == {"FINISHED"}
     wins = [o for o in scene.objects if o.get("surfaceType") == "FixedWindow"]
     assert len(wins) == 1 and wins[0]["surfaceName"] in bpy.data.objects
     assert [c.name for c in wins[0].users_collection] == ["RoomA"]
-    bpy.ops.object.osm_project_loose(scope="ALL", surface_type="FixedWindow")  # re-run replaces, no duplicates
+    bpy.ops.object.zonal_project_loose(scope="ALL", surface_type="FixedWindow")  # re-run replaces, no duplicates
     assert len([o for o in scene.objects if o.get("surfaceType") == "FixedWindow"]) == 1
 
     # --- export with template (python bindings) and verify with openstudio

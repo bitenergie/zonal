@@ -25,8 +25,8 @@ def _plan_faces(context):
     return out
 
 
-class OBJECT_OT_osm_spaces_from_diagram(bpy.types.Operator):
-    bl_idname = "object.osm_spaces_from_diagram"
+class OBJECT_OT_zonal_spaces_from_diagram(bpy.types.Operator):
+    bl_idname = "object.zonal_spaces_from_diagram"
     bl_label = "Create Spaces From Diagram"
     bl_description = (
         "Extrude the selected horizontal faces (a 2D floor plan) into spaces: one collection per space and floor "
@@ -127,9 +127,9 @@ def _world_mesh(context, objs, apply_modifiers=True):
 
 def _self_intersect(context, pts, faces, tol):
     """Cut the faces of a polygon soup where they pass through each other (Blender's exact self intersect)."""
-    me = bpy.data.meshes.new("osm_intersect")
+    me = bpy.data.meshes.new("zonal_intersect")
     me.from_pydata(pts, [], faces)
-    ob = bpy.data.objects.new("osm_intersect", me)
+    ob = bpy.data.objects.new("zonal_intersect", me)
     context.scene.collection.objects.link(ob)
     prev_active = context.view_layer.objects.active
     try:
@@ -151,8 +151,8 @@ def _self_intersect(context, pts, faces, tol):
             context.view_layer.objects.active = prev_active
 
 
-class OBJECT_OT_osm_spaces_from_mesh(bpy.types.Operator):
-    bl_idname = "object.osm_spaces_from_mesh"
+class OBJECT_OT_zonal_spaces_from_mesh(bpy.types.Operator):
+    bl_idname = "object.zonal_spaces_from_mesh"
     bl_label = "Create Spaces From Mesh"
     bl_description = (
         "Turn a 3D mesh made of several volumes (closed shells, rooms that share walls, partly overlapping walls) "
@@ -286,7 +286,7 @@ class OBJECT_OT_osm_spaces_from_mesh(bpy.types.Operator):
                     pass
             for mode in ("INTERSECT", "MATCH"):
                 try:
-                    bpy.ops.object.osm_match_surfaces(mode=mode, scope="SELECTED", tolerance=self.tolerance)
+                    bpy.ops.object.zonal_match_surfaces(mode=mode, scope="SELECTED", tolerance=self.tolerance)
                 except RuntimeError as e:
                     self.report({"WARNING"}, f"Surface matching ({mode.lower()}) failed: {e}")
             matched = sum(1 for o in bpy.data.objects if o.get("outsideBoundaryCondition") == "Surface")
@@ -314,8 +314,8 @@ _ATTRS = {
 }
 
 
-class OBJECT_OT_osm_set_space_attributes(bpy.types.Operator):
-    bl_idname = "object.osm_set_space_attributes"
+class OBJECT_OT_zonal_set_space_attributes(bpy.types.Operator):
+    bl_idname = "object.zonal_set_space_attributes"
     bl_label = "Set Attributes for Selected Spaces"
     bl_description = (
         "Assign a space type, thermal zone, building story, building unit or construction set to every space "
@@ -367,8 +367,8 @@ class OBJECT_OT_osm_set_space_attributes(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class OBJECT_OT_osm_set_shading(bpy.types.Operator):
-    bl_idname = "object.osm_set_shading"
+class OBJECT_OT_zonal_set_shading(bpy.types.Operator):
+    bl_idname = "object.zonal_set_shading"
     bl_label = "Set as Shading Surface"
     bl_description = (
         "Turn the selected objects into shading surfaces of a Site, Building or Space shading group "
@@ -409,8 +409,8 @@ class OBJECT_OT_osm_set_shading(bpy.types.Operator):
         return {"FINISHED"} if n else {"CANCELLED"}
 
 
-class OBJECT_OT_osm_set_partition(bpy.types.Operator):
-    bl_idname = "object.osm_set_partition"
+class OBJECT_OT_zonal_set_partition(bpy.types.Operator):
+    bl_idname = "object.zonal_set_partition"
     bl_label = "Set as Interior Partition"
     bl_description = (
         "Turn the selected objects into interior partition surfaces of their space "
@@ -482,8 +482,8 @@ def _draw_info(op):
     blf.disable(0, blf.SHADOW)
 
 
-class VIEW3D_OT_osm_info_tool(bpy.types.Operator):
-    bl_idname = "view3d.osm_info_tool"
+class VIEW3D_OT_zonal_info_tool(bpy.types.Operator):
+    bl_idname = "view3d.zonal_info_tool"
     bl_label = "Info Tool"
     bl_description = (
         "Hover a surface to see its OpenStudio type, space, zone, construction, boundary, area and orientation. "
@@ -543,51 +543,51 @@ class VIEW3D_OT_osm_info_tool(bpy.types.Operator):
         return {"RUNNING_MODAL"}
 
 
-class VIEW3D_PT_osm_modeling_spaces(bpy.types.Panel):
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "OpenStudio"
+class VIEW3D_PT_zonal_modeling_spaces(bpy.types.Panel):
+    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_label = "Spaces & Groups"
-    bl_idname = "VIEW3D_PT_osm_modeling_spaces"
-    bl_parent_id = "VIEW3D_PT_osm_modeling"
+    bl_idname = "VIEW3D_PT_zonal_modeling_spaces"
+    bl_parent_id = "VIEW3D_PT_zonal_modeling"
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
         col = self.layout.column(align=True)
-        col.operator("object.osm_spaces_from_diagram", **ik("model_diagram", "MOD_BUILD"))
-        col.operator("object.osm_spaces_from_mesh", **ik("model_mesh_spaces", "MESH_CUBE"))
-        col.operator("object.osm_set_space_attributes", **ik("model_attributes", "PROPERTIES"))
-        col.operator("scene.osm_zone_per_space", icon="GROUP")
+        col.operator("object.zonal_spaces_from_diagram", **ik("model_diagram", "MOD_BUILD"))
+        col.operator("object.zonal_spaces_from_mesh", **ik("model_mesh_spaces", "MESH_CUBE"))
+        col.operator("object.zonal_set_space_attributes", **ik("model_attributes", "PROPERTIES"))
+        col.operator("scene.zonal_zone_per_space", icon="GROUP")
 
 
-class VIEW3D_PT_osm_modeling_shading(bpy.types.Panel):
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "OpenStudio"
+class VIEW3D_PT_zonal_modeling_shading(bpy.types.Panel):
+    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_label = "Shading"
-    bl_idname = "VIEW3D_PT_osm_modeling_shading"
-    bl_parent_id = "VIEW3D_PT_osm_modeling"
+    bl_idname = "VIEW3D_PT_zonal_modeling_shading"
+    bl_parent_id = "VIEW3D_PT_zonal_modeling"
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
         lay = self.layout
         row = lay.row(align=True)
         for group, label in (("SiteShading", "Site"), ("BuildingShading", "Building"), ("SpaceShading", "Space")):
-            row.operator("object.osm_set_shading", text=label).group = group
-        lay.operator("object.osm_set_partition", **ik("model_partition", "MOD_WIREFRAME"))
+            row.operator("object.zonal_set_shading", text=label).group = group
+        lay.operator("object.zonal_set_partition", **ik("model_partition", "MOD_WIREFRAME"))
 
 
-class VIEW3D_MT_PIE_osm_tools(bpy.types.Menu):
-    bl_label = "OpenStudio"
+class VIEW3D_MT_PIE_zonal_tools(bpy.types.Menu):
+    bl_label = "Zonal"
 
     def draw(self, context):
         pie = self.layout.menu_pie()
         op = pie.operator("wm.tool_set_by_id", text="Draw Rectangle", **ik("tool_draw_rectangle", "MESH_PLANE"))
-        op.name = "openstudio.draw_rectangle"
-        pie.operator("object.osm_separate_faces", **ik("model_separate_faces", "MOD_EXPLODE"))
-        op = pie.operator("object.osm_match_surfaces", text="Match Selection", **ik("model_match_surfaces"))
+        op.name = "zonal.draw_rectangle"
+        pie.operator("object.zonal_separate_faces", **ik("model_separate_faces", "MOD_EXPLODE"))
+        op = pie.operator("object.zonal_match_surfaces", text="Match Selection", **ik("model_match_surfaces"))
         op.mode, op.scope = "MATCH", "SELECTED"
-        pie.operator("view3d.osm_info_tool", **ik("model_info", "INFO"))
-        pie.operator("object.osm_set_space_attributes", **ik("model_attributes", "PROPERTIES"))
-        op = pie.operator("view3d.osm_render_mode", text="Color by Surface Type")
+        pie.operator("view3d.zonal_info_tool", **ik("model_info", "INFO"))
+        pie.operator("object.zonal_set_space_attributes", **ik("model_attributes", "PROPERTIES"))
+        op = pie.operator("view3d.zonal_render_mode", text="Color by Surface Type")
         op.mode = "SURFACE_TYPE"
-        op = pie.operator("view3d.osm_render_mode", text="Color Off", icon="LOOP_BACK")
+        op = pie.operator("view3d.zonal_render_mode", text="Color Off", icon="LOOP_BACK")
         op.mode = "OFF"
 
 
@@ -600,20 +600,20 @@ def _register_keymap():
         return
     km = kc.keymaps.new(name="3D View", space_type="VIEW_3D")
     kmi = km.keymap_items.new("wm.call_menu_pie", "O", "PRESS", ctrl=True, shift=True)
-    kmi.properties.name = "VIEW3D_MT_PIE_osm_tools"
+    kmi.properties.name = "VIEW3D_MT_PIE_zonal_tools"
     _keymaps.append((km, kmi))
 
 
 CLASSES = (
-    VIEW3D_MT_PIE_osm_tools,
-    OBJECT_OT_osm_spaces_from_diagram,
-    OBJECT_OT_osm_spaces_from_mesh,
-    OBJECT_OT_osm_set_space_attributes,
-    OBJECT_OT_osm_set_shading,
-    OBJECT_OT_osm_set_partition,
-    VIEW3D_OT_osm_info_tool,
-    VIEW3D_PT_osm_modeling_spaces,
-    VIEW3D_PT_osm_modeling_shading,
+    VIEW3D_MT_PIE_zonal_tools,
+    OBJECT_OT_zonal_spaces_from_diagram,
+    OBJECT_OT_zonal_spaces_from_mesh,
+    OBJECT_OT_zonal_set_space_attributes,
+    OBJECT_OT_zonal_set_shading,
+    OBJECT_OT_zonal_set_partition,
+    VIEW3D_OT_zonal_info_tool,
+    VIEW3D_PT_zonal_modeling_spaces,
+    VIEW3D_PT_zonal_modeling_shading,
 )
 
 

@@ -27,7 +27,7 @@ def build(tmp_path, store_objects, opts=None, extras=None):
         (f"S {k}", [p], {"spaceName": "Office", "surfaceType": t, **(extras or {})})
         for (k, p), t in zip(q.items(), ["Floor", "RoofCeiling", "Wall", "Wall", "Wall", "Wall"])
     ]
-    scene = {"osmModel": S.dumps_model(store_objects)}
+    scene = {"zonalModel": S.dumps_model(store_objects)}
     g = write_gltf(tmp_path / "m.gltf", objs, scene)
     rep = gltf_to_osm(g, tmp_path / "m.osm", opts or BuildOptions(y_up=False))
     return rep, load(tmp_path / "m.osm")
@@ -189,7 +189,7 @@ def test_missing_reference_warns(tmp_path):
 
 def test_unknown_store_json_is_ignored(tmp_path):
     q = box_quads(0, 0, 0, 1, 1, 1)
-    g = write_gltf(tmp_path / "m.gltf", [("S", [q["floor"]], {})], {"osmModel": "garbage"})
+    g = write_gltf(tmp_path / "m.gltf", [("S", [q["floor"]], {})], {"zonalModel": "garbage"})
     rep = gltf_to_osm(g, tmp_path / "m.osm", BuildOptions(y_up=False))
     assert rep.surfaces == 1 and json.loads("{}") == {}
 

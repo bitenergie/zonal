@@ -55,12 +55,12 @@ def tool_icon(name: str) -> str:
 
 
 class PanelIcon:
-    """Panel mixin: shows the custom icon `osm_icon` in the panel header."""
+    """Panel mixin: shows the custom icon `zonal_icon` in the panel header."""
 
-    osm_icon = ""
+    zonal_icon = ""
 
     def draw_header(self, context):
-        self.layout.label(**ik(self.osm_icon))
+        self.layout.label(**ik(self.zonal_icon))
 
 
 def unregister() -> None:

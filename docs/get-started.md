@@ -8,7 +8,7 @@ hide:
 Build, check and export a two-room model in about 20 minutes. This page is written for **beginners with little or no Blender experience**:
 if Blender is new to you (or you come from SketchUp), read [Blender in five minutes](#blender-in-five-minutes) first, then follow the ten steps.
 
-<video class="osm-video" autoplay loop muted playsinline controls preload="metadata" src="img/walkthrough.mp4"></video>
+<video class="zonal-video" autoplay loop muted playsinline controls preload="metadata" src="img/walkthrough.mp4"></video>
 
 ## Before you begin
 
@@ -29,9 +29,9 @@ if Blender is new to you (or you come from SketchUp), read [Blender in five minu
 1. **Toolbar**: the tools (Select, Move, Rotate, ...). Zonal adds the **Draw Rectangle Tool**.
 2. **3D viewport**: where you model. Shortcut keys act on the area *under the mouse pointer*.
 3. **Sidebar**: press ++n++ with the pointer over the viewport. Its tabs are *Item* (position and size of the selected object)
-   and **OpenStudio**, which holds every Zonal panel.
+   and **Zonal**, which holds every Zonal panel.
 4. **Outliner**: the model tree, like SketchUp's Outliner. A **collection** is a folder of objects, and in Zonal a collection is a **space**.
-5. **Properties editor**: scene, object and render settings. Zonal's **Export .osm** button is in *Scene > OpenStudio*.
+5. **Properties editor**: scene, object and render settings. Zonal's **Export .osm** button is in *Scene > Zonal*.
 6. **Timeline**: animation, ignore it.
 7. **Header and tool settings**: menus and the options of the active tool.
 
@@ -59,7 +59,7 @@ if Blender is new to you (or you come from SketchUp), read [Blender in five minu
 | Push / Pull | Push/Pull | none: add a box, or select a face in Edit Mode and press ++e++ (extrude) |
 | Group / Component | Group, Component | **Object**. Every OpenStudio surface is one object |
 | Tags (layers) | Tags | **Collections**. A collection is a space |
-| Entity Info | Entity Info | **Sidebar > OpenStudio > Properties** |
+| Entity Info | Entity Info | **Sidebar > Zonal > Properties** |
 | Hide / unhide | Hide, Unhide All | ++h++ / ++alt+h++ |
 | Delete | ++delete++ | ++x++ or ++delete++ |
 | Undo | ++ctrl+z++ | ++ctrl+z++ (redo ++ctrl+shift+z++) |
@@ -67,7 +67,7 @@ if Blender is new to you (or you come from SketchUp), read [Blender in five minu
 ### Four habits that differ from SketchUp
 
 - **Select first, then act.** Press ++g++, move the mouse (or type `2`), confirm with ++lmb++ or ++enter++. ++esc++ or ++rmb++ cancels.
-- **Selected is not active.** Several objects can be selected, but only the one you clicked last is *active*, and the OpenStudio panels edit
+- **Selected is not active.** Several objects can be selected, but only the one you clicked last is *active*, and the Zonal panels edit
   the active one. Hold ++alt++ while editing a value to apply it to all selected objects.
 - **Stay in Object Mode.** ++tab++ switches to Edit Mode (editing vertices and faces). Zonal works on whole objects, so you rarely need it.
 - **One surface = one object.** SketchUp faces live inside a group. Here each wall, floor and roof is its own object; the
@@ -77,13 +77,13 @@ More shortcuts are in the [cheat sheet](cheat-sheet.md).
 
 ## Step by step
 
-### 1. Start a clean scene and open the OpenStudio tab
+### 1. Start a clean scene and open the Zonal tab
 
 1. Start Blender and pick **General** on the splash screen (or *File > New > General*).
 2. In the Outliner, right-click the collection **Collection** and choose **Delete Hierarchy**. This removes the default cube, light and camera.
-3. Move the pointer over the viewport and press ++n++. Click the **OpenStudio** tab on the right edge of the sidebar.
+3. Move the pointer over the viewport and press ++n++. Click the **Zonal** tab on the right edge of the sidebar.
 
-![The OpenStudio panels, still collapsed](img/start/01-panels.webp){ width="350" }
+![The Zonal panels, still collapsed](img/start/01-panels.webp){ width="350" }
 
 ### 2. Load the template
 
@@ -107,7 +107,7 @@ click it once so it is highlighted (the *active* collection). Everything you add
     2. Open the **Item** tab of the sidebar. Type `5`, `4`, `3` in **Dimensions** X, Y, Z (++tab++ jumps to the next field) and `1.5` in **Location Z**.
        The cube is centred on its origin, so this puts the floor at `Z = 0`.
 
-    <div class="osm-pair" markdown>
+    <div class="zonal-pair" markdown>
     ![The box in the viewport](img/start/04a-box.webp)
     ![The Item tab with location and dimensions](img/start/04a-item-panel.webp){ width="350" }
     </div>
@@ -128,7 +128,7 @@ click it once so it is highlighted (the *active* collection). Everything you add
 OpenStudio needs one object per surface. Select the box, open **Modeling** and click **Separate Faces**. Every face becomes its own
 object (`Office`, `Office 1`, ...) with `surfaceType` (Wall, Floor, RoofCeiling) set from its direction.
 
-<div class="osm-pair" markdown>
+<div class="zonal-pair" markdown>
 ![The Modeling panel](img/start/05a-modeling-panel.webp){ width="350" }
 ![Walls, floor and roof after Separate Faces, coloured by surface type](img/start/05b-separated.webp)
 </div>
@@ -138,7 +138,7 @@ The colours come from the **Rendering** panel: click **Surface Type** to switch 
 ### 6. Add a window
 
 A window is a **sub surface**: you draw it as *loose geometry* and **project** it onto the wall behind. Loose geometry sits in the
-collection `OpenStudio - Loose Geometry` and is never exported.
+collection `Zonal - Loose Geometry` and is never exported.
 
 1. Pick the **Draw Rectangle Tool** and keep **Clone to Loose Geometry** and **Auto Boundary** ticked (the defaults).
 2. Click two corners **on the wall**. The rectangle is drawn as loose geometry and projected at once: a window appears on the wall
@@ -168,7 +168,7 @@ Click a wall. The **Properties** panel shows and edits the active object.
 3. Pick a **Construction Set** the same way. Empty values mean "use the OpenStudio default".
 4. Under **Boundary** the wall is `Outdoors`. Hold ++alt++ while changing a value to apply it to every selected surface.
 
-<div class="osm-pair" markdown>
+<div class="zonal-pair" markdown>
 ![The Properties panel for a wall](img/start/07-properties-panel.webp){ width="350" }
 ![The selected wall in the viewport](img/start/07-wall-selected.webp)
 </div>
@@ -181,7 +181,7 @@ These modes never change the exported data, they help you spot a wall typed as a
 
 ![The Rendering panel](img/start/08-rendering-panel.webp){ width="350" }
 
-<div class="osm-triptych" markdown>
+<div class="zonal-triptych" markdown>
 <figure markdown>
 ![Surface type](img/start/08-mode-surface-type.webp)
 <figcaption>Surface Type</figcaption>
@@ -213,14 +213,14 @@ Rooms that touch share walls. EnergyPlus must know that two surfaces are the sam
 The shared wall now has the boundary condition `Surface` in both spaces and points to its partner. Walls that only partly overlap are
 split so that the shared part is matched. **Unmatch** undoes it. Surfaces of the *same* space are never matched with each other.
 
-<div class="osm-pair" markdown>
+<div class="zonal-pair" markdown>
 ![The Surface panel with Match](img/start/09-matching-panel.webp){ width="350" }
 ![Boundary condition colours: Surface is green](img/start/09-legend-panel.webp){ width="350" }
 </div>
 
 ### 10. Export
 
-Open the **Scene** tab in the Properties editor (the cone and sphere icon), unfold **OpenStudio** and click **Export .osm**,
+Open the **Scene** tab in the Properties editor (the cone and sphere icon), unfold **Zonal** and click **Export .osm**,
 or use *File > Export > OpenStudio Model (.osm)*. The arrow next to the button offers gbXML, IDF, SDD and glTF.
 
 ![Export and Import in the Scene properties](img/start/10-export.webp){ width="340" }
@@ -229,7 +229,7 @@ Open the file in the OpenStudio Application (the **Tools** sub-panel has **Open 
 If anything looks wrong, **Tools > Show Errors and Warnings** lists what the export repaired or skipped.
 
 !!! tip "If something does not work"
-    - **No OpenStudio tab**: hover the viewport and press ++n++; check that the extension is enabled in *Preferences > Add-ons*.
+    - **No Zonal tab**: hover the viewport and press ++n++; check that the extension is enabled in *Preferences > Add-ons*.
     - **A wall stays `Outdoors` although it touches a room**: both rooms must be in different collections and share the same plane. Run **Match** again after moving a space.
     - **A window is missing**: the loose rectangle was not on the wall (see the warning in step 6).
     - **Pressing a key does nothing**: the pointer is over another area (Outliner, Properties editor).

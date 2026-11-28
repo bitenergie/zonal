@@ -31,47 +31,47 @@ try:
     col.objects.link(cube)
     bpy.ops.object.select_all(action="DESELECT")
     cube.select_set(True)
-    bpy.ops.object.osm_separate_faces()
+    bpy.ops.object.zonal_separate_faces()
     surfaces = [o for o in scene.objects if o.type == "MESH"]
     assert len(surfaces) == 6
 
     # --- Surface Search --------------------------------------------------------------
-    s = scene.osm_search
+    s = scene.zonal_search
     s.type = "Floor"
-    assert bpy.ops.object.osm_search_model() == {"FINISHED"}
+    assert bpy.ops.object.zonal_search_model() == {"FINISHED"}
     sel = [o for o in scene.objects if o.select_get()]
     assert len(sel) == 1 and sel[0]["surfaceType"] == "Floor" and s.count == 1, (len(sel), s.count)
 
     s.type, s.exclude_horizontal = "ANY", True
-    bpy.ops.object.osm_search_model()
+    bpy.ops.object.zonal_search_model()
     assert s.count == 4  # the four walls
     s.az_from, s.az_to = 135.0, 225.0  # south (normal -Y)
-    bpy.ops.object.osm_search_model()
+    bpy.ops.object.zonal_search_model()
     assert s.count == 1, s.count
     s.az_from, s.az_to, s.exclude_horizontal = 0.0, 360.0, False
 
     scene["northAxis"] = 90.0  # south wall now faces azimuth 180 - 90 = 90
     s.az_from, s.az_to = 45.0, 135.0
-    bpy.ops.object.osm_search_model()
+    bpy.ops.object.zonal_search_model()
     assert s.count == 1
     s.az_from, s.az_to = 0.0, 360.0
     del scene["northAxis"]
 
     s.name = "nomatch"
-    bpy.ops.object.osm_search_model()
+    bpy.ops.object.zonal_search_model()
     assert s.count == 0 and not [o for o in scene.objects if o.select_get()]
     s.name = ""
     s.cls = "SubSurface"
-    bpy.ops.object.osm_search_model()
+    bpy.ops.object.zonal_search_model()
     assert s.count == 0
     s.cls = "ANY"
     s.use_min_vertices, s.min_vertices = True, 4
-    bpy.ops.object.osm_search_model()
+    bpy.ops.object.zonal_search_model()
     assert s.count == 0  # quads: not MORE than 4
     s.use_min_vertices = False
 
     # --- Inspector: object-backed type ---------------------------------------------------
-    insp = scene.osm_inspector
+    insp = scene.zonal_inspector
     insp.type = "Surface"
     from zonal.blender.inspector import _type_items, _type_items_state
 
@@ -86,31 +86,31 @@ try:
 
     # --- Inspector: store-backed types -----------------------------------------------------
     insp.type = "ThermalZone"
-    assert bpy.ops.scene.osm_model_add("EXEC_DEFAULT", name="Zone A") == {"FINISHED"}
-    item = next(i for i in scene.osm_model if i.type == "ThermalZone")
+    assert bpy.ops.scene.zonal_model_add("EXEC_DEFAULT", name="Zone A") == {"FINISHED"}
+    item = next(i for i in scene.zonal_model if i.type == "ThermalZone")
     item.multiplier = 4
     item.insideConvection = "TARP"
-    assert insp.object == "Zone A" and "Zone A" in [i.name for i in scene.osm_library]
+    assert insp.object == "Zone A" and "Zone A" in [i.name for i in scene.zonal_library]
 
     insp.type = "BuildingStory"
-    bpy.ops.scene.osm_model_add("EXEC_DEFAULT", name="Story A")
-    story = next(i for i in scene.osm_model if i.type == "BuildingStory")
+    bpy.ops.scene.zonal_model_add("EXEC_DEFAULT", name="Story A")
+    story = next(i for i in scene.zonal_model if i.type == "BuildingStory")
     story.nominalZCoordinate = 2.5
 
     insp.type = "Space"
     assert insp.object == "Office"
-    space = next(i for i in scene.osm_model if i.type == "Space" and i.name == "Office")
+    space = next(i for i in scene.zonal_model if i.type == "Space" and i.name == "Office")
     space.thermalZone, space.buildingStory = "Zone A", "Story A"
     space.xOrigin = 5.0
     space.volume_hard, space.volume = True, 120.0
     insp.type = "Building"
     assert insp.object == "Building"
-    b = next(i for i in scene.osm_model if i.type == "Building")
+    b = next(i for i in scene.zonal_model if i.type == "Building")
     b.standardsTemplate = "90.1-2019"
 
     insp.type = "WeatherFile"
     assert insp.object == "Weather File"
-    wf = next(i for i in scene.osm_model if i.type == "WeatherFile")
+    wf = next(i for i in scene.zonal_model if i.type == "WeatherFile")
     from zonal.blender.inspector import _differs, epw_data
 
     epw_file = out.with_name("smoke.epw")
@@ -120,19 +120,19 @@ try:
     assert not any(_differs(wf, k, v) for k, v in epw_data(wf).items())
     wf.city = "Zurich"  # manual edit -> differs from the file -> reset button
     assert _differs(wf, "city", epw_data(wf)["city"])
-    assert bpy.ops.scene.osm_weather_reload(key="city") == {"FINISHED"} and wf.city == "Denver Intl Ap"
+    assert bpy.ops.scene.zonal_weather_reload(key="city") == {"FINISHED"} and wf.city == "Denver Intl Ap"
     wf.city, wf.latitude = "Zurich", 47.4
-    assert bpy.ops.scene.osm_weather_reload(key="") == {"FINISHED"} and abs(wf.latitude - 39.83) < 1e-4
+    assert bpy.ops.scene.zonal_weather_reload(key="") == {"FINISHED"} and abs(wf.latitude - 39.83) < 1e-4
     wf.city, wf.latitude = "Zurich", 47.4  # kept as manual overrides for the export below
-    assert bpy.ops.scene.osm_weather_browse.get_rna_type().properties["filter_glob"].default == "*.epw"
+    assert bpy.ops.scene.zonal_weather_browse.get_rna_type().properties["filter_glob"].default == "*.epw"
 
     insp.type = "DefaultScheduleSet"
-    assert bpy.ops.scene.osm_model_add("EXEC_DEFAULT", name="My Schedules") == {"FINISHED"}
-    assert bpy.ops.scene.osm_load_template(use_default=True) == {"FINISHED"}
+    assert bpy.ops.scene.zonal_model_add("EXEC_DEFAULT", name="My Schedules") == {"FINISHED"}
+    assert bpy.ops.scene.zonal_load_template(use_default=True) == {"FINISHED"}
     from zonal.blender.inspector import ref_names
 
     assert "Medium Office Lighting Schedule" in ref_names(scene, "schedule")
-    ss = next(i for i in scene.osm_model if i.type == "DefaultScheduleSet")
+    ss = next(i for i in scene.zonal_model if i.type == "DefaultScheduleSet")
     ss.lighting = "Medium Office Lighting Schedule"
 
     # names that only exist on surfaces / in the library are listed too, and get an item when picked
@@ -145,16 +145,16 @@ try:
     assert {"Story A", "Building Story", "Building Story 1"} <= set(object_names(scene, "BuildingStory"))
     insp.type = "BuildingStory"
     insp.object = "Building Story"
-    assert any(i.type == "BuildingStory" and i.name == "Building Story" for i in scene.osm_model)
+    assert any(i.type == "BuildingStory" and i.name == "Building Story" for i in scene.zonal_model)
     insp.name = "Story Renamed"  # renames the surface property and the library too
     assert surfaces[2]["buildingStoryName"] == "Story Renamed" and insp.object == "Story Renamed"
     assert "Building Story" not in object_names(scene, "BuildingStory")
 
     # remove / recreate
     insp.type = "BuildingStory"
-    bpy.ops.scene.osm_model_add("EXEC_DEFAULT", name="Tmp")
-    assert bpy.ops.scene.osm_model_remove() == {"FINISHED"}
-    assert "Tmp" not in [i.name for i in scene.osm_model]
+    bpy.ops.scene.zonal_model_add("EXEC_DEFAULT", name="Tmp")
+    assert bpy.ops.scene.zonal_model_remove() == {"FINISHED"}
+    assert "Tmp" not in [i.name for i in scene.zonal_model]
 
     import json
 
@@ -166,7 +166,7 @@ try:
 
     # --- export and verify in OpenStudio ---------------------------------------------------
     assert bpy.ops.export_scene.openstudio_osm(filepath=str(out)) == {"FINISHED"}
-    assert "osmModel" not in scene
+    assert "zonalModel" not in scene
     import openstudio
 
     m = openstudio.osversion.VersionTranslator().loadModel(openstudio.path(str(out))).get()
