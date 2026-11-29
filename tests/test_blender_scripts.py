@@ -237,7 +237,7 @@ def test_input_model_variants(bs, clean_scene, fakes, tmp_path):
     with pytest.raises(RuntimeError, match="could not load"):
         bs._load_model(str(bad))
     s.source = "SCENE"
-    assert bs._input_model(ctx, sc.get(SHAPES, "Set L-Shape Floor Plan")).names == set()  # creates_geometry
+    assert bs._input_model(ctx, sc.get(SHAPES, "Set L-Shape Floor Plan")).handles == set()  # creates_geometry
     assert bs._input_model(ctx, sc.get(FAKE_CAT, "Handoff")).spaces == set()  # reads_scene False
     with pytest.raises(RuntimeError, match="No mesh"):
         bs._input_model(ctx, sc.get(FAKE_CAT, "Report"))
@@ -257,7 +257,7 @@ def test_scene_model_selection(bs, clean_scene, fakes):
     ins = bpy.context.scene.zonal_model.add()
     ins.type, ins.name = "Building", "Test Building"
     src = bs._scene_model(bpy.context)
-    assert target.name in src.names
+    assert [s.nameString() for s in src.model.getPlanarSurfaces() if str(s.handle()) in src.handles] == [target.name]
     assert len(src.replace_objs) == len(meshes)
     assert scene["zonalModel"] == "stale"  # the direct path never touches scene properties
     assert target.select_get() and not meshes[-1].select_get() or len(meshes) == 1

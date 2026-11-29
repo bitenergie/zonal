@@ -67,6 +67,7 @@ class BuildReport:
     shading_surfaces: int = 0
     partitions: int = 0
     warnings: list[str] = field(default_factory=list)
+    sources: dict[str, str] = field(default_factory=dict)  # handle of a created surface -> node it came from
 
     def summary(self) -> str:
         return (
@@ -787,6 +788,10 @@ class _Builder:
         self.prune_schedules()
         return self.report
 
+    def _record_source(self, obj, f: Face):
+        """Remember which node a model surface came from (its name may differ, e.g. `subSurfaceName`)."""
+        self.report.sources[str(obj.handle())] = f.node_name or f.name
+
     # -- geometry repair (the checks of the SketchUp plugin's check_model_object) -----------------
     def sanitize(self, poly, name: str):
         """Drop duplicate / collinear vertices and project out-of-plane vertices onto the best-fit plane.
@@ -849,6 +854,7 @@ class _Builder:
         self.surfaces[f.name] = s
         self.surface_polys[f.name] = (poly, polygon_normal_unit(poly), spname)
         self.report.surfaces += 1
+        self._record_source(s, f)
 
     def apply_construction(self, obj, ex):
         c = self.construction(
@@ -986,6 +992,7 @@ class _Builder:
             self.pending_shading.append((ss, control))
         self.sub_polys.setdefault(parent, []).append(poly)
         self.report.sub_surfaces += 1
+        self._record_source(ss, f)
 
     def shading_control(self, name: str, defs: dict):
         """Get-or-create the ShadingControl `name` from its definition (scene extra `shadingControls`)."""
@@ -1071,6 +1078,7 @@ class _Builder:
         sh.setShadingSurfaceGroup(self.shading_groups[key])
         self.apply_construction(sh, ex)
         self.report.shading_surfaces += 1
+        self._record_source(sh, f)
 
     def add_partition(self, f: Face):
         ex = f.extras
@@ -1088,6 +1096,7 @@ class _Builder:
         p.setInteriorPartitionSurfaceGroup(self.partition_groups[spname])
         self.apply_construction(p, ex)
         self.report.partitions += 1
+        self._record_source(p, f)
 
     _SURF_GETTERS = {"Wall": "wallConstruction", "Floor": "floorConstruction", "RoofCeiling": "roofCeilingConstruction"}
     _SUB_GETTERS = {

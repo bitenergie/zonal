@@ -180,8 +180,8 @@ class ZonalScriptsSettings(bpy.types.PropertyGroup):
 
 
 class Source(SimpleNamespace):
-    """The model a script runs on: `model`, `replace_objs` (scene objects it was built from), `names` / `spaces`
-    (selection as model names) and `space_of` (scene object name -> space name)."""
+    """The model a script runs on: `model`, `replace_objs` (scene objects it was built from), `handles` / `spaces`
+    (selected surfaces as model handles, selected spaces as names) and `space_of` (scene object name -> space)."""
 
 
 def _scene_model(context):
@@ -233,6 +233,21 @@ def _input_model(context, script):
 
         return Source(model=openstudio.model.Model(), replace_objs=[], names=set(), spaces=set(), space_of={})
     return _scene_model(context)
+
+
+def _surface_names(model, handles) -> set[str]:
+    """Current names of the surfaces with these handles (those the script removed are left out)."""
+    return {s.nameString() for s in model.getPlanarSurfaces() if str(s.handle()) in handles}
+
+
+def _select(context, objects):
+    """Select the objects (the first becomes active if there is no active object)."""
+    context.view_layer.update()  # newly linked objects are not listed before
+    for ob in objects:
+        if ob.name in context.view_layer.objects:
+            ob.select_set(True)
+    if objects and context.view_layer.objects.active is None:
+        context.view_layer.objects.active = objects[0]
 
 
 def _apply_visibility(context, ctx, space_of):
@@ -355,7 +370,11 @@ class SCENE_OT_zonal_run_script(bpy.types.Operator):
         model = src.model
         args = {a.key: a.value() for a in s.args}
         wm.progress_begin(0, 100)
-        ctx = sc.ScriptContext(src.names, src.spaces, progress=lambda f, _t: wm.progress_update(int(f * 100)))
+        ctx = sc.ScriptContext(
+            selected_spaces=src.spaces,
+            progress=lambda f, _t: wm.progress_update(int(f * 100)),
+            selected_handles=src.handles,
+        )
         try:
             ok = script.execute(model, args, ctx)
         finally:
@@ -400,6 +419,7 @@ class SCENE_OT_zonal_run_script(bpy.types.Operator):
             self.report({"INFO"}, s.status)
             return {"FINISHED"}
         # drop the objects the model was built from, then import the changed model
+        selected = _surface_names(model, src.handles)  # to select the same surfaces again afterwards
         data = read_model(model)
         scale = 1.0 / (context.scene.unit_settings.scale_length or 1.0)
         for w in data.get("warnings", [])[:5]:
@@ -412,7 +432,9 @@ class SCENE_OT_zonal_run_script(bpy.types.Operator):
         for c in cols:  # space collections emptied by the replacement
             if not c.objects and not c.children and c != context.scene.collection:
                 bpy.data.collections.remove(c)
+        before = set(context.scene.objects)
         counts = build_scene(context, data, scale, script.name)
+        _select(context, [o for o in context.scene.objects if o not in before and o.name in selected])
         s.status = f"{script.name}: " + (", ".join(f"{n} {k}" for k, n in counts.items()) or "no geometry")
         self.report({"INFO"}, s.status)
         return {"FINISHED"}

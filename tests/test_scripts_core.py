@@ -166,7 +166,6 @@ def test_space_type_report(tmp_path):
 
 
 def test_selection_helpers():
-    assert sc.expand_selection(["Wall 1", "Wall 2", "Wallet 1", "Floor"], {"Wall"}) == {"Wall", "Wall 1", "Wall 2"}
     space_of = {"a": "S1", "b": "S1", "c": "S2"}
     assert sc.fully_selected_spaces(space_of, {"a", "b"}) == {"S1"}
     assert sc.fully_selected_spaces(space_of, {"a", "c"}) == {"S2"}

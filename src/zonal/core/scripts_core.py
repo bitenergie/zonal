@@ -54,9 +54,24 @@ class Message:
 class ScriptContext:
     """What a script may ask of its host (the sketchup runner's job)."""
 
-    def __init__(self, selected_names=(), selected_spaces=(), progress: Callable[[float, str], None] | None = None):
+    def __init__(
+        self,
+        selected_names=(),
+        selected_spaces=(),
+        progress: Callable[[float, str], None] | None = None,
+        selected_handles=(),
+    ):
+        """Create the context of one script run.
+
+        Args:
+            selected_names: Names of the selected objects.
+            selected_spaces: Names of the selected spaces.
+            progress: Callback receiving a fraction (0..1) and a text.
+            selected_handles: Handles (as strings) of the selected model objects.
+        """
         self.selected_names = set(selected_names)
         self.selected_spaces = set(selected_spaces)
+        self.selected_handles = set(selected_handles)
         self.messages: list[Message] = []
         self.applicable = True
         self._progress = progress
@@ -70,34 +85,48 @@ class ScriptContext:
 
     # --- runner replacements
     def info(self, text: str):
+        """Record an information message."""
         self.messages.append(Message("INFO", text))
 
     def warning(self, text: str):
+        """Record a warning."""
         self.messages.append(Message("WARNING", text))
 
     def error(self, text: str):
+        """Record an error; the run then counts as failed."""
         self.messages.append(Message("ERROR", text))
 
     def not_applicable(self, text: str):
+        """Mark the script as not applicable to this model and say why."""
         self.applicable = False
         self.info(text)
 
     def progress(self, fraction: float, text: str = ""):
+        """Report progress to the host, with the fraction clamped to 0..1."""
         if self._progress:
             self._progress(max(0.0, min(1.0, fraction)), text)
 
     @property
     def has_errors(self) -> bool:
+        """Whether any error was recorded."""
         return any(m.level == "ERROR" for m in self.messages)
 
     def has_selection(self) -> bool:
-        return bool(self.selected_names or self.selected_spaces)
+        """Whether any object or space is selected."""
+        return bool(self.selected_names or self.selected_spaces or self.selected_handles)
 
     def in_selection(self, obj) -> bool:
         """True when the model object belongs to the Blender selection (itself, its parent surface or its space)."""
         name = obj.nameString()
         if name in self.selected_names or name in self.selected_spaces:
             return True
+        if self.selected_handles and str(obj.handle()) in self.selected_handles:
+            return True
+        # a generic PlanarSurface (getPlanarSurfaces) has no `surface()`: look at the sub surface itself
+        if not hasattr(obj, "surface") and hasattr(obj, "to_SubSurface"):
+            sub = obj.to_SubSurface()
+            if sub.is_initialized() and self.in_selection(sub.get()):
+                return True
         for getter in ("surface", "space"):  # sub surface -> surface -> space
             f = getattr(obj, getter, None)
             if f is None:
@@ -188,19 +217,6 @@ def get(category: str, name: str) -> UserScript | None:
 # --- selection helpers (Blender objects -> model names) ---------------------------------------
 
 NONE_ID = "__none__"  # Blender enum items cannot have an empty identifier
-
-
-def expand_selection(model_names, selected) -> set[str]:
-    """Selected object names plus the surfaces split off them (`name 1`, `name 2`, ... from multi-face meshes)."""
-    import re
-
-    selected = set(selected)
-    out = set(selected)
-    for n in model_names:
-        m = re.match(r"^(.*) \d+$", n)
-        if m and m.group(1) in selected:
-            out.add(n)
-    return out
 
 
 def fully_selected_spaces(space_of: dict[str, str], selected) -> set[str]:
