@@ -27,6 +27,14 @@ def class_of(surface_type: str) -> str:
     return ""
 
 
+def has_boundary_filters(cls: str) -> bool:
+    """Whether the boundary / sun / wind criteria apply when searching for ``cls`` ("" = any class).
+
+    The panel greys them out otherwise, and their (kept) values must then be ignored.
+    """
+    return not cls or cls in CLASSES_WITH_BOUNDARY
+
+
 def azimuth_deg(normal, north_axis: float = 0.0) -> float | None:
     """Clockwise angle from north (+Y rotated by ``north_axis``) of the horizontal part of ``normal``.
 
@@ -108,12 +116,13 @@ def _matches(c: SearchCriteria, f: dict) -> bool:
         return False
     if c.construction and c.construction.lower() not in (f.get("construction") or "").lower():
         return False
-    if c.boundary and f.get("boundary") != c.boundary:
-        return False
-    if c.sun and f.get("sun") != c.sun:
-        return False
-    if c.wind and f.get("wind") != c.wind:
-        return False
+    if has_boundary_filters(c.cls):
+        if c.boundary and f.get("boundary") != c.boundary:
+            return False
+        if c.sun and f.get("sun") != c.sun:
+            return False
+        if c.wind and f.get("wind") != c.wind:
+            return False
     if c.story and c.story.lower() != (f.get("story") or "").lower():
         return False
     normal = f["normal"]

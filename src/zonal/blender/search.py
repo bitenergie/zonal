@@ -14,7 +14,14 @@ from bpy.props import (
 )
 
 from ..core.geometry import polygon_normal_unit
-from ..core.search_core import CLASSES, CLASSES_WITH_BOUNDARY, SearchCriteria, class_of, matches
+from ..core.search_core import (
+    CLASSES,
+    CLASSES_WITH_BOUNDARY,
+    SearchCriteria,
+    class_of,
+    has_boundary_filters,
+    matches,
+)
 from .icons import PanelIcon, ik
 from .props import BOUNDARY_CONDITIONS, SUN_EXPOSURE, WIND_EXPOSURE, category_names
 from .surface_ops import _space_of, _surface_type, _world_polygon, is_loose
@@ -354,7 +361,7 @@ class VIEW3D_PT_zonal_search_boundary(_SearchSub, bpy.types.Panel):
     def draw(self, context):
         s = self._begin(context)
         col = split_column(self.layout)
-        col.active = s.cls in (ANY, *CLASSES_WITH_BOUNDARY)  # only base surfaces have these
+        col.active = has_boundary_filters(_val(s.cls))  # only base surfaces have these
         field(col, s, "boundary")
         field(col, s, "sun")
         field(col, s, "wind")

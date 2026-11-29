@@ -89,3 +89,10 @@ def test_matches_boundary_exposure():
     f = face(boundary="Outdoors", sun="SunExposed", wind="WindExposed")
     assert matches(SearchCriteria(boundary="Outdoors", sun="SunExposed"), f)
     assert not matches(SearchCriteria(boundary="Ground"), f)
+
+
+def test_greyed_out_boundary_filters_are_ignored():
+    f = face(**{"class": "SubSurface", "type": "FixedWindow"})
+    c = SearchCriteria(cls="SubSurface", boundary="Ground", sun="SunExposed", wind="WindExposed")
+    assert matches(c, f)
+    assert not matches(SearchCriteria(boundary="Ground"), f)  # "any class": filter is active
