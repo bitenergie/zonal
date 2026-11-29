@@ -16,6 +16,7 @@ ADDON_ID = __package__.rsplit(".", 1)[0]  # "zonal" or "bl_ext.<repo>.zonal"
 
 
 def prefs():
+    """The add-on preferences, None when the add-on is not installed as one (e.g. in tests)."""
     try:
         return bpy.context.preferences.addons[ADDON_ID].preferences
     except (KeyError, AttributeError):
@@ -40,6 +41,8 @@ def report_messages(op, warnings) -> None:
 
 
 class SCENE_OT_zonal_show_warnings(bpy.types.Operator):
+    """List every warning of the last OpenStudio export / import."""
+
     bl_idname = "scene.zonal_show_warnings"
     bl_label = "Show Errors and Warnings"
     bl_description = (
@@ -47,15 +50,18 @@ class SCENE_OT_zonal_show_warnings(bpy.types.Operator):
     )
 
     def invoke(self, context, event):
+        """Write the warnings to the text 'Zonal Report' and open the dialog."""
         text = bpy.data.texts.get("Zonal Report") or bpy.data.texts.new("Zonal Report")
         text.clear()
         text.write("\n".join(LAST_MESSAGES) if LAST_MESSAGES else "No warnings.")
         return context.window_manager.invoke_props_dialog(self, width=520)
 
     def execute(self, context):
+        """Nothing to do: the dialog only shows information."""
         return {"FINISHED"}
 
     def draw(self, context):
+        """Draw the first twenty warnings."""
         col = self.layout.column(align=True)
         if not LAST_MESSAGES:
             col.label(text="No warnings in the last export / import.", icon="CHECKMARK")
@@ -77,11 +83,14 @@ def _on_unit_system(self, context):
 
 
 def _on_path_changed(self, context):
+    """Forget the cached backend status when the OpenStudio path changes."""
     global _status
     _status = None
 
 
 class ZonalPreferences(bpy.types.AddonPreferences):
+    """Preferences of the Zonal add-on."""
+
     bl_idname = ADDON_ID
 
     openstudio_path: StringProperty(
@@ -192,6 +201,7 @@ class ZonalPreferences(bpy.types.AddonPreferences):
     )
 
     def draw(self, context):
+        """Draw the preferences, with collapsible groups for draw tools and geometry repair."""
         self.layout.use_property_split = True
         self.layout.use_property_decorate = False
         self.layout.label(text="Zonal", **ik("logo"))
@@ -231,6 +241,7 @@ def load_openstudio():
 
 
 def backend_status() -> tuple[bool, str]:
+    """Whether OpenStudio can be loaded, with its version or the error message (cached)."""
     global _status
     if _status is None:
         try:
@@ -373,6 +384,7 @@ def export_gltf(context, filepath: str, use_selection: bool):
 
 
 def _export_gltf(context, filepath: str, use_selection: bool):
+    """Run Blender's glTF exporter as GLB with custom properties and without materials, cameras or animation."""
     kwargs = dict(
         filepath=filepath,
         export_format="GLB",
@@ -404,6 +416,15 @@ def export_targets(context, use_selection: bool) -> dict[str, dict]:
 def build_options(
     context, overrides: dict, *, scale: float, create_constructions: bool = True, match_surfaces: bool = False
 ) -> BuildOptions:
+    """`BuildOptions` from the scene's template settings, the preferences and the operator options.
+
+    Args:
+        context: Blender context.
+        overrides: Object name -> default extras.
+        scale: Blender units to metres.
+        create_constructions: Create placeholder constructions.
+        match_surfaces: Match coincident surfaces after the build.
+    """
     sc = context.scene
     template = bpy.path.abspath(sc.zonal_template_path) if getattr(sc, "zonal_template_path", "") else ""
     ttypes = sorted(getattr(sc, "zonal_template_types", ())) if template else []
@@ -480,9 +501,11 @@ class _ExportOptions:
     )
 
     def writer_format(self) -> str:
+        """Output format passed to the build; subclasses may derive it from their options."""
         return self.fmt
 
     def execute(self, context):
+        """Build the OpenStudio model from the scene and write it to the chosen file."""
         out = Path(self.filepath)
         try:
             overrides = export_targets(context, self.use_selection)
@@ -507,6 +530,8 @@ class _ExportOptions:
 
 
 class EXPORT_SCENE_OT_openstudio_osm(_ExportOptions, bpy.types.Operator, ExportHelper):
+    """Export mesh objects as an OpenStudio model."""
+
     bl_idname = "export_scene.openstudio_osm"
     bl_label = "Export OpenStudio Model (.osm)"
     bl_description = (
@@ -518,6 +543,8 @@ class EXPORT_SCENE_OT_openstudio_osm(_ExportOptions, bpy.types.Operator, ExportH
 
 
 class EXPORT_SCENE_OT_openstudio_gbxml(_ExportOptions, bpy.types.Operator, ExportHelper):
+    """Export mesh objects as gbXML."""
+
     bl_idname = "export_scene.openstudio_gbxml"
     bl_label = "Export gbXML (.xml)"
     bl_description = (
@@ -530,6 +557,8 @@ class EXPORT_SCENE_OT_openstudio_gbxml(_ExportOptions, bpy.types.Operator, Expor
 
 
 class EXPORT_SCENE_OT_openstudio_idf(_ExportOptions, bpy.types.Operator, ExportHelper):
+    """Export mesh objects as an EnergyPlus IDF."""
+
     bl_idname = "export_scene.openstudio_idf"
     bl_label = "Export EnergyPlus IDF (.idf)"
     bl_description = (
@@ -546,10 +575,13 @@ class EXPORT_SCENE_OT_openstudio_idf(_ExportOptions, bpy.types.Operator, ExportH
     )
 
     def writer_format(self) -> str:
+        """"idf", or "idf_untranslated" for OpenStudio objects written as IDF text."""
         return "idf_untranslated" if self.untranslated else "idf"
 
 
 class EXPORT_SCENE_OT_openstudio_sdd(_ExportOptions, bpy.types.Operator, ExportHelper):
+    """Export mesh objects as an SDD file."""
+
     bl_idname = "export_scene.openstudio_sdd"
     bl_label = "Export SDD (.xml)"
     bl_description = (
@@ -562,6 +594,8 @@ class EXPORT_SCENE_OT_openstudio_sdd(_ExportOptions, bpy.types.Operator, ExportH
 
 
 class SCENE_OT_zonal_open_in_app(bpy.types.Operator):
+    """Export the scene and open it in the OpenStudio Application."""
+
     bl_idname = "scene.zonal_open_in_app"
     bl_label = "Open in OpenStudioApplication"
     bl_description = (
@@ -570,6 +604,7 @@ class SCENE_OT_zonal_open_in_app(bpy.types.Operator):
     )
 
     def execute(self, context):
+        """Write the .osm and start the application set in the preferences."""
         import subprocess
         import tempfile
 
@@ -649,6 +684,8 @@ def export_gltf_objects(context, filepath: str, names) -> None:
 
 
 class EXPORT_SCENE_OT_openstudio_gltf(bpy.types.Operator, ExportHelper):
+    """Export a glTF with the OpenStudio custom properties."""
+
     bl_idname = "export_scene.openstudio_gltf"
     bl_label = "Export OpenStudio glTF (.glb)"
     bl_description = (
@@ -660,6 +697,7 @@ class EXPORT_SCENE_OT_openstudio_gltf(bpy.types.Operator, ExportHelper):
     use_selection: BoolProperty(name="Selection Only", default=False)
 
     def execute(self, context):
+        """Export the selected or all mesh objects as GLB."""
         try:
             names = export_targets(context, self.use_selection)
             if not names:
@@ -677,6 +715,7 @@ class EXPORT_SCENE_OT_openstudio_gltf(bpy.types.Operator, ExportHelper):
 
 
 def run_read(osm_path: str, fmt: str = "osm") -> dict:
+    """Read a model file of format `fmt` ("osm", "gbxml", "idf" or "sdd") into plain scene data."""
     load_openstudio()
     from ..core.osm_reader import read_gbxml, read_idf, read_osm, read_sdd
 
@@ -743,6 +782,8 @@ def build_scene(context, data: dict, scale: float, collection_name: str) -> dict
 
 
 class _ImportOptions:
+    """Options and import logic shared by the OpenStudio based import operators."""
+
     fmt = "osm"
 
     apply_unit_scale: BoolProperty(
@@ -752,6 +793,7 @@ class _ImportOptions:
     )
 
     def execute(self, context):
+        """Read the file and create its mesh objects in the scene."""
         src = Path(self.filepath)
         try:
             data = run_read(str(src), self.fmt)
@@ -768,6 +810,8 @@ class _ImportOptions:
 
 
 class IMPORT_SCENE_OT_openstudio_osm(_ImportOptions, bpy.types.Operator, ImportHelper):
+    """Import an OpenStudio model."""
+
     bl_idname = "import_scene.openstudio_osm"
     bl_label = "Import OpenStudio Model (.osm)"
     bl_description = (
@@ -780,6 +824,8 @@ class IMPORT_SCENE_OT_openstudio_osm(_ImportOptions, bpy.types.Operator, ImportH
 
 
 class IMPORT_SCENE_OT_openstudio_gbxml(_ImportOptions, bpy.types.Operator, ImportHelper):
+    """Import a gbXML file."""
+
     bl_idname = "import_scene.openstudio_gbxml"
     bl_label = "Import gbXML (.xml)"
     bl_description = (
@@ -793,6 +839,8 @@ class IMPORT_SCENE_OT_openstudio_gbxml(_ImportOptions, bpy.types.Operator, Impor
 
 
 class IMPORT_SCENE_OT_openstudio_idf(_ImportOptions, bpy.types.Operator, ImportHelper):
+    """Import an EnergyPlus IDF."""
+
     bl_idname = "import_scene.openstudio_idf"
     bl_label = "Import EnergyPlus IDF (.idf)"
     bl_description = (
@@ -806,6 +854,8 @@ class IMPORT_SCENE_OT_openstudio_idf(_ImportOptions, bpy.types.Operator, ImportH
 
 
 class IMPORT_SCENE_OT_openstudio_sdd(_ImportOptions, bpy.types.Operator, ImportHelper):
+    """Import an SDD file."""
+
     bl_idname = "import_scene.openstudio_sdd"
     bl_label = "Import SDD (.xml)"
     bl_description = (
@@ -847,6 +897,8 @@ def gltf_items(scene) -> dict:
 
 
 class IMPORT_SCENE_OT_openstudio_gltf(bpy.types.Operator, ImportHelper):
+    """Import an OpenStudio glTF."""
+
     bl_idname = "import_scene.openstudio_gltf"
     bl_label = "Import OpenStudio glTF (.glb/.gltf)"
     bl_description = (
@@ -863,6 +915,7 @@ class IMPORT_SCENE_OT_openstudio_gltf(bpy.types.Operator, ImportHelper):
     )
 
     def execute(self, context):
+        """Read the glTF and create its faces as mesh objects."""
         from ..core.gltf_reader import read_gltf
 
         src = Path(self.filepath)
@@ -899,6 +952,8 @@ OBJECT_FIELDS = (
 
 
 class OBJECT_OT_zonal_set_prop(bpy.types.Operator):
+    """Set an OpenStudio property on the selected objects."""
+
     bl_idname = "object.zonal_set_prop"
     bl_label = "Set OpenStudio Property"
     bl_options = {"REGISTER", "UNDO"}
@@ -906,6 +961,7 @@ class OBJECT_OT_zonal_set_prop(bpy.types.Operator):
     value: StringProperty()
 
     def execute(self, context):
+        """Set the property where it is stored: the collection, the space store or the object."""
         from .inspector import SPACE_ATTR_FIELD, set_space_attr
         from .props import assign_space
 
@@ -922,26 +978,33 @@ class OBJECT_OT_zonal_set_prop(bpy.types.Operator):
 
 
 class OBJECT_PT_zonal(PanelIcon, bpy.types.Panel):
+    """OpenStudio properties of the active mesh object."""
+
     zonal_icon = "panel_zonal"
     bl_label = "Zonal"
     bl_space_type, bl_region_type, bl_context = "PROPERTIES", "WINDOW", "object"
 
     @classmethod
     def poll(cls, context):
+        """Only for mesh objects."""
         return context.object is not None and context.object.type == "MESH"
 
     def draw(self, context):
+        """Draw the object's property fields."""
         from .props import draw_object_fields
 
         draw_object_fields(self.layout, context, context.object)
 
 
 class SCENE_PT_zonal(PanelIcon, bpy.types.Panel):
+    """Import, export and tools of the add-on."""
+
     zonal_icon = "panel_zonal"
     bl_label = "Zonal"
     bl_space_type, bl_region_type, bl_context = "PROPERTIES", "WINDOW", "scene"
 
     def draw(self, context):
+        """Draw the export / import buttons and the tools group."""
         self.layout.use_property_split = True
         self.layout.use_property_decorate = False
         col = self.layout.column()
@@ -973,67 +1036,86 @@ _FORMATS = (
 
 
 class SCENE_MT_zonal_import(bpy.types.Menu):
+    """Import a file in one of the supported formats."""
+
     bl_label = "Import"
 
     def draw(self, context):
+        """One entry per format."""
         for key, label in _FORMATS:
             self.layout.operator(f"import_scene.openstudio_{key}", text=label, **ik("file_import", "IMPORT"))
 
 
 class SCENE_MT_zonal_export(bpy.types.Menu):
+    """Export the scene in one of the supported formats."""
+
     bl_label = "Export"
 
     def draw(self, context):
+        """One entry per format."""
         for key, label in _FORMATS:
             self.layout.operator(f"export_scene.openstudio_{key}", text=label, **ik("file_export", "EXPORT"))
 
 
 class SCENE_OT_zonal_init_props(bpy.types.Operator):
+    """Add the OpenStudio custom properties to the scene."""
+
     bl_idname = "scene.zonal_init_props"
     bl_label = "Add OpenStudio scene properties"
 
     def execute(self, context):
+        """Set the north axis to 0."""
         context.scene["northAxis"] = 0.0
         return {"FINISHED"}
 
 
 def menu_func(self, context):
+    """File > Export entry for .osm."""
     self.layout.operator(EXPORT_SCENE_OT_openstudio_osm.bl_idname, text="OpenStudio Model (.osm)")
 
 
 def menu_func_import(self, context):
+    """File > Import entry for .osm."""
     self.layout.operator(IMPORT_SCENE_OT_openstudio_osm.bl_idname, text="OpenStudio Model (.osm)")
 
 
 def menu_func_gltf(self, context):
+    """File > Export entry for glTF."""
     self.layout.operator(EXPORT_SCENE_OT_openstudio_gltf.bl_idname, text="OpenStudio glTF (.glb)")
 
 
 def menu_func_import_gltf(self, context):
+    """File > Import entry for glTF."""
     self.layout.operator(IMPORT_SCENE_OT_openstudio_gltf.bl_idname, text="OpenStudio glTF (.glb/.gltf)")
 
 
 def menu_func_gbxml(self, context):
+    """File > Export entry for gbXML."""
     self.layout.operator(EXPORT_SCENE_OT_openstudio_gbxml.bl_idname, text="gbXML (.xml) via OpenStudio")
 
 
 def menu_func_import_gbxml(self, context):
+    """File > Import entry for gbXML."""
     self.layout.operator(IMPORT_SCENE_OT_openstudio_gbxml.bl_idname, text="gbXML (.xml) via OpenStudio")
 
 
 def menu_func_sdd(self, context):
+    """File > Export entry for SDD."""
     self.layout.operator(EXPORT_SCENE_OT_openstudio_sdd.bl_idname, text="SDD (.xml) via OpenStudio")
 
 
 def menu_func_import_sdd(self, context):
+    """File > Import entry for SDD."""
     self.layout.operator(IMPORT_SCENE_OT_openstudio_sdd.bl_idname, text="SDD (.xml) via OpenStudio")
 
 
 def menu_func_idf(self, context):
+    """File > Export entry for IDF."""
     self.layout.operator(EXPORT_SCENE_OT_openstudio_idf.bl_idname, text="EnergyPlus IDF (.idf) via OpenStudio")
 
 
 def menu_func_import_idf(self, context):
+    """File > Import entry for IDF."""
     self.layout.operator(IMPORT_SCENE_OT_openstudio_idf.bl_idname, text="EnergyPlus IDF (.idf) via OpenStudio")
 
 
@@ -1061,6 +1143,7 @@ CLASSES = (
 
 
 def register():
+    """Register the UI classes, the File menu entries and the modeling tools."""
     for c in CLASSES:
         bpy.utils.register_class(c)
     bpy.types.TOPBAR_MT_file_export.append(menu_func)
@@ -1079,6 +1162,7 @@ def register():
 
 
 def unregister():
+    """Undo `register` and free the custom icons."""
     from . import tools as blender_tools
 
     blender_tools.unregister()

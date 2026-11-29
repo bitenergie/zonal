@@ -1,8 +1,9 @@
 """User scripts: pure-Python framework (no bpy).
 
-Python ports of the OpenStudio SketchUp-plugin "UserScripts" (reference/user_scripts/). A script declares its variables
+Python ports of the "UserScripts" of the OpenStudio SketchUp plug-in
+(https://github.com/openstudiocoalition/openstudio-sketchup-plugin). A script declares its variables
 as `ArgDef`s (the Ruby `arguments(model)`) and mutates an `openstudio.model.Model` in `run` (the Ruby `run`). The
-Blender panel (blender_scripts.py) draws the arguments and runs the script; this module stays importable in pytest.
+Blender panel (blender/scripts.py) draws the arguments and runs the script; this module stays importable in pytest.
 
 Replacements for the SketchUp runner calls:
     runner.registerInfo/Warning/Error -> ctx.info / ctx.warning / ctx.error
@@ -37,6 +38,7 @@ class ArgDef:
     read: bool = False  # path: the file must exist (open dialog) instead of being written
 
     def __post_init__(self):
+        """Validate the type and fill in the default of the type (the first choice for `choice`)."""
         if self.type not in ARG_TYPES:
             raise ValueError(f"{self.key}: unknown argument type {self.type!r}")
         if self.default is None:
@@ -47,6 +49,13 @@ class ArgDef:
 
 @dataclass
 class Message:
+    """One message a script reports to the user.
+
+    Attributes:
+        level: "INFO", "WARNING" or "ERROR".
+        text: The message.
+    """
+
     level: str  # INFO / WARNING / ERROR
     text: str
 
@@ -156,12 +165,24 @@ class UserScript:
     model_dependent = False  # arguments() lists model objects (the panel offers a refresh button)
 
     def arguments(self, model) -> list[ArgDef]:
+        """The variables of the script; override in subclasses. `model` serves model-dependent choices."""
         return []
 
     def run(self, model, args: dict, ctx: ScriptContext) -> bool:  # pragma: no cover - interface
+        """Do the work on `model`; subclasses must override.
+
+        Args:
+            model: The OpenStudio model to read or change.
+            args: Argument key -> value.
+            ctx: Host context for messages, selection and progress.
+
+        Returns:
+            True on success.
+        """
         raise NotImplementedError
 
     def defaults(self, model=None) -> dict:
+        """Argument key -> default value."""
         return {a.key: a.default for a in self.arguments(model)}
 
     def execute(self, model, args: dict | None, ctx: ScriptContext) -> bool:
@@ -203,14 +224,17 @@ def discover() -> dict[str, dict[str, UserScript]]:
 
 
 def categories() -> list[str]:
+    """Sorted names of all script categories."""
     return sorted(discover())
 
 
 def scripts(category: str) -> list[str]:
+    """Sorted names of the scripts in a category."""
     return sorted(discover().get(category, {}))
 
 
 def get(category: str, name: str) -> UserScript | None:
+    """The script of that category and name, None if unknown."""
     return discover().get(category, {}).get(name)
 
 

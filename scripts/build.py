@@ -16,6 +16,7 @@ BLENDER = os.environ.get("BLENDER") or r"C:\Program Files\Blender Foundation\Ble
 
 
 def main() -> int:
+    """Fetch the wheels, build the extension zips and optionally install the one for this platform."""
     ap = argparse.ArgumentParser()
     ap.add_argument("--blender", default=BLENDER)
     ap.add_argument("--install", action="store_true")

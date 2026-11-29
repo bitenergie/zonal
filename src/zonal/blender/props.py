@@ -58,6 +58,7 @@ LIBRARY_KINDS = {**{c: label for c, (_k, label) in LIBRARY_CATEGORIES.items()}, 
 
 
 def prop_name(key: str) -> str:
+    """Name of the proxy property that edits the custom property `key`."""
     return f"zonal_{key}"
 
 
@@ -65,11 +66,14 @@ def prop_name(key: str) -> str:
 
 
 class ZonalLibraryItem(bpy.types.PropertyGroup):
+    """One name of the scene's name library and its category."""
+
     name: StringProperty()
     category: StringProperty()
 
 
 def library_names(scene, category: str) -> list[str]:
+    """Library names of a category."""
     return [i.name for i in scene.zonal_library if i.category == category]
 
 
@@ -100,6 +104,7 @@ def category_names(scene, category: str) -> list[str]:
 
 
 def library_add(scene, category: str, name: str) -> bool:
+    """Add a name to the library; False if it is empty or already there."""
     if not name or name in library_names(scene, category):
         return False
     item = scene.zonal_library.add()
@@ -125,15 +130,19 @@ def load_library_names(scene, names: dict, categories=None) -> int:
 
 
 def _mesh_object_names(self, context, edit_text):
+    """Names of the mesh objects, for search fields."""
     return [o.name for o in context.scene.objects if o.type == "MESH"]
 
 
 def _collection_names(self, context, edit_text):
+    """Names of the collections, for search fields."""
     return [c.name for c in bpy.data.collections]
 
 
 def _library_search(cat: str):
+    """Search callback suggesting the names of a library category."""
     def search(self, context, edit_text):
+        """Suggest the names of the category."""
         return category_names(context.scene, cat)
 
     return search
@@ -161,7 +170,13 @@ def assign_space(ob, name: str):
 
 
 def _make_string_prop(key: str):
+    """String proxy property for the custom property `key`.
+
+    Space names and space attributes are redirected to the collection and the space store; an empty value deletes the
+    custom property.
+    """
     def get(self):
+        """Read the value from where it is stored."""
         from .inspector import SPACE_ATTR_FIELD, get_space_attr  # lazy: inspector imports this module
 
         if key == "spaceName" and self.type == "MESH":
@@ -174,6 +189,7 @@ def _make_string_prop(key: str):
         return v if isinstance(v, str) else ""
 
     def set_(self, value):
+        """Write the value to where it is stored."""
         from .inspector import SPACE_ATTR_FIELD, set_space_attr
 
         if key == "spaceName" and self.type == "MESH":
@@ -197,15 +213,18 @@ def _make_string_prop(key: str):
 
 
 def _make_enum_prop(key: str):
+    """Enum proxy property for the custom property `key`, with a first entry meaning "not set"."""
     label, choices = ENUM_FIELDS[key]
     items = [("DEFAULT", "Default" if key != "surfaceType" else "(auto from tilt)", "")] + [(c, c, "") for c in choices]
     values = [""] + list(choices)
 
     def get(self):
+        """Index of the stored value, 0 if unset or unknown."""
         v = self.get(key)
         return values.index(v) if v in values else 0
 
     def set_(self, idx):
+        """Store the chosen value, or delete the property for the first entry."""
         if idx <= 0:
             if key in self:
                 del self[key]
@@ -223,11 +242,14 @@ def _make_enum_prop(key: str):
 
 
 def _targets(context):
+    """The selected mesh objects, else the active mesh object."""
     objs = [o for o in context.selected_objects if o.type == "MESH"]
     return objs or ([context.object] if context.object and context.object.type == "MESH" else [])
 
 
 class OBJECT_OT_zonal_lib_add(bpy.types.Operator):
+    """Create a new named object and assign it to the selection."""
+
     bl_idname = "object.zonal_lib_add"
     bl_label = "New"
     bl_description = "Create a new named object (zone, space type, construction...) and assign it to the selection"
@@ -237,6 +259,7 @@ class OBJECT_OT_zonal_lib_add(bpy.types.Operator):
     name: StringProperty(name="Name")
 
     def invoke(self, context, event):
+        """Propose a free name and ask for confirmation."""
         if self.category == SPACE:
             self.name = unique_name("Space", {c.name for c in bpy.data.collections})
         else:
@@ -244,6 +267,7 @@ class OBJECT_OT_zonal_lib_add(bpy.types.Operator):
         return context.window_manager.invoke_props_dialog(self)
 
     def execute(self, context):
+        """Create the space, resource or library name and assign it to the selection."""
         if not self.name:
             return {"CANCELLED"}
         if self.category == SPACE:  # a space is a collection; the selection moves into it
@@ -268,6 +292,8 @@ class OBJECT_OT_zonal_lib_add(bpy.types.Operator):
 
 
 class OBJECT_OT_zonal_lib_clear(bpy.types.Operator):
+    """Remove a property from the selected objects."""
+
     bl_idname = "object.zonal_lib_clear"
     bl_label = "Clear"
     bl_description = "Remove this property from the selected objects"
@@ -276,6 +302,7 @@ class OBJECT_OT_zonal_lib_clear(bpy.types.Operator):
     key: StringProperty(options={"HIDDEN"})
 
     def execute(self, context):
+        """Clear the property on the objects or on their space."""
         from .inspector import SPACE_ATTR_FIELD, set_space_attr
 
         for ob in _targets(context):
@@ -289,6 +316,8 @@ class OBJECT_OT_zonal_lib_clear(bpy.types.Operator):
 
 
 class SCENE_OT_zonal_lib_remove(bpy.types.Operator):
+    """Remove this name from the library."""
+
     bl_idname = "scene.zonal_lib_remove"
     bl_label = "Remove from Library"
     bl_options = {"REGISTER", "UNDO"}
@@ -297,6 +326,7 @@ class SCENE_OT_zonal_lib_remove(bpy.types.Operator):
     name: StringProperty(options={"HIDDEN"})
 
     def execute(self, context):
+        """Delete the matching library entry."""
         lib = context.scene.zonal_library
         for i, item in enumerate(lib):
             if item.category == self.category and item.name == self.name:
@@ -325,6 +355,8 @@ def template_source(path: Path) -> tuple[Path, list[str]]:
 
 
 class SCENE_OT_zonal_load_template(bpy.types.Operator):
+    """Use an .osm file as template."""
+
     bl_idname = "scene.zonal_load_template"
     bl_label = "Load Template (.osm)"
     bl_description = (
@@ -338,12 +370,14 @@ class SCENE_OT_zonal_load_template(bpy.types.Operator):
     use_default: BoolProperty(default=False, options={"HIDDEN"})
 
     def invoke(self, context, event):
+        """Load the bundled template directly, otherwise open the file browser."""
         if self.use_default:
             return self.execute(context)
         context.window_manager.fileselect_add(self)
         return {"RUNNING_MODAL"}
 
     def execute(self, context):
+        """Read the template's names into the library and remember its path."""
         path = DEFAULT_TEMPLATE if self.use_default else Path(bpy.path.abspath(self.filepath))
         try:
             path, _warnings = template_source(path)
@@ -358,11 +392,14 @@ class SCENE_OT_zonal_load_template(bpy.types.Operator):
 
 
 class SCENE_OT_zonal_clear_template(bpy.types.Operator):
+    """Stop using the template."""
+
     bl_idname = "scene.zonal_clear_template"
     bl_label = "Clear Template"
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
+        """Forget the template path."""
         context.scene.zonal_template_path = ""
         return {"FINISHED"}
 
@@ -376,6 +413,8 @@ _RESOURCE_FLAGS = (  # operator property -> template type
 
 
 class SCENE_OT_zonal_import_resources(bpy.types.Operator):
+    """Take resources of an .osm / .idf file into the exported model."""
+
     bl_idname = "scene.zonal_import_resources"
     bl_label = "Open .osm Template"
     bl_description = (
@@ -392,16 +431,19 @@ class SCENE_OT_zonal_import_resources(bpy.types.Operator):
     schedules: BoolProperty(name="Schedules", default=True)
 
     def invoke(self, context, event):
+        """Open the file browser."""
         context.window_manager.fileselect_add(self)
         return {"RUNNING_MODAL"}
 
     def draw(self, context):
+        """Checkboxes for the kinds of resources to take."""
         col = self.layout.column(align=True)
         col.label(text="Take from file")
         for key, _t in _RESOURCE_FLAGS:
             col.prop(self, key)
 
     def execute(self, context):
+        """Add the file to the extra templates and its names to the library."""
         types = [t for key, t in _RESOURCE_FLAGS if getattr(self, key)]
         if not types:
             self.report({"WARNING"}, "Nothing selected to import")
@@ -427,6 +469,8 @@ class SCENE_OT_zonal_import_resources(bpy.types.Operator):
 
 
 class SCENE_OT_zonal_remove_extra_template(bpy.types.Operator):
+    """Stop importing resources from this file."""
+
     bl_idname = "scene.zonal_remove_extra_template"
     bl_label = "Remove Imported Resources"
     bl_options = {"REGISTER", "UNDO"}
@@ -434,6 +478,7 @@ class SCENE_OT_zonal_remove_extra_template(bpy.types.Operator):
     index: bpy.props.IntProperty()
 
     def execute(self, context):
+        """Remove the entry from the extra templates."""
         entries = decode_extra_templates(context.scene.zonal_extra_templates)
         if 0 <= self.index < len(entries):
             del entries[self.index]
@@ -445,6 +490,7 @@ class SCENE_OT_zonal_remove_extra_template(bpy.types.Operator):
 
 
 def _field(col, ob, key):
+    """Draw a surface or space property with its new, pick and clear buttons."""
     cat = SPACE if key == "spaceName" else LIBRARY_FIELDS.get(key)
     pn = prop_name(key)
     row = field_row(col, ob.bl_rna.properties[pn].name)
@@ -458,6 +504,7 @@ def _field(col, ob, key):
 
 
 def draw_surface_fields(layout, context, ob):
+    """Draw the surface type, parent surface and construction of an object."""
     col = split_column(layout)
     field(col, ob, prop_name("surfaceType"))
     if ob.get("surfaceType") in schema.SUBSURFACE_TYPES:
@@ -466,6 +513,7 @@ def draw_surface_fields(layout, context, ob):
 
 
 def draw_space_fields(layout, context, ob):
+    """Draw the space of an object and the attributes of that space."""
     col = split_column(layout)
     from .surface_ops import space_collection
 
@@ -479,6 +527,7 @@ def draw_space_fields(layout, context, ob):
 
 
 def zone_prop_name(key: str) -> str:
+    """Name of the proxy property that edits the zone setpoint `key`."""
     return f"zonal_zone_{key}"
 
 
@@ -501,10 +550,12 @@ def _make_zone_prop(fd: inspector_schema.FieldDef):
     key = fd.key
 
     def get(self):
+        """Value of the object's thermal zone, or the field default."""
         item = _zone_item(self, False)
         return getattr(item, key) if item is not None else fd.default_value
 
     def set_(self, value):
+        """Store the value on the object's thermal zone."""
         item = _zone_item(self, True)
         if item is not None:
             setattr(item, key, value)
@@ -513,6 +564,7 @@ def _make_zone_prop(fd: inspector_schema.FieldDef):
         return BoolProperty(name=fd.label, get=get, set=set_)
 
     def search(self, context, edit_text):
+        """Suggest names of the referenced category."""
         return category_names(context.scene, fd.ref)
 
     return StringProperty(name=fd.label, get=get, set=set_, search=search, search_options={"SUGGESTION"})
@@ -565,6 +617,8 @@ def pick_target(context, event):
 
 
 class OBJECT_OT_zonal_pick_object(bpy.types.Operator):
+    """Pick a surface for this field by clicking it in the viewport."""
+
     bl_idname = "object.zonal_pick_object"
     bl_label = "Pick Surface"
     bl_description = (
@@ -576,9 +630,11 @@ class OBJECT_OT_zonal_pick_object(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
+        """Needs an active mesh object."""
         return context.object is not None and context.object.type == "MESH"
 
     def invoke(self, context, event):
+        """Show the eyedropper cursor and wait for a click."""
         self.target = context.object.name
         context.window.cursor_modal_set("EYEDROPPER")
         context.workspace.status_text_set("Click a surface to pick it   |   Esc / RMB: cancel")
@@ -586,10 +642,12 @@ class OBJECT_OT_zonal_pick_object(bpy.types.Operator):
         return {"RUNNING_MODAL"}
 
     def _finish(self, context):
+        """Restore the cursor and the status bar."""
         context.window.cursor_modal_restore()
         context.workspace.status_text_set(None)
 
     def modal(self, context, event):
+        """Take the clicked surface as the value; Esc or right click cancels."""
         if event.type in {"ESC", "RIGHTMOUSE"}:
             self._finish(context)
             return {"CANCELLED"}
@@ -609,6 +667,8 @@ class OBJECT_OT_zonal_pick_object(bpy.types.Operator):
 
 
 class OBJECT_OT_zonal_zone_add(bpy.types.Operator):
+    """Create a constant schedule and use it as this zone setpoint."""
+
     bl_idname = "object.zonal_zone_add"
     bl_label = "New Schedule"
     bl_description = "Create a new constant schedule and use it as this setpoint of the zones of the selected objects"
@@ -618,11 +678,13 @@ class OBJECT_OT_zonal_zone_add(bpy.types.Operator):
     name: StringProperty(name="Name")
 
     def invoke(self, context, event):
+        """Propose a free schedule name and ask for confirmation."""
         label = inspector_schema.ZONE_SETPOINTS[self.key][0].removesuffix(" Schedule")
         self.name = unique_name(label, category_names(context.scene, "schedule"))
         return context.window_manager.invoke_props_dialog(self)
 
     def execute(self, context):
+        """Create the schedule and assign it to the zones of the selected objects."""
         from .inspector import ensure_item
 
         if not self.name or self.key not in inspector_schema.ZONE_SETPOINTS:
@@ -634,6 +696,8 @@ class OBJECT_OT_zonal_zone_add(bpy.types.Operator):
 
 
 class OBJECT_OT_zonal_zone_clear(bpy.types.Operator):
+    """Remove this setpoint schedule from the zones."""
+
     bl_idname = "object.zonal_zone_clear"
     bl_label = "Clear"
     bl_description = "Remove this setpoint schedule from the zones of the selected objects"
@@ -642,6 +706,7 @@ class OBJECT_OT_zonal_zone_clear(bpy.types.Operator):
     key: StringProperty(options={"HIDDEN"})
 
     def execute(self, context):
+        """Clear the setpoint on the zones of the selected objects."""
         if self.key not in inspector_schema.ZONE_SETPOINTS:
             return {"CANCELLED"}
         for ob in _targets(context):
@@ -651,6 +716,7 @@ class OBJECT_OT_zonal_zone_clear(bpy.types.Operator):
 
 
 def draw_boundary_fields(layout, context, ob):
+    """Draw boundary condition, adjacent surface and sun / wind exposure."""
     col = split_column(layout)
     field(col, ob, prop_name("outsideBoundaryCondition"))
     if ob.get("outsideBoundaryCondition") == "Surface":
@@ -674,61 +740,82 @@ def draw_object_fields(layout, context, ob):
 
 
 class _SidebarPanel:
+    """Location of the panels in the Zonal sidebar tab."""
+
     bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
 
 
 class VIEW3D_PT_zonal_properties(PanelIcon, _SidebarPanel, bpy.types.Panel):
+    """OpenStudio properties of the active object."""
+
     zonal_icon = "panel_properties"
     bl_label = "Properties"
     bl_idname = "VIEW3D_PT_zonal_properties"
 
     @classmethod
     def poll(cls, context):
+        """Only for mesh objects."""
         return context.object is not None and context.object.type == "MESH"
 
     def draw(self, context):
+        """Draw the surface fields."""
         draw_surface_fields(self.layout, context, context.object)
 
 
 class _PropertiesSub(_SidebarPanel):
+    """Shared settings of the sub panels of the Properties panel."""
+
     bl_parent_id = "VIEW3D_PT_zonal_properties"
 
     @classmethod
     def poll(cls, context):
+        """Only for mesh objects."""
         return context.object is not None and context.object.type == "MESH"
 
 
 class VIEW3D_PT_zonal_properties_space(_PropertiesSub, bpy.types.Panel):
+    """Space of the active object."""
+
     bl_label = "Space"
     bl_idname = "VIEW3D_PT_zonal_properties_space"
 
     def draw(self, context):
+        """Draw the space fields."""
         draw_space_fields(self.layout, context, context.object)
 
 
 class VIEW3D_PT_zonal_properties_zone(_PropertiesSub, bpy.types.Panel):
+    """Thermal zone setpoints of the active object."""
+
     bl_label = "Thermal Zone"
     bl_idname = "VIEW3D_PT_zonal_properties_zone"
 
     def draw(self, context):
+        """Draw the zone fields."""
         draw_zone_fields(self.layout, context, context.object)
 
 
 class VIEW3D_PT_zonal_properties_boundary(_PropertiesSub, bpy.types.Panel):
+    """Boundary condition of the active object."""
+
     bl_label = "Boundary"
     bl_idname = "VIEW3D_PT_zonal_properties_boundary"
 
     def draw(self, context):
+        """Draw the boundary fields."""
         draw_boundary_fields(self.layout, context, context.object)
 
 
 class VIEW3D_PT_zonal_library(PanelIcon, _SidebarPanel, bpy.types.Panel):
+    """Templates and the name library."""
+
     zonal_icon = "panel_library"
     bl_label = "Template & Library"
     bl_idname = "VIEW3D_PT_zonal_library"
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
+        """Draw the template buttons and the imported files."""
         sc, lay = context.scene, self.layout
         lay.use_property_split = False
         lay.use_property_decorate = False
@@ -750,6 +837,8 @@ class VIEW3D_PT_zonal_library(PanelIcon, _SidebarPanel, bpy.types.Panel):
 
 
 class SCENE_OT_zonal_lib_inspect(bpy.types.Operator):
+    """Show the library entry in the OpenStudio Inspector."""
+
     bl_idname = "scene.zonal_lib_inspect"
     bl_label = "Show in Inspector"
     bl_description = "Show the properties of the selected library entry in the OpenStudio Inspector panel"
@@ -759,6 +848,7 @@ class SCENE_OT_zonal_lib_inspect(bpy.types.Operator):
     name: StringProperty(options={"HIDDEN"})
 
     def execute(self, context):
+        """Point the Inspector at the entry."""
         insp = context.scene.zonal_inspector
         tname = inspector_schema.type_for_category(self.category)
         if not tname or not self.name:
@@ -774,9 +864,11 @@ class ZONAL_UL_library(bpy.types.UIList):
     """Library items of the category chosen in `scene.zonal_library_category` (built-in filter + sort by name)."""
 
     def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
+        """Draw an editable library name."""
         layout.prop(item, "name", text="", emboss=False, icon="DOT")
 
     def filter_items(self, context, data, propname):
+        """Show only the chosen kind, applying the name filter and sorting."""
         items = getattr(data, propname)
         cat = context.scene.zonal_library_category
         flt = [self.bitflag_filter_item if i.category == cat else 0 for i in items]
@@ -788,11 +880,14 @@ class ZONAL_UL_library(bpy.types.UIList):
 
 
 class VIEW3D_PT_zonal_library_list(_SidebarPanel, bpy.types.Panel):
+    """Names available in the dropdowns."""
+
     bl_label = "Library"
     bl_idname = "VIEW3D_PT_zonal_library_list"
     bl_parent_id = "VIEW3D_PT_zonal_library"
 
     def draw(self, context):
+        """Draw the kind selector, the list and its buttons."""
         sc, lay = context.scene, self.layout
         lay.use_property_decorate = False
         cat = sc.zonal_library_category
@@ -841,6 +936,7 @@ _STRING_KEYS = tuple(LIBRARY_FIELDS) + ("spaceName", "outsideBoundaryConditionOb
 
 
 def register():
+    """Register the classes, the scene properties and the object proxy properties."""
     for c in CLASSES:
         bpy.utils.register_class(c)
     bpy.types.Scene.zonal_library = CollectionProperty(type=ZonalLibraryItem)
@@ -865,6 +961,7 @@ def register():
 
 
 def unregister():
+    """Remove the properties and unregister the classes."""
     for key in _STRING_KEYS + tuple(ENUM_FIELDS):
         delattr(bpy.types.Object, prop_name(key))
     for fd in ZONE_FIELDS:

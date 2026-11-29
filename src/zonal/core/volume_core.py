@@ -48,6 +48,12 @@ class _CoplanarIndex(OverlapIndex):
     """OverlapIndex that also offers polygons facing the same way (normals are not trusted here)."""
 
     def candidates(self, i, after=None):
+        """Indices of later live polygons that may be coplanar with polygon `i` and overlap its bounding box.
+
+        Args:
+            i: Polygon to compare with.
+            after: Only return indices greater than this (default `i`).
+        """
         lo = i + 1 if after is None else after + 1
         s = slice(lo, self.size)
         n, tol = self._n[s], 3.0 * self.tol
@@ -96,6 +102,7 @@ def resolve_overlaps(polygons, tol: float = 1e-4):
 
 
 def _split_t_junctions(pts, polys, tol):
+    """Insert every vertex lying on another polygon's edge into that edge, so neighbouring faces share edges."""
     P = np.asarray(pts, dtype=np.float64).reshape(-1, 3)
     edges = {(min(a, b), max(a, b)) for poly in polys for a, b in zip(poly, poly[1:] + poly[:1])}
     inserts: dict[tuple[int, int], list[int]] = {}
@@ -130,6 +137,7 @@ def _split_t_junctions(pts, polys, tol):
 
 
 def _signed_volume(polys_pts) -> float:
+    """Signed volume enclosed by oriented polygons, positive when their normals point outwards."""
     if not polys_pts:
         return 0.0
     o = np.mean([p for poly in polys_pts for p in poly], axis=0)
@@ -185,12 +193,14 @@ def split_into_cells(points, faces, tol: float = 1e-4, merge_coplanar: bool = Tr
     parent = list(range(2 * len(polys)))  # node 2*f = front side (normal side), 2*f+1 = back side
 
     def find(x):
+        """Union-find root of face side `x`, halving the path on the way."""
         while parent[x] != x:
             parent[x] = parent[parent[x]]
             x = parent[x]
         return x
 
     def union(x, y):
+        """Merge the groups of two face sides."""
         parent[find(x)] = find(y)
 
     edges: dict[tuple[int, int], list[tuple[int, int]]] = defaultdict(list)
@@ -262,6 +272,7 @@ def order_cells(cells, tol: float = 1e-2):
             stories.append(z)
 
     def story_of(z):
+        """Index of the story closest to height `z`."""
         return min(range(len(stories)), key=lambda k: abs(stories[k] - z))
 
     out = [(c, story_of(z)) for c, z, _y, _x in info]

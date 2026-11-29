@@ -19,11 +19,21 @@ def key_kind(variable: str) -> str:
 
 
 def key_label(key: str) -> str:
+    """Display text of a result key; the empty key stands for the whole building."""
     return key if key else "Whole building"
 
 
 @dataclass(frozen=True)
 class Series:
+    """One time series of an EnergyPlus output variable.
+
+    Attributes:
+        values: The reported values.
+        units: Unit string.
+        start: Text of the first reported time, e.g. "2006-Jan-01 01:00:00".
+        interval_hours: Length of one reporting interval.
+    """
+
     values: list[float]
     units: str
     start: str  # ISO-ish text of the first reported time, e.g. "2006-Jan-01 01:00:00"
@@ -34,6 +44,11 @@ class SqlResults:
     """Thin wrapper over `openstudio.SqlFile` returning plain Python types."""
 
     def __init__(self, path: str):
+        """Open an `eplusout.sql` file.
+
+        Raises:
+            ValueError: The file cannot be opened.
+        """
         import openstudio
 
         self._sql = openstudio.SqlFile(openstudio.path(path))
@@ -42,18 +57,23 @@ class SqlResults:
         self.path = path
 
     def env_periods(self) -> list[str]:
+        """Names of the simulated environment periods."""
         return [str(e) for e in self._sql.availableEnvPeriods()]
 
     def frequencies(self, env: str) -> list[str]:
+        """Reporting frequencies available in an environment period."""
         return [str(f) for f in self._sql.availableReportingFrequencies(env)]
 
     def variables(self, env: str, freq: str) -> list[str]:
+        """Variable names reported at that frequency."""
         return [str(v) for v in self._sql.availableVariableNames(env, freq)]
 
     def keys(self, env: str, freq: str, variable: str) -> list[str]:
+        """Keys (zones, surfaces, ...) a variable was reported for."""
         return [str(k) for k in self._sql.availableKeyValues(env, freq, variable)]
 
     def series(self, env: str, freq: str, variable: str, key: str) -> Series | None:
+        """The time series of one variable and key, None if the file has none."""
         opt = self._sql.timeSeries(env, freq, variable, key)
         if opt.empty():
             return None

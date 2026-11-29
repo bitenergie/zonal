@@ -1,4 +1,4 @@
-"""Constants of the OpenStudio glTF `extras` schema (see reference/openstudio_gltf/schemas)."""
+"""Constants of the OpenStudio glTF `extras` schema (see `src/gltf/schemas` in the OpenStudio sources)."""
 
 # Node extras keys (all strings unless noted)
 NODE_KEYS = (

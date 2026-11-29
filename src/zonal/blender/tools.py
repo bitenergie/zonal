@@ -44,6 +44,7 @@ SNAP_COLORS = {
 
 
 def _eligible(ob, max_faces: int | None = None) -> bool:
+    """Whether a mesh can be separated: two or more faces and no children, shape keys or foreign modifiers."""
     if ob.type != "MESH" or ob.children or any(m.name != DISPLACE_NAME for m in ob.modifiers) or ob.data.shape_keys:
         return False
     n = len(ob.data.polygons)
@@ -51,6 +52,7 @@ def _eligible(ob, max_faces: int | None = None) -> bool:
 
 
 def _plain(v):
+    """A custom property value as a plain dict or list instead of an IDProperty wrapper."""
     if hasattr(v, "to_dict"):
         return v.to_dict()
     if hasattr(v, "to_list"):
@@ -108,6 +110,8 @@ def separate_faces(context, objects, set_surface_type: bool = True, max_faces: i
 
 
 class OBJECT_OT_zonal_separate_faces(bpy.types.Operator):
+    """Split every face of the selected meshes into its own object."""
+
     bl_idname = "object.zonal_separate_faces"
     bl_label = "Separate Faces"
     bl_description = (
@@ -120,9 +124,11 @@ class OBJECT_OT_zonal_separate_faces(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
+        """Needs a selected mesh."""
         return any(o.type == "MESH" for o in context.selected_objects)
 
     def execute(self, context):
+        """Separate the faces in object mode and report how many objects were created."""
         if context.mode.startswith("EDIT"):
             bpy.ops.object.mode_set(mode="OBJECT")
         n = separate_faces(context, list(context.selected_objects), self.set_surface_type)
@@ -164,6 +170,7 @@ def _geo_dirty_handler(scene, depsgraph=None):
 
 
 def _uniform_shader():
+    """The built-in uniform colour shader, None if unavailable (e.g. in background mode)."""
     for name in ("UNIFORM_COLOR", "3D_UNIFORM_COLOR"):
         try:
             return gpu.shader.from_builtin(name)
@@ -173,6 +180,7 @@ def _uniform_shader():
 
 
 def _draw_preview(op):
+    """Draw handler: the outline and points of the surface being drawn."""
     pts = list(op.pts)
     if op.hover is not None:
         pts.append(op.hover)
@@ -260,6 +268,7 @@ def _build_scene_geometry(context) -> SnapGeometry:
 
 
 def _scene_geometry(context) -> SnapGeometry:
+    """Snap targets of the scene, rebuilt only after the geometry changed."""
     global _scene_geo, _scene_geo_dirty
     if _scene_geo is None or _scene_geo_dirty:
         _scene_geo, _scene_geo_dirty = _build_scene_geometry(context), False
@@ -286,6 +295,10 @@ def _occluded(context, p: Vector) -> bool:
 
 
 def _pick_ray(self, context, event):
+    """View ray under the mouse.
+    Returns:
+        (origin, direction, mouse position in region pixels).
+    """
     co = (event.mouse_region_x, event.mouse_region_y)
     return (
         view3d_utils.region_2d_to_origin_3d(context.region, context.region_data, co),
@@ -405,12 +418,15 @@ class _HoverState:
     snap_increment = 0.1
 
     def __init__(self):
+        """Start with no points, plane or snap target."""
         self.pts, self.plane, self.snap = [], None, None
 
     def _ref(self):
-        return None
+        """No reference point: hovering has no first click."""
+        return None  # noqa: RET501
 
     def _ray(self, context, event):
+        """View ray under the mouse."""
         return _pick_ray(self, context, event)
 
 
@@ -423,9 +439,11 @@ class VIEW3D_OT_zonal_draw_hover(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
+        """Only in a 3D viewport."""
         return context.area is not None and context.area.type == "VIEW_3D" and context.region_data is not None
 
     def invoke(self, context, event):
+        """Start the hover loop unless one is already running."""
         global _hovering
         if _hovering:
             return {"PASS_THROUGH"}
@@ -437,6 +455,7 @@ class VIEW3D_OT_zonal_draw_hover(bpy.types.Operator):
         return {"RUNNING_MODAL", "PASS_THROUGH"}
 
     def _stop(self, context):
+        """Remove the draw handler and end the loop."""
         global _hovering
         _hovering = False
         bpy.types.SpaceView3D.draw_handler_remove(self._handle, "WINDOW")
@@ -444,6 +463,7 @@ class VIEW3D_OT_zonal_draw_hover(bpy.types.Operator):
             context.area.tag_redraw()
 
     def modal(self, context, event):
+        """Update the snap marker on mouse moves until a draw tool is no longer active."""
         try:
             tool = context.workspace.tools.from_space_view3d_mode(context.mode)
             active = tool is not None and tool.idname in DRAW_TOOL_IDS
@@ -470,10 +490,12 @@ class _DrawBase:
 
     @classmethod
     def poll(cls, context):
+        """Only in a 3D viewport."""
         return context.area is not None and context.area.type == "VIEW_3D" and context.region_data is not None
 
     # picking ------------------------------------------------------------------------
     def _ray(self, context, event):
+        """View ray under the mouse."""
         return _pick_ray(self, context, event)
 
     def _pick(self, context, event):
@@ -489,11 +511,13 @@ class _DrawBase:
         return self.pts[-1] if self.pts else None
 
     def _status(self, context):
+        """Show the key help and the active axis lock in the status bar."""
         extra = f" | Axis: {self.axis}" if self.axis else ""
         context.workspace.status_text_set(self.HELP + extra)
 
     # lifecycle ----------------------------------------------------------------------
     def invoke(self, context, event):
+        """Place the first point and start the modal drawing."""
         self.pts, self.plane, self.hover, self.at_first, self.axis = [], None, None, False, None
         self.hover, self.at_first = self._pick(context, event)
         if self.hover is None:
@@ -507,6 +531,7 @@ class _DrawBase:
         return {"RUNNING_MODAL"}
 
     def _add_handlers(self, context):
+        """Add the preview draw handlers and mark drawing as active."""
         global _drawing
         _drawing = True
         self.region, self.region_data = context.region, context.region_data
@@ -514,6 +539,7 @@ class _DrawBase:
         self._handle_px = bpy.types.SpaceView3D.draw_handler_add(_draw_snap_marker, (self,), "WINDOW", "POST_PIXEL")
 
     def _end(self, context):
+        """Remove the draw handlers and clear the status text."""
         global _drawing
         _drawing = False
         bpy.types.SpaceView3D.draw_handler_remove(self._handle, "WINDOW")
@@ -523,6 +549,7 @@ class _DrawBase:
             context.area.tag_redraw()
 
     def modal(self, context, event):
+        """Handle navigation, axis locks, mouse moves and clicks until the shape is finished or cancelled."""
         if (
             event.type in {"MIDDLEMOUSE", "WHEELUPMOUSE", "WHEELDOWNMOUSE", "TRACKPADPAN", "TRACKPADZOOM"}
             or event.type.startswith(("NDOF", "NUMPAD"))
@@ -565,6 +592,7 @@ class _DrawBase:
         return {"RUNNING_MODAL"}
 
     def _finish(self, context):
+        """End the modal drawing and create the surface from the collected points."""
         self._end(context)
         assert self.plane is not None
         return self._create(context, self.pts, self.plane[1])
@@ -610,6 +638,8 @@ class _DrawBase:
 
 
 class VIEW3D_OT_zonal_draw_rectangle(_DrawBase, bpy.types.Operator):
+    """Draw a rectangular OpenStudio surface."""
+
     bl_idname = "view3d.zonal_draw_rectangle"
     bl_label = "Draw Rectangle Surface"
     bl_description = (
@@ -622,6 +652,7 @@ class VIEW3D_OT_zonal_draw_rectangle(_DrawBase, bpy.types.Operator):
     ALLOW_AXIS = False  # a rectangle is already aligned to the plane's axes
 
     def _ref(self):
+        """The first corner, as the reference point for snapping."""
         return Vector(self.origin)
 
     fixed_width: FloatProperty(
@@ -668,6 +699,7 @@ class VIEW3D_OT_zonal_draw_rectangle(_DrawBase, bpy.types.Operator):
     axis_v: FloatVectorProperty(size=3, options={"HIDDEN", "SKIP_SAVE"})
 
     def _corners(self, w, h):
+        """The four corners of a `w` x `h` rectangle in the drawing plane."""
         o, u, v = Vector(self.origin), Vector(self.axis_u), Vector(self.axis_v)
         return [o, o + u * w, o + u * w + v * h, o + v * h]
 
@@ -682,6 +714,7 @@ class VIEW3D_OT_zonal_draw_rectangle(_DrawBase, bpy.types.Operator):
         return w, h
 
     def invoke(self, context, event):
+        """Pick the first corner; with both dimensions fixed the rectangle is created at once."""
         self.pts, self.plane, self.hover, self.at_first = [], None, None, False
         p, _ = self._pick(context, event)
         if p is None:
@@ -704,6 +737,7 @@ class VIEW3D_OT_zonal_draw_rectangle(_DrawBase, bpy.types.Operator):
         return {"RUNNING_MODAL"}
 
     def modal(self, context, event):
+        """Resize the preview with the mouse and create the rectangle on the second click."""
         if event.type in {"MIDDLEMOUSE", "WHEELUPMOUSE", "WHEELDOWNMOUSE", "TRACKPADPAN", "TRACKPADZOOM"}:
             return {"PASS_THROUGH"}
         if event.type == "MOUSEMOVE" or (event.type == "LEFTMOUSE" and event.value == "PRESS"):
@@ -726,10 +760,12 @@ class VIEW3D_OT_zonal_draw_rectangle(_DrawBase, bpy.types.Operator):
         return {"RUNNING_MODAL"}
 
     def draw(self, context):  # redo panel: only the size is redoable; the tool settings live in the top bar
+        """Redo panel with width and height."""
         self.layout.prop(self, "width")
         self.layout.prop(self, "height")
 
     def execute(self, context):  # also the redo path: width / height editable in the operator panel
+        """Create the rectangle from the stored corner, axes and size (also used by redo)."""
         if not any(self.axis_u) or abs(self.width) < 1e-6 or abs(self.height) < 1e-6:
             return {"CANCELLED"}
         n = Vector(self.axis_u).cross(Vector(self.axis_v))
@@ -737,6 +773,8 @@ class VIEW3D_OT_zonal_draw_rectangle(_DrawBase, bpy.types.Operator):
 
 
 class ZONAL_WT_draw_rectangle(bpy.types.WorkSpaceTool):
+    """Toolbar tool for drawing rectangular surfaces."""
+
     bl_space_type = "VIEW_3D"
     bl_context_mode = "OBJECT"
     bl_idname = "zonal.draw_rectangle"
@@ -750,6 +788,7 @@ class ZONAL_WT_draw_rectangle(bpy.types.WorkSpaceTool):
     )
 
     def draw_settings(context, layout, tool):
+        """Show the tool settings in the tool header."""
         props = tool.operator_properties("view3d.zonal_draw_rectangle")
         for key in ("fixed_width", "fixed_height", "snap_increment", "clone_to_loose", "auto_boundary"):
             layout.prop(props, key)
@@ -785,6 +824,7 @@ GREY = (0.8, 0.8, 0.8)
 
 
 def _surface_type_of(ob) -> str:
+    """The object's `surfaceType`, else the type guessed from its first face, "" for an empty mesh."""
     t = ob.get("surfaceType")
     if isinstance(t, str) and t in SURFACE_COLORS:
         return t
@@ -805,6 +845,7 @@ def name_color(name: str) -> tuple[float, float, float]:
 
 
 def _normal_color(ob):
+    """Colour encoding the world normal of the first face (XYZ as RGB)."""
     if not ob.data.polygons:
         return GREY
     n = (ob.matrix_world.to_3x3() @ ob.data.polygons[0].normal).normalized()
@@ -812,6 +853,7 @@ def _normal_color(ob):
 
 
 def _store_space(scene, ob):
+    """The Inspector store item of the object's space, None if there is none."""
     from .inspector import get_item
     from .results import _space_of
 
@@ -859,6 +901,8 @@ def _legend_changed(self, context):
 
 
 class ZonalLegendItem(bpy.types.PropertyGroup):
+    """One entry of the render mode legend: a label and its colour."""
+
     name: StringProperty()
     mode: StringProperty()
     color: FloatVectorProperty(
@@ -875,6 +919,13 @@ class ZonalColorOverride(bpy.types.PropertyGroup):
 
 
 def apply_render_mode(scene, mode: str, rebuild_legend: bool = True) -> None:
+    """Set the object colours for a render mode and update the legend.
+
+    Args:
+        scene: Scene whose mesh objects are coloured.
+        mode: Render mode identifier; "OFF" resets the colours.
+        rebuild_legend: Refill the legend (False while the user edits a legend colour).
+    """
     global _legend_busy
     overrides = {o.name: tuple(o.color) for o in getattr(scene, "zonal_color_overrides", ()) if o.mode == mode}
     legend: dict[str, tuple] = {}
@@ -927,6 +978,7 @@ _msgbus_owner = object()
 
 
 def _on_zonal_prop_changed():
+    """msgbus callback: recolour when a render mode is live."""
     if _live_mode != "OFF":
         apply_render_mode(bpy.context.scene, _live_mode)
 
@@ -935,6 +987,7 @@ _refresh_pending = False
 
 
 def _refresh_live():
+    """Timer callback that reapplies the live render mode."""
     global _refresh_pending
     _refresh_pending = False
     if _live_mode != "OFF":
@@ -961,6 +1014,7 @@ def _live_depsgraph_handler(scene, depsgraph=None):
 
 
 def _subscribe_msgbus():
+    """Watch the properties that affect render mode colours."""
     for key in (
         "zonal_surfaceType",
         "zonal_outsideBoundaryCondition",
@@ -976,6 +1030,7 @@ def _subscribe_msgbus():
 
 @persistent
 def _load_post(_dummy=None):
+    """Reset caches and the render mode after a file load and subscribe again."""
     global _live_mode, _scene_geo, _scene_geo_dirty
     _scene_geo, _scene_geo_dirty = None, True
     _live_mode = "OFF"  # file-load cleared the subscriptions; modes are not saved with the file
@@ -983,6 +1038,8 @@ def _load_post(_dummy=None):
 
 
 class VIEW3D_OT_zonal_render_mode(bpy.types.Operator):
+    """Colour objects in the viewport by OpenStudio data."""
+
     bl_idname = "view3d.zonal_render_mode"
     bl_label = "Render Mode"
     bl_description = "Colour objects in the viewport by OpenStudio data (writes Object > Viewport Display > Color)"
@@ -1003,6 +1060,7 @@ class VIEW3D_OT_zonal_render_mode(bpy.types.Operator):
 
     @classmethod
     def description(cls, context, properties):
+        """Tooltip of the chosen mode."""
         return {
             "SURFACE_TYPE": "Colour by surface type",
             "BOUNDARY": "Colour by boundary condition",
@@ -1015,6 +1073,7 @@ class VIEW3D_OT_zonal_render_mode(bpy.types.Operator):
         }.get(properties.mode, cls.bl_description)
 
     def execute(self, context):
+        """Apply the mode and switch the viewport to object colours."""
         global _live_mode
         apply_render_mode(context.scene, self.mode)
         _live_mode = self.mode
@@ -1028,12 +1087,15 @@ class VIEW3D_OT_zonal_render_mode(bpy.types.Operator):
 
 
 class SCENE_OT_zonal_zone_per_space(bpy.types.Operator):
+    """Give every space its own thermal zone."""
+
     bl_idname = "scene.zonal_zone_per_space"
     bl_label = "Zone per Space"
     bl_description = "Give every space its own thermal zone (named like the space)"
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
+        """Name each space's zone after the space, on the objects and in the Inspector store."""
         from .inspector import get_item
         from .results import _space_of
         from .surface_ops import is_loose
@@ -1056,24 +1118,32 @@ class SCENE_OT_zonal_zone_per_space(bpy.types.Operator):
 
 
 class _ZonalPanel:
+    """Location of the panels in the Zonal sidebar tab."""
+
     bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
 
 
 class VIEW3D_PT_zonal_modeling(PanelIcon, _ZonalPanel, bpy.types.Panel):
+    """Geometry modeling tools."""
+
     zonal_icon = "panel_modeling"
     bl_label = "Modeling"
     bl_idname = "VIEW3D_PT_zonal_modeling"
 
     def draw(self, context):
+        """Draw the Info Tool button."""
         self.layout.operator("view3d.zonal_info_tool", **ik("model_info", "INFO"))
 
 
 class VIEW3D_PT_zonal_modeling_matching(_ZonalPanel, bpy.types.Panel):
+    """Surface matching and face separation."""
+
     bl_label = "Surface"
     bl_idname = "VIEW3D_PT_zonal_modeling_matching"
     bl_parent_id = "VIEW3D_PT_zonal_modeling"
 
     def draw(self, context):
+        """Draw the match scope, the matching modes and Separate Faces."""
         lay, sc = self.layout, context.scene
         field_row(lay, "Scope").prop(sc, "zonal_match_scope", expand=True)
         row = lay.row(align=True)
@@ -1084,11 +1154,14 @@ class VIEW3D_PT_zonal_modeling_matching(_ZonalPanel, bpy.types.Panel):
 
 
 class VIEW3D_PT_zonal_modeling_loose(_ZonalPanel, bpy.types.Panel):
+    """Loose geometry and sub surface projection."""
+
     bl_label = "Subsurface"
     bl_idname = "VIEW3D_PT_zonal_modeling_loose"
     bl_parent_id = "VIEW3D_PT_zonal_modeling"
 
     def draw(self, context):
+        """Draw the loose geometry operators."""
         lay = self.layout
         lay.operator("object.zonal_to_loose", **ik("model_to_loose", "MESH_PLANE"))
         row = lay.row(align=True)
@@ -1125,6 +1198,7 @@ def draw_render_buttons(layout):
 
 
 def has_legend(context) -> bool:
+    """Whether a render mode is active and has legend entries."""
     return _live_mode != "OFF" and bool(len(getattr(context.scene, "zonal_legend", ())))
 
 
@@ -1149,12 +1223,15 @@ def draw_render_modes(layout, context):
 
 
 class VIEW3D_OT_zonal_reset_legend_colors(bpy.types.Operator):
+    """Forget the edited colours of the active render mode."""
+
     bl_idname = "view3d.zonal_reset_legend_colors"
     bl_label = "Reset Colors"
     bl_description = "Forget the edited colors of the active render mode"
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
+        """Remove the colour overrides of the live mode and recolour."""
         ov = context.scene.zonal_color_overrides
         for i in reversed(range(len(ov))):
             if ov[i].mode == _live_mode:
@@ -1164,25 +1241,32 @@ class VIEW3D_OT_zonal_reset_legend_colors(bpy.types.Operator):
 
 
 class VIEW3D_PT_zonal_render(PanelIcon, _ZonalPanel, bpy.types.Panel):
+    """Viewport render modes."""
+
     zonal_icon = "panel_render"
     bl_label = "Rendering"
     bl_idname = "VIEW3D_PT_zonal_render"
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
+        """Draw the render mode buttons."""
         draw_render_buttons(self.layout)
 
 
 class VIEW3D_PT_zonal_render_colors(_ZonalPanel, bpy.types.Panel):
+    """Legend of the active render mode."""
+
     bl_label = "Colors"
     bl_idname = "VIEW3D_PT_zonal_render_colors"
     bl_parent_id = "VIEW3D_PT_zonal_render"
 
     @classmethod
     def poll(cls, context):
+        """Only while there is a legend."""
         return has_legend(context)
 
     def draw(self, context):
+        """Draw the editable legend."""
         draw_render_legend(self.layout, context)
 
 
@@ -1198,9 +1282,11 @@ class VIEW3D_PT_zonal_shading(bpy.types.Panel):
     bl_idname = "VIEW3D_PT_zonal_shading"
 
     def draw_header(self, context):
+        """Draw the panel icon."""
         self.layout.label(**ik("panel_render"))
 
     def draw(self, context):
+        """Draw the render modes."""
         draw_render_modes(self.layout, context)
 
 
@@ -1225,6 +1311,7 @@ CLASSES = (
 
 
 def register():
+    """Register the tools, their sub modules, scene properties and handlers."""
     from . import props as blender_props
     from . import surface_ops as blender_surface_ops
 
@@ -1270,6 +1357,7 @@ def register():
 
 
 def unregister():
+    """Undo `register`: handlers, tools, sub modules, classes and scene properties."""
     bpy.msgbus.clear_by_owner(_msgbus_owner)
     if _load_post in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.remove(_load_post)

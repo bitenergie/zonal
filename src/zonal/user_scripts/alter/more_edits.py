@@ -33,6 +33,8 @@ def _remove_empty_elcds(model):
 
 @register
 class AddPhotovoltaics(UserScript):
+    """Add simple photovoltaics to the selected surfaces."""
+
     category = CATEGORY
     name = "Add Photovoltaics"
     description = "Add simple photovoltaic generators to the selected surfaces and shading surfaces."
@@ -40,6 +42,7 @@ class AddPhotovoltaics(UserScript):
     model_dependent = True
 
     def arguments(self, model):
+        """Distribution, active area fraction and cell efficiency."""
         names = sorted(e.nameString() for e in model.getElectricLoadCenterDistributions()) if model else []
         return [
             ArgDef(
@@ -54,6 +57,7 @@ class AddPhotovoltaics(UserScript):
         ]
 
     def run(self, model, a, ctx):
+        """Create a panel on each selected surface that has none yet."""
         import openstudio
 
         osm = openstudio.model
@@ -97,6 +101,8 @@ class AddPhotovoltaics(UserScript):
 
 @register
 class RemovePhotovoltaics(UserScript):
+    """Remove the photovoltaics of the selected surfaces."""
+
     category = CATEGORY
     name = "Remove Photovoltaics"
     description = (
@@ -105,6 +111,7 @@ class RemovePhotovoltaics(UserScript):
     uses_selection = True
 
     def arguments(self, model):
+        """Whether to remove empty distributions and orphaned inverters."""
         return [
             ArgDef(
                 "remove_elcd",
@@ -116,6 +123,7 @@ class RemovePhotovoltaics(UserScript):
         ]
 
     def run(self, model, a, ctx):
+        """Delete the panels and optionally the unused equipment."""
         n_pv = 0
         for s in model.getPlanarSurfaces():
             if ctx.in_selection(s):
@@ -137,11 +145,14 @@ class RemovePhotovoltaics(UserScript):
 
 @register
 class RemoveOrphanPhotovoltaics(UserScript):
+    """Remove photovoltaics that are not connected."""
+
     category = CATEGORY
     name = "Remove Orphan Photovoltaics"
     description = "Remove photovoltaics without a surface or distribution, plus empty distributions and inverters."
 
     def run(self, model, a, ctx):
+        """Delete orphaned panels, empty distributions and inverters."""
         n_pv = 0
         for pv in list(model.getGeneratorPhotovoltaics()):
             if pv.electricLoadCenterDistribution().empty() or pv.surface().empty():
@@ -167,12 +178,15 @@ NEW_MATERIALS = {
 
 @register
 class AddShadingControls(UserScript):
+    """Create shading controls."""
+
     category = CATEGORY
     name = "Add Shading Controls"
     description = "Create shading controls from a shading material and / or a switchable glazing construction."
     model_dependent = True
 
     def arguments(self, model):
+        """Shading material and switchable construction."""
         mats = sorted(m.nameString() for m in model.getShadingMaterials()) if model else []
         cons = []
         if model:
@@ -199,6 +213,7 @@ class AddShadingControls(UserScript):
         ]
 
     def run(self, model, a, ctx):
+        """Create a control for the chosen material and / or construction."""
         import openstudio
 
         osm = openstudio.model
@@ -221,6 +236,21 @@ class AddShadingControls(UserScript):
 
 
 def _set_on_sub_surfaces(model, ctx, a, none_label, getter, setter, resetter, label):
+    """Assign (or reset) a named object on the selected sub surfaces.
+
+    Args:
+        model: The model.
+        ctx: Script context.
+        a: Script arguments; `a["name"]` is the chosen object.
+        none_label: Choice that means "remove the assignment".
+        getter: Returns the candidate objects.
+        setter: Name of the sub surface method assigning the object.
+        resetter: Name of the sub surface method removing it.
+        label: Object type used in messages.
+
+    Returns:
+        False if the named object does not exist.
+    """
     name = a["name"]
     obj = None
     if name != none_label:
@@ -240,6 +270,8 @@ def _set_on_sub_surfaces(model, ctx, a, none_label, getter, setter, resetter, la
 
 @register
 class SetShadingControls(UserScript):
+    """Assign a shading control to the selected sub surfaces."""
+
     category = CATEGORY
     name = "Set Shading Controls"
     description = "Assign a shading control to the selected sub surfaces (or remove it)."
@@ -248,11 +280,13 @@ class SetShadingControls(UserScript):
     NONE = "<No Shading Control>"
 
     def arguments(self, model):
+        """The shading control to assign, or none."""
         names = [c.nameString() for c in model.getShadingControls()] if model else []
         choices = [(n, n) for n in names] + [(self.NONE, self.NONE)]
         return [ArgDef("name", "Set Shading Controls", "choice", choices[0][0], choices=tuple(choices))]
 
     def run(self, model, a, ctx):
+        """Set or reset the control with the method name of this OpenStudio version."""
         import openstudio
 
         # newer OpenStudio versions renamed set -> add
@@ -266,6 +300,8 @@ class SetShadingControls(UserScript):
 
 @register
 class SetFrameAndDivider(UserScript):
+    """Assign a window frame and divider to the selected sub surfaces."""
+
     category = CATEGORY
     name = "Set Window Property Frame and Divider"
     description = "Assign a window frame and divider to the selected sub surfaces (or remove it)."
@@ -274,11 +310,13 @@ class SetFrameAndDivider(UserScript):
     NONE = "<None>"
 
     def arguments(self, model):
+        """The frame and divider to assign, or none."""
         names = [c.nameString() for c in model.getWindowPropertyFrameAndDividers()] if model else []
         choices = [(n, n) for n in names] + [(self.NONE, self.NONE)]
         return [ArgDef("name", "Window Property Frame and Divider", "choice", choices[0][0], choices=tuple(choices))]
 
     def run(self, model, a, ctx):
+        """Set or reset the frame and divider."""
         return _set_on_sub_surfaces(
             model,
             ctx,
@@ -293,6 +331,8 @@ class SetFrameAndDivider(UserScript):
 
 @register
 class ExportSelectedSpaces(UserScript):
+    """Copy the selected spaces into a new .osm file."""
+
     category = CATEGORY
     name = "Export Selected Spaces to a new External Model"
     description = "Copy the selected spaces into a new .osm file."
@@ -300,9 +340,11 @@ class ExportSelectedSpaces(UserScript):
     modifies_model = False
 
     def arguments(self, model):
+        """The output file."""
         return [ArgDef("save_path", "Save Export Spaces As", "path", "//ExportedSpaces.osm", ext="osm")]
 
     def run(self, model, a, ctx):
+        """Clone the spaces into an empty model and save it."""
         import openstudio
 
         spaces = [s for s in model.getSpaces() if ctx.in_selection(s)]
@@ -325,14 +367,18 @@ class ExportSelectedSpaces(UserScript):
 
 @register
 class MergeSpacesFromFile(UserScript):
+    """Merge the spaces of another .osm into the model."""
+
     category = CATEGORY
     name = "Merge Spaces From External File"
     description = "Copy the spaces of another .osm into the model; spaces with the same name are replaced."
 
     def arguments(self, model):
+        """The file to import from."""
         return [ArgDef("import_path", "Select OSM File to Import Spaces From", "path", "", ext="osm", read=True)]
 
     def run(self, model, a, ctx):
+        """Clone the spaces, replacing those with the same name but keeping their story and zone."""
         import openstudio
 
         path = a["import_path"]

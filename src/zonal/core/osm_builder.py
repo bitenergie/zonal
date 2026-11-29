@@ -29,6 +29,19 @@ from .gltf_reader import Face, GltfScene, read_gltf
 
 @dataclass
 class BuildOptions:
+    """Settings of a model build.
+
+    Attributes:
+        y_up: Whether the input is Y-up; None detects it from the glTF generator.
+        scale: Input units to metres.
+        default_space_name: Space of faces that name none.
+        create_constructions: Create placeholder (layer-less) constructions for construction names.
+        match_surfaces: Run `Space.matchSurfaces` on coincident surfaces.
+        new_zone_for_space: Give spaces left without a thermal zone one of their own.
+        overrides: Node name -> default extras.
+        template_osm: Main .osm template whose resources (space types, constructions, ...) seed the model.
+    """
+
     y_up: bool | None = None  # None: auto-detect from glTF generator
     scale: float = 1.0  # glTF units -> metres
     default_space_name: str = "Space 1"
@@ -62,6 +75,8 @@ _CLASS_GETTERS = {
 
 @dataclass
 class BuildReport:
+    """Counts of the created surfaces and the warnings collected while building a model."""
+
     surfaces: int = 0
     sub_surfaces: int = 0
     shading_surfaces: int = 0
@@ -70,6 +85,7 @@ class BuildReport:
     sources: dict[str, str] = field(default_factory=dict)  # handle of a created surface -> node it came from
 
     def summary(self) -> str:
+        """One line with the object counts and the number of warnings."""
         return (
             f"{self.surfaces} surfaces, {self.sub_surfaces} sub surfaces, "
             f"{self.shading_surfaces} shading surfaces, {self.partitions} partitions, "
@@ -78,17 +94,20 @@ class BuildReport:
 
 
 def _s(extras: dict, key: str) -> str:
+    """The string value of `extras[key]`, "" if missing or not a string."""
     v = extras.get(key)
     return v if isinstance(v, str) else ""
 
 
 def _idd(name: str):
+    """The OpenStudio `IddObjectType` of that name."""
     import openstudio
 
     return openstudio.IddObjectType(name)
 
 
 def _auto_type(poly) -> str:
+    """Surface type guessed from the tilt: "RoofCeiling", "Floor" or "Wall"."""
     n = polygon_normal_unit(poly)
     if n[2] > 0.707:
         return "RoofCeiling"
@@ -98,7 +117,14 @@ def _auto_type(poly) -> str:
 
 
 class _Builder:
+    """Builds one OpenStudio model from a `GltfScene`.
+
+    Named resources (spaces, zones, constructions, ...) are created on first use and cached by (kind, name). References
+    that need every surface to exist (adjacency, shading controls) are collected and resolved at the end of `run`.
+    """
+
     def __init__(self, scene: GltfScene, opts: BuildOptions):
+        """Import OpenStudio and start from the template model, or an empty one."""
         import openstudio
         from openstudio import model as osm
 
@@ -120,10 +146,12 @@ class _Builder:
 
     # -- helpers -----------------------------------------------------------------
     def warn(self, msg: str):
+        """Add a warning to the report."""
         self.report.warnings.append(msg)
 
     @property
     def has_template(self) -> bool:
+        """Whether a main or an extra template was given."""
         return bool(self.opts.template_osm or self.opts.extra_templates)
 
     @property
@@ -165,6 +193,7 @@ class _Builder:
 
     @staticmethod
     def _exists(model, key) -> bool:
+        """Whether `model` already has an object with the (idd type, name) of `key`."""
         return any(o.nameString() == key[1] for o in model.getObjectsByType(_idd(key[0])))
 
     def load_main_template(self):
@@ -210,9 +239,11 @@ class _Builder:
                     o.remove()
 
     def pts(self, poly):
+        """The polygon as an OpenStudio `Point3dVector`."""
         return self.os.Point3dVector([self.os.Point3d(*p) for p in poly])
 
     def color(self, text: str):
+        """A new `RenderingColor` from "#RRGGBB" text, None if the text cannot be parsed."""
         try:
             text = text.lstrip("#")
             r, g, b = (int(text[i : i + 2], 16) for i in (0, 2, 4))
@@ -269,6 +300,7 @@ class _Builder:
         return found.get() if found.is_initialized() else None
 
     def apply_metadata(self, kind, obj, md):
+        """Apply colour, multiplier and story heights from the scene's `modelObjectMetaData` to `obj`."""
         col = self.color(md.get("color", "")) if md.get("color") else None
         try:
             if kind == "story":
@@ -289,48 +321,63 @@ class _Builder:
 
     # -- get-or-create per object kind ---------------------------------------------
     def story(self, n):
+        """The BuildingStory called `n`, created if needed."""
         return self.named("story", n, lambda: self.osm.BuildingStory(self.model))
 
     def zone(self, n):
+        """The ThermalZone called `n`, created if needed."""
         return self.named("zone", n, lambda: self.osm.ThermalZone(self.model))
 
     def spacetype(self, n):
+        """The SpaceType called `n`, created if needed."""
         return self.named("spacetype", n, lambda: self.osm.SpaceType(self.model))
 
     def unit(self, n):
+        """The BuildingUnit called `n`, created if needed."""
         return self.named("unit", n, lambda: self.osm.BuildingUnit(self.model))
 
     def cset(self, n):
+        """The DefaultConstructionSet called `n`, created if needed."""
         return self.named("cset", n, lambda: self.osm.DefaultConstructionSet(self.model))
 
     def airloop(self, n):
+        """The AirLoopHVAC called `n`, created if needed."""
         return self.named("airloop", n, lambda: self.osm.AirLoopHVAC(self.model))
 
     def scheduleset(self, n):
+        """The DefaultScheduleSet called `n`, created if needed."""
         return self.named("scheduleset", n, lambda: self.osm.DefaultScheduleSet(self.model))
 
     def schedule(self, n):
+        """The ScheduleConstant called `n`, created if needed."""
         return self.named("schedule", n, lambda: self.osm.ScheduleConstant(self.model))
 
     def opaquemat(self, n):
+        """The StandardOpaqueMaterial called `n`, created if needed."""
         return self.named("opaquemat", n, lambda: self.osm.StandardOpaqueMaterial(self.model))
 
     def masslessmat(self, n):
+        """The MasslessOpaqueMaterial called `n`, created if needed."""
         return self.named("masslessmat", n, lambda: self.osm.MasslessOpaqueMaterial(self.model))
 
     def airgap(self, n):
+        """The AirGap material called `n`, created if needed."""
         return self.named("airgap", n, lambda: self.osm.AirGap(self.model))
 
     def glazing(self, n):
+        """The SimpleGlazing material called `n`, created if needed."""
         return self.named("glazing", n, lambda: self.osm.SimpleGlazing(self.model))
 
     def shade(self, n):
+        """The Shade material called `n`, created if needed."""
         return self.named("shade", n, lambda: self.osm.Shade(self.model))
 
     def defsurf(self, n):
+        """The DefaultSurfaceConstructions called `n`, created if needed."""
         return self.named("defsurf", n, lambda: self.osm.DefaultSurfaceConstructions(self.model))
 
     def defsubsurf(self, n):
+        """The DefaultSubSurfaceConstructions called `n`, created if needed."""
         return self.named("defsubsurf", n, lambda: self.osm.DefaultSubSurfaceConstructions(self.model))
 
     # -- Inspector store (scene extras "zonalModel", see inspector_schema) ---------------------
@@ -347,6 +394,16 @@ class _Builder:
         return make(name) if make else None
 
     def apply_fields(self, obj, tdef, fields: dict, label: str):
+        """Apply stored Inspector values to a model object through the setters of its `TypeDef`.
+
+        References are resolved by name and colours parsed first; values that cannot be applied add a warning.
+
+        Args:
+            obj: The OpenStudio object.
+            tdef: Inspector type of the object.
+            fields: Field key -> stored value.
+            label: Object description used in warnings.
+        """
         for fd in tdef.fields:
             if not fd.setter or fd.key not in fields:
                 continue
@@ -480,6 +537,7 @@ class _Builder:
                 self.warn(f"{label}: ideal air loads: {e}")
 
     def _time(self, hours: float):
+        """Decimal hours as an OpenStudio `Time`."""
         h = int(hours)
         m = round((hours - h) * 60)
         if m == 60:
@@ -505,6 +563,7 @@ class _Builder:
         return limits
 
     def _fill_day(self, day, points):
+        """Replace the values of a day schedule with the (until hour, value) points."""
         day.clearValues()
         for until, value in schedule_rules.normalize_profile(points):
             day.addValue(self._time(until), value)
@@ -658,6 +717,11 @@ class _Builder:
             self.warn(f"{label}: origin / relative north: {e}")
 
     def construction(self, name, material):
+        """The construction called `name`, created as a placeholder if allowed.
+
+        An "AirWall" material gives a `ConstructionAirBoundary`. Returns None for an empty name, or when there is
+        neither a template nor `create_constructions` and the name is unknown.
+        """
         if not name or not (
             self.opts.create_constructions or self.has_template or ("construction", name) in self.cache
         ):
@@ -669,6 +733,11 @@ class _Builder:
         return self.named("construction", name, lambda: self.osm.Construction(self.model))
 
     def space(self, name: str, extras: dict):
+        """The Space called `name`.
+
+        A new space gets its space type, story, unit, construction set, thermal zone and air loops from `extras`; the
+        extras of later calls are ignored.
+        """
         existing = ("space", name) in self.cache
         sp = self.named("space", name, lambda: self.osm.Space(self.model))
         if existing:
@@ -715,6 +784,11 @@ class _Builder:
 
     # -- main --------------------------------------------------------------------
     def run(self) -> BuildReport:
+        """Build the whole model and return the report.
+
+        The order matters: base surfaces, then sub surfaces, shading and partitions, then everything that refers to
+        other surfaces by name.
+        """
         sc = self.scene.scene_extras
         iddmap = {
             "OS:BuildingStory": "story",
@@ -822,6 +896,7 @@ class _Builder:
         return poly
 
     def add_surface(self, f: Face, t: str):
+        """Create a base surface (wall, floor, roof/ceiling) of type `t` from a face."""
         ex = f.extras
         poly = self.sanitize(f.polygon, f.name)
         if poly is None:
@@ -857,6 +932,7 @@ class _Builder:
         self._record_source(s, f)
 
     def apply_construction(self, obj, ex):
+        """Assign the construction (or air wall) named in the extras to a surface."""
         c = self.construction(
             _s(ex, "constructionName"), _s(ex, "constructionMaterialName") or ("AirWall" if ex.get("airWall") else "")
         )
@@ -920,12 +996,12 @@ class _Builder:
         return best[1], self.conform_to_parent(poly, best[1], name)
 
     def contained(self, poly, parent: str, tol: float = 1e-3) -> bool:
-        """All sub surface vertices lie in (or on the border of) the base surface (SubSurface.rb "not contained")."""
+        """All sub surface vertices lie in (or on the border of) the base surface (the plug-in's "not contained" check)."""
         bpoly, pn, _sp = self.surface_polys[parent]
         return all(point_in_polygon(p, bpoly, pn, tol) for p in poly)
 
     def dividing(self, poly, tol: float = 1e-3) -> list[str]:
-        """Base surfaces a sub surface cuts through (SubSurface.rb "divides its base surface"), [] if it does not.
+        """Base surfaces a sub surface cuts through (the plug-in's "divides its base surface" check), [] if it does not.
 
         A strip window running from edge to edge splits its wall into two meshes (two base surfaces): it touches
         (an edge of) each of them but is contained by none. At least two coplanar base surfaces must hold two or
@@ -953,6 +1029,10 @@ class _Builder:
         return self._surface_cache
 
     def add_sub_surface(self, f: Face, t: str):
+        """Create a sub surface (window, door, ...) of type `t` on its base surface.
+
+        Faces without a parent, not contained by it or dividing it are skipped with a warning.
+        """
         ex = f.extras
         poly = self.sanitize(f.polygon, f.name)
         if poly is None:
@@ -1039,6 +1119,7 @@ class _Builder:
         return ctl
 
     def apply_shading_controls(self):
+        """Create the shading controls of the scene and attach them to the sub surfaces that name them."""
         defs = self.scene.scene_extras.get("shadingControls") or {}
         setter = "setShadingControl" if hasattr(self.osm.SubSurface, "setShadingControl") else "addShadingControl"
         for name in defs:  # also controls no sub surface refers to (e.g. made by the Add Shading Controls script)
@@ -1049,6 +1130,7 @@ class _Builder:
                 self.warn(f"{ss.nameString()}: could not set shading control '{name}'")
 
     def fill_parent_notches(self):
+        """Restore parent surface outlines that were notched around sub surfaces touching an edge."""
         for parent, polys in self.sub_polys.items():
             poly, _n, _sp = self.surface_polys[parent]
             full = fill_notches(poly, polys)
@@ -1059,6 +1141,7 @@ class _Builder:
                     self.warn(f"{parent}: could not restore notch from sub surfaces")
 
     def add_shading(self, f: Face, t: str):
+        """Create a shading surface of type `t`, in one group per shading type (and per space for space shading)."""
         ex = f.extras
         gtype = schema.SHADING_TYPES[t]
         spname = _s(ex, "spaceName") if gtype == "Space" else ""
@@ -1081,6 +1164,7 @@ class _Builder:
         self._record_source(sh, f)
 
     def add_partition(self, f: Face):
+        """Create an interior partition surface in the partition group of its space."""
         ex = f.extras
         spname = _s(ex, "spaceName") or self.opts.default_space_name
         if spname not in self.partition_groups:
@@ -1125,6 +1209,7 @@ class _Builder:
         pools: dict[str, list] = {}
 
         def add(key, opt):
+            """Collect the construction `opt`, if set, in the pool of `key`."""
             if opt.is_initialized():
                 pools.setdefault(key, []).append(opt.get())
 
@@ -1144,6 +1229,7 @@ class _Builder:
                         add(key, getattr(grp.get(), getter)())
 
         def first(*keys):
+            """The first construction of the first non-empty pool among `keys`, None if all are empty."""
             return next((pools[k][0] for k in keys if pools.get(k)), None)
 
         missing = []
@@ -1173,6 +1259,7 @@ class _Builder:
             )
 
     def resolve_adjacency(self):
+        """Connect the collected adjacent (sub) surface pairs by name, then verify every pairing."""
         for kind, name, other in self.pending_adjacent:
             a = (self.surfaces if kind == "surface" else self.sub_surfaces).get(name)
             b = (self.surfaces if kind == "surface" else self.sub_surfaces).get(other)
@@ -1214,7 +1301,7 @@ class _Builder:
         self.check_sub_adjacency()
 
     def check_sub_adjacency(self):
-        """Every sub surface that names an adjacent sub surface needs one that points back (SubSurface.rb)."""
+        """Every sub surface that names an adjacent sub surface needs one that points back (as in the SketchUp plug-in)."""
         for name, ss in self.sub_surfaces.items():
             adj = ss.adjacentSubSurface()
             if not adj.is_initialized():

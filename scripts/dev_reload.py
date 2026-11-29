@@ -53,10 +53,12 @@ sys.path.append(str(ROOT / ".venv" / "Lib" / "site-packages"))
 
 
 def _stamp() -> dict[str, float]:
+    """Modification time of every Python file of the add-on."""
     return {str(f): f.stat().st_mtime for f in (SRC / PKG).rglob("*.py")}
 
 
 def _unload() -> None:
+    """Unregister the add-on and drop its modules from `sys.modules`."""
     mod = sys.modules.get(PKG)
     if mod is not None:
         try:
@@ -82,10 +84,13 @@ def reload_now() -> bool:
 
 
 class WM_OT_zonal_dev_reload(bpy.types.Operator):
+    """Reload the Zonal add-on from its sources."""
+
     bl_idname = "wm.zonal_dev_reload"
     bl_label = "Reload Zonal add-on"
 
     def execute(self, context):
+        """Reload and report the result."""
         ok = reload_now()
         self.report({"INFO" if ok else "ERROR"}, "Zonal add-on reloaded" if ok else "Reload failed, see console")
         return {"FINISHED" if ok else "CANCELLED"}
@@ -95,6 +100,7 @@ _state = {"stamp": {}, "running": False}
 
 
 def _watch():
+    """Timer: reload when a source file changed."""
     if not _state["running"]:
         return None
     try:
@@ -108,10 +114,12 @@ def _watch():
 
 
 def stop() -> None:
+    """Stop watching."""
     _state["running"] = False
 
 
 def start() -> None:
+    """Register the reload operator, reload once and start watching the sources."""
     # re-running this script: stop the previous watcher and operator
     prev = bpy.app.driver_namespace.get("zonal_dev_reload_stop")
     if prev:

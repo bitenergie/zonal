@@ -29,6 +29,7 @@ def parse_location(line: str) -> dict | None:
 
 @lru_cache(maxsize=16)
 def _read(path: str, mtime: float) -> dict | None:
+    """Cached location header of an .epw file, None if unreadable. `mtime` only invalidates the cache."""
     try:
         with open(path, encoding="utf-8", errors="replace") as f:
             return parse_location(f.readline())

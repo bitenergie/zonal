@@ -21,6 +21,7 @@ from .ui import sync_subsurface_displace
 
 
 def loose_collection(create: bool = False):
+    """The Loose Geometry collection; created and linked to the scene if `create`, else possibly None."""
     col = bpy.data.collections.get(LOOSE_COLLECTION)
     if col is None and create:
         col = bpy.data.collections.new(LOOSE_COLLECTION)
@@ -29,17 +30,20 @@ def loose_collection(create: bool = False):
 
 
 def is_loose(ob) -> bool:
+    """Whether the object is in the Loose Geometry collection."""
     # ob.users_collection scans every collection (~0.14 ms per object with 2500 objects); the loose collection is small
     col = bpy.data.collections.get(LOOSE_COLLECTION)
     return col is not None and ob.name in col.objects
 
 
 def _world_polygon(ob, poly):
+    """World coordinates of a mesh face."""
     mw, me = ob.matrix_world, ob.data
     return [tuple(mw @ me.vertices[i].co) for i in poly.vertices]
 
 
 def _surface_type(ob, poly) -> str:
+    """The object's valid `surfaceType`, else the type guessed from the face normal."""
     t = ob.get("surfaceType")
     if isinstance(t, str) and t in schema.ALL_SURFACE_TYPES:
         return t
@@ -76,6 +80,7 @@ def _single_face_surfaces(scene, types):
 
 
 def _plain(v):
+    """A custom property value as a plain dict or list instead of an IDProperty wrapper."""
     if hasattr(v, "to_dict"):
         return v.to_dict()
     if hasattr(v, "to_list"):
@@ -84,11 +89,13 @@ def _plain(v):
 
 
 def _local_coords(ob, poly):
+    """World points in the object's local space."""
     inv = ob.matrix_world.inverted()
     return [tuple(inv @ Vector(p)) for p in poly]
 
 
 def _new_mesh(like, name, coords):
+    """A single-face mesh with the materials of `like`."""
     me = bpy.data.meshes.new(name)
     me.from_pydata(coords, [], [list(range(len(coords)))])
     me.update()
@@ -166,6 +173,8 @@ def _cut_crossing(context, want, tol: float) -> int:
 
 
 class OBJECT_OT_zonal_match_surfaces(bpy.types.Operator):
+    """Match, unmatch or intersect surfaces of different spaces."""
+
     bl_idname = "object.zonal_match_surfaces"
     bl_label = "Surface Matching"
     bl_description = (
@@ -198,6 +207,7 @@ class OBJECT_OT_zonal_match_surfaces(bpy.types.Operator):
     )
 
     def execute(self, context):
+        """Unmatch the surfaces in scope, or split overlapping ones and (when matching) pair them."""
         sel = {o.name for o in context.selected_objects}
         want = (lambda n: True) if self.scope == "ALL" else (lambda n: n in sel)
         if self.mode == "UNMATCH":
@@ -311,6 +321,8 @@ class OBJECT_OT_zonal_match_surfaces(bpy.types.Operator):
 
 
 class OBJECT_OT_zonal_to_loose(bpy.types.Operator):
+    """Move the selected objects to the Loose Geometry collection."""
+
     bl_idname = "object.zonal_to_loose"
     bl_label = "Move to Loose Geometry"
     bl_description = f"Move the selected objects to the '{LOOSE_COLLECTION}' collection (never exported)"
@@ -318,9 +330,11 @@ class OBJECT_OT_zonal_to_loose(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
+        """Needs a selection."""
         return bool(context.selected_objects)
 
     def execute(self, context):
+        """Relink the selected objects to the Loose Geometry collection only."""
         target = loose_collection(create=True)
         for ob in context.selected_objects:
             for c in list(ob.users_collection):
@@ -330,6 +344,8 @@ class OBJECT_OT_zonal_to_loose(bpy.types.Operator):
 
 
 class OBJECT_OT_zonal_project_loose(bpy.types.Operator):
+    """Project loose faces onto the model surfaces as sub surfaces."""
+
     bl_idname = "object.zonal_project_loose"
     bl_label = "Project Loose Geometry"
     bl_description = (
@@ -358,9 +374,11 @@ class OBJECT_OT_zonal_project_loose(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
+        """Needs loose geometry or a selected mesh."""
         return loose_collection() is not None or any(o.type == "MESH" for o in context.selected_objects)
 
     def execute(self, context):
+        """Create sub surfaces on every coplanar single-face surface the loose faces touch."""
         # two-way: selected meshes outside the Loose Geometry collection are added to it first (both scopes)
         picked = [o for o in context.selected_objects if o.type == "MESH" and not is_loose(o)]
         if picked:
@@ -423,10 +441,12 @@ CLASSES = (OBJECT_OT_zonal_match_surfaces, OBJECT_OT_zonal_to_loose, OBJECT_OT_z
 
 
 def register():
+    """Register the surface operators."""
     for c in CLASSES:
         bpy.utils.register_class(c)
 
 
 def unregister():
+    """Unregister the surface operators."""
     for c in reversed(CLASSES):
         bpy.utils.unregister_class(c)

@@ -5,7 +5,7 @@ into Blender. The export **does not go through glTF**: `scene.collect_scene` rea
 `osm_builder` builds the model with the OpenStudio API.
 
 The custom properties follow the `extras` schema of OpenStudio's glTF forward translator (model → glTF). Its C++ source and the
-`*.extras.schema.json` files are kept in `reference/openstudio_gltf/` and are the **specification for the property keys** (`surfaceType`, `spaceName`, ...);
+`*.extras.schema.json` files in [OpenStudio's `src/gltf`](https://github.com/NREL/OpenStudio/tree/develop/src/gltf) are the **specification for the property keys** (`surfaceType`, `spaceName`, ...);
 the add-on is in that sense the inverse of that translator. glTF itself is a separate, standalone feature (operators `export_scene.openstudio_gltf`
 and `import_scene.openstudio_gltf`), not part of the `.osm` export.
 
@@ -243,4 +243,3 @@ The bindings always run in-process; there is no CLI subprocess backend. The whee
 | `tests/blender_*_smoke.py` | headless end-to-end checks run with `blender -b --factory-startup --python ...` |
 | `scripts/` | `build.py` (extension zip), `fetch_wheels.py`, `make_icons.py`, `docs_*.py` / `process_*.py` / `encode_screencast.py` (screenshots and screencasts for the docs), `serve_repo.py` / `make_repo.py` (extension repository), `dev_reload.py` |
 | `docs/` | this site (Zensical) |
-| `reference/` | local-only reference material (OpenStudio sources, SketchUp plugin), git-ignored |

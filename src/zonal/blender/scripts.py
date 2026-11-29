@@ -36,18 +36,21 @@ _items_cache: dict = {}  # Blender keeps only a pointer to enum item lists: hold
 
 
 def _category_items(self, context):
+    """Enum items of the script categories, kept referenced for Blender."""
     items = [(c, c, "") for c in sc.categories()]
     _items_cache["cat"] = items
     return items
 
 
 def _script_items(self, context):
+    """Enum items of the scripts in the chosen category."""
     items = [(n, n, (sc.get(self.category, n) or sc.UserScript()).description) for n in sc.scripts(self.category)]
     _items_cache[f"script:{self.category}"] = items
     return items
 
 
 def _choice_items(self, context):
+    """Enum items of a choice argument, stored as JSON on the argument."""
     try:
         raw = json.loads(self.choices_json or "[]")
     except ValueError:
@@ -61,6 +64,8 @@ def _choice_items(self, context):
 
 
 class ZonalScriptArg(bpy.types.PropertyGroup):
+    """One script variable as shown in the panel, with one value property per type."""
+
     key: StringProperty()
     label: StringProperty()
     type: StringProperty()
@@ -75,6 +80,7 @@ class ZonalScriptArg(bpy.types.PropertyGroup):
     read: BoolProperty()
 
     def value(self):
+        """The value in the form the script expects."""
         t = self.type
         if t == "float":
             return self.float_value
@@ -89,6 +95,7 @@ class ZonalScriptArg(bpy.types.PropertyGroup):
         return "" if self.enum_value == sc.NONE_ID else self.enum_value
 
     def set_value(self, v):
+        """Store a value in the property matching the type; unknown choices are ignored."""
         t = self.type
         if t == "float":
             self.float_value = float(v)
@@ -111,6 +118,7 @@ class ZonalScriptArg(bpy.types.PropertyGroup):
 
 
 def current_script(s):
+    """The script selected in the panel, None if there is none."""
     return sc.get(s.category, s.script)
 
 
@@ -131,6 +139,7 @@ def rebuild_args(s, model=None, keep=False):
 
 
 def _on_category(self, context):
+    """Update callback: pick a script of the new category and rebuild its variables."""
     names = sc.scripts(self.category)
     if names and self.script not in names:
         self.script = names[0]
@@ -139,6 +148,7 @@ def _on_category(self, context):
 
 
 def _on_script(self, context):
+    """Update callback: rebuild the variables."""
     rebuild_args(self)
     self.status = ""
 
@@ -150,6 +160,8 @@ _UPDATE_TIP = (
 
 
 class ZonalScriptsSettings(bpy.types.PropertyGroup):
+    """State of the Scripts panel."""
+
     category: EnumProperty(name="Folder", description="Script folder", items=_category_items, update=_on_category)
     script: EnumProperty(name="Script", description="Script to run", items=_script_items, update=_on_script)
     args: CollectionProperty(type=ZonalScriptArg)
@@ -200,14 +212,18 @@ def _scene_model(context):
     space_of = {n: _space_of(bpy.data.objects[n]) for n in overrides}
     scale = scene.unit_settings.scale_length
     opts = build_options(context, overrides, scale=scale)
-    model, _report = build_model(scene_faces(context, overrides, scale), opts)
-    names = [s.nameString() for s in model.getPlanarSurfaces()]
-    sel_names = sc.expand_selection(names, selected)
+    model, report = build_model(scene_faces(context, overrides, scale), opts)
+    handles = {h for h, ob in report.sources.items() if ob in selected}
     sel_spaces = sc.fully_selected_spaces(space_of, selected)
-    return Source(model=model, replace_objs=list(overrides), names=sel_names, spaces=sel_spaces, space_of=space_of)
+    return Source(model=model, replace_objs=list(overrides), handles=handles, spaces=sel_spaces, space_of=space_of)
 
 
 def _load_model(path: str):
+    """Load an .osm file as an OpenStudio model.
+
+    Raises:
+        RuntimeError: The file is not a loadable model.
+    """
     import openstudio
 
     loaded = openstudio.osversion.VersionTranslator().loadModel(openstudio.path(path))
@@ -217,21 +233,26 @@ def _load_model(path: str):
 
 
 def _input_model(context, script):
+    """The model a script runs on: from the file, an empty one, or built from the scene.
+
+    Raises:
+        RuntimeError: The input does not suit the script or cannot be read.
+    """
     s = context.scene.zonal_scripts
     from .ui import load_openstudio
 
     load_openstudio()
     if s.source == "FILE":
-        if script.viewport:
+        if script.viewport or script.uses_selection:
             raise RuntimeError("This script acts on the objects of the scene: set Input to Scene")
         path = bpy.path.abspath(s.input_path)
         if not path or not Path(path).is_file():
             raise RuntimeError("Choose an existing .osm file as input")
-        return Source(model=_load_model(path), replace_objs=[], names=set(), spaces=set(), space_of={})
+        return Source(model=_load_model(path), replace_objs=[], handles=set(), spaces=set(), space_of={})
     if script.creates_geometry or not script.reads_scene:  # these add to the scene / do not need it
         import openstudio
 
-        return Source(model=openstudio.model.Model(), replace_objs=[], names=set(), spaces=set(), space_of={})
+        return Source(model=openstudio.model.Model(), replace_objs=[], handles=set(), spaces=set(), space_of={})
     return _scene_model(context)
 
 
@@ -255,6 +276,7 @@ def _apply_visibility(context, ctx, space_of):
     scene, objs = context.scene, bpy.data.objects
 
     def visit(vl, state):
+        """Show or hide the objects of one view layer; a `state` of None leaves an object alone."""
         for name, space in space_of.items():
             ob = objs.get(name)
             shown = state(space)
@@ -281,6 +303,7 @@ def _save_template(context, model):
 
 
 def _inspector_hand_offs(context, ctx):
+    """Copy the weather file and building defaults a script asked for into the Inspector."""
     from ..core import inspector_schema as S
     from .inspector import _weather_item, ensure_item
 
@@ -293,11 +316,14 @@ def _inspector_hand_offs(context, ctx):
 
 
 class SCENE_OT_zonal_scripts_refresh(bpy.types.Operator):
+    """Rebuild the variable list of the script."""
+
     bl_idname = "scene.zonal_scripts_refresh"
     bl_label = "Refresh Variables"
     bl_description = "Rebuild the variable list; model dependent choices are read from the current input model"
 
     def execute(self, context):
+        """Rebuild the variables, keeping entered values."""
         s = context.scene.zonal_scripts
         script = current_script(s)
         model = None
@@ -322,12 +348,15 @@ def _redraw_all(context):
 
 
 class SCENE_OT_zonal_run_script(bpy.types.Operator):
+    """Run the selected OpenStudio script."""
+
     bl_idname = "scene.zonal_run_script"
     bl_label = "Run Script"
     bl_description = "Run the selected OpenStudio script on the model"
     bl_options = {"REGISTER", "UNDO"}
 
     def invoke(self, context, event):
+        """Ask for confirmation first if the script has a confirm message."""
         script = current_script(context.scene.zonal_scripts)
         if script is not None and script.confirm_message:
             msg = script.confirm_message + " Continue?"
@@ -341,6 +370,7 @@ class SCENE_OT_zonal_run_script(bpy.types.Operator):
         return self.execute(context)
 
     def execute(self, context):
+        """Run the script unless scripts are disabled in the preferences."""
         from .ui import prefs
 
         p = prefs()
@@ -353,6 +383,7 @@ class SCENE_OT_zonal_run_script(bpy.types.Operator):
             _redraw_all(context)
 
     def _run(self, context):
+        """Run the script on its input model and bring the result back to the scene or an .osm file."""
         from ..core.osm_reader import read_model
         from .ui import build_scene
 
@@ -444,6 +475,7 @@ class SCENE_OT_zonal_run_script(bpy.types.Operator):
 
 
 def _draw_arg(layout, a):
+    """Draw the input widget of a script variable."""
     if a.type == "bool":
         layout.prop(a, "bool_value", text=a.label)
         return
@@ -454,6 +486,8 @@ def _draw_arg(layout, a):
 
 
 class VIEW3D_PT_zonal_scripts(PanelIcon, bpy.types.Panel):
+    """Run OpenStudio scripts on the model."""
+
     zonal_icon = "panel_scripts"
     bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_label = "Scripts"
@@ -461,9 +495,11 @@ class VIEW3D_PT_zonal_scripts(PanelIcon, bpy.types.Panel):
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw_header(self, context):
+        """Draw the panel icon."""
         self.layout.label(**ik("panel_scripts", "SCRIPT"))
 
     def draw(self, context):
+        """Draw the category and script selectors."""
         s, lay = context.scene.zonal_scripts, self.layout
         lay.use_property_split = False
         lay.use_property_decorate = False
@@ -483,11 +519,14 @@ class VIEW3D_PT_zonal_scripts(PanelIcon, bpy.types.Panel):
 
 
 class _ScriptsSub:
+    """Shared settings of the Scripts sub panels."""
+
     bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_parent_id = "VIEW3D_PT_zonal_scripts"
 
     @classmethod
     def _script(cls, context):
+        """The selected script, None while scripts are disabled."""
         from .ui import prefs
 
         if prefs() is not None and prefs().disable_user_scripts:
@@ -495,23 +534,31 @@ class _ScriptsSub:
         return current_script(context.scene.zonal_scripts)
 
     def _begin(self, context):
+        """Set up the layout.
+        Returns:
+            The panel settings and the selected script.
+        """
         self.layout.use_property_split = False
         self.layout.use_property_decorate = False
         return context.scene.zonal_scripts, current_script(context.scene.zonal_scripts)
 
 
 class VIEW3D_PT_zonal_scripts_variables(_ScriptsSub, bpy.types.Panel):
+    """Variables of the selected script."""
+
     bl_label = "Variables"
     bl_idname = "VIEW3D_PT_zonal_scripts_variables"
     bl_options = {"HEADER_LAYOUT_EXPAND"}
 
     @classmethod
     def poll(cls, context):
+        """Only for scripts with variables."""
         s = context.scene.zonal_scripts
         script = cls._script(context)
         return script is not None and bool(s.args or script.arguments(None))
 
     def draw_header(self, context):
+        """Refresh button for model dependent variables."""
         s, script = self._begin(context)
         if script is not None and s.args and script.model_dependent:
             row = self.layout.row(align=True)
@@ -520,6 +567,7 @@ class VIEW3D_PT_zonal_scripts_variables(_ScriptsSub, bpy.types.Panel):
             row.operator("scene.zonal_scripts_refresh", text="", **ik("refresh", "FILE_REFRESH"))
 
     def draw(self, context):
+        """Draw the variables, or a button to load them."""
         s, _script = self._begin(context)
         if not s.args:
             self.layout.operator("scene.zonal_scripts_refresh", text="Load Variables", **ik("refresh", "FILE_REFRESH"))
@@ -538,9 +586,11 @@ class VIEW3D_PT_zonal_scripts_run(_ScriptsSub, bpy.types.Panel):
 
     @classmethod
     def poll(cls, context):
+        """Only while a script is available."""
         return cls._script(context) is not None
 
     def draw(self, context):
+        """Draw the status and the Run button."""
         s, _script = self._begin(context)
         if s.status:
             self.layout.label(text=s.status)
@@ -550,15 +600,19 @@ class VIEW3D_PT_zonal_scripts_run(_ScriptsSub, bpy.types.Panel):
 
 
 class VIEW3D_PT_zonal_scripts_io(_ScriptsSub, bpy.types.Panel):
+    """Input and output of the script."""
+
     bl_label = "Input / Output"
     bl_idname = "VIEW3D_PT_zonal_scripts_io"
 
     @classmethod
     def poll(cls, context):
+        """Not for visualization scripts."""
         script = cls._script(context)
         return script is not None and not script.viewport
 
     def draw(self, context):
+        """Draw the input and output choices."""
         s, script = self._begin(context)
         col = split_column(self.layout)
         field(col, s, "source", "Input")
@@ -571,16 +625,20 @@ class VIEW3D_PT_zonal_scripts_io(_ScriptsSub, bpy.types.Panel):
 
 
 class VIEW3D_PT_zonal_scripts_help(_ScriptsSub, bpy.types.Panel):
+    """Description of the selected script."""
+
     bl_label = "Help"
     bl_idname = "VIEW3D_PT_zonal_scripts_help"
     bl_options = {"DEFAULT_CLOSED"}
 
     @classmethod
     def poll(cls, context):
+        """Only if there is something to explain."""
         script = cls._script(context)
         return script is not None and bool(script.description or script.uses_selection or script.viewport)
 
     def draw(self, context):
+        """Draw the wrapped description and notes."""
         _s, script = self._begin(context)
         lay = self.layout
         if script.description:
@@ -610,6 +668,7 @@ CLASSES = (
 
 
 def _init_scenes():
+    """Build the variable lists of scenes that have a script but none yet."""
     for scene in bpy.data.scenes:
         s = scene.zonal_scripts
         if s.script and not s.args:
@@ -618,10 +677,12 @@ def _init_scenes():
 
 @persistent
 def _load_post(_dummy=None):
+    """Initialise the scenes shortly after a file load."""
     bpy.app.timers.register(_init_scenes, first_interval=0.1)
 
 
 def register():
+    """Register the classes, the scene property and the load handler."""
     for c in CLASSES:
         bpy.utils.register_class(c)
     bpy.types.Scene.zonal_scripts = PointerProperty(type=ZonalScriptsSettings)
@@ -631,6 +692,7 @@ def register():
 
 
 def unregister():
+    """Undo `register`."""
     if _load_post in bpy.app.handlers.load_post:
         bpy.app.handlers.load_post.remove(_load_post)
     if bpy.app.timers.is_registered(_init_scenes):

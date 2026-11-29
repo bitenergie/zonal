@@ -24,6 +24,7 @@ ui_region = next(r for r in area3d.regions if r.type == "UI")
 
 
 def rects():
+    """Positions and sizes of the window, its areas and regions."""
     out = []
     for a in screen.areas:
         out.append(
@@ -47,11 +48,13 @@ def snap(name, kind="window"):
 
 
 def view(name, sidebar=False):
+    """Capture the viewport under `name`."""
     space.show_region_ui = sidebar
     yield from snap(name, "area")
 
 
 def panel(name, category="Zonal"):
+    """Capture the sidebar with the given tab active."""
     space.show_region_ui = True
     try:
         ui_region.active_panel_category = category
@@ -63,6 +66,7 @@ def panel(name, category="Zonal"):
 
 
 def cam(az, elev=60.0, dist=14.0, loc=(0.0, 0.0, 1.5)):
+    """Point the viewport camera."""
     r3d.view_perspective = "PERSP"
     r3d.view_location = Vector(loc)
     r3d.view_distance = dist
@@ -70,6 +74,7 @@ def cam(az, elev=60.0, dist=14.0, loc=(0.0, 0.0, 1.5)):
 
 
 def start_shots():
+    """Generator building the Get Started model and capturing each step."""
     bpy.context.preferences.system.use_region_overlap = False  # opaque sidebar
     bpy.context.preferences.view.ui_scale = 1.25
     for ob in list(bpy.data.objects):
@@ -190,6 +195,7 @@ def start_shots():
 
     # --- 7 properties -----------------------------------------------------------------------------
     def cy(o):
+        """Mean world y coordinate of an object's vertices."""
         return sum((o.matrix_world @ v.co).y for v in o.data.vertices) / len(o.data.vertices)
 
     south = min((o for o in surfaces("Office") if o.get("surfaceType") == "Wall"), key=cy)
@@ -268,6 +274,7 @@ def start_shots():
 
 
 def start_step(gen=start_shots()):
+    """Timer callback driving the capture; restores the UI if it fails."""
     try:
         return next(gen)
     except StopIteration:

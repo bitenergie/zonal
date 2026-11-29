@@ -1,6 +1,6 @@
 """Create Standard Building Shapes: Rectangular, L, T, U, H and Courtyard floor plans.
 
-Ports of reference/user_scripts/Create Standard Building Shapes/*.rb. Each plan is a table: named corner points plus the
+Ports of the SketchUp plug-in's `Create Standard Building Shapes/*.rb`. Each plan is a table: named corner points plus the
 spaces (suffix, corner names). The perimeter variants offset the corners inwards by the perimeter zone depth.
 """
 
@@ -13,10 +13,12 @@ EPS = 1e-4
 
 
 def _f(key, label, default):
+    """Shorthand for a float argument."""
     return ArgDef(key, label, "float", default)
 
 
 def _common_args():
+    """Arguments shared by all floor plans: floors, heights and perimeter depth."""
     return [
         _f("num_floors", "Number of Floors", 1.0),
         _f("floor_to_floor_height", "Floor to Floor Height (m)", 3.8),
@@ -26,10 +28,12 @@ def _common_args():
 
 
 def _positive(a, key, label):
+    """Error message if the value is not positive, else None."""
     return None if a[key] > EPS else f"{label} must be greater than 0."
 
 
 def _between(a, key, label, upper):
+    """Error message if the value is not strictly between 0 and `upper`, else None."""
     return None if EPS < a[key] < upper - EPS else f"{label} must be greater than 0 and less than {upper}m."
 
 
@@ -42,25 +46,31 @@ class FloorPlan(UserScript):
     depth_factor = 2  # Courtyard needs 4 perimeter zones across
 
     def arguments(self, model):
+        """The shape's own dimensions followed by the common ones."""
         return self.args + _common_args()
 
     # to override
     def shortest_side(self, a) -> float:
+        """Shortest side length, which limits the perimeter zone depth."""
         raise NotImplementedError
 
     def validate(self, a) -> str | None:
+        """Error message for invalid shape dimensions, else None."""
         raise NotImplementedError
 
     def corners(self, a) -> dict:
+        """Named outline points of the plan."""
         raise NotImplementedError
 
     def inner(self, a, p, d) -> dict:
+        """Named points of the perimeter zone boundary at depth `d` inside the outline `p`."""
         raise NotImplementedError
 
     minimal: list = []
     perimeter_spaces: list = []
 
     def check(self, a) -> str | None:
+        """Validate all arguments; returns an error message or None."""
         for key, label in (("num_floors", "Number of floors"), ("floor_to_floor_height", "Floor to floor height")):
             if e := _positive(a, key, label):
                 return e
@@ -78,6 +88,7 @@ class FloorPlan(UserScript):
         return None
 
     def run(self, model, args, ctx: ScriptContext) -> bool:
+        """Create the stories and extrude every space of the layout on each floor."""
         import openstudio
 
         osm = openstudio.model
@@ -116,6 +127,7 @@ class FloorPlan(UserScript):
 
 
 def _off(p, dx, dy):
+    """The 2D point moved by (dx, dy)."""
     return (p[0] + dx, p[1] + dy)
 
 
@@ -126,6 +138,8 @@ def _shift(pts, spec, d):
 
 @register
 class RectangularFloorPlan(FloorPlan):
+    """Rectangular building."""
+
     name = "Set Rectangular Floor Plan"
     description = "Rectangular building with optional perimeter / core zoning, stacked in stories."
     args = [_f("length", "Building Length (m)", 40.0), _f("width", "Building Width (m)", 20.0)]
@@ -139,21 +153,27 @@ class RectangularFloorPlan(FloorPlan):
     ]
 
     def validate(self, a):
+        """Check length and width."""
         return _positive(a, "length", "Length") or _positive(a, "width", "Width")
 
     def shortest_side(self, a):
+        """The smaller of length and width."""
         return min(a["length"], a["width"])
 
     def corners(self, a):
+        """The four outline corners."""
         L, W = a["length"], a["width"]
         return {"nw": (0, W), "ne": (L, W), "se": (L, 0), "sw": (0, 0)}
 
     def inner(self, a, p, d):
+        """The corners of the core."""
         return _shift(p, {"pnw": ("nw", 1, -1), "pne": ("ne", -1, -1), "pse": ("se", -1, 1), "psw": ("sw", 1, 1)}, d)
 
 
 @register
 class LShapeFloorPlan(FloorPlan):
+    """L-shaped building."""
+
     name = "Set L-Shape Floor Plan"
     description = "L-shaped building with optional perimeter / core zoning, stacked in stories."
     args = [
@@ -175,6 +195,7 @@ class LShapeFloorPlan(FloorPlan):
     ]
 
     def validate(self, a):
+        """Check that both wings fit in the outline."""
         return (
             _positive(a, "length", "Length")
             or _positive(a, "width", "Width")
@@ -183,13 +204,16 @@ class LShapeFloorPlan(FloorPlan):
         )
 
     def shortest_side(self, a):
+        """The narrower wing."""
         return min(a["lower_end_width"], a["upper_end_length"])
 
     def corners(self, a):
+        """The six outline corners."""
         L, W, lw, ul = a["length"], a["width"], a["lower_end_width"], a["upper_end_length"]
         return {"nw": (0, W), "une": (ul, W), "usw": (ul, lw), "lne": (L, lw), "se": (L, 0), "sw": (0, 0)}
 
     def inner(self, a, p, d):
+        """The corners of the core zone."""
         return _shift(
             p,
             {
@@ -206,6 +230,8 @@ class LShapeFloorPlan(FloorPlan):
 
 @register
 class TShapeFloorPlan(FloorPlan):
+    """T-shaped building."""
+
     name = "Set T-Shape Floor Plan"
     description = "T-shaped building with optional perimeter / core zoning, stacked in stories."
     args = [
@@ -233,6 +259,7 @@ class TShapeFloorPlan(FloorPlan):
     ]
 
     def validate(self, a):
+        """Check that stem and bar fit in the outline."""
         return (
             _positive(a, "length", "Length")
             or _positive(a, "width", "Width")
@@ -242,9 +269,11 @@ class TShapeFloorPlan(FloorPlan):
         )
 
     def shortest_side(self, a):
+        """The shortest of the main dimensions."""
         return min(a["length"], a["width"], a["upper_end_width"], a["lower_end_length"])
 
     def corners(self, a):
+        """The eight outline corners."""
         L, W, uw, ll, off = a["length"], a["width"], a["upper_end_width"], a["lower_end_length"], a["left_end_offset"]
         return {
             "lne": (off, W - uw),
@@ -258,6 +287,7 @@ class TShapeFloorPlan(FloorPlan):
         }
 
     def inner(self, a, p, d):
+        """The corners of the core zone."""
         return _shift(
             p,
             {
@@ -276,6 +306,8 @@ class TShapeFloorPlan(FloorPlan):
 
 @register
 class UShapeFloorPlan(FloorPlan):
+    """U-shaped building."""
+
     name = "Set U-Shape Floor Plan"
     description = "U-shaped building with optional perimeter / core zoning, stacked in stories."
     args = [
@@ -306,6 +338,7 @@ class UShapeFloorPlan(FloorPlan):
     ]
 
     def validate(self, a):
+        """Check that the two wings and the base are consistent."""
         L, lw, off = a["length"], a["left_width"], a["left_end_offset"]
         if (
             e := _positive(a, "length", "Length")
@@ -322,6 +355,7 @@ class UShapeFloorPlan(FloorPlan):
         return None
 
     def shortest_side(self, a):
+        """The shortest dimension limiting the perimeter depth."""
         return min(
             a["length"] / 2,
             a["left_width"],
@@ -332,6 +366,7 @@ class UShapeFloorPlan(FloorPlan):
         )
 
     def corners(self, a):
+        """The eight outline corners."""
         L, lw, rw = a["length"], a["left_width"], a["right_width"]
         le, re, off = a["left_end_length"], a["right_end_length"], a["left_end_offset"]
         return {
@@ -346,6 +381,7 @@ class UShapeFloorPlan(FloorPlan):
         }
 
     def inner(self, a, p, d):
+        """The corners of the core zone."""
         return _shift(
             p,
             {
@@ -364,6 +400,8 @@ class UShapeFloorPlan(FloorPlan):
 
 @register
 class HShapeFloorPlan(FloorPlan):
+    """H-shaped building."""
+
     name = "Set H-Shape Floor Plan"
     description = "H-shaped building with optional perimeter / core zoning, stacked in stories."
     args = [
@@ -400,6 +438,7 @@ class HShapeFloorPlan(FloorPlan):
     ]
 
     def validate(self, a):
+        """Check that wings and center fit together."""
         L, lw, cw, rw = a["length"], a["left_width"], a["center_width"], a["right_width"]
         if (
             e := _positive(a, "length", "Length")
@@ -419,6 +458,7 @@ class HShapeFloorPlan(FloorPlan):
         )
 
     def shortest_side(self, a):
+        """The shortest dimension limiting the perimeter depth."""
         return min(
             a["length"] / 2,
             a["left_width"],
@@ -429,6 +469,7 @@ class HShapeFloorPlan(FloorPlan):
         )
 
     def corners(self, a):
+        """The twelve outline corners."""
         L, lw, cw, rw = a["length"], a["left_width"], a["center_width"], a["right_width"]
         le, re = a["left_end_length"], a["right_end_length"]
         lo, ro = a["left_upper_end_offset"], a["right_upper_end_offset"]
@@ -453,6 +494,7 @@ class HShapeFloorPlan(FloorPlan):
         }
 
     def inner(self, a, p, d):
+        """The corners of the core zone."""
         return _shift(
             p,
             {
@@ -475,6 +517,8 @@ class HShapeFloorPlan(FloorPlan):
 
 @register
 class CourtyardFloorPlan(FloorPlan):
+    """Building around a central courtyard."""
+
     name = "Set Courtyard Floor Plan"
     description = "Building around a central courtyard, with optional perimeter / core zoning, stacked in stories."
     depth_factor = 4
@@ -506,6 +550,7 @@ class CourtyardFloorPlan(FloorPlan):
     ]
 
     def validate(self, a):
+        """Check that all dimensions are positive."""
         return (
             _positive(a, "length", "Length")
             or _positive(a, "width", "Width")
@@ -514,9 +559,11 @@ class CourtyardFloorPlan(FloorPlan):
         )
 
     def shortest_side(self, a):
+        """The smaller of length and width."""
         return min(a["length"], a["width"])
 
     def check(self, a):
+        """Also require the courtyard to leave room for the inner and outer perimeter zones."""
         if e := super().check(a):
             return e
         d4 = 4 * a["perimeter_zone_depth"]
@@ -527,6 +574,7 @@ class CourtyardFloorPlan(FloorPlan):
         return None
 
     def corners(self, a):
+        """Corners of the outline and of the courtyard."""
         L, W, cl, cw = a["length"], a["width"], a["courtyard_length"], a["courtyard_width"]
         x0, y0 = (L - cl) / 2, (W - cw) / 2
         return {
@@ -541,6 +589,7 @@ class CourtyardFloorPlan(FloorPlan):
         }
 
     def inner(self, a, p, d):
+        """Perimeter zone corners around the outline and around the courtyard."""
         return _shift(
             p,
             {

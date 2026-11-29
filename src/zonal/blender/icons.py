@@ -25,6 +25,7 @@ def theme_variant() -> str:
 
 
 def _collection(variant: str):
+    """The preview collection with the icons of a theme variant, loaded on first use."""
     pcoll = _previews.get(variant)
     if pcoll is None:
         pcoll = _previews[variant] = bpy.utils.previews.new()
@@ -60,10 +61,12 @@ class PanelIcon:
     zonal_icon = ""
 
     def draw_header(self, context):
+        """Draw the panel's custom icon in its header."""
         self.layout.label(**ik(self.zonal_icon))
 
 
 def unregister() -> None:
+    """Free all icon preview collections."""
     for pcoll in _previews.values():
         bpy.utils.previews.remove(pcoll)
     _previews.clear()

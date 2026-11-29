@@ -9,6 +9,16 @@ NO_STORY = "(no story)"
 
 @dataclass(frozen=True)
 class Row:
+    """One row of the flattened Inspector hierarchy.
+
+    Attributes:
+        kind: Inspector type name ("" = group row that cannot be picked).
+        name: Object name.
+        label: Text shown in the tree.
+        depth: Indentation level.
+        expandable: Whether the row has children that can be collapsed.
+    """
+
     kind: str  # Inspector type name ("" = group row that cannot be picked)
     name: str
     label: str
@@ -17,6 +27,7 @@ class Row:
 
     @property
     def key(self) -> str:
+        """Identifier of the row, used to remember which rows are collapsed."""
         return f"{self.kind}:{self.name}"
 
 

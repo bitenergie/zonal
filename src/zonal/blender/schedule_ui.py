@@ -41,6 +41,8 @@ class ZonalDayProfile(bpy.types.PropertyGroup):
 
 
 class ZonalScheduleRule(bpy.types.PropertyGroup):
+    """Editable counterpart of `schedule_rules.Rule`."""
+
     name: StringProperty(name="Name", default="Rule")
     hour_from: FloatProperty(name="From", default=0.0, min=0.0, max=24.0, precision=2, description="Start hour")
     hour_to: FloatProperty(name="To", default=24.0, min=0.0, max=24.0, precision=2, description="End hour")
@@ -62,20 +64,24 @@ class ZonalScheduleRule(bpy.types.PropertyGroup):
 # difference to the pattern as a bit mask per month (`inc_MM` / `exc_MM`). Blender arrays hold at most 32 items,
 # so there is one 31-day vector per month (dates_01 .. dates_12) with get / set callbacks.
 def date_prop(month: int) -> str:
+    """Name of the day-of-month toggle property of a month."""
     return f"dates_{month:02d}"
 
 
 def _bit(r, key: str, month: int, day: int) -> bool:
+    """Read the day's bit of the month mask `key` ("inc" or "exc")."""
     return bool(int(r.get(f"{key}_{month:02d}", 0)) >> (day - 1) & 1)
 
 
 def _put(r, key: str, month: int, day: int, on: bool) -> None:
+    """Set or clear the day's bit of the month mask `key`."""
     name = f"{key}_{month:02d}"
     v = int(r.get(name, 0))
     r[name] = (v | (1 << (day - 1))) if on else (v & ~(1 << (day - 1)))
 
 
 def pattern_has(r, month: int, day: int) -> bool:
+    """Whether the weekday / month / day pattern of the rule covers the date."""
     return (
         day <= calendar.monthrange(R.YEAR, month)[1]
         and bool(r.months[month - 1])
@@ -99,32 +105,40 @@ def set_date(r, month: int, day: int, on: bool) -> None:
 
 
 def _overrides(r, key: str) -> tuple:
+    """The (month, day) pairs set in the masks of `key`."""
     return tuple((m, d) for m in range(1, 13) for d in range(1, 32) if _bit(r, key, m, d))
 
 
 def included_dates(r) -> tuple:
+    """Dates added on top of the pattern."""
     return _overrides(r, "inc")
 
 
 def excluded_dates(r) -> tuple:
+    """Dates removed from the pattern."""
     return _overrides(r, "exc")
 
 
 def effective_count(r) -> int:
+    """Number of dates of the year the rule applies to."""
     return sum(is_date(r, m, d) for m in range(1, 13) for d in range(1, calendar.monthrange(R.YEAR, m)[1] + 1))
 
 
 def clear_overrides(r) -> None:
+    """Drop all added and removed dates, going back to the pattern."""
     for m in range(1, 13):
         r[f"inc_{m:02d}"] = 0
         r[f"exc_{m:02d}"] = 0
 
 
 def _make_dates_prop(month: int):
+    """Bool vector property showing and editing the effective dates of a month."""
     def get(self):
+        """Effective state of the 31 days."""
         return [is_date(self, month, d) for d in range(1, 32)]
 
     def set_(self, values):
+        """Apply the days whose state changed."""
         for d in range(1, 32):
             if bool(values[d - 1]) != is_date(self, month, d):
                 set_date(self, month, d, bool(values[d - 1]))
@@ -137,6 +151,7 @@ for _m in range(1, 13):
 
 
 def to_rule(r: ZonalScheduleRule) -> R.Rule:
+    """The pure `Rule` of an editable rule."""
     return R.Rule(
         r.name,
         round(r.hour_from, 5),  # drop single-precision noise
@@ -153,10 +168,12 @@ def to_rule(r: ZonalScheduleRule) -> R.Rule:
 
 
 def _table(points) -> tuple:
+    """Time table points as rounded (until, value) tuples."""
     return tuple((round(p.until, 5), round(p.value, 5)) for p in points)
 
 
 def _fill_table(points, table) -> None:
+    """Replace the points of a time table."""
     points.clear()
     for until, value in table:
         p = points.add()
@@ -205,6 +222,7 @@ def load_schedule(item, data: dict) -> None:
 
 
 def summary(r: ZonalScheduleRule) -> str:
+    """Short description of a rule for the list."""
     if len(r.profile):
         parts = [f"table ({len(r.profile)})"]
     else:
@@ -225,6 +243,7 @@ def summary(r: ZonalScheduleRule) -> str:
 
 
 def _item(context):
+    """The store item of the schedule shown in the Inspector, else None."""
     from .inspector import get_item
 
     insp = context.scene.zonal_inspector
@@ -234,7 +253,10 @@ def _item(context):
 
 
 class ZONAL_UL_schedule_rules(bpy.types.UIList):
+    """Schedule rules in priority order."""
+
     def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
+        """Draw priority, name and summary."""
         row = layout.row(align=True)
         row.label(text=f"{index + 1}")
         row.prop(item, "name", text="", emboss=False)
@@ -242,18 +264,24 @@ class ZONAL_UL_schedule_rules(bpy.types.UIList):
 
 
 class _RuleOp:
+    """Poll shared by the schedule operators."""
+
     @classmethod
     def poll(cls, context):
+        """Needs an editable schedule in the Inspector."""
         return _item(context) is not None
 
 
 class SCENE_OT_zonal_rule_add(_RuleOp, bpy.types.Operator):
+    """Add a rule at the end of the list."""
+
     bl_idname = "scene.zonal_rule_add"
     bl_label = "Add Rule"
     bl_description = "Add a rule at the end of the list (lowest priority)"
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
+        """Add and select the new rule."""
         item = _item(context)
         rule = item.rules.add()
         rule.name = f"Rule {len(item.rules)}"
@@ -263,16 +291,20 @@ class SCENE_OT_zonal_rule_add(_RuleOp, bpy.types.Operator):
 
 
 class SCENE_OT_zonal_rule_remove(_RuleOp, bpy.types.Operator):
+    """Remove the selected rule."""
+
     bl_idname = "scene.zonal_rule_remove"
     bl_label = "Remove Rule"
     bl_options = {"REGISTER", "UNDO"}
 
     @classmethod
     def poll(cls, context):
+        """Needs a selected rule."""
         item = _item(context)
         return item is not None and 0 <= item.rule_index < len(item.rules)
 
     def execute(self, context):
+        """Remove it and keep the index valid."""
         item = _item(context)
         item.rules.remove(item.rule_index)
         item.rule_index = max(0, min(item.rule_index, len(item.rules) - 1))
@@ -280,6 +312,8 @@ class SCENE_OT_zonal_rule_remove(_RuleOp, bpy.types.Operator):
 
 
 class SCENE_OT_zonal_rule_move(_RuleOp, bpy.types.Operator):
+    """Change the priority of the selected rule."""
+
     bl_idname = "scene.zonal_rule_move"
     bl_label = "Move Rule"
     bl_description = "Change the priority: the top rule wins"
@@ -288,6 +322,7 @@ class SCENE_OT_zonal_rule_move(_RuleOp, bpy.types.Operator):
     direction: EnumProperty(items=[("UP", "Up", ""), ("DOWN", "Down", "")])
 
     def execute(self, context):
+        """Swap it with its neighbour."""
         item = _item(context)
         i = item.rule_index
         j = i - 1 if self.direction == "UP" else i + 1
@@ -298,6 +333,8 @@ class SCENE_OT_zonal_rule_move(_RuleOp, bpy.types.Operator):
 
 
 class SCENE_OT_zonal_rule_select(_RuleOp, bpy.types.Operator):
+    """Select weekdays, months or days of the rule."""
+
     bl_idname = "scene.zonal_rule_select"
     bl_label = "Select"
     bl_options = {"REGISTER", "UNDO"}
@@ -314,6 +351,7 @@ class SCENE_OT_zonal_rule_select(_RuleOp, bpy.types.Operator):
     )
 
     def execute(self, context):
+        """Apply the selection mode to the chosen toggles."""
         item = _item(context)
         if not 0 <= item.rule_index < len(item.rules):
             return {"CANCELLED"}
@@ -351,6 +389,7 @@ class SCENE_OT_zonal_rule_dates(_RuleOp, bpy.types.Operator):
     ordinal: IntProperty(description="Monday of the week (date ordinal) for mode Week")
 
     def execute(self, context):
+        """Browse the calendar or toggle weeks and months."""
         item = _item(context)
         if not 0 <= item.rule_index < len(item.rules):
             return {"CANCELLED"}
@@ -381,6 +420,8 @@ class SCENE_OT_zonal_rule_dates(_RuleOp, bpy.types.Operator):
 
 
 class SCENE_OT_zonal_profile_edit(_RuleOp, bpy.types.Operator):
+    """Edit a time table."""
+
     bl_idname = "scene.zonal_profile_edit"
     bl_label = "Edit Time Table"
     bl_options = {"REGISTER", "UNDO", "INTERNAL"}
@@ -397,6 +438,7 @@ class SCENE_OT_zonal_profile_edit(_RuleOp, bpy.types.Operator):
     index: IntProperty()
 
     def execute(self, context):
+        """Create, change or remove points of the default day, an extra day or the active rule."""
         item = _item(context)
         rule = None
         if self.target == "rule":
@@ -447,11 +489,13 @@ class SCENE_OT_zonal_profile_edit(_RuleOp, bpy.types.Operator):
 
 
 def _profile_op(layout, target: str, mode: str, index: int = 0, **kw):
+    """Add a time table operator button with its arguments."""
     op = layout.operator("scene.zonal_profile_edit", **kw)
     op.target, op.mode, op.index = target, mode, index
 
 
 def _draw_table(layout, points, target: str) -> None:
+    """Draw the editable until / value table."""
     col = _plain(layout).column(align=True)
     row = col.row(align=True)
     row.label(text="Until (h)")
@@ -497,6 +541,7 @@ def draw_days(layout, item) -> None:
 
 
 def _dates_op(layout, mode: str, **kw):
+    """Add a calendar operator button."""
     text = kw.pop("text", "")
     op = layout.operator("scene.zonal_rule_dates", text=text, **kw)
     op.mode = mode
@@ -565,6 +610,7 @@ def _draw_days_of_month(layout, rule) -> None:
 
 
 def _buttons(layout, what: str, modes):
+    """A row of selection buttons for one toggle group."""
     row = layout.row(align=True)
     for mode, label in modes:
         op = row.operator("scene.zonal_rule_select", text=label)

@@ -39,6 +39,7 @@ def _unwrap(value):
 
 
 def _find(model, tname: str, name: str):
+    """The model object of type `tname` called `name`, None if there is none or the type has no by-name getter."""
     getter = getattr(model, f"get{tname}ByName", None)
     if getter is None:
         return None
@@ -116,10 +117,12 @@ def _profile(day) -> list[tuple[str, float]]:
 
 
 def _date(d) -> str:
+    """A date as "<day> <month name>"."""
     return f"{d.dayOfMonth()} {d.monthOfYear().valueName()}"
 
 
 def _rule_calendar(rule) -> str:
+    """Short text saying on which weekdays and dates a `ScheduleRule` applies."""
     days = [d[:3] for d in _DAYS if getattr(rule, f"apply{d}")()]
     weekdays = "Every day" if len(days) == 7 else " ".join(days) or "No weekday"
     if rule.dateSpecificationType() == "SpecificDates":
@@ -146,6 +149,7 @@ def describe_schedule(model, name: str) -> dict | None:
     out: dict = {"kind": kind, "limits": "", "sections": []}
 
     def add(title, values, when=""):
+        """Append one titled value section to the description."""
         out["sections"].append({"title": title, "when": when, "values": values})
 
     typed = getattr(obj, f"to_{kind}", None)
@@ -175,10 +179,12 @@ def describe_from_models(models, name: str) -> dict | None:
 
 
 def _points(day) -> tuple:
+    """A day schedule as (until hour, value) pairs."""
     return tuple((t.totalSeconds() / 3600, v) for t, v in zip(day.times(), day.values(), strict=True))
 
 
 def _month_day(d) -> tuple[int, int]:
+    """A date as a (month, day) tuple."""
     return d.monthOfYear().value(), d.dayOfMonth()
 
 
@@ -197,6 +203,7 @@ def _read_rule(rule) -> R.Rule:
     first, last = _month_day(start.get()), _month_day(end.get())
 
     def inside(md) -> bool:
+        """Whether (month, day) lies in the rule's date range."""
         return first <= md <= last if first <= last else md >= first or md <= last  # may wrap around new year
 
     year = [(m, d) for m in range(1, 13) for d in range(1, calendar.monthrange(R.YEAR, m)[1] + 1)]

@@ -179,6 +179,8 @@ print(f"{len(model.getSpaces())} spaces, {len(model.getSurfaces())} surfaces")
 
 
 class TEXT_OT_zonal_insert_template(bpy.types.Operator):
+    """Create a new text block from an OpenStudio starter script."""
+
     bl_idname = "text.zonal_insert_template"
     bl_label = "Insert OpenStudio Template"
     bl_description = "Create a new text block from this OpenStudio starter script"
@@ -187,6 +189,7 @@ class TEXT_OT_zonal_insert_template(bpy.types.Operator):
     template: bpy.props.StringProperty(options={"HIDDEN"})
 
     def execute(self, context):
+        """Create the text block of the chosen template and show it in the text editor."""
         item = TEMPLATES.get(self.template)
         if item is None:
             return {"CANCELLED"}
@@ -201,16 +204,20 @@ class TEXT_OT_zonal_insert_template(bpy.types.Operator):
 
 
 class TEXT_MT_zonal_templates(bpy.types.Menu):
+    """OpenStudio starter scripts."""
+
     bl_idname = "TEXT_MT_zonal_templates"
     bl_label = "Zonal"
 
     def draw(self, context):
+        """One entry per template."""
         layout = self.layout
         for key, (label, _f, _s) in TEMPLATES.items():
             layout.operator(TEXT_OT_zonal_insert_template.bl_idname, text=label).template = key
 
 
 def _draw_menu(self, context):
+    """Add the Zonal submenu to the text editor's Templates menu."""
     self.layout.menu(TEXT_MT_zonal_templates.bl_idname, **ik("text_template", "MOD_BUILD"))
 
 
@@ -218,12 +225,14 @@ _CLASSES = (TEXT_OT_zonal_insert_template, TEXT_MT_zonal_templates)
 
 
 def register():
+    """Register the classes and add the menu entry."""
     for c in _CLASSES:
         bpy.utils.register_class(c)
     bpy.types.TEXT_MT_templates.append(_draw_menu)
 
 
 def unregister():
+    """Remove the menu entry and unregister the classes."""
     bpy.types.TEXT_MT_templates.remove(_draw_menu)
     for c in reversed(_CLASSES):
         bpy.utils.unregister_class(c)

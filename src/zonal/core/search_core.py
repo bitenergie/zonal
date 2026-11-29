@@ -21,6 +21,7 @@ CLASSES_WITH_BOUNDARY = ("Surface",)
 
 
 def class_of(surface_type: str) -> str:
+    """The search class a surface type belongs to, "" if unknown."""
     for cls, types in CLASSES.items():
         if surface_type in types:
             return cls
@@ -46,10 +47,12 @@ def azimuth_deg(normal, north_axis: float = 0.0) -> float | None:
 
 
 def tilt_deg(normal) -> float:
+    """Angle between a unit normal and straight up, in degrees (0 = faces up, 180 = faces down)."""
     return math.degrees(math.acos(max(-1.0, min(1.0, normal[2]))))
 
 
 def is_horizontal(normal, tol_deg: float = 1.0) -> bool:
+    """Whether the normal points up or down within `tol_deg` degrees."""
     t = tilt_deg(normal)
     return t < tol_deg or t > 180.0 - tol_deg
 
@@ -62,6 +65,7 @@ def in_azimuth_range(az: float, lo: float, hi: float) -> bool:
 
 
 def is_non_convex(pts3d) -> bool:
+    """Whether a planar 3D polygon has at least one reflex corner."""
     if len(pts3d) < 4:
         return False
     n = polygon_normal_unit(pts3d)
@@ -74,6 +78,8 @@ def is_non_convex(pts3d) -> bool:
 
 @dataclass
 class SearchCriteria:
+    """Filters of the Surface Search. An empty string means "any"."""
+
     cls: str = ""  # "" = any class
     name: str = ""
     type: str = ""  # "" = any
@@ -108,6 +114,7 @@ def matches(c: SearchCriteria, f: dict) -> bool:
 
 
 def _matches(c: SearchCriteria, f: dict) -> bool:
+    """Whether the surface facts `f` pass every filter of `c` (without inversion)."""
     if c.cls and f["class"] != c.cls:
         return False
     if c.name and c.name.lower() not in f["name"].lower():

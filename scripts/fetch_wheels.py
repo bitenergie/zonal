@@ -17,6 +17,7 @@ DEST = Path(__file__).resolve().parent.parent / "src" / "zonal" / "wheels"
 
 
 def main() -> int:
+    """Download the missing `openstudio` wheels of all target platforms from PyPI."""
     DEST.mkdir(exist_ok=True)
     with urllib.request.urlopen(f"https://pypi.org/pypi/openstudio/{VERSION}/json") as r:
         files = json.load(r)["urls"]

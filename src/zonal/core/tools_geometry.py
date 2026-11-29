@@ -35,6 +35,7 @@ def axis_in_plane(axis, normal, eps: float = 1e-3):
 
 
 def _along(ref, direction, t):
+    """The point `ref + direction * t`."""
     return (ref[0] + direction[0] * t, ref[1] + direction[1] * t, ref[2] + direction[2] * t)
 
 
@@ -55,6 +56,7 @@ def nearest_axis_direction(p, ref, normal):
 
 
 def snap_scalar(x: float, step: float) -> float:
+    """Round `x` to a multiple of `step`; unchanged if `step` is not positive."""
     return round(x / step) * step if step > 0 else x
 
 
@@ -86,6 +88,12 @@ class OverlapIndex:
     """
 
     def __init__(self, tol: float = 1e-3, capacity: int = 64):
+        """Create an empty index.
+
+        Args:
+            tol: Distance tolerance of the overlap test.
+            capacity: Initial number of slots; the arrays grow as needed.
+        """
         self.tol = tol
         self.size = 0
         self._n = np.zeros((capacity, 3))
@@ -95,6 +103,7 @@ class OverlapIndex:
         self._alive = np.zeros(capacity, dtype=bool)
 
     def add(self, poly) -> int:
+        """Add a polygon and return its index."""
         if self.size == len(self._n):
             grow = len(self._n)
             for name in ("_n", "_p0", "_lo", "_hi"):
@@ -112,6 +121,7 @@ class OverlapIndex:
         return i
 
     def remove(self, i: int) -> None:
+        """Exclude the polygon at index `i` from later queries."""
         self._alive[i] = False
 
     def candidates(self, i: int, after: int | None = None):
@@ -163,24 +173,29 @@ def match_surfaces(items, tol: float = 1e-3, area_rtol: float = 0.01):
 
 
 def basis(n):
+    """Two unit vectors spanning the plane with normal `n`, with u x v = n."""
     a = (1.0, 0.0, 0.0) if abs(n[0]) < 0.9 else (0.0, 1.0, 0.0)
     u = unit(cross(n, a))
     return u, cross(n, u)  # u x v == n
 
 
 def to2d(poly, o, u, v):
+    """Coordinates of 3D points in the plane frame with origin `o` and axes `u`, `v`."""
     return [(dot(sub(p, o), u), dot(sub(p, o), v)) for p in poly]
 
 
 def _to3d(poly, o, u, v):
+    """Inverse of `to2d`: plane coordinates back to 3D points."""
     return [(o[0] + a * u[0] + b * v[0], o[1] + a * u[1] + b * v[1], o[2] + a * u[2] + b * v[2]) for a, b in poly]
 
 
 def area2d(p):
+    """Signed area of a 2D polygon, positive when counter-clockwise."""
     return 0.5 * sum(a[0] * b[1] - a[1] * b[0] for a, b in zip(p, p[1:] + p[:1]))
 
 
 def is_convex(p, eps=1e-9) -> bool:
+    """Whether a counter-clockwise 2D polygon is convex."""
     n = len(p)
     for i in range(n):
         a, b, c = p[i], p[(i + 1) % n], p[(i + 2) % n]
@@ -198,6 +213,7 @@ def _clip_convex(subject, clip, eps=1e-9):
             break
 
         def side(p, a=a, b=b):
+            """Signed side of point `p` relative to the line a -> b (positive on the left)."""
             return (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
 
         inp, out = out, []
@@ -255,6 +271,7 @@ def auto_subsurface_type(projected, host, host_type: str, default: str = "FixedW
 
 
 def _seg_dist(p, a, b) -> float:
+    """Distance of a 2D point from the segment a-b."""
     dx, dy = b[0] - a[0], b[1] - a[1]
     l2 = dx * dx + dy * dy
     t = 0.0 if l2 == 0 else min(1.0, max(0.0, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2))
@@ -262,6 +279,7 @@ def _seg_dist(p, a, b) -> float:
 
 
 def _seg_cross(a, b, c, d):
+    """Intersection point of the 2D segments a-b and c-d, None if they are parallel or do not meet."""
     rx, ry, sx, sy = b[0] - a[0], b[1] - a[1], d[0] - c[0], d[1] - c[1]
     den = rx * sy - ry * sx
     if abs(den) < 1e-12:
@@ -288,6 +306,7 @@ def _node(segs, tol):
     verts: list = []
 
     def vid(p):
+        """Index of the vertex at `p`, adding it if no vertex lies within `tol`."""
         for k, q in enumerate(verts):
             if math.hypot(p[0] - q[0], p[1] - q[1]) <= tol:
                 return k
@@ -332,6 +351,7 @@ def _bounded_faces(verts, edges):
 
 
 def _pip2d(p, poly) -> bool:
+    """Even-odd point-in-polygon test in 2D."""
     inside = False
     for a, b in zip(poly, poly[1:] + poly[:1]):
         if (a[1] > p[1]) != (b[1] > p[1]) and p[0] < a[0] + (p[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0]):
@@ -340,6 +360,7 @@ def _pip2d(p, poly) -> bool:
 
 
 def _interior_point(poly):
+    """A point strictly inside a 2D polygon, taken from its widest horizontal scanline segment."""
     ys = sorted({p[1] for p in poly})
     _gap, y = max(((ys[i + 1] - ys[i], (ys[i] + ys[i + 1]) / 2) for i in range(len(ys) - 1)), default=(0, ys[0]))
     xs = sorted(
@@ -352,6 +373,7 @@ def _interior_point(poly):
 
 
 def _drop_collinear(poly, tol):
+    """Remove collinear vertices from a 2D polygon."""
     return [(p[0], p[1]) for p in simplify([(x, y, 0.0) for x, y in poly], tol)]
 
 
@@ -372,6 +394,7 @@ def _slits(inner, outer):
 
 
 def _on_boundary(p, poly, tol) -> bool:
+    """Whether a point lies within `tol` of the polygon outline."""
     return min(_seg_dist(p, c, d) for c, d in zip(poly, poly[1:] + poly[:1])) <= tol
 
 
@@ -504,6 +527,7 @@ def split_overlap(pa, pb, tol: float = 1e-3, min_area: float = 1e-6):
 
 
 def _plane_of(poly):
+    """Plane of a polygon as (unit normal, offset along the normal)."""
     n = polygon_normal_unit(poly)
     return n, dot(n, poly[0])
 

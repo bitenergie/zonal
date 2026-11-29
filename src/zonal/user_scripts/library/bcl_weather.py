@@ -7,6 +7,8 @@ from ...core.scripts_core import ArgDef, UserScript, register
 
 @register
 class GetBclWeatherFile(UserScript):
+    """Download a weather file from the Building Component Library."""
+
     category = "Building Component Library"
     name = "Get BCL Weather File"
     reads_scene = False
@@ -17,6 +19,7 @@ class GetBclWeatherFile(UserScript):
     )
 
     def arguments(self, model):
+        """City and number of the search result to download."""
         return [
             ArgDef("city", "City Name", "string", "Denver"),
             ArgDef(
@@ -29,6 +32,7 @@ class GetBclWeatherFile(UserScript):
         ]
 
     def run(self, model, a, ctx):
+        """Search, download and assign the weather file."""
         import openstudio
 
         city = a["city"].strip()

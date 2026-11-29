@@ -26,6 +26,8 @@ def _plan_faces(context):
 
 
 class OBJECT_OT_zonal_spaces_from_diagram(bpy.types.Operator):
+    """Extrude a 2D floor plan into spaces."""
+
     bl_idname = "object.zonal_spaces_from_diagram"
     bl_label = "Create Spaces From Diagram"
     bl_description = (
@@ -45,9 +47,11 @@ class OBJECT_OT_zonal_spaces_from_diagram(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
+        """Needs a selected mesh."""
         return any(o.type == "MESH" for o in context.selected_objects)
 
     def invoke(self, context, event):
+        """Take the zone default from the preferences and open the options dialog."""
         from .ui import prefs
 
         if prefs() is not None:
@@ -55,6 +59,7 @@ class OBJECT_OT_zonal_spaces_from_diagram(bpy.types.Operator):
         return context.window_manager.invoke_props_dialog(self)
 
     def execute(self, context):
+        """Create one collection of floor, roof and wall objects per space and floor."""
         faces = _plan_faces(context)
         if not faces:
             self.report({"WARNING"}, "Select the floor plan faces (loose geometry, not yet OpenStudio surfaces)")
@@ -152,6 +157,8 @@ def _self_intersect(context, pts, faces, tol):
 
 
 class OBJECT_OT_zonal_spaces_from_mesh(bpy.types.Operator):
+    """Turn the volumes of a 3D mesh into spaces."""
+
     bl_idname = "object.zonal_spaces_from_mesh"
     bl_label = "Create Spaces From Mesh"
     bl_description = (
@@ -204,9 +211,11 @@ class OBJECT_OT_zonal_spaces_from_mesh(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
+        """Needs a selected mesh."""
         return any(o.type == "MESH" for o in context.selected_objects)
 
     def invoke(self, context, event):
+        """Take the zone default from the preferences and open the options dialog."""
         from .ui import prefs
 
         if prefs() is not None:
@@ -214,6 +223,7 @@ class OBJECT_OT_zonal_spaces_from_mesh(bpy.types.Operator):
         return context.window_manager.invoke_props_dialog(self)
 
     def execute(self, context):
+        """Split the mesh into enclosed cells, create one space per cell and match shared walls."""
         if context.mode.startswith("EDIT"):
             bpy.ops.object.mode_set(mode="OBJECT")
         sources = _source_meshes(context)
@@ -298,7 +308,9 @@ class OBJECT_OT_zonal_spaces_from_mesh(bpy.types.Operator):
 
 
 def _library_search(category: str):
+    """Search callback suggesting the names of a library category."""
     def search(self, context, edit_text):
+        """Suggest the names of the category."""
         return library_names(context.scene, category)
 
     return search
@@ -315,6 +327,8 @@ _ATTRS = {
 
 
 class OBJECT_OT_zonal_set_space_attributes(bpy.types.Operator):
+    """Set space type, zone, story, unit or construction set on the selected spaces."""
+
     bl_idname = "object.zonal_set_space_attributes"
     bl_label = "Set Attributes for Selected Spaces"
     bl_description = (
@@ -338,12 +352,15 @@ class OBJECT_OT_zonal_set_space_attributes(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
+        """Needs a selected mesh."""
         return any(o.type == "MESH" for o in context.selected_objects)
 
     def invoke(self, context, event):
+        """Open the attribute dialog."""
         return context.window_manager.invoke_props_dialog(self)
 
     def execute(self, context):
+        """Write the filled in fields to every space that has a selected surface."""
         from .inspector import ensure_item
 
         scene = context.scene
@@ -368,6 +385,8 @@ class OBJECT_OT_zonal_set_space_attributes(bpy.types.Operator):
 
 
 class OBJECT_OT_zonal_set_shading(bpy.types.Operator):
+    """Turn the selected objects into shading surfaces."""
+
     bl_idname = "object.zonal_set_shading"
     bl_label = "Set as Shading Surface"
     bl_description = (
@@ -389,9 +408,11 @@ class OBJECT_OT_zonal_set_shading(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
+        """Needs a selected mesh."""
         return any(o.type == "MESH" for o in context.selected_objects)
 
     def execute(self, context):
+        """Set the shading surface type and adjust the space name."""
         n = 0
         for ob in context.selected_objects:
             if ob.type != "MESH" or is_loose(ob):
@@ -410,6 +431,8 @@ class OBJECT_OT_zonal_set_shading(bpy.types.Operator):
 
 
 class OBJECT_OT_zonal_set_partition(bpy.types.Operator):
+    """Turn the selected objects into interior partition surfaces."""
+
     bl_idname = "object.zonal_set_partition"
     bl_label = "Set as Interior Partition"
     bl_description = (
@@ -422,9 +445,11 @@ class OBJECT_OT_zonal_set_partition(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
+        """Needs a selected mesh."""
         return any(o.type == "MESH" for o in context.selected_objects)
 
     def execute(self, context):
+        """Set the partition surface type and optionally move the objects to a space."""
         n = 0
         for ob in context.selected_objects:
             if ob.type != "MESH" or is_loose(ob):
@@ -466,6 +491,7 @@ def hover_lines(context, ob, poly_index: int) -> list[str]:
 
 
 def _draw_info(op):
+    """Draw handler: the hover text next to the mouse."""
     import blf
 
     if not op.lines:
@@ -482,6 +508,8 @@ def _draw_info(op):
 
 
 class VIEW3D_OT_zonal_info_tool(bpy.types.Operator):
+    """Show OpenStudio information about the surface under the mouse."""
+
     bl_idname = "view3d.zonal_info_tool"
     bl_label = "Info Tool"
     bl_description = (
@@ -492,9 +520,11 @@ class VIEW3D_OT_zonal_info_tool(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
+        """Only in a 3D viewport."""
         return context.area is not None and context.area.type == "VIEW_3D" and context.region_data is not None
 
     def invoke(self, context, event):
+        """Add the draw handler and start the modal tool."""
         self.lines, self.mouse, self.hit = [], (event.mouse_region_x, event.mouse_region_y), None
         self._handle = bpy.types.SpaceView3D.draw_handler_add(_draw_info, (self,), "WINDOW", "POST_PIXEL")
         context.workspace.status_text_set("Info Tool: hover a surface | LMB select | Esc / RMB finish")
@@ -502,12 +532,17 @@ class VIEW3D_OT_zonal_info_tool(bpy.types.Operator):
         return {"RUNNING_MODAL"}
 
     def _end(self, context):
+        """Remove the draw handler and clear the status text."""
         bpy.types.SpaceView3D.draw_handler_remove(self._handle, "WINDOW")
         context.workspace.status_text_set(None)
         if context.area:
             context.area.tag_redraw()
 
     def _pick(self, context, event):
+        """Ray cast under the mouse.
+        Returns:
+            (object, face index), or (None, -1) if nothing is hit.
+        """
         from bpy_extras import view3d_utils
 
         region, rv3d = context.region, context.region_data
@@ -518,6 +553,7 @@ class VIEW3D_OT_zonal_info_tool(bpy.types.Operator):
         return (ob, index) if ok else (None, -1)
 
     def modal(self, context, event):
+        """Update the info on mouse moves, select on click, leave on Esc."""
         if event.type in {"MIDDLEMOUSE", "WHEELUPMOUSE", "WHEELDOWNMOUSE", "TRACKPADPAN", "TRACKPADZOOM"} or (
             event.type.startswith(("NDOF", "NUMPAD")) and event.type != "NUMPAD_ENTER"
         ):
@@ -543,6 +579,8 @@ class VIEW3D_OT_zonal_info_tool(bpy.types.Operator):
 
 
 class VIEW3D_PT_zonal_modeling_spaces(bpy.types.Panel):
+    """Create spaces and set their attributes."""
+
     bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_label = "Spaces & Groups"
     bl_idname = "VIEW3D_PT_zonal_modeling_spaces"
@@ -550,6 +588,7 @@ class VIEW3D_PT_zonal_modeling_spaces(bpy.types.Panel):
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
+        """Draw the space operators."""
         col = self.layout.column(align=True)
         col.operator("object.zonal_spaces_from_diagram", **ik("model_diagram", "MOD_BUILD"))
         col.operator("object.zonal_spaces_from_mesh", **ik("model_mesh_spaces", "MESH_CUBE"))
@@ -558,6 +597,8 @@ class VIEW3D_PT_zonal_modeling_spaces(bpy.types.Panel):
 
 
 class VIEW3D_PT_zonal_modeling_shading(bpy.types.Panel):
+    """Shading surfaces and interior partitions."""
+
     bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_label = "Shading"
     bl_idname = "VIEW3D_PT_zonal_modeling_shading"
@@ -565,6 +606,7 @@ class VIEW3D_PT_zonal_modeling_shading(bpy.types.Panel):
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
+        """Draw the group buttons."""
         lay = self.layout
         row = lay.row(align=True)
         for group, label in (("SiteShading", "Site"), ("BuildingShading", "Building"), ("SpaceShading", "Space")):
@@ -573,9 +615,12 @@ class VIEW3D_PT_zonal_modeling_shading(bpy.types.Panel):
 
 
 class VIEW3D_MT_PIE_zonal_tools(bpy.types.Menu):
+    """Pie menu with the most used Zonal tools."""
+
     bl_label = "Zonal"
 
     def draw(self, context):
+        """Draw the pie entries."""
         pie = self.layout.menu_pie()
         op = pie.operator("wm.tool_set_by_id", text="Draw Rectangle", **ik("tool_draw_rectangle", "MESH_PLANE"))
         op.name = "zonal.draw_rectangle"
@@ -594,6 +639,7 @@ _keymaps: list = []
 
 
 def _register_keymap():
+    """Bind the pie menu to Ctrl+Shift+O (skipped in background mode)."""
     kc = bpy.context.window_manager.keyconfigs.addon
     if kc is None:  # background mode
         return
@@ -617,12 +663,14 @@ CLASSES = (
 
 
 def register():
+    """Register the classes and the keymap."""
     for c in CLASSES:
         bpy.utils.register_class(c)
     _register_keymap()
 
 
 def unregister():
+    """Remove the keymap and unregister the classes."""
     for km, kmi in _keymaps:
         km.keymap_items.remove(kmi)
     _keymaps.clear()

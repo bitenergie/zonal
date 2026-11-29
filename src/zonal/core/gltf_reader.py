@@ -21,6 +21,17 @@ IDENTITY = (1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0, 0, 0, 0, 0, 1.0)
 
 @dataclass
 class Face:
+    """One planar polygon to turn into an OpenStudio surface.
+
+    Attributes:
+        name: Surface name (node name, numbered when a node yields several faces).
+        polygon: Vertex loop in metres, Z-up, world coordinates.
+        extras: Merged custom properties (operator defaults < mesh extras < node extras).
+        node_name: Name of the node / object the face comes from.
+        index_in_node: Position of the face among the faces of its node.
+        node_face_count: Number of faces the node produced.
+    """
+
     name: str
     polygon: list[Vec]
     extras: dict = field(default_factory=dict)
@@ -31,6 +42,14 @@ class Face:
 
 @dataclass
 class GltfScene:
+    """Everything the model builder needs from a scene, whether read from a glTF file or from Blender.
+
+    Attributes:
+        faces: All faces of all mesh nodes.
+        scene_extras: Scene level custom properties (`northAxis`, `modelObjectMetaData`, ...).
+        generator: The glTF `asset.generator` string, used to detect Y-up OpenStudio files.
+    """
+
     faces: list[Face]
     scene_extras: dict
     generator: str = ""
@@ -40,6 +59,7 @@ class GltfScene:
 
 
 def _mul(a, b):
+    """Product of two column-major 4x4 matrices given as flat 16-tuples."""
     out = [0.0] * 16
     for c in range(4):
         for r in range(4):
@@ -48,6 +68,7 @@ def _mul(a, b):
 
 
 def _trs(t, q, s):
+    """Column-major 4x4 matrix from translation, rotation quaternion (x, y, z, w) and scale."""
     x, y, z, w = q
     sx, sy, sz = s
     return (
@@ -71,12 +92,14 @@ def _trs(t, q, s):
 
 
 def _local_matrix(node: dict):
+    """Local transform of a glTF node, from its `matrix` or its translation / rotation / scale."""
     if "matrix" in node:
         return tuple(float(v) for v in node["matrix"])
     return _trs(node.get("translation", (0, 0, 0)), node.get("rotation", (0, 0, 0, 1)), node.get("scale", (1, 1, 1)))
 
 
 def _apply(m, p):
+    """Transform a point by a column-major 4x4 matrix."""
     return (
         m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12],
         m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13],
@@ -88,6 +111,10 @@ def _apply(m, p):
 
 
 def _load_container(path: Path) -> tuple[dict, bytes | None]:
+    """Read a .gltf or .glb file.
+    Returns:
+        The JSON document and the binary chunk of a .glb (None for a plain .gltf).
+    """
     data = path.read_bytes()
     if data[:4] == b"glTF":
         _, _, length = struct.unpack_from("<4sII", data, 0)
@@ -105,6 +132,7 @@ def _load_container(path: Path) -> tuple[dict, bytes | None]:
 
 
 def _buffers(gltf: dict, base: Path, glb_bin: bytes | None) -> list[bytes]:
+    """Contents of all glTF buffers: the GLB chunk, `data:` URIs or files relative to `base`."""
     out = []
     for i, b in enumerate(gltf.get("buffers", [])):
         uri = b.get("uri")
@@ -120,6 +148,7 @@ def _buffers(gltf: dict, base: Path, glb_bin: bytes | None) -> list[bytes]:
 
 
 def _read_accessor(gltf: dict, buffers: list[bytes], index: int) -> list:
+    """Decode an accessor into a list of tuples (plain numbers for scalar accessors)."""
     acc = gltf["accessors"][index]
     fmt, size = _COMPONENT[acc["componentType"]]
     n = _NCOMP[acc["type"]]
@@ -139,6 +168,10 @@ def _read_accessor(gltf: dict, buffers: list[bytes], index: int) -> list:
 
 
 def _primitive_triangles(gltf, buffers, prim) -> tuple[list[Vec], list[int]]:
+    """Positions and triangle indices of a mesh primitive.
+
+    Triangle lists, strips and fans are supported; points and lines give empty lists.
+    """
     pos = _read_accessor(gltf, buffers, prim["attributes"]["POSITION"])
     mode = prim.get("mode", 4)
     idx = _read_accessor(gltf, buffers, prim["indices"]) if "indices" in prim else list(range(len(pos)))
@@ -186,6 +219,7 @@ def read_gltf(
     faces: list[Face] = []
 
     def visit(i: int, parent_m):
+        """Collect the faces of node `i` and its children, accumulating the parent transform."""
         node = nodes[i]
         m = _mul(parent_m, _local_matrix(node))
         if "mesh" in node:

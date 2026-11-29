@@ -24,10 +24,12 @@ DEFAULT_BLENDER = os.environ.get("BLENDER", "blender")
 
 
 def blender(exe: str, *args: str) -> None:
+    """Run a `blender --command extension` sub command."""
     subprocess.run([exe, "--factory-startup", "--command", "extension", *args], check=True)
 
 
 def main() -> int:
+    """Validate and build the extension and generate the static repository index."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--blender", default=DEFAULT_BLENDER, help="Blender >= 5.0 executable (or $BLENDER)")
     ap.add_argument("--out", type=Path, default=ROOT / "repo")

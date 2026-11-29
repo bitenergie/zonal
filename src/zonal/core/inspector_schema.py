@@ -29,6 +29,19 @@ CONVECTION_OUTSIDE = ("SimpleCombined", "TARP", "DOE-2", "MoWiTT", "AdaptiveConv
 
 @dataclass(frozen=True)
 class FieldDef:
+    """One editable attribute of an Inspector type.
+
+    Attributes:
+        key: Name under which the value is stored.
+        label: Text shown in the Inspector.
+        kind: Value kind (STRING, FLOAT, REF, ENUM, ...), which decides the widget and the conversion on export.
+        unit: Unit shown next to the value.
+        ref: Library category a REF field picks from.
+        choices: Allowed values of an ENUM field.
+        default: Default value; None means the default of the kind.
+        setter: OpenStudio method applying the value; empty if the generic setter table does not export it.
+    """
+
     key: str
     label: str
     kind: str = STRING
@@ -41,6 +54,7 @@ class FieldDef:
 
     @property
     def default_value(self):
+        """The explicit default, or the empty value of the field's kind."""
         if self.default is not None:
             return self.default
         return {
@@ -60,6 +74,18 @@ class FieldDef:
 
 @dataclass(frozen=True)
 class TypeDef:
+    """One object type of the Inspector and its fields.
+
+    Attributes:
+        name: OpenStudio class name without the `OS:` prefix.
+        label: Text shown in the Inspector.
+        group: Inspector section (Geometry, HVAC or Resources).
+        backing: "object" (custom properties on a Blender object) or "store" (`Scene.zonal_model`).
+        category: Library category the names of this type belong to ("" = none).
+        fields: The editable fields.
+        surface_class: Search class of an object-backed type (see `search_core`).
+    """
+
     name: str  # OpenStudio class without the OS: prefix
     label: str
     group: str  # Geometry / HVAC / Resources
@@ -70,10 +96,12 @@ class TypeDef:
 
 
 def _f(key, label, kind=STRING, **kw):
+    """Shorthand for a `FieldDef`."""
     return FieldDef(key, label, kind, **kw)
 
 
 def _ref(key, label, ref, setter):
+    """Shorthand for a `FieldDef` referring to an object of library category `ref`."""
     return FieldDef(key, label, REF, ref=ref, setter=setter)
 
 
@@ -613,6 +641,7 @@ for _t in TYPES.values():
 
 
 def type_for_category(category: str) -> str:
+    """Name of the Inspector type whose names fill the library category, "" if none."""
     return next((t.name for t in TYPES.values() if t.category == category), "")
 
 

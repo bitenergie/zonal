@@ -33,6 +33,7 @@ DEFAULT_OUT = ROOT / "docs" / "img"
 
 
 def _find_blender() -> str:
+    """The Blender executable from `$BLENDER` or the newest installed Blender 5.x."""
     if os.environ.get("BLENDER"):
         return os.environ["BLENDER"]
     base = Path(os.environ.get("ProgramFiles", r"C:\Program Files")) / "Blender Foundation"
@@ -43,6 +44,7 @@ def _find_blender() -> str:
 
 
 def launcher() -> int:
+    """Start a Blender window that runs this script and takes the screenshots."""
     args = sys.argv[1:]
     exe = args[args.index("--blender") + 1] if "--blender" in args else _find_blender()
     out = Path(args[args.index("--out") + 1]) if "--out" in args else DEFAULT_OUT
@@ -93,6 +95,7 @@ except ImportError:
 
 
 def blender_main():
+    """Set up the demo model inside Blender and capture panel screenshots and hero frames."""
     import bpy
     import numpy as np
     from mathutils import Euler
@@ -150,6 +153,7 @@ def blender_main():
         print("script", name, res, st.status)
 
     def select_objs(objs, active=None):
+        """Select exactly these objects and set the active one."""
         for o in scene.objects:
             o.select_set(False)
         for o in objs:
@@ -160,6 +164,7 @@ def blender_main():
     space_of = blender_surface_ops._space_of  # a surface's space = its collection
 
     def meshes(stype):
+        """Mesh objects of a surface type."""
         return [o for o in scene.objects if o.type == "MESH" and o.get("surfaceType") == stype]
 
     bpy.ops.scene.zonal_load_template("EXEC_DEFAULT", use_default=True)
@@ -218,9 +223,11 @@ def blender_main():
     r3d.view_rotation = Euler((math.radians(65), 0, math.radians(35)), "XYZ").to_quaternion()
 
     def select(*obs, active=None):
+        """Select the given objects."""
         select_objs(list(obs), active)
 
     def override(area, region_type="WINDOW"):
+        """Context override for a region of an area."""
         region = next(r for r in area.regions if r.type == region_type)
         return bpy.context.temp_override(window=win, screen=win.screen, area=area, region=region)
 
@@ -229,6 +236,7 @@ def blender_main():
     r3d.view_distance *= 0.8
 
     def redraw():
+        """Tag every area for redraw."""
         for a in win.screen.areas:
             a.tag_redraw()
 
@@ -295,6 +303,7 @@ def blender_main():
         cls.bl_options = set()  # start expanded
 
     def restore_live():
+        """Restore panels, preferences and viewport after running in a live Blender."""
         _unreg_demo()
         for cls in PANELS.values():
             cls.bl_options = ORIG_OPTS[cls]
@@ -316,6 +325,7 @@ def blender_main():
         space.shading.background_color = (0.16, 0.16, 0.16)
 
     def family(cls):
+        """A panel class and all its sub panels."""
         out = [cls]
         for c in ORIGINAL:
             if getattr(c, "bl_parent_id", None) == cls.bl_idname:
@@ -323,6 +333,7 @@ def blender_main():
         return out
 
     def show_only_live(key):
+        """Show only one panel family, using clones, in a live Blender."""
         clean_view(True)
         _unreg_demo()
         for c in reversed(ORIGINAL):
@@ -347,6 +358,7 @@ def blender_main():
         redraw()
 
     def show_only(key):
+        """Register only the requested panel so it can be captured alone."""
         if LIVE:
             return show_only_live(key)
         clean_view(True)
@@ -364,6 +376,7 @@ def blender_main():
         redraw()
 
     def panel_shot(key, fname=None):
+        """Capture one panel from the sidebar."""
         show_only(key)
         yield 0.6
         w = area3d.width
@@ -371,6 +384,7 @@ def blender_main():
         clean_view(False)
 
     def viewport_shot(name):
+        """Capture the viewport without the sidebar."""
         clean_view(False)
         space.show_region_ui = False
         redraw()
@@ -400,6 +414,7 @@ def blender_main():
         return True
 
     def stills():
+        """Generator capturing all still screenshots."""
         render_mode("SURFACE_TYPE")  # active (after a reset) for every shot except the boundary-condition one
         select(wall)
         yield from panel_shot("modeling")
@@ -463,6 +478,7 @@ def blender_main():
     HERO_FRAMES = 168  # 7 s at 24 fps: one slow turn
 
     def story_of(ob):
+        """Story number parsed from the space name, 0 if there is none."""
         import re
 
         m = re.match(r"Story (\d+)", space_of(ob) or str(ob.get("spaceName", "")))
@@ -555,6 +571,7 @@ def blender_main():
         print("saved", target)
 
     def script():
+        """Generator running the whole capture: prepare the window, take the shots, clean up."""
         yield 3.0  # FancyZones & co. move the window shortly after it appears
         for _ in range(4):
             if not ensure_fullscreen():
@@ -580,6 +597,7 @@ def blender_main():
     gen = script()
 
     def step():
+        """Timer callback driving the capture generator."""
         try:
             return next(gen)
         except StopIteration:

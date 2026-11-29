@@ -1,7 +1,6 @@
-"""Alter or Add Model Elements: ports of reference/user_scripts/Alter or Add Model Elements/*.rb (model API only).
+"""Alter or Add Model Elements: ports of the SketchUp plug-in's `Alter or Add Model Elements/*.rb` (model API only).
 
-Scripts that only make sense inside SketchUp or that need external files (PV, shading controls, frame & divider,
-import / export of spaces) are not ported yet.
+Photovoltaics, shading controls, frame & divider and the import / export of spaces are in `more_edits.py`.
 """
 
 from __future__ import annotations
@@ -17,6 +16,7 @@ def _opt(o):
 
 
 def _tf_points(tf, pts):
+    """The points transformed by `tf`, as a `Point3dVector`."""
     import openstudio
 
     vec = openstudio.Point3dVector()
@@ -27,11 +27,14 @@ def _tf_points(tf, pts):
 
 @register
 class AddThermalZonesForUntaggedSpaces(UserScript):
+    """Give every space without a thermal zone a new one."""
+
     category = CATEGORY
     name = "Add New Thermal Zone For Spaces With No Thermal Zone"
     description = "Create one new thermal zone for every space that has none."
 
     def run(self, model, args, ctx):
+        """Create and assign the missing zones."""
         import openstudio
 
         spaces = list(model.getSpaces())
@@ -50,12 +53,15 @@ class AddThermalZonesForUntaggedSpaces(UserScript):
 
 @register
 class AddOverhangs(UserScript):
+    """Add overhangs to the selected windows by projection factor."""
+
     category = CATEGORY
     name = "Add Overhangs by Projection Factor"
     description = "Add an overhang to the selected windows (sub surfaces, surfaces or spaces)."
     uses_selection = True
 
     def arguments(self, model):
+        """Projection factor, offset and whether to remove existing space shading."""
         return [
             ArgDef("projection_factor", "Projection Factor (Fraction)", "float", 0.5),
             ArgDef("offset", "Offset (Fraction)", "float", 0.0),
@@ -63,6 +69,7 @@ class AddOverhangs(UserScript):
         ]
 
     def run(self, model, a, ctx):
+        """Add an overhang to each selected window."""
         any_sel, cleaned = False, set()
         for s in list(model.getSubSurfaces()):
             if not ctx.in_selection(s):
@@ -91,11 +98,14 @@ class AddOverhangs(UserScript):
 
 @register
 class AssignBuildingStories(UserScript):
+    """Assign building stories by the lowest z coordinate of each space."""
+
     category = CATEGORY
     name = "Assign Building Stories"
     description = "Give every space without a story the story matching its lowest z coordinate."
 
     def run(self, model, a, ctx):
+        """Match or create a story for every space, from the lowest upwards."""
         import openstudio
 
         spaces = list(model.getSpaces())
@@ -107,6 +117,7 @@ class AssignBuildingStories(UserScript):
         mins.sort(key=lambda t: t[0])
 
         def story_for(z):
+            """The story with nominal height `z`, created if there is none."""
             for st in model.getBuildingStorys():
                 sz = _opt(st.nominalZCoordinate())
                 if sz is not None and abs(sz - z) < 1e-6:
@@ -129,6 +140,8 @@ class AssignBuildingStories(UserScript):
 
 @register
 class CleanupOrigins(UserScript):
+    """Move space and group origins to their bounding box minimum."""
+
     category = CATEGORY
     name = "Cleanup Origins"
     description = (
@@ -138,6 +151,7 @@ class CleanupOrigins(UserScript):
 
     @staticmethod
     def _cleanup(group):
+        """Move the origin of one group without moving its geometry."""
         import openstudio
 
         bb = group.transformation() * group.boundingBox()
@@ -149,6 +163,7 @@ class CleanupOrigins(UserScript):
         group.changeTransformation(t)
 
     def run(self, model, a, ctx):
+        """Clean up the selected spaces and groups."""
         n = 0
         for sp in model.getSpaces():
             if not ctx.in_selection(sp):
@@ -171,6 +186,8 @@ class CleanupOrigins(UserScript):
 
 @register
 class MakeSurfacesAdiabatic(UserScript):
+    """Make the selected surfaces adiabatic, optionally with a construction."""
+
     category = CATEGORY
     name = "Make Selected Surfaces Adiabatic and Assign a Construction"
     description = "Set the selected surfaces' boundary condition to Adiabatic and optionally assign a construction."
@@ -178,6 +195,7 @@ class MakeSurfacesAdiabatic(UserScript):
     model_dependent = True
 
     def arguments(self, model):
+        """The optional construction, chosen from the model."""
         names = sorted(c.nameString() for c in model.getConstructions()) if model is not None else []
         return [
             ArgDef(
@@ -190,6 +208,7 @@ class MakeSurfacesAdiabatic(UserScript):
         ]
 
     def run(self, model, a, ctx):
+        """Set the boundary condition and construction."""
         sel = [s for s in model.getSurfaces() if ctx.in_selection(s)]
         if not sel:
             ctx.not_applicable("No surfaces in the current selection.")
@@ -210,12 +229,15 @@ class MakeSurfacesAdiabatic(UserScript):
 
 @register
 class RemoveHardAssignedConstructions(UserScript):
+    """Reset all hard assigned constructions."""
+
     category = CATEGORY
     name = "Remove Hard Assigned Constructions"
     description = "Reset the construction of every surface and sub surface so default construction sets apply."
     confirm_message = "This will remove hard assigned constructions."
 
     def run(self, model, a, ctx):
+        """Reset the construction of every planar surface."""
         n = 0
         for p in model.getPlanarSurfaces():
             p.resetConstruction()
@@ -226,6 +248,8 @@ class RemoveHardAssignedConstructions(UserScript):
 
 @register
 class RemoveLoadsAssignedToSpaces(UserScript):
+    """Remove the loads assigned directly to spaces."""
+
     category = CATEGORY
     name = "Remove Loads Directly Assigned to Spaces"
     description = "Remove internal mass, people, lights, equipment, infiltration and outdoor air assigned to spaces."
@@ -245,6 +269,7 @@ class RemoveLoadsAssignedToSpaces(UserScript):
     )
 
     def run(self, model, a, ctx):
+        """Delete the load objects of every space."""
         n = 0
         for sp in model.getSpaces():
             for getter in self._LISTS:
@@ -258,12 +283,15 @@ class RemoveLoadsAssignedToSpaces(UserScript):
 
 @register
 class RemoveOrphanSubSurfaces(UserScript):
+    """Remove sub surfaces without a parent surface."""
+
     category = CATEGORY
     name = "Remove Orphan SubSurfaces"
     description = "Remove sub surfaces that have no parent surface."
     confirm_message = "This will remove sub surfaces with no parent."
 
     def run(self, model, a, ctx):
+        """Delete the orphans."""
         orphans = [s for s in model.getSubSurfaces() if s.surface().empty()]
         for s in orphans:
             s.remove()
@@ -273,12 +301,15 @@ class RemoveOrphanSubSurfaces(UserScript):
 
 @register
 class RemoveUnusedThermalZones(UserScript):
+    """Remove thermal zones without spaces or equipment."""
+
     category = CATEGORY
     name = "Remove Unused ThermalZones"
     description = "Remove thermal zones without spaces or equipment."
     confirm_message = "This will remove thermal zones without spaces or equipment."
 
     def run(self, model, a, ctx):
+        """Delete the unused zones."""
         unused = [z for z in model.getThermalZones() if not z.spaces() and not z.equipment() and z.isRemovable()]
         for z in unused:
             z.remove()
@@ -288,11 +319,14 @@ class RemoveUnusedThermalZones(UserScript):
 
 @register
 class RenameThermalZones(UserScript):
+    """Name thermal zones after their spaces."""
+
     category = CATEGORY
     name = "Rename Thermal Zones Based On Space Names"
     description = "Name every thermal zone after its first space (alphabetically), plus ' - Plus' for several."
 
     def run(self, model, a, ctx):
+        """Rename every zone that has spaces."""
         for z in model.getThermalZones():
             names = sorted(s.nameString() for s in z.spaces())
             if not names:
@@ -304,14 +338,18 @@ class RenameThermalZones(UserScript):
 
 @register
 class SetPartitionHeight(UserScript):
+    """Set the height of interior partitions."""
+
     category = CATEGORY
     name = "Set Interior Partition Height Above Floor"
     description = "Move the upper edge of every interior partition surface to the given height."
 
     def arguments(self, model):
+        """The partition height."""
         return [ArgDef("height", "Height (m)", "float", 1.7)]
 
     def run(self, model, a, ctx):
+        """Move all vertices above floor level to that height."""
         import openstudio
 
         for p in model.getInteriorPartitionSurfaces():
@@ -325,12 +363,15 @@ class SetPartitionHeight(UserScript):
 
 @register
 class SetWindowToWallRatio(UserScript):
+    """Set the window to wall ratio of the selected exterior walls."""
+
     category = CATEGORY
     name = "Set Window to Wall Ratio"
     description = "Add a window band to the selected exterior walls."
     uses_selection = True
 
     def arguments(self, model):
+        """Ratio, offset and whether the offset is measured from floor or ceiling."""
         return [
             ArgDef("wwr", "Window to Wall Ratio (Fraction)", "float", 0.4),
             ArgDef("offset", "Offset (meters)", "float", 0.76),
@@ -344,6 +385,7 @@ class SetWindowToWallRatio(UserScript):
         ]
 
     def run(self, model, a, ctx):
+        """Validate the input and add a window to each selected exterior wall."""
         wwr, offset = a["wwr"], a["offset"]
         if wwr <= 0 or wwr >= 1:
             ctx.error("Window to Wall Ratio must be greater than 0 and less than 1.")
@@ -372,12 +414,15 @@ class SetWindowToWallRatio(UserScript):
 
 @register
 class ChangeShadingType(UserScript):
+    """Switch shading groups between Site and Building shading."""
+
     category = CATEGORY
     name = "Change Shading Type"
     description = "Set the selected top level shading groups to Site or Building shading."
     uses_selection = True
 
     def arguments(self, model):
+        """The new shading type."""
         return [
             ArgDef(
                 "shading_type", "Shading Type", "choice", "Site", choices=(("Site", "Site"), ("Building", "Building"))
@@ -385,6 +430,7 @@ class ChangeShadingType(UserScript):
         ]
 
     def run(self, model, a, ctx):
+        """Change the selected groups that do not belong to a space."""
         any_sel = False
         for g in model.getShadingSurfaceGroups():
             if g.shadingSurfaceType() == "Space" or not any(ctx.in_selection(s) for s in g.shadingSurfaces()):
@@ -399,12 +445,15 @@ class ChangeShadingType(UserScript):
 
 @register
 class MoveSurfacesToNewSpace(UserScript):
+    """Move the selected surfaces into a new space."""
+
     category = CATEGORY
     name = "Move Selected Surfaces to New Space"
     description = "Create a space and move the selected surfaces (with their sub surfaces) into it."
     uses_selection = True
 
     def run(self, model, a, ctx):
+        """Create the space and move the surfaces, keeping their world position."""
         import openstudio
 
         sel = [s for s in model.getSurfaces() if ctx.in_selection(s) and not s.space().empty()]
@@ -426,11 +475,14 @@ class MoveSurfacesToNewSpace(UserScript):
 
 @register
 class IntersectSpaceGeometry(UserScript):
+    """Intersect and match the surfaces of all spaces."""
+
     category = CATEGORY
     name = "Intersect Space Geometry"
     description = "Intersect and match the surfaces of all spaces whose bounding boxes overlap."
 
     def run(self, model, a, ctx):
+        """Process every pair of spaces with overlapping bounding boxes."""
         spaces = list(model.getSpaces())
         start = len(model.getSurfaces())
         ctx.info(f"The building started with {start} base surfaces.")

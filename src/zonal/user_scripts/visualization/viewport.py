@@ -1,4 +1,4 @@
-"""Visualization: ports of reference/user_scripts/Visualization/*.rb.
+"""Visualization: ports of the SketchUp plug-in's `Visualization/*.rb`.
 
 The SketchUp originals toggled entity visibility. Here a script only decides which OpenStudio spaces to show or
 hide (`ctx.show_spaces`, `ctx.hide_spaces`) or which view layers to make (`ctx.view_layers`); the Blender panel applies
@@ -14,6 +14,8 @@ CATEGORY = "Visualization"
 
 
 class _Viz(UserScript):
+    """Base of the scripts that only change what is visible in the viewport."""
+
     category = CATEGORY
     viewport = True
     modifies_model = False
@@ -26,6 +28,7 @@ def is_manifold(space, tol: float = 1e-4) -> bool:
         return False
 
     def key(v):
+        """Vertex position snapped to the tolerance grid."""
         return (round(v.x() / tol), round(v.y() / tol), round(v.z() / tol))
 
     edges: dict = {}
@@ -40,11 +43,14 @@ def is_manifold(space, tol: float = 1e-4) -> bool:
 
 @register
 class FindSpacesBySpaceType(_Viz):
+    """Show only the spaces of one space type."""
+
     name = "Find Spaces By Space Type"
     description = "Show only the spaces of one space type."
     model_dependent = True
 
     def arguments(self, model):
+        """The space type, chosen from the model."""
         names = sorted(t.nameString() for t in model.getSpaceTypes()) if model else []
         return [
             ArgDef(
@@ -57,6 +63,7 @@ class FindSpacesBySpaceType(_Viz):
         ]
 
     def run(self, model, a, ctx):
+        """Mark matching spaces as shown, the others as hidden."""
         if not a["space_type_name"]:
             ctx.error("The model has no space types.")
             return False
@@ -70,11 +77,14 @@ class FindSpacesBySpaceType(_Viz):
 
 @register
 class FindSpacesByThermalZone(_Viz):
+    """Show only the spaces of one thermal zone."""
+
     name = "Find Spaces By Thermal Zone"
     description = "Show only the spaces of one thermal zone."
     model_dependent = True
 
     def arguments(self, model):
+        """The thermal zone, chosen from the model."""
         names = sorted(z.nameString() for z in model.getThermalZones()) if model else []
         return [
             ArgDef(
@@ -87,6 +97,7 @@ class FindSpacesByThermalZone(_Viz):
         ]
 
     def run(self, model, a, ctx):
+        """Mark the zone's spaces as shown and spaces of other zones as hidden."""
         if not a["thermal_zone_name"]:
             ctx.error("The model has no thermal zones.")
             return False
@@ -101,10 +112,13 @@ class FindSpacesByThermalZone(_Viz):
 
 @register
 class HideSpacesInBuildingArea(_Viz):
+    """Hide the spaces that count towards the total floor area."""
+
     name = "Hide Spaces Included In Building Area"
     description = "Hide the spaces that are part of the total floor area, show the others."
 
     def run(self, model, a, ctx):
+        """Sort the spaces by their floor area flag."""
         for sp in model.getSpaces():
             (ctx.hide_spaces if sp.partofTotalFloorArea() else ctx.show_spaces).add(sp.nameString())
         ctx.info(f"{len(ctx.hide_spaces)} spaces hidden, {len(ctx.show_spaces)} shown.")
@@ -113,10 +127,13 @@ class HideSpacesInBuildingArea(_Viz):
 
 @register
 class HideManifoldSolidSpaces(_Viz):
+    """Hide closed spaces to reveal those with open geometry."""
+
     name = "Hide Manifold Solid Spaces"
     description = "Hide the spaces that are closed solids, leaving the ones with gaps or open geometry visible."
 
     def run(self, model, a, ctx):
+        """Test every space for being a closed solid."""
         spaces = list(model.getSpaces())
         for i, sp in enumerate(spaces):
             (ctx.hide_spaces if is_manifold(sp) else ctx.show_spaces).add(sp.nameString())
@@ -127,6 +144,8 @@ class HideManifoldSolidSpaces(_Viz):
 
 @register
 class StoryViewLayers(_Viz):
+    """Create a view layer per building story."""
+
     name = "Make View Layer For Each Building Story Floorplan"
     description = (
         "Create a view layer 'OS - <story>' per building story (plus 'OS - All Stories' and "
@@ -134,6 +153,7 @@ class StoryViewLayers(_Viz):
     )
 
     def run(self, model, a, ctx):
+        """Collect the space sets of the view layers."""
         spaces = list(model.getSpaces())
         if not spaces:
             ctx.not_applicable("The model has no spaces.")
@@ -142,6 +162,7 @@ class StoryViewLayers(_Viz):
         ctx.view_layers["OS - All Stories"] = {sp.nameString() for sp in spaces}
 
         def z(story):
+            """Sort key by nominal height, stories without one last."""
             v = _opt(story.nominalZCoordinate())
             return (v is None, v or 0.0)
 

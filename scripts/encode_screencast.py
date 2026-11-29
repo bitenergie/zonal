@@ -23,6 +23,7 @@ BG = (29, 29, 29)
 
 
 def font(size):
+    """The first available bold font of that size."""
     for f in ("/usr/share/fonts/truetype/lato/Lato-Semibold.ttf", "C:/Windows/Fonts/segoeuib.ttf", "DejaVuSans-Bold.ttf"):
         try:
             return ImageFont.truetype(f, size)
@@ -35,6 +36,7 @@ FONT = font(40)
 
 
 def compose(img, caption):
+    """Fit a screenshot onto the video canvas and draw the caption."""
     img = img.convert("RGB")
     scale = W / img.width
     img = img.resize((W, round(img.height * scale)), Image.LANCZOS)
@@ -51,6 +53,7 @@ def compose(img, caption):
 
 
 def main():
+    """Encode the recorded frames to `walkthrough.mp4` and save the stills."""
     man = json.loads((SRC / "manifest.json").read_text())
     OUT.mkdir(parents=True, exist_ok=True)
     tmp = Path(tempfile.mkdtemp(prefix="zonal_enc_"))

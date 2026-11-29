@@ -19,20 +19,24 @@ def _opt(o):
 
 
 def _name(o) -> str:
+    """Name of a model object or optional, "" if empty."""
     o = _opt(o)
     return o.nameString() if o is not None else ""
 
 
 def _poly(tr, vertices) -> list[list[float]]:
+    """Vertices as coordinate lists, transformed by `tr` when given."""
     return [[p.x(), p.y(), p.z()] for p in (tr * vertices if tr is not None else vertices)]
 
 
 def _put(props: dict, key: str, value):
+    """Set `props[key]` unless the value is empty."""
     if value not in ("", None):
         props[key] = value
 
 
 def _construction_name(obj) -> str:
+    """Name of the object's construction, "" if it has none or cannot have one."""
     try:
         return _name(obj.construction())
     except Exception:
@@ -40,6 +44,7 @@ def _construction_name(obj) -> str:
 
 
 def space_props(sp) -> dict:
+    """The space level custom properties (space, zone, air loops, space type, story, unit, construction set)."""
     props: dict = {"spaceName": sp.nameString()}
     _put(props, "thermalZoneName", _name(sp.thermalZone()))
     zone = _opt(sp.thermalZone())
@@ -84,6 +89,11 @@ def shading_control_def(c) -> dict:
 
 
 def read_osm(path) -> dict:
+    """Load an .osm file (upgrading older versions) and return the `read_model` dictionary.
+
+    Raises:
+        RuntimeError: The file is not a loadable OpenStudio model.
+    """
     import openstudio
 
     loaded = openstudio.osversion.VersionTranslator().loadModel(openstudio.path(str(path)))
@@ -152,6 +162,11 @@ def idf_to_osm_file(idf_path, osm_path) -> list[str]:
 
 
 def read_model(model) -> dict:
+    """Convert a model into plain data for the Blender mesh builder.
+    Returns:
+        A dict with `objects` (one entry per surface, sub surface, shading surface and partition: name, kind, space,
+            world polygon, custom properties), `northAxis`, `shadingControls` and `warnings`.
+    """
     out: dict = {"northAxis": model.getBuilding().northAxis(), "warnings": [], "objects": [], "shadingControls": {}}
     objects = out["objects"]
 

@@ -97,15 +97,18 @@ S = {"T": 0.0, "i": 0, "az": -40.0, "manifest": [], "target": (Vector((0, 0, 0))
 
 
 def log(msg):
+    """Write the current status to `status.txt`."""
     (OUT / "status.txt").write_text(msg)
 
 
 def redraw():
+    """Tag every area for redraw."""
     for a in screen.areas:
         a.tag_redraw()
 
 
 def ov(area=None, region_type="WINDOW"):
+    """Context override for a region of an area (default: the 3D viewport window)."""
     area = area or area3d
     region = next(r for r in area.regions if r.type == region_type)
     return bpy.context.temp_override(window=win, screen=screen, area=area, region=region)
@@ -115,6 +118,7 @@ DEMO = []  # registered clones (own bl_idname => fresh, expanded panel state)
 
 
 def demo_clone(cls):
+    """A copy of a panel class under a new id, so it starts with a fresh collapsed state."""
     attrs = {"bl_idname": getattr(cls, "bl_idname", cls.__name__) + "_demo", "bl_options": set()}
     if getattr(cls, "bl_parent_id", ""):
         attrs["bl_parent_id"] = cls.bl_parent_id + "_demo"
@@ -122,6 +126,7 @@ def demo_clone(cls):
 
 
 def _unreg_demo():
+    """Unregister all panel clones."""
     while DEMO:
         try:
             bpy.utils.unregister_class(DEMO.pop())
@@ -147,6 +152,7 @@ def set_panels(keys, extra=()):
 
 
 def restore_panels():
+    """Remove the clones and register the original panels again, in their original order."""
     _unreg_demo()
     for c in reversed(ORIGINAL):
         try:
@@ -165,11 +171,13 @@ def restore_panels():
 
 
 def shot(path):
+    """Save a screenshot of the window."""
     with bpy.context.temp_override(window=win, screen=screen):
         bpy.ops.screen.screenshot(filepath=str(path))
 
 
 def orbit():
+    """Advance the camera one frame towards its target while orbiting."""
     loc, dist, elev = S["target"]
     S["az"] += S["orbit"] / FPS
     r3d.view_location = r3d.view_location.lerp(loc, 0.12)
@@ -178,6 +186,7 @@ def orbit():
 
 
 def frame(caption):
+    """Render one video frame with a caption and record it in the manifest."""
     orbit()
     redraw()
     yield 0.14
@@ -189,6 +198,7 @@ def frame(caption):
 
 
 def run(seconds, caption, fn=None):
+    """Record frames for a duration, calling `fn` with the progress 0..1 before each."""
     n = max(2, int(seconds * FPS))
     for i in range(n):
         if fn:
@@ -197,15 +207,18 @@ def run(seconds, caption, fn=None):
 
 
 def still(name):
+    """Save a still screenshot."""
     yield 0.2
     shot(STILLS / f"{name}.png")
 
 
 def ease(t):
+    """Smoothstep easing of t in 0..1."""
     return t * t * (3 - 2 * t)
 
 
 def select_objs(objs, active=None):
+    """Select exactly these objects and set the active one."""
     for o in scene.objects:
         o.select_set(False)
     for o in objs:
@@ -215,6 +228,7 @@ def select_objs(objs, active=None):
 
 
 def make_collection(name, parent=None):
+    """Create a collection and make it the active one."""
     col = bpy.data.collections.new(name)
     (parent or scene.collection).children.link(col)
     lc = next(lc for lc in bpy.context.view_layer.layer_collection.children if lc.collection is col)
@@ -235,6 +249,7 @@ def add_box(name, dims, base_xy):
 
 
 def surfaces(prefix=None):
+    """Mesh objects with a surface type, optionally filtered by name prefix."""
     return [
         o for o in scene.objects
         if o.type == "MESH" and o.get("surfaceType") and (prefix is None or o.name.startswith(prefix))
@@ -242,6 +257,7 @@ def surfaces(prefix=None):
 
 
 def set_outdoor_bc(objs):
+    """Set floors to Ground and all other surfaces to Outdoors."""
     for o in objs:
         t = o.get("surfaceType")
         try:
@@ -252,6 +268,7 @@ def set_outdoor_bc(objs):
 
 
 def render_mode(mode):
+    """Switch the Zonal render mode and the viewport colouring."""
     with ov():
         bpy.ops.view3d.zonal_render_mode(mode="OFF")
         if mode != "OFF":
@@ -260,6 +277,7 @@ def render_mode(mode):
 
 
 def mode_id(*needles):
+    """Identifier of the first render mode containing one of the strings."""
     items = [i.identifier for i in bpy.ops.view3d.zonal_render_mode.get_rna_type().properties["mode"].enum_items]
     for n in needles:
         for i in items:
@@ -270,6 +288,7 @@ def mode_id(*needles):
 
 # ------------------------------------------------------------------------------------------------
 def reset():
+    """Empty the scene and put the viewport into the recording state."""
     for ob in list(bpy.data.objects):
         bpy.data.objects.remove(ob)
     for col in list(bpy.data.collections):
@@ -300,6 +319,7 @@ def reset():
 
 
 def walkthrough():
+    """Generator performing and recording the whole walkthrough; yields the delay until the next step."""
     reset()
     S["target"] = (Vector((2.5, 0.5, 1.2)), 16.0, 62.0)
     r3d.view_perspective = "PERSP"
@@ -330,6 +350,7 @@ def walkthrough():
     box = add_box("Office", (5, 4, 3), (0, 0))
     
     def grow(t):
+        """Animation step: scale the box up."""
         k = max(0.02, ease(t))
         box.scale = (k, k, k)
 
@@ -352,6 +373,7 @@ def walkthrough():
         normals.append(n)
 
     def explode(t):
+        """Animation step: move the faces apart along their normals and back."""
         k = math.sin(math.pi * t) ** 2 * 1.4
         for (o, home), n in zip(homes, normals):
             o.location = home + n * k
@@ -381,6 +403,7 @@ def walkthrough():
     select_objs([win_ob])
 
     def slide(t):
+        """Animation step: slide the window into place."""
         win_ob.location.y = -0.8 * (1 - ease(t))
 
     win_ob.location.y = -0.8
@@ -396,6 +419,7 @@ def walkthrough():
 
     # 6 properties: thermal zone + space
     def cen_y(o):
+        """Mean world y coordinate of an object's vertices."""
         return sum((o.matrix_world @ v.co).y for v in o.data.vertices) / len(o.data.vertices)
 
     south = min((o for o in surfaces("Office") if o.get("surfaceType") == "Wall"), key=cen_y)
@@ -442,6 +466,7 @@ def walkthrough():
     cor_faces = [(o, o.location.copy()) for o in surfaces("Corridor")]
 
     def slide_apart(t):  # pull the corridor away so the matched (Surface) wall is visible from both sides
+        """Animation step: move the corridor away and back."""
         k = math.sin(math.pi * t) ** 2 * 2.6
         for o, home in cor_faces:
             o.location = home + Vector((0, k, 0))
@@ -484,6 +509,7 @@ def walkthrough():
 
 if not NO_RUN:
     def step_fn(gen=walkthrough()):
+        """Timer callback driving the walkthrough; restores the UI when it ends or fails."""
         try:
             return next(gen)
         except StopIteration:

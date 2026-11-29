@@ -15,22 +15,27 @@ Vec = tuple[float, float, float]
 
 
 def sub(a, b):
+    """Vector difference `a - b`."""
     return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
 
 
 def dot(a, b):
+    """Dot product of two 3D vectors."""
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
 
 def cross(a, b):
+    """Cross product `a x b`."""
     return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
 
 
 def norm(a):
+    """Euclidean length of a vector."""
     return math.sqrt(dot(a, a))
 
 
 def unit(a):
+    """The vector scaled to length 1 (a zero vector stays zero)."""
     n = norm(a)
     return (a[0] / n, a[1] / n, a[2] / n) if n > 0 else (0.0, 0.0, 0.0)
 
@@ -47,10 +52,12 @@ def polygon_normal(pts) -> Vec:
 
 
 def polygon_normal_unit(pts) -> Vec:
+    """Unit normal of a polygon (counter-clockwise seen from the side the normal points to)."""
     return unit(polygon_normal(pts))
 
 
 def polygon_area(pts) -> float:
+    """Area of a planar polygon in 3D."""
     return 0.5 * norm(polygon_normal(pts))
 
 
@@ -72,6 +79,10 @@ def weld(points, tol=1e-4):
 
 
 def _weld_kdtree(points, tol, kdtree):
+    """Weld points closer than `tol` using a `mathutils` KD tree.
+    Returns:
+        The unique points and, for every input point, the index of its unique point.
+    """
     n = len(points)
     kd = kdtree.KDTree(n)
     for i, p in enumerate(points):
@@ -97,6 +108,10 @@ def _weld_kdtree(points, tol, kdtree):
 
 
 def _weld_grid(points, tol):
+    """Pure-Python fallback of `_weld_kdtree` using a hash grid with cell size `tol`.
+    Returns:
+        The unique points and, for every input point, the index of its unique point.
+    """
     grid: dict = {}
     uniq: list = []
     remap = []
@@ -155,6 +170,7 @@ def cluster_coplanar(points, tris, ntol=1e-3, dtol=1e-3):
     parent = list(range(len(tris)))
 
     def find(x):
+        """Union-find root of triangle `x`, halving the path on the way."""
         while parent[x] != x:
             parent[x] = parent[parent[x]]
             x = parent[x]
@@ -337,6 +353,7 @@ def fill_notches(outer, subs, tol=1e-4):
         k += len(poly)
 
     def edges(loop):
+        """The directed edges of a vertex loop."""
         return {(loop[i], loop[(i + 1) % len(loop)]) for i in range(len(loop))}
 
     merged = edges(polys[0])

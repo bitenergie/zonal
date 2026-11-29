@@ -26,6 +26,7 @@ if SPACE_OF is None:
 
 
 def run_script(category, name, **values):
+    """Run a Zonal user script on the scene with the given variable values."""
     st = scene.zonal_scripts
     st.category, st.script = category, name
     for a in st.args:
@@ -36,10 +37,12 @@ def run_script(category, name, **values):
 
 
 def meshes(stype):
+    """Mesh objects of a surface type."""
     return [o for o in scene.objects if o.type == "MESH" and o.get("surfaceType") == stype]
 
 
 def add_block(name, loc, dims):
+    """Add a box and turn it into site shading surfaces."""
     bpy.ops.mesh.primitive_cube_add(size=1, location=loc)
     b = bpy.context.object
     b.name = name
@@ -51,6 +54,7 @@ def add_block(name, loc, dims):
 
 
 def build(shape, params, wwr, overhang, blocks):
+    """Build a demo building: floor plan, matching, windows, overhangs, zones and neighbour blocks."""
     for ob in list(bpy.data.objects):
         bpy.data.objects.remove(ob)
     for col in list(bpy.data.collections):
@@ -72,6 +76,7 @@ def build(shape, params, wwr, overhang, blocks):
 
 
 def clean(on):
+    """Hide (True) or restore (False) the viewport UI for a clean render."""
     space.show_region_ui = not on
     space.show_region_header = not on
     space.show_region_tool_header = not on
@@ -89,6 +94,7 @@ def clean(on):
 
 
 def frame_view(az, elev, zoom=1.0):
+    """Orbit the view to the angle and frame the whole model."""
     r3d.view_perspective = "PERSP"
     r3d.view_rotation = Euler((math.radians(elev), 0, math.radians(az)), "XYZ").to_quaternion()
     pts = [o.matrix_world @ Vector(c) for o in scene.objects if o.type == "MESH" for c in o.bound_box]
@@ -118,10 +124,12 @@ BUILDINGS = [
 
 
 def set_boundary_all():
+    """Give every mesh its default outdoor or ground boundary condition."""
     set_outdoor_bc([o for o in scene.objects if o.type == "MESH"])
 
 
 def showcase():
+    """Generator building and capturing every showcase building."""
     bpy.context.preferences.system.use_region_overlap = False
     for key, shape, params, wwr, over, blocks, mode, (az, elev, zoom) in BUILDINGS:
         log(f"building {key}")
@@ -143,6 +151,7 @@ def showcase():
 
 
 def showcase_step(gen=showcase()):
+    """Timer callback driving the showcase generator."""
     try:
         return next(gen)
     except StopIteration:

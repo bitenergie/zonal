@@ -52,10 +52,20 @@ SHORT_BUILDING = {
 
 @lru_cache(maxsize=1)
 def standards() -> dict:
+    """The DOE reference building data from the bundled JSON (loaded once)."""
     return json.loads(STANDARDS_JSON.read_text(encoding="utf-8"))
 
 
 def make_name(template, clim, building_type, spc_type, climate_first: bool) -> str:
+    """Name of a generated space type or construction set.
+
+    Args:
+        template: Standard, e.g. "189.1-2009".
+        clim: Climate zone set.
+        building_type: Building type.
+        spc_type: Space type.
+        climate_first: Put the climate zone before the building type (construction sets).
+    """
     clim = clim.replace("ClimateZone ", "CZ")
     if clim == "CZ1-8":
         clim = ""
@@ -69,6 +79,7 @@ def make_name(template, clim, building_type, spc_type, climate_first: bool) -> s
 
 
 def climate_zone_in_set(climate_zone, climate_zone_set) -> bool:
+    """Whether the climate zone belongs to the climate zone set."""
     data = standards()["climate_zone_sets"].get(climate_zone_set)
     return bool(data and climate_zone in data.get("climate_zones", ()))
 
@@ -85,10 +96,12 @@ def find_climate_zone_set(table: dict, template, clim, building_type, spc_type):
 
 
 def _conv(os, value, src, dst) -> float:
+    """Convert a value between two OpenStudio units."""
     return os.convert(float(value), src, dst).get()
 
 
 def _nonzero(v) -> bool:
+    """Whether the value is set and not zero."""
     return v is not None and v != 0
 
 
@@ -96,12 +109,16 @@ def _nonzero(v) -> bool:
 
 
 class SpaceTypeGenerator:
+    """Creates space types with their loads and schedules from the standards data."""
+
     def __init__(self, os, model):
+        """Generate into `model` using the openstudio module `os`."""
         self.os, self.model = os, model
         self._library = None
 
     @property
     def library(self):
+        """The bundled master schedule library, loaded on first use."""
         if self._library is None:
             loaded = self.os.osversion.VersionTranslator().loadModel(self.os.path(str(MASTER_SCHEDULES)))
             if loaded.empty():
@@ -110,6 +127,11 @@ class SpaceTypeGenerator:
         return self._library
 
     def schedule(self, name):
+        """The schedule of that name, cloned from the library if the model lacks it.
+
+        Raises:
+            RuntimeError: The library has no such schedule.
+        """
         existing = self.model.getScheduleRulesetByName(name)
         if existing.is_initialized():
             return existing.get()
@@ -119,6 +141,7 @@ class SpaceTypeGenerator:
         return src.get().clone(self.model).to_ScheduleRuleset().get()
 
     def generate(self, template, clim, building_type, spc_type):
+        """Create the space type for one standard, climate zone set, building type and space type."""
         osm, model = self.os.model, self.model
         d = standards()["space_types"][template][clim][building_type][spc_type]
         name = make_name(template, clim, building_type, spc_type, climate_first=False)
@@ -137,6 +160,7 @@ class SpaceTypeGenerator:
         st.setDefaultScheduleSet(sset)
 
         def sched(key, setter):
+            """Assign the schedule named under `key`, if the data has one."""
             if d.get(key) is not None:
                 getattr(sset, setter)(self.schedule(d[key]))
 
@@ -232,10 +256,18 @@ class SpaceTypeGenerator:
 
 
 class ConstructionSetGenerator:
+    """Creates construction sets with constructions and materials from the standards data."""
+
     def __init__(self, os, model):
+        """Generate into `model` using the openstudio module `os`."""
         self.os, self.model = os, model
 
     def material(self, name):
+        """The material of that name, created from the standards data (IP units) if missing.
+
+        Raises:
+            RuntimeError: The data has no such material.
+        """
         osm, os = self.os.model, self.os
         for m in self.model.getMaterials():
             if m.nameString() == name:
@@ -246,6 +278,7 @@ class ConstructionSetGenerator:
         kind, model = data["material_type"], self.model
 
         def f(k):  # the data file misspells "reflectance" in some back side keys
+            """The material property `k` as float."""
             return float(data[k] if k in data else data[k.replace("reflectance", "relectance")])
 
         if kind == "StandardOpaqueMaterial":
@@ -306,6 +339,11 @@ class ConstructionSetGenerator:
         return m
 
     def construction(self, name):
+        """The construction of that name, created with its layers if missing.
+
+        Raises:
+            RuntimeError: The data has no such construction.
+        """
         for c in self.model.getConstructions():
             if c.nameString() == name:
                 return c
@@ -324,12 +362,14 @@ class ConstructionSetGenerator:
         return c
 
     def generate(self, template, clim, building_type, spc_type):
+        """Create the default construction set for one standard, climate zone set, building type and space type."""
         osm, model = self.os.model, self.model
         data = standards()["construction_sets"][template][clim][building_type][spc_type]
         cs = osm.DefaultConstructionSet(model)
         cs.setName(make_name(template, clim, building_type, spc_type, climate_first=True))
 
         def fill(group, mapping):
+            """Assign the constructions named in the data to a default construction group."""
             for key, setter in mapping.items():
                 if data.get(key):
                     getattr(group, setter)(self.construction(data[key]))
@@ -386,6 +426,8 @@ class ConstructionSetGenerator:
 
 @register
 class SpaceTypeAndConstructionSetWizard(UserScript):
+    """Create DOE reference space types and construction sets."""
+
     category = "On Demand Template Generators"
     name = "Space Type and Construction Set Wizard"
     description = (
@@ -398,6 +440,7 @@ class SpaceTypeAndConstructionSetWizard(UserScript):
     edits_geometry = False
 
     def arguments(self, model):
+        """Choices for building type, template and climate zone, and what to create."""
         s = standards()
         building_types, templates = set(), []
         for table in ("space_types", "construction_sets"):
@@ -418,6 +461,7 @@ class SpaceTypeAndConstructionSetWizard(UserScript):
         ]
 
     def run(self, model, a, ctx):
+        """Generate the requested objects and optionally make them the building defaults."""
         import openstudio
 
         s = standards()

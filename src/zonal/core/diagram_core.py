@@ -12,6 +12,7 @@ HORIZONTAL_TOL = 1e-3  # |nz| of a face normal must exceed 1 - this to count as 
 
 
 def is_horizontal(poly) -> bool:
+    """Whether the polygon lies in a horizontal plane (within `HORIZONTAL_TOL`)."""
     return abs(unit(polygon_normal(poly))[2]) > 1.0 - HORIZONTAL_TOL
 
 

@@ -51,10 +51,12 @@ def space_names(scene) -> list[str]:
 
 
 def store_items(scene, tname: str):
+    """The Inspector store items of a type."""
     return [i for i in scene.zonal_model if i.type == tname]
 
 
 def get_item(scene, tname: str, name: str):
+    """The store item of that type and name, None if there is none."""
     return next((i for i in scene.zonal_model if i.type == tname and i.name == name), None)
 
 
@@ -140,6 +142,7 @@ def populate_from_template(scene, item) -> bool:
 
 
 def ensure_item(scene, tname: str, name: str):
+    """The store item of that type and name, created and filled from the template if missing."""
     item = get_item(scene, tname, name)
     if item is None and name:
         item = scene.zonal_model.add()
@@ -149,6 +152,7 @@ def ensure_item(scene, tname: str, name: str):
 
 
 def mesh_objects_of(scene, tname: str):
+    """Mesh objects belonging to an object backed type, sorted by name."""
     cls = S.TYPES[tname].surface_class
     out = []
     for ob in scene.objects:
@@ -163,6 +167,7 @@ def mesh_objects_of(scene, tname: str):
 
 
 def object_names(scene, tname: str) -> list[str]:
+    """Names of the objects of an Inspector type."""
     t = S.TYPES.get(tname)
     if t is None:
         return []
@@ -214,7 +219,9 @@ def export_json(scene) -> str:
 
 
 def _ref_search(category: str):
+    """Search callback for a reference field."""
     def search(self, context, edit_text):
+        """Suggest the names of the category."""
         return ref_names(context.scene, category)
 
     return search
@@ -226,6 +233,7 @@ def epw_data(item) -> dict | None:
 
 
 def _differs(item, key: str, file_value) -> bool:
+    """Whether a stored value differs from the value read from a file, allowing for float precision."""
     v = getattr(item, key)
     if isinstance(file_value, float):  # Blender floats are single precision
         return abs(v - file_value) > 1e-5 * max(1.0, abs(file_value))
@@ -244,6 +252,7 @@ def apply_epw(item, only: str = "") -> bool:
 
 
 def _on_epw(self, context):
+    """Update callback: read the location data of the chosen weather file."""
     apply_epw(self)
 
 
@@ -351,6 +360,7 @@ _type_items_state: dict[str, Any] = {"time": 0.0, "scene": None, "n": -1, "items
 
 
 def _type_items(self, context):
+    """Type dropdown entries with object counts, cached for a short time."""
     sc = context.scene
     st = _type_items_state
     now = time.monotonic()
@@ -371,10 +381,12 @@ def _type_items(self, context):
 
 
 def _object_search(self, context, edit_text):
+    """Suggest the objects of the chosen type."""
     return object_names(context.scene, self.type)
 
 
 def _select_object(context, name: str):
+    """Make the named object active and the only selected one."""
     ob = bpy.data.objects.get(name)
     if ob is None or ob.name not in context.view_layer.objects:
         return
@@ -470,6 +482,7 @@ def sync_from_object(scene, ob) -> None:
 
 @persistent
 def _on_depsgraph(scene, depsgraph=None):
+    """Follow the active object in the Inspector and rebuild the tree when the object count changes."""
     global _last_active
     try:
         ob = bpy.context.view_layer.objects.active
@@ -485,6 +498,7 @@ def _on_depsgraph(scene, depsgraph=None):
 
 
 def _on_object(self, context):
+    """Update callback: create the store item or select the object that was picked."""
     t = S.TYPES.get(self.type)
     if _syncing or t is None or not self.object:
         return
@@ -495,6 +509,7 @@ def _on_object(self, context):
 
 
 def _on_type(self, context):
+    """Update callback: select the first object of the new type."""
     if _syncing:
         return
     names = object_names(context.scene, self.type)
@@ -503,6 +518,7 @@ def _on_type(self, context):
 
 
 def _get_name(self):
+    """The name shown is that of the picked object."""
     return self.object
 
 
@@ -565,6 +581,7 @@ class ZonalTreeRow(bpy.types.PropertyGroup):
 
 
 def _surface_kinds() -> dict[str, str]:
+    """Search class -> object backed Inspector type."""
     return {d.surface_class: n for n, d in S.TYPES.items() if d.backing == "object"}
 
 
@@ -615,7 +632,10 @@ def _tree_picked(self, context):
 
 
 class ZONAL_UL_inspector_tree(bpy.types.UIList):
+    """Building / Story / Space / Surface hierarchy."""
+
     def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
+        """Draw an indented row with its expand toggle."""
         row = layout.row(align=True)
         for _ in range(item.depth):
             row.label(text="", icon="BLANK1")
@@ -626,6 +646,7 @@ class ZONAL_UL_inspector_tree(bpy.types.UIList):
         row.label(text=item.label)
 
     def filter_items(self, context, data, propname):
+        """Hide the rows below collapsed ones."""
         from ..core import inspector_tree as T
 
         rows = getattr(data, propname)
@@ -636,16 +657,21 @@ class ZONAL_UL_inspector_tree(bpy.types.UIList):
 
 
 class SCENE_OT_zonal_tree_refresh(bpy.types.Operator):
+    """Rebuild the hierarchy list."""
+
     bl_idname = "scene.zonal_tree_refresh"
     bl_label = "Refresh Hierarchy"
     bl_description = "Rebuild the Building / Story / Space / Surface list from the scene"
 
     def execute(self, context):
+        """Rebuild the tree."""
         build_tree(context.scene)
         return {"FINISHED"}
 
 
 class SCENE_OT_zonal_migrate_spaces(bpy.types.Operator):
+    """Move per-surface space values to the spaces."""
+
     bl_idname = "scene.zonal_migrate_spaces"
     bl_label = "Move Values to Spaces"
     bl_description = (
@@ -655,6 +681,7 @@ class SCENE_OT_zonal_migrate_spaces(bpy.types.Operator):
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
+        """Move the values into the Inspector store, reporting conflicting ones."""
         from .props import assign_space
         from .surface_ops import space_collection
 
@@ -717,6 +744,8 @@ class SCENE_OT_zonal_migrate_spaces(bpy.types.Operator):
 
 
 class ZonalInspectorSettings(bpy.types.PropertyGroup):
+    """Selection state of the OpenStudio Inspector."""
+
     tree: CollectionProperty(type=ZonalTreeRow)
     tree_index: IntProperty(default=-1, update=_tree_picked, options={"HIDDEN", "SKIP_SAVE"})
     tree_n: IntProperty(default=-1, options={"HIDDEN"})  # object count at the last rebuild
@@ -730,6 +759,8 @@ class ZonalInspectorSettings(bpy.types.PropertyGroup):
 
 
 class SCENE_OT_zonal_model_add(bpy.types.Operator):
+    """Create a new object of the selected type."""
+
     bl_idname = "scene.zonal_model_add"
     bl_label = "New OpenStudio Object"
     bl_description = "Create a new object of the selected type"
@@ -739,16 +770,19 @@ class SCENE_OT_zonal_model_add(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
+        """Only for store backed types that can be created."""
         t = S.TYPES.get(context.scene.zonal_inspector.type)
         return t is not None and t.backing == "store" and t.name not in S.NOT_CREATABLE
 
     def invoke(self, context, event):
+        """Propose a free name and ask for confirmation."""
         tname = context.scene.zonal_inspector.type
         label = LIBRARY_CATEGORIES.get(S.TYPES[tname].category, (None, tname))[1]
         self.name = unique_name(label, ref_names(context.scene, S.TYPES[tname].category))
         return context.window_manager.invoke_props_dialog(self)
 
     def execute(self, context):
+        """Create the store item and its library name."""
         insp = context.scene.zonal_inspector
         tname = insp.type
         if not self.name or get_item(context.scene, tname, self.name) is not None:
@@ -762,10 +796,13 @@ class SCENE_OT_zonal_model_add(bpy.types.Operator):
 
 
 def _weather_item(scene):
+    """The store item of the weather file, created if missing."""
     return ensure_item(scene, "WeatherFile", S.SINGLETONS["WeatherFile"])
 
 
 class SCENE_OT_zonal_weather_browse(bpy.types.Operator):
+    """Pick an .epw weather file."""
+
     bl_idname = "scene.zonal_weather_browse"
     bl_label = "Choose Weather File"
     bl_description = "Pick an .epw file; its location data fills the fields below"
@@ -774,6 +811,7 @@ class SCENE_OT_zonal_weather_browse(bpy.types.Operator):
     filter_glob: StringProperty(default="*.epw", options={"HIDDEN"})
 
     def invoke(self, context, event):
+        """Open the file browser at the current file."""
         current = bpy.path.abspath(_weather_item(context.scene).epwPath)
         if current:
             self.filepath = current
@@ -781,6 +819,7 @@ class SCENE_OT_zonal_weather_browse(bpy.types.Operator):
         return {"RUNNING_MODAL"}
 
     def execute(self, context):
+        """Store the path and warn if the file cannot be read."""
         item = _weather_item(context.scene)
         item.epwPath = self.filepath  # the property's update callback reads the file
         if epw_data(item) is None:
@@ -789,6 +828,8 @@ class SCENE_OT_zonal_weather_browse(bpy.types.Operator):
 
 
 class SCENE_OT_zonal_weather_reload(bpy.types.Operator):
+    """Read the value from the .epw file again."""
+
     bl_idname = "scene.zonal_weather_reload"
     bl_label = "Reset to .epw Value"
     bl_description = "Read the value from the .epw file again (all fields when no field is given)"
@@ -797,6 +838,7 @@ class SCENE_OT_zonal_weather_reload(bpy.types.Operator):
     key: StringProperty(options={"HIDDEN"})
 
     def execute(self, context):
+        """Reapply one field, or all fields, from the .epw file."""
         if not apply_epw(_weather_item(context.scene), self.key):
             self.report({"WARNING"}, "No readable .epw file")
             return {"CANCELLED"}
@@ -804,6 +846,8 @@ class SCENE_OT_zonal_weather_reload(bpy.types.Operator):
 
 
 class SCENE_OT_zonal_model_remove(bpy.types.Operator):
+    """Remove the selected Inspector object."""
+
     bl_idname = "scene.zonal_model_remove"
     bl_label = "Remove OpenStudio Object"
     bl_description = "Remove the selected Inspector object (a Space or Building only loses its Inspector values)"
@@ -811,11 +855,13 @@ class SCENE_OT_zonal_model_remove(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
+        """Only for an existing store item."""
         insp = context.scene.zonal_inspector
         t = S.TYPES.get(insp.type)
         return t is not None and t.backing == "store" and get_item(context.scene, insp.type, insp.object) is not None
 
     def execute(self, context):
+        """Delete the item; types that cannot be created are reset to their defaults."""
         insp = context.scene.zonal_inspector
         for i, item in enumerate(context.scene.zonal_model):
             if item.type == insp.type and item.name == insp.object:
@@ -830,6 +876,8 @@ class SCENE_OT_zonal_model_remove(bpy.types.Operator):
 
 
 class SCENE_OT_zonal_schedule_duplicate(bpy.types.Operator):
+    """Copy the selected schedule into a new editable one."""
+
     bl_idname = "scene.zonal_schedule_duplicate"
     bl_label = "Duplicate and Edit"
     bl_description = (
@@ -842,6 +890,7 @@ class SCENE_OT_zonal_schedule_duplicate(bpy.types.Operator):
 
     @classmethod
     def poll(cls, context):
+        """Needs a constant or ruleset schedule."""
         insp = context.scene.zonal_inspector
         if insp.type != "ScheduleConstant" or not insp.object:
             return False
@@ -851,10 +900,12 @@ class SCENE_OT_zonal_schedule_duplicate(bpy.types.Operator):
         return get_item(context.scene, insp.type, insp.object) is not None
 
     def invoke(self, context, event):
+        """Propose a free name and ask for confirmation."""
         self.name = _free_schedule_name(context.scene, f"{context.scene.zonal_inspector.object} Copy")
         return context.window_manager.invoke_props_dialog(self)
 
     def execute(self, context):
+        """Read the source schedule from the template or the store and create the editable copy."""
         from ..core import inspector_import
         from ..core import schedule_rules as R
 
@@ -957,6 +1008,7 @@ def _draw_template_schedule(layout, item, info: dict):
 
 
 def _draw_store_fields(layout, scene, tdef: S.TypeDef, item):
+    """Draw the fields of a store backed object."""
     if tdef.name == "ScheduleConstant" and (info := template_schedule(scene, item.name)) is not None:
         _draw_template_schedule(layout, item, info)
         return
@@ -993,6 +1045,7 @@ def _draw_store_fields(layout, scene, tdef: S.TypeDef, item):
 
 
 def _draw_object_fields(layout, context, tname: str, ob):
+    """Draw the properties of an object backed type."""
     col = split_column(layout)
     for key, _label in S.OBJECT_FIELDS[tname]:
         if (
@@ -1008,6 +1061,8 @@ def _draw_object_fields(layout, context, tname: str, ob):
 
 
 class VIEW3D_PT_zonal_inspector(PanelIcon, bpy.types.Panel):
+    """View and edit OpenStudio objects."""
+
     zonal_icon = "panel_inspector"
     bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_label = "OpenStudio Inspector"
@@ -1015,6 +1070,7 @@ class VIEW3D_PT_zonal_inspector(PanelIcon, bpy.types.Panel):
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
+        """Draw either the hierarchy tree or the type and object selectors."""
         sc, lay = context.scene, self.layout
         insp = sc.zonal_inspector
         lay.use_property_split = False
@@ -1043,6 +1099,8 @@ class VIEW3D_PT_zonal_inspector(PanelIcon, bpy.types.Panel):
 
 
 class _InspectorSub:
+    """Shared settings of the Inspector sub panels."""
+
     bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_parent_id = "VIEW3D_PT_zonal_inspector"
 
@@ -1055,10 +1113,12 @@ class VIEW3D_PT_zonal_inspector_props(_InspectorSub, bpy.types.Panel):
 
     @classmethod
     def poll(cls, context):
+        """Only while an object is picked."""
         insp = context.scene.zonal_inspector
         return S.TYPES.get(insp.type) is not None and bool(insp.object)
 
     def draw(self, context):
+        """Draw the properties of the picked object."""
         sc, lay = context.scene, self.layout
         insp = sc.zonal_inspector
         tdef = S.TYPES[insp.type]
@@ -1106,6 +1166,7 @@ CLASSES = (
 
 
 def register():
+    """Register the classes, the scene properties and the depsgraph handler."""
     for c in CLASSES:
         bpy.utils.register_class(c)
     bpy.types.Scene.zonal_model = CollectionProperty(type=ZonalModelObject)
@@ -1115,6 +1176,7 @@ def register():
 
 
 def unregister():
+    """Undo `register`."""
     if _on_depsgraph in bpy.app.handlers.depsgraph_update_post:
         bpy.app.handlers.depsgraph_update_post.remove(_on_depsgraph)
     del bpy.types.Scene.zonal_inspector

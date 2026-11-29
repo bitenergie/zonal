@@ -26,6 +26,19 @@ EXTRA_DAYS = {
 
 @dataclass
 class Rule:
+    """One schedule rule: a value in an hour range on the dates matching a calendar pattern.
+
+    Attributes:
+        name: Rule name.
+        start: First hour of the range (0..24).
+        end: Last hour of the range (0..24).
+        value: Value inside the hour range.
+        outside: Value outside the range; None uses the schedule's default value.
+        weekdays: Seven flags, Monday to Sunday.
+        months: Twelve flags, January to December.
+        days: Thirty-one flags for the days of the month.
+    """
+
     name: str = "Rule"
     start: float = 0.0  # hour 0..24
     end: float = 24.0
@@ -95,6 +108,7 @@ def applications(rule: Rule, year: int = YEAR) -> list[dict]:
 
 
 def _valid(dates, year: int) -> list[tuple[int, int]]:
+    """The (month, day) pairs that exist in `year`, sorted and without duplicates."""
     return sorted({(m, d) for m, d in dates if 1 <= m <= 12 and 1 <= d <= calendar.monthrange(year, m)[1]})
 
 
@@ -119,6 +133,11 @@ def effective(rule: Rule, month: int, day: int, year: int = YEAR) -> bool:
 
 
 def _pattern_applications(rule: Rule, year: int) -> list[dict]:
+    """Express the weekday / month / day pattern of a rule as OpenStudio rule applications.
+    Returns:
+        Dicts with `weekdays`, `start`, `end` and `dates`: one date range per run of months when every day of the month
+            is on, otherwise one list of specific dates.
+    """
     if not (any(rule.weekdays) and any(rule.months) and any(rule.days)):
         return []
     if all(rule.days):  # month runs with a date range and weekday flags
@@ -139,11 +158,13 @@ def _pattern_applications(rule: Rule, year: int) -> list[dict]:
 
 
 def _flags(values, n: int) -> tuple:
+    """`values` as exactly `n` booleans, padded with True."""
     v = [bool(x) for x in (values or [])][:n]
     return tuple(v + [True] * (n - len(v)))
 
 
 def _points(data) -> tuple:
+    """Day profile data as a tuple of (until hour, value) floats."""
     return tuple((float(u), float(v)) for u, v in data)
 
 
@@ -169,6 +190,7 @@ def loads_days(text) -> dict:
 
 
 def dumps(rules: list[Rule]) -> str:
+    """Serialise rules to the compact JSON stored in the Inspector's rules field."""
     return json.dumps(
         [
             {

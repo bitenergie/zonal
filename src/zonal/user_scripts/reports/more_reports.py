@@ -9,6 +9,7 @@ CATEGORY = "Reports"
 
 
 def _xyz(vertices) -> str:
+    """All vertex coordinates as one comma separated string."""
     return ", ".join(f"{c}" for v in vertices for c in (v.x(), v.y(), v.z()))
 
 
@@ -34,6 +35,8 @@ def rpx_text(model, zone) -> str:
 
 @register
 class ExportRpx(UserScript):
+    """Write one thermal zone as an RPX file."""
+
     category = CATEGORY
     name = "Export RPX File"
     description = "Write the geometry of one thermal zone as an RPX file."
@@ -41,6 +44,7 @@ class ExportRpx(UserScript):
     model_dependent = True
 
     def arguments(self, model):
+        """The zone and the output file."""
         zones = sorted(z.nameString() for z in model.getThermalZones()) if model else []
         return [
             ArgDef(
@@ -54,6 +58,7 @@ class ExportRpx(UserScript):
         ]
 
     def run(self, model, a, ctx):
+        """Write the RPX text of the chosen zone."""
         zone = _opt(model.getThermalZoneByName(a["thermal_zone"])) if a["thermal_zone"] else None
         if zone is None:
             ctx.error(
@@ -72,11 +77,14 @@ class ExportRpx(UserScript):
 
 
 def _short(names, n=4) -> str:
+    """The first `n` names, followed by the number of remaining ones."""
     return ", ".join(names[:n]) + (f", ... (+{len(names) - n})" if len(names) > n else "")
 
 
 @register
 class OsmDiagnostic(UserScript):
+    """Find, and optionally remove, problematic objects."""
+
     category = CATEGORY
     name = "OSM Diagnostic Script"
     description = (
@@ -85,12 +93,14 @@ class OsmDiagnostic(UserScript):
     )
 
     def arguments(self, model):
+        """Whether to remove objects with errors or warnings."""
         return [
             ArgDef("remove_errors", "Remove Objects with Errors?", "bool", True),
             ArgDef("remove_warnings", "Remove Objects with Warnings?", "bool", False),
         ]
 
     def run(self, model, a, ctx):
+        """Check objects and geometry and report what was found."""
         import openstudio
 
         rm_err, rm_warn = a["remove_errors"], a["remove_warnings"]
@@ -102,6 +112,7 @@ class OsmDiagnostic(UserScript):
         )
 
         def report(level, title, items, remove):
+            """Report a group of findings and remove them if requested."""
             if not items:
                 return
             names = [i.nameString() for i in items]

@@ -42,6 +42,7 @@ _freq_items: list = []
 
 
 def _sql(s) -> SqlResults:
+    """The opened results of the chosen SQL file, cached until the path changes."""
     path = bpy.path.abspath(s.sql_path)
     if _cache["sql"] is None or _cache["path"] != path:
         from . import ui as blender_ui
@@ -55,16 +56,19 @@ NONE = "NONE"  # placeholder item: an empty identifier would be a separator, not
 
 
 def _enum_items(store: list, values: list[str]):
+    """Refill `store` with enum items for `values`; Blender needs the list to stay referenced."""
     store[:] = [(v, v, "") for v in values] or [(NONE, "(none)", "")]
     return store
 
 
 def _envs(self, context):
+    """Environment periods of the loaded file."""
     sql = _cache["sql"]
     return _enum_items(_env_items, sql.env_periods() if sql else [])
 
 
 def _freqs(self, context):
+    """Reporting frequencies of the chosen period."""
     sql = _cache["sql"]
     return _enum_items(_freq_items, sql.frequencies(self.env) if sql and self.env != NONE else [])
 
@@ -81,6 +85,7 @@ def _refill_variables(self, context=None):
 
 
 def _env_changed(self, context):
+    """Update callback: list the variables again."""
     _refill_variables(self, context)
 
 
@@ -114,6 +119,7 @@ def apply_heatmap_preset(ramp, key: str) -> None:
 
 
 def _preset_changed(self, context):
+    """Update callback: apply the colour preset to the heatmap ramp."""
     mat = bpy.data.materials.get(HEATMAP_MAT)
     node = mat.node_tree.nodes.get("Ramp") if mat and mat.node_tree else None
     if node is not None:
@@ -121,6 +127,8 @@ def _preset_changed(self, context):
 
 
 class ZonalResultsSettings(bpy.types.PropertyGroup):
+    """State and options of the Results panel."""
+
     preset: EnumProperty(
         name="Preset",
         items=[
@@ -208,10 +216,12 @@ def _fcurves(idb):
 
 
 def _find_fcurve(idb, path: str):
+    """The F-curve of a data path, None if there is none."""
     return next((fc for fc in _fcurves(idb) if fc.data_path == path), None)
 
 
 def _remove_fcurve(idb, path: str):
+    """Delete the F-curve of a data path if present."""
     fc = _find_fcurve(idb, path)
     if fc is None:
         return
@@ -242,6 +252,7 @@ def write_keys(idb, path: str, frames: list[float], values: list[float], interp:
 
 
 def heatmap_material(lo: float, hi: float):
+    """The shared heatmap material mapping the result property from `lo`..`hi` onto a colour ramp."""
     mat = bpy.data.materials.get(HEATMAP_MAT)
     if mat is None:
         mat = bpy.data.materials.new(HEATMAP_MAT)
@@ -278,6 +289,7 @@ def heatmap_material(lo: float, hi: float):
 
 
 def label_material():
+    """The shared white emission material of the value labels."""
     mat = bpy.data.materials.get(LABEL_MAT)
     if mat is None:
         mat = bpy.data.materials.new(LABEL_MAT)
@@ -340,14 +352,17 @@ def label_group():
 
 
 def _set_input(mod, ident: str, value) -> None:
+    """Set a Geometry Nodes modifier input."""
     getattr(mod.properties.inputs, ident).value = value
 
 
 def _input_path(mod, ident: str) -> str:
+    """Data path of a modifier input, for keyframing."""
     return f'modifiers["{mod.name}"].properties.inputs.{ident}.value'
 
 
 def _socket_ids(ng) -> dict[str, str]:
+    """Interface socket name -> identifier of a node group."""
     return {it.name: it.identifier for it in ng.interface.items_tree if it.item_type == "SOCKET"}
 
 
@@ -355,17 +370,20 @@ def _socket_ids(ng) -> dict[str, str]:
 
 
 def _space_of(ob) -> str:
+    """Space name of an object."""
     from .surface_ops import _space_of as space_of
 
     return space_of(ob)
 
 
 def _candidates(context, only_selected: bool):
+    """Mesh objects that can receive results (no loose geometry, no labels)."""
     src = context.selected_objects if only_selected else context.scene.objects
     return [o for o in src if o.type == "MESH" and not is_loose(o) and LABEL_PROP not in o]
 
 
 def _center(obs) -> Vector:
+    """Centre of the bounding box corners of the objects."""
     pts = [o.matrix_world @ Vector(c) for o in obs for c in o.bound_box]
     return sum(pts, Vector()) / len(pts) if pts else Vector()
 
@@ -454,6 +472,18 @@ def _face_pose(ob, offset: float, subs=(), margin: float = 0.0):
 
 
 def _add_label(context, s, name: str, where: Vector, frames, values, units: str, rotation=None):
+    """Create an animated value label object.
+
+    Args:
+        context: Blender context.
+        s: Results settings.
+        name: Name shown in the object name.
+        where: Label position.
+        frames: Keyframe numbers.
+        values: One value per frame.
+        units: Unit appended to the number.
+        rotation: Optional orientation quaternion; otherwise upright or flat as set.
+    """
     ng = label_group()
     ob = bpy.data.objects.new(f"Result {name}", bpy.data.meshes.new(f"Result {name}"))
     ob.data.vertices.add(1)  # one vertex so the modifier has geometry to replace
@@ -480,6 +510,8 @@ def _add_label(context, s, name: str, where: Vector, frames, values, units: str,
 
 
 class SCENE_OT_zonal_results_browse(bpy.types.Operator):
+    """Pick an EnergyPlus SQL file and load it."""
+
     bl_idname = "scene.zonal_results_browse"
     bl_label = "Choose SQL File"
     bl_description = "Pick an EnergyPlus eplusout.sql and load it"
@@ -488,6 +520,7 @@ class SCENE_OT_zonal_results_browse(bpy.types.Operator):
     filter_glob: StringProperty(default="*.sql", options={"HIDDEN"})
 
     def invoke(self, context, event):
+        """Open the file browser at the current file."""
         current = bpy.path.abspath(context.scene.zonal_results.sql_path)
         if current:
             self.filepath = current
@@ -495,16 +528,20 @@ class SCENE_OT_zonal_results_browse(bpy.types.Operator):
         return {"RUNNING_MODAL"}
 
     def execute(self, context):
+        """Store the path and load it."""
         context.scene.zonal_results.sql_path = self.filepath
         return bpy.ops.scene.zonal_results_load()
 
 
 class SCENE_OT_zonal_results_load(bpy.types.Operator):
+    """Open the SQL file and list its contents."""
+
     bl_idname = "scene.zonal_results_load"
     bl_label = "Load Results"
     bl_description = "Open the SQL file and list its periods, frequencies and variables"
 
     def execute(self, context):
+        """Fill the period, frequency and variable lists."""
         s = context.scene.zonal_results
         _cache["sql"] = None
         try:
@@ -524,6 +561,7 @@ class SCENE_OT_zonal_results_load(bpy.types.Operator):
 
 
 def _clear(context):
+    """Remove all result labels and keyframes and restore materials; returns the number of objects touched."""
     n = 0
     for ob in list(bpy.data.objects):
         if LABEL_PROP in ob:
@@ -548,23 +586,29 @@ def _clear(context):
 
 
 class SCENE_OT_zonal_results_clear(bpy.types.Operator):
+    """Remove results from the scene."""
+
     bl_idname = "scene.zonal_results_clear"
     bl_label = "Clear"
     bl_description = "Remove result keyframes and labels, restore the original materials"
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
+        """Clear and report."""
         self.report({"INFO"}, f"Cleared {_clear(context)} object(s)")
         return {"FINISHED"}
 
 
 class SCENE_OT_zonal_results_apply(bpy.types.Operator):
+    """Keyframe the selected variable onto the model."""
+
     bl_idname = "scene.zonal_results_apply"
     bl_label = "Apply Variable"
     bl_description = "Keyframe the selected variable onto the matching surfaces / zones"
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
+        """Match result keys to surfaces or zones, keyframe the values and add colours and labels."""
         s = context.scene.zonal_results
         if not s.variables:
             self.report({"WARNING"}, "Load an SQL file first")
@@ -600,6 +644,7 @@ class SCENE_OT_zonal_results_apply(bpy.types.Operator):
         stride = s.stride
 
         def sample(vals):
+            """Every `stride`-th value."""
             return vals[::stride]
 
         lo, hi = value_range(
@@ -646,7 +691,10 @@ class SCENE_OT_zonal_results_apply(bpy.types.Operator):
 
 
 class ZONAL_UL_results_vars(bpy.types.UIList):
+    """Variables of the loaded results."""
+
     def draw_item(self, context, layout, data, item, icon, active_data, active_prop, index):
+        """Draw the variable name and what its keys refer to."""
         row = layout.row(align=True)
         row.label(text=item.name)
         kind = key_kind(item.name)
@@ -661,15 +709,19 @@ class _ResultsSub:
 
     @classmethod
     def poll(cls, context):
+        """Only once variables are loaded."""
         return bool(context.scene.zonal_results.variables)
 
     def _begin(self, context):
+        """Set up the layout and return the settings."""
         self.layout.use_property_split = True
         self.layout.use_property_decorate = False
         return context.scene.zonal_results
 
 
 class VIEW3D_PT_zonal_results(PanelIcon, bpy.types.Panel):
+    """Load and show EnergyPlus results."""
+
     zonal_icon = "panel_results"
     bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_label = "Results"
@@ -677,6 +729,7 @@ class VIEW3D_PT_zonal_results(PanelIcon, bpy.types.Panel):
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
+        """Draw the file, variable and filter controls."""
         s, lay = context.scene.zonal_results, self.layout
         lay.use_property_split = True
         lay.use_property_decorate = False
@@ -702,14 +755,18 @@ class VIEW3D_PT_zonal_results(PanelIcon, bpy.types.Panel):
 
 
 class VIEW3D_PT_zonal_results_heatmap(_ResultsSub, bpy.types.Panel):
+    """Heatmap colours."""
+
     bl_label = "Heatmap"
     bl_idname = "VIEW3D_PT_zonal_results_heatmap"
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw_header(self, context):
+        """Checkbox enabling the heatmap."""
         self.layout.prop(context.scene.zonal_results, "heatmap", text="")
 
     def draw(self, context):
+        """Draw the value range and colour ramp."""
         s = self._begin(context)
         col = self.layout.column(align=True)
         col.active = s.heatmap
@@ -729,14 +786,18 @@ class VIEW3D_PT_zonal_results_heatmap(_ResultsSub, bpy.types.Panel):
 
 
 class VIEW3D_PT_zonal_results_labels(_ResultsSub, bpy.types.Panel):
+    """Value labels."""
+
     bl_label = "Labels"
     bl_idname = "VIEW3D_PT_zonal_results_labels"
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw_header(self, context):
+        """Checkbox enabling the labels."""
         self.layout.prop(context.scene.zonal_results, "labels", text="")
 
     def draw(self, context):
+        """Draw the label options."""
         s = self._begin(context)
         col = self.layout.column(align=True)
         col.active = s.labels
@@ -747,11 +808,14 @@ class VIEW3D_PT_zonal_results_labels(_ResultsSub, bpy.types.Panel):
 
 
 class VIEW3D_PT_zonal_results_animation(_ResultsSub, bpy.types.Panel):
+    """Timing of the result animation."""
+
     bl_label = "Animation"
     bl_idname = "VIEW3D_PT_zonal_results_animation"
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
+        """Draw the animation options."""
         s = self._begin(context)
         col = self.layout.column(align=True)
         col.prop(s, "start_frame")
@@ -777,12 +841,14 @@ CLASSES_TO_REGISTER = (
 
 
 def register():
+    """Register the classes and the scene property."""
     for c in CLASSES_TO_REGISTER:
         bpy.utils.register_class(c)
     bpy.types.Scene.zonal_results = PointerProperty(type=ZonalResultsSettings)
 
 
 def unregister():
+    """Remove them and drop the cached SQL file."""
     del bpy.types.Scene.zonal_results
     for c in reversed(CLASSES_TO_REGISTER):
         bpy.utils.unregister_class(c)

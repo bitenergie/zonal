@@ -1,4 +1,4 @@
-"""Reports: port of reference/user_scripts/Reports/SpaceType_Report.rb (writes a CSV, leaves the model alone)."""
+"""Reports: port of the SketchUp plug-in's `Reports/SpaceType_Report.rb` (writes a CSV, leaves the model alone)."""
 
 from __future__ import annotations
 
@@ -10,10 +10,12 @@ NO_TYPE, NO_ZONE, NO_STORY = "<no space type>", "<no thermal zone>", "<no buildi
 
 
 def _name_or(opt, fallback):
+    """Name of the optional object, else `fallback`."""
     return opt.get().nameString() if opt.is_initialized() else fallback
 
 
 def _r(x):
+    """Round to two decimals."""
     return round(x, 2)
 
 
@@ -42,6 +44,7 @@ def build_rows(model) -> list[str]:
     spaces = sorted(model.getSpaces(), key=lambda s: s.nameString())
 
     def group(title, groups):
+        """Append the floor area and space count of each named group of spaces."""
         out.append(f"{title}, Floor Area (ft^2), Number of Spaces")
         for name, sps in groups:
             if sps:
@@ -88,15 +91,19 @@ def build_rows(model) -> list[str]:
 
 @register
 class SpaceTypeReport(UserScript):
+    """Write a CSV report of floor areas and load densities."""
+
     category = "Reports"
     name = "Space Type Report"
     description = "Write a CSV with floor areas and load densities per building, story, space type and space."
     modifies_model = False
 
     def arguments(self, model):
+        """The output file."""
         return [ArgDef("save_path", "Save Space Type Report As", "path", "//SpaceTypeReport.csv", ext="csv")]
 
     def run(self, model, a, ctx):
+        """Build the rows and write the CSV."""
         path = a["save_path"]
         if not path:
             ctx.error("Choose a file to save the report to.")

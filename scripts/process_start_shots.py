@@ -18,6 +18,7 @@ ACCENT = (255, 140, 0)
 
 
 def font(size):
+    """The first available bold font of that size."""
     for f in ("/usr/share/fonts/truetype/lato/Lato-Bold.ttf", "DejaVuSans-Bold.ttf"):
         try:
             return ImageFont.truetype(f, size)
@@ -27,10 +28,12 @@ def font(size):
 
 
 def load(name):
+    """Load a raw screenshot."""
     return Image.open(SRC / f"{name}.png").convert("RGB")
 
 
 def area_of(meta, typ):
+    """The recorded area of the given type."""
     return next(a for a in meta["areas"] if a["type"] == typ)
 
 
@@ -41,6 +44,7 @@ def top_left(meta, rect, img_h, origin_y=None):
 
 
 def save(img, name, width=None):
+    """Save as WebP, scaled down to `width` if wider."""
     if width and img.width > width:
         img = img.resize((width, round(img.height * width / img.width)), Image.LANCZOS)
     img.save(OUT / f"{name}.webp", quality=88, method=6)
@@ -48,6 +52,7 @@ def save(img, name, width=None):
 
 
 def trim_bottom(img, pad=14, gap=60):
+    """Crop the empty background below the content."""
     px = np.asarray(img.convert("RGB")).astype(np.int16)
     bg = np.median(px[:, 6:-48].reshape(-1, 3), axis=0)
     diff = (np.abs(px[:, 6:-48] - bg) > 6).any(axis=2).any(axis=1)
@@ -75,10 +80,12 @@ def panel(name, out=None):
 
 
 def view(name, out=None, width=1400):
+    """Publish a screenshot unchanged apart from its size."""
     save(load(name), out or name, width)
 
 
 def overview():
+    """Draw numbered markers for the interface areas onto the overview shot."""
     m = META["00-overview"]
     img = load("00-overview")
     H = img.height
@@ -112,6 +119,7 @@ def overview():
 
 
 def crop_area(name, typ, out, trim=True, scale=1.0, region="full"):
+    """Crop one area out of a screenshot, optionally trimmed and scaled."""
     m = META[name]
     img = load(name)
     a = area_of(m, typ)

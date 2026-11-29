@@ -43,6 +43,7 @@ def write_dat(png: Path, out: Path) -> None:
 
 
 def main() -> int:
+    """Copy the PNG icons into the add-on and write the toolbar `.dat` icons."""
     for theme in ("dark", "light"):
         src = SRC / f"for_{theme}_ui"
         dst = DST / theme

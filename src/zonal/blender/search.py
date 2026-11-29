@@ -32,28 +32,35 @@ _type_items_cache: list = []
 
 
 def _items(values, any_label="Any"):
+    """Enum items for `values`, preceded by an "any" entry."""
     return [(ANY, any_label, "")] + [(v, v, "") for v in values]
 
 
 def _type_items(self, context):
+    """Surface types of the chosen class (of all classes for "Any")."""
     types = CLASSES.get(self.cls) if self.cls != ANY else tuple(t for ts in CLASSES.values() for t in ts)
     _type_items_cache[:] = _items(types or ())
     return _type_items_cache
 
 
 def _story_search(self, context, edit_text):
+    """Story names suggested by the search field."""
     return category_names(context.scene, "story")
 
 
 def _construction_search(self, context, edit_text):
+    """Construction names suggested by the search field."""
     return category_names(context.scene, "construction")
 
 
 def _val(v: str) -> str:
+    """The enum value, with "any" mapped to ""."""
     return "" if v == ANY else v
 
 
 class ZonalSearchHit(bpy.types.PropertyGroup):
+    """Name of one object found by the search."""
+
     name: StringProperty()
 
 
@@ -72,12 +79,17 @@ def _hit_picked(self, context):
 
 
 class ZONAL_UL_search_hits(bpy.types.UIList):
+    """Objects found by the last search."""
+
     def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
+        """Draw one hit, marking hidden objects."""
         ob = context.scene.objects.get(item.name)
         layout.label(text=item.name, icon="MESH_DATA" if ob is None or ob.visible_get() else "HIDE_ON")
 
 
 class ZonalSearchSettings(bpy.types.PropertyGroup):
+    """Filters and results of the Surface Search panel."""
+
     hits: CollectionProperty(type=ZonalSearchHit)
     hit_index: IntProperty(default=-1, update=_hit_picked, options={"HIDDEN", "SKIP_SAVE"})
     cls: EnumProperty(name="Class", items=_items(CLASSES), description="Kind of OpenStudio object to look for")
@@ -136,6 +148,7 @@ def _default_boundary(stype: str, ob) -> tuple[str, str, str]:
 
 
 def _facts(ob, poly, north: float) -> dict:
+    """The properties of one face that the search criteria are tested against."""
     stype = _surface_type(ob, poly)
     pts = _world_polygon(ob, poly)
     bc, sun, wind = _default_boundary(stype, ob) if class_of(stype) in CLASSES_WITH_BOUNDARY else ("", "", "")
@@ -155,6 +168,7 @@ def _facts(ob, poly, north: float) -> dict:
 
 
 def criteria_from(s: ZonalSearchSettings) -> SearchCriteria:
+    """`SearchCriteria` from the panel settings."""
     return SearchCriteria(
         cls=_val(s.cls),
         name=s.name.strip(),
@@ -189,6 +203,7 @@ def _story_of(scene, ob) -> str:
 
 
 def find_objects(scene, crit: SearchCriteria, candidates) -> list:
+    """The candidate objects with at least one face matching the criteria (loose geometry excluded)."""
     north = float(scene.get("northAxis") or 0.0)
     out = []
     for ob in candidates:
@@ -206,12 +221,16 @@ def find_objects(scene, crit: SearchCriteria, candidates) -> list:
 
 
 class _SearchBase:
+    """Shared logic of the two search operators."""
+
     bl_options = {"REGISTER", "UNDO"}
 
     def candidates(self, context):
+        """Objects to search; defined by the subclasses."""
         raise NotImplementedError
 
     def execute(self, context):
+        """Select the matches, fill the result list and optionally hide everything else."""
         s = context.scene.zonal_search
         found = find_objects(context.scene, criteria_from(s), self.candidates(context))
         for ob in context.view_layer.objects:
@@ -243,30 +262,39 @@ class _SearchBase:
 
 
 class OBJECT_OT_zonal_search_model(_SearchBase, bpy.types.Operator):
+    """Search the entire model."""
+
     bl_idname = "object.zonal_search_model"
     bl_label = "Search Entire Model"
     bl_description = "Select every object with a face matching the search"
 
     def candidates(self, context):
+        """All objects of the scene."""
         return list(context.scene.objects)
 
 
 class OBJECT_OT_zonal_search_selection(_SearchBase, bpy.types.Operator):
+    """Search within the selection."""
+
     bl_idname = "object.zonal_search_selection"
     bl_label = "Search Selection"
     bl_description = "Narrow the current selection to objects with a face matching the search"
 
     def candidates(self, context):
+        """The selected objects."""
         return list(context.selected_objects)
 
 
 class OBJECT_OT_zonal_search_unhide(bpy.types.Operator):
+    """Show the objects hidden by a search."""
+
     bl_idname = "object.zonal_search_unhide"
     bl_label = "Unhide All"
     bl_description = "Show the objects hidden by a search with 'Hide Everything Else'"
     bl_options = {"REGISTER", "UNDO"}
 
     def execute(self, context):
+        """Unhide them and forget the list."""
         s = context.scene.zonal_search
         n = 0
         for name in s.hidden.splitlines():
@@ -280,6 +308,8 @@ class OBJECT_OT_zonal_search_unhide(bpy.types.Operator):
 
 
 class OBJECT_OT_zonal_search_view_layer(bpy.types.Operator):
+    """Create a view layer showing only the search result."""
+
     bl_idname = "object.zonal_search_view_layer"
     bl_label = "View Layer From Result"
     bl_description = "Create a view layer that shows only the objects found by the last search"
@@ -288,9 +318,11 @@ class OBJECT_OT_zonal_search_view_layer(bpy.types.Operator):
     name: StringProperty(name="Name", default="Search Result")
 
     def invoke(self, context, event):
+        """Ask for the view layer name."""
         return context.window_manager.invoke_props_dialog(self)
 
     def execute(self, context):
+        """Create or reuse the view layer and hide all objects not found."""
         scene = context.scene
         names = set(scene.zonal_search.report.splitlines())
         if not names:
@@ -308,17 +340,22 @@ class OBJECT_OT_zonal_search_view_layer(bpy.types.Operator):
 
 
 class OBJECT_OT_zonal_search_report(bpy.types.Operator):
+    """List the objects found by the last search."""
+
     bl_idname = "object.zonal_search_report"
     bl_label = "Last Report"
     bl_description = "List the objects found by the last search"
 
     def execute(self, context):
+        """Nothing to do: the dialog only shows information."""
         return {"FINISHED"}
 
     def invoke(self, context, event):
+        """Open the report dialog."""
         return context.window_manager.invoke_props_dialog(self, width=300)
 
     def draw(self, context):
+        """Draw the first forty names."""
         s = context.scene.zonal_search
         names = s.report.splitlines()
         col = self.layout.column(align=True)
@@ -330,6 +367,8 @@ class OBJECT_OT_zonal_search_report(bpy.types.Operator):
 
 
 class VIEW3D_PT_zonal_search(PanelIcon, bpy.types.Panel):
+    """Find and select surfaces by their properties."""
+
     zonal_icon = "panel_search"
     bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_label = "Surface Search"
@@ -337,6 +376,7 @@ class VIEW3D_PT_zonal_search(PanelIcon, bpy.types.Panel):
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
+        """Draw the basic filters."""
         s = context.scene.zonal_search
         col = split_column(self.layout)
         for prop in ("cls", "type", "construction", "story"):
@@ -344,21 +384,27 @@ class VIEW3D_PT_zonal_search(PanelIcon, bpy.types.Panel):
 
 
 class _SearchSub:
+    """Shared settings of the search sub panels."""
+
     bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_parent_id = "VIEW3D_PT_zonal_search"
     bl_options = {"DEFAULT_CLOSED"}
 
     def _begin(self, context):
+        """Switch off property split and return the search settings."""
         self.layout.use_property_split = False
         self.layout.use_property_decorate = False
         return context.scene.zonal_search
 
 
 class VIEW3D_PT_zonal_search_boundary(_SearchSub, bpy.types.Panel):
+    """Filter by boundary condition and exposure."""
+
     bl_label = "Boundary"
     bl_idname = "VIEW3D_PT_zonal_search_boundary"
 
     def draw(self, context):
+        """Draw the filters, greyed out for classes without boundary conditions."""
         s = self._begin(context)
         col = split_column(self.layout)
         col.active = has_boundary_filters(_val(s.cls))  # only base surfaces have these
@@ -368,10 +414,13 @@ class VIEW3D_PT_zonal_search_boundary(_SearchSub, bpy.types.Panel):
 
 
 class VIEW3D_PT_zonal_search_orientation(_SearchSub, bpy.types.Panel):
+    """Filter by azimuth and tilt."""
+
     bl_label = "Orientation"
     bl_idname = "VIEW3D_PT_zonal_search_orientation"
 
     def draw(self, context):
+        """Draw the angle ranges."""
         s = self._begin(context)
         col = split_column(self.layout)
         draw_range(col, s, "az_from", "az_to", "Azimuth")
@@ -381,10 +430,13 @@ class VIEW3D_PT_zonal_search_orientation(_SearchSub, bpy.types.Panel):
 
 
 class VIEW3D_PT_zonal_search_geometry(_SearchSub, bpy.types.Panel):
+    """Filter by shape."""
+
     bl_label = "Geometry"
     bl_idname = "VIEW3D_PT_zonal_search_geometry"
 
     def draw(self, context):
+        """Draw the convexity and vertex count filters."""
         s = self._begin(context)
         col = split_column(self.layout)
         col.prop(s, "only_non_convex")
@@ -396,10 +448,13 @@ class VIEW3D_PT_zonal_search_geometry(_SearchSub, bpy.types.Panel):
 
 
 class VIEW3D_PT_zonal_search_options(_SearchSub, bpy.types.Panel):
+    """Invert the result or hide everything else."""
+
     bl_label = "Options"
     bl_idname = "VIEW3D_PT_zonal_search_options"
 
     def draw(self, context):
+        """Draw the options."""
         s = self._begin(context)
         col = split_column(self.layout)
         col.prop(s, "invert")
@@ -415,6 +470,7 @@ class VIEW3D_PT_zonal_search_run(_SearchSub, bpy.types.Panel):
     bl_options = {"HIDE_HEADER"}
 
     def draw(self, context):
+        """Draw the search buttons and the result list."""
         s, lay = self._begin(context), self.layout
         row = lay.row(align=True)
         row.scale_y = PRIMARY_SCALE
@@ -450,12 +506,14 @@ CLASSES_TO_REGISTER = (
 
 
 def register():
+    """Register the search classes and the scene property."""
     for c in CLASSES_TO_REGISTER:
         bpy.utils.register_class(c)
     bpy.types.Scene.zonal_search = PointerProperty(type=ZonalSearchSettings)
 
 
 def unregister():
+    """Remove the scene property and unregister the classes."""
     del bpy.types.Scene.zonal_search
     for c in reversed(CLASSES_TO_REGISTER):
         bpy.utils.unregister_class(c)

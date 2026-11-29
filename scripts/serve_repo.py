@@ -32,10 +32,12 @@ DOWNLOAD = "/download/"
 
 
 def vtuple(v: str) -> tuple[int, ...]:
+    """A version string as a tuple of up to three integers."""
     return tuple(int(p) for p in re.findall(r"\d+", v.split("-")[0].split("+")[0])[:3]) or (0,)
 
 
 def compatible(item: dict, blender_version: str | None, platform: str | None) -> bool:
+    """Whether an extension supports the Blender version and platform."""
     if blender_version:
         bv = vtuple(blender_version)
         if "blender_version_min" in item and bv < vtuple(item["blender_version_min"]):
@@ -47,6 +49,7 @@ def compatible(item: dict, blender_version: str | None, platform: str | None) ->
 
 
 def build_listing(index: dict, base_url: str, blender_version: str | None, platform: str | None) -> dict:
+    """The listing for one client: the newest compatible version per extension, with absolute download URLs."""
     newest: dict[str, dict] = {}
     for item in index.get("data", []):
         if not compatible(item, blender_version, platform):
@@ -64,13 +67,18 @@ def build_listing(index: dict, base_url: str, blender_version: str | None, platf
 
 
 def generate_index(blender: str, repo_dir: Path) -> None:
+    """Write `index.json` for the zips in the folder using Blender."""
     cmd = [blender, "--factory-startup", "--command", "extension", "server-generate", "--repo-dir", str(repo_dir)]
     subprocess.run(cmd, check=True)
 
 
 def make_handler(repo_dir: Path, token: str | None):
+    """Request handler class serving the listing and the zips, optionally behind a bearer token."""
     class Handler(BaseHTTPRequestHandler):
+        """HTTP handler of the extension repository."""
+
         def _send(self, code: int, body: bytes, ctype: str = "application/json") -> None:
+            """Send a response with the given status, body and content type."""
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
@@ -78,12 +86,14 @@ def make_handler(repo_dir: Path, token: str | None):
             self.wfile.write(body)
 
         def _authorized(self) -> bool:
+            """Whether the request carries the required token."""
             if not token:
                 return True
             got = self.headers.get("Authorization", "")
             return hmac.compare_digest(got, f"Bearer {token}")
 
         def do_GET(self):
+            """Serve the listing or a download."""
             url = urlparse(self.path)
             if not self._authorized():
                 self._send(401, b'{"error": "unauthorized"}')
@@ -107,6 +117,7 @@ def make_handler(repo_dir: Path, token: str | None):
 
 
 def main() -> int:
+    """Generate the index and serve the repository until interrupted."""
     ap = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     ap.add_argument("--blender", default=BLENDER)
     ap.add_argument("--dir", type=Path, default=ROOT / "dist", help="folder with the extension zips")

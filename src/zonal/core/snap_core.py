@@ -34,6 +34,10 @@ def project(persp, width: float, height: float, pts):
 
 
 def _nearest_point(scr, ok, mouse, max_d2):
+    """Closest visible screen point to the mouse.
+    Returns:
+        (index, squared distance), or None if no point is nearer than the squared limit `max_d2`.
+    """
     if len(scr) == 0:
         return None
     d = scr - mouse
@@ -74,6 +78,13 @@ class SnapGeometry:
     """World-space vertices + edges with a per-view screen-space cache."""
 
     def __init__(self, verts=None, e1=None, e2=None):
+        """Store snap targets.
+
+        Args:
+            verts: Vertex positions (N x 3).
+            e1: Edge start points (M x 3).
+            e2: Edge end points (M x 3).
+        """
         self.verts = np.asarray(verts, dtype=np.float64).reshape(-1, 3) if verts is not None else _EMPTY3
         self.e1 = np.asarray(e1, dtype=np.float64).reshape(-1, 3) if e1 is not None else _EMPTY3
         self.e2 = np.asarray(e2, dtype=np.float64).reshape(-1, 3) if e2 is not None else _EMPTY3
@@ -82,9 +93,11 @@ class SnapGeometry:
         self._scr = None
 
     def __len__(self):
+        """Number of vertices plus edges."""
         return len(self.verts) + len(self.e1)
 
     def _screen(self, persp, width, height):
+        """Screen projections of vertices, edge midpoints and edge ends, cached until the view changes."""
         key = (persp.tobytes(), width, height)
         if key != self._key:
             self._key = key

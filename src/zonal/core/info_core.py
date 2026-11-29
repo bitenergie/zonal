@@ -19,6 +19,7 @@ _PROPS = (
 
 
 def _text(v) -> str:
+    """`v` if it is a string, else ""."""
     return v if isinstance(v, str) else ""
 
 
