@@ -627,8 +627,9 @@ OBJECT_FIELDS = {
     ),
     "ShadingSurface": (
         ("surfaceType", "Shading Surface Type"),
+        ("spaceName", "Space"),  # space shading only
         ("constructionName", "Construction"),
-        ("spaceName", "Space"),
+        ("transmittanceScheduleName", "Transmittance Schedule"),
     ),
     "InteriorPartitionSurface": (("constructionName", "Construction"), ("spaceName", "Space")),
 }

@@ -40,8 +40,14 @@ ENUM_FIELDS = {
 LIBRARY_FIELDS = {key: cat for cat, (key, _label) in LIBRARY_CATEGORIES.items()}
 LABELS = {key: label for _cat, (key, label) in LIBRARY_CATEGORIES.items()}
 LABELS.update(
-    {"spaceName": "Space", "outsideBoundaryConditionObjectName": "Adjacent Surface", "surfaceName": "Parent Surface"}
+    {
+        "spaceName": "Space",
+        "outsideBoundaryConditionObjectName": "Adjacent Surface",
+        "surfaceName": "Parent Surface",
+        "transmittanceScheduleName": "Transmittance Schedule",
+    }
 )
+SCHEDULE_FIELDS = ("transmittanceScheduleName",)  # object fields naming a schedule
 TEMPLATE_TYPE_ITEMS = [
     ("SpaceType", "Space Types", "Space types with their loads and schedules"),
     ("DefaultConstructionSet", "Construction Sets", "Default construction sets"),
@@ -162,6 +168,8 @@ def assign_space(ob, name: str):
             if o.type == "MESH" and o.get("surfaceName") == ob.name and o.get("surfaceType") in schema.SUBSURFACE_TYPES
         ]
     for o in moving:
+        if o.get("surfaceType") == "SpaceShading" and "spaceName" in o:
+            o["spaceName"] = col.name  # the property wins over the collection on export
         if o.name not in col.objects:
             col.objects.link(o)
         for c in list(o.users_collection):
@@ -181,6 +189,10 @@ def _make_string_prop(key: str):
 
         if key == "spaceName" and self.type == "MESH":
             from .surface_ops import _space_of
+
+            own = self.get(key)
+            if self.get("surfaceType") == "SpaceShading" and isinstance(own, str) and own:
+                return own
 
             return _space_of(self)
         if key in SPACE_ATTR_FIELD:  # a space property: one value for the whole space
@@ -207,6 +219,8 @@ def _make_string_prop(key: str):
         search = _library_search(cat)
     elif key == "spaceName":
         search = _collection_names
+    elif key in SCHEDULE_FIELDS:
+        search = _library_search("schedule")
     else:
         search = _mesh_object_names
     return StringProperty(name=LABELS[key], get=get, set=set_, search=search, search_options={"SUGGESTION"})
@@ -256,6 +270,7 @@ class OBJECT_OT_zonal_lib_add(bpy.types.Operator):
     bl_options = {"REGISTER", "UNDO"}
 
     category: StringProperty(options={"HIDDEN"})
+    key: StringProperty(options={"HIDDEN", "SKIP_SAVE"})  # object property receiving a new resource ("" = none)
     name: StringProperty(name="Name")
 
     def invoke(self, context, event):
@@ -281,6 +296,9 @@ class OBJECT_OT_zonal_lib_add(bpy.types.Operator):
         library_add(context.scene, self.category, self.name)
         if self.category in RESOURCE_KINDS:  # not a surface property: a new Inspector object
             ensure_item(context.scene, inspector_schema.type_for_category(self.category), self.name)
+            if self.key:
+                for ob in _targets(context):
+                    ob[self.key] = self.name
             return {"FINISHED"}
         key = LIBRARY_CATEGORIES[self.category][0]
         for ob in _targets(context):
@@ -491,25 +509,37 @@ class SCENE_OT_zonal_remove_extra_template(bpy.types.Operator):
 
 def _field(col, ob, key):
     """Draw a surface or space property with its new, pick and clear buttons."""
-    cat = SPACE if key == "spaceName" else LIBRARY_FIELDS.get(key)
+    cat = SPACE if key == "spaceName" else "schedule" if key in SCHEDULE_FIELDS else LIBRARY_FIELDS.get(key)
     pn = prop_name(key)
     row = field_row(col, ob.bl_rna.properties[pn].name)
     row.prop(ob, pn, text="")
     if cat:
-        row.operator("object.zonal_lib_add", text="", **ik("lib_add", "ADD")).category = cat
+        op = row.operator("object.zonal_lib_add", text="", **ik("lib_add", "ADD"))
+        op.category = cat
+        if key in SCHEDULE_FIELDS:
+            op.key = key
     if key in PICKABLE_FIELDS:
         row.operator("object.zonal_pick_object", text="", **ik("pick_object", "EYEDROPPER")).key = key
     if key not in ENUM_FIELDS and key != "spaceName":
         row.operator("object.zonal_lib_clear", text="", **ik("lib_clear", "REMOVE")).key = key
 
 
+def is_shading(ob) -> bool:
+    """Whether the object is a shading surface."""
+    return ob.get("surfaceType") in schema.SHADING_TYPES
+
+
 def draw_surface_fields(layout, context, ob):
-    """Draw the surface type, parent surface and construction of an object."""
+    """Draw the surface type and construction of an object, plus the fields of sub surfaces and shading surfaces."""
     col = split_column(layout)
     field(col, ob, prop_name("surfaceType"))
     if ob.get("surfaceType") in schema.SUBSURFACE_TYPES:
         _field(col, ob, "surfaceName")
+    if ob.get("surfaceType") == "SpaceShading":
+        _field(col, ob, "spaceName")
     _field(col, ob, "constructionName")
+    if is_shading(ob):
+        _field(col, ob, "transmittanceScheduleName")
 
 
 def draw_space_fields(layout, context, ob):
@@ -728,6 +758,8 @@ def draw_boundary_fields(layout, context, ob):
 def draw_object_fields(layout, context, ob):
     """Editor for the OpenStudio properties of `ob` in one flat layout (Properties editor)."""
     draw_surface_fields(layout, context, ob)
+    if is_shading(ob):  # no zone, space attributes or boundary condition
+        return
     for idname, label, drawer in (
         ("zonal_obj_space", "Space", draw_space_fields),
         ("zonal_obj_zone", "Thermal Zone", draw_zone_fields),
@@ -769,8 +801,9 @@ class _PropertiesSub(_SidebarPanel):
 
     @classmethod
     def poll(cls, context):
-        """Only for mesh objects."""
-        return context.object is not None and context.object.type == "MESH"
+        """Only for mesh objects that are not shading surfaces."""
+        ob = context.object
+        return ob is not None and ob.type == "MESH" and not is_shading(ob)
 
 
 class VIEW3D_PT_zonal_properties_space(_PropertiesSub, bpy.types.Panel):
@@ -932,7 +965,13 @@ CLASSES = (
     VIEW3D_PT_zonal_library_list,
 )
 
-_STRING_KEYS = tuple(LIBRARY_FIELDS) + ("spaceName", "outsideBoundaryConditionObjectName", "surfaceName")
+_STRING_KEYS = (
+    *LIBRARY_FIELDS,
+    *SCHEDULE_FIELDS,
+    "spaceName",
+    "outsideBoundaryConditionObjectName",
+    "surfaceName",
+)
 
 
 def register():

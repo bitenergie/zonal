@@ -243,6 +243,7 @@ def read_model(model) -> dict:
             if space is not None:
                 props["spaceName"] = space.nameString()
             _put(props, "constructionName", _construction_name(sh))
+            _put(props, "transmittanceScheduleName", _name(sh.transmittanceSchedule()))
             objects.append(
                 {
                     "name": sh.nameString(),

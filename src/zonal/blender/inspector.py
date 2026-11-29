@@ -1054,6 +1054,8 @@ def _draw_object_fields(layout, context, tname: str, ob):
             and ob.get("outsideBoundaryCondition") != "Surface"
         ):
             continue
+        if key == "spaceName" and tname == "ShadingSurface" and ob.get("surfaceType") != "SpaceShading":
+            continue
         _field(col, ob, key)
     if tname == "Surface":
         col.separator()

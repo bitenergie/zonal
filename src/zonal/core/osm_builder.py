@@ -1160,6 +1160,12 @@ class _Builder:
         sh.setName(_s(ex, "shadingName") or f.name)
         sh.setShadingSurfaceGroup(self.shading_groups[key])
         self.apply_construction(sh, ex)
+        if schedule := _s(ex, "transmittanceScheduleName"):
+            found = self.resolve_ref("schedule", schedule)
+            if found is None:
+                self.warn(f"{sh.nameString()}: transmittance schedule '{schedule}' not found")
+            elif not sh.setTransmittanceSchedule(found):
+                self.warn(f"{sh.nameString()}: could not set transmittance schedule '{schedule}'")
         self.report.shading_surfaces += 1
         self._record_source(sh, f)
 

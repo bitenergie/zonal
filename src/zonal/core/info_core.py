@@ -15,6 +15,7 @@ _PROPS = (
     ("constructionSetName", "Construction Set"),
     ("surfaceName", "Parent Surface"),
     ("shadingControlName", "Shading Control"),
+    ("transmittanceScheduleName", "Transmittance Schedule"),
 )
 
 
