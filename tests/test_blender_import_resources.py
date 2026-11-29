@@ -10,9 +10,10 @@ from zonal.core.tools_core import (
 
 
 def test_extra_template_roundtrip_and_garbage():
-    entries = [("a.osm", ["Construction"]), ("b.osm", ["Schedule", "SpaceType"])]
-    assert decode_extra_templates(encode_extra_templates(entries)) == entries
-    for bad in ("", "nope", "[1]", '[{"path": 1}]'):
+    paths = ["a.osm", "b.idf"]
+    assert decode_extra_templates(encode_extra_templates(paths)) == paths
+    assert decode_extra_templates('[{"path": "a.osm", "types": ["Schedule"]}]') == ["a.osm"]  # old format
+    for bad in ("", "nope", "[1]", '[{"types": []}]'):
         assert decode_extra_templates(bad) == []
 
 

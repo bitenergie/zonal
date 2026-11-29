@@ -48,19 +48,14 @@ LABELS.update(
     }
 )
 SCHEDULE_FIELDS = ("transmittanceScheduleName",)  # object fields naming a schedule
-TEMPLATE_TYPE_ITEMS = [
-    ("SpaceType", "Space Types", "Space types with their loads and schedules"),
-    ("DefaultConstructionSet", "Construction Sets", "Default construction sets"),
-    ("Construction", "Constructions", "Constructions with their materials"),
-]
-
-
 ZONE_PROXY_KEYS = ("idealAirLoads", *inspector_schema.ZONE_SETPOINTS)
 PICKABLE_FIELDS = ("surfaceName", "outsideBoundaryConditionObjectName")  # fields naming another surface
 SPACE = "space"  # pseudo library category: spaces are collections
 # kinds of the Library list: the per-object categories plus resources that only the Inspector refers to
 RESOURCE_KINDS = {"schedule": "Schedule", "scheduleset": "Schedule Set"}
 LIBRARY_KINDS = {**{c: label for c, (_k, label) in LIBRARY_CATEGORIES.items()}, **RESOURCE_KINDS}
+# kinds an added template file contributes (the main template contributes every kind)
+ADDED_FILE_KINDS = ("spacetype", "cset", "construction", *RESOURCE_KINDS)
 
 
 def prop_name(key: str) -> str:
@@ -372,14 +367,57 @@ def template_source(path: Path) -> tuple[Path, list[str]]:
     return out, ([] if out.exists() else idf_to_osm_file(path, out))
 
 
+def template_osm_path(path: str) -> str:
+    """The .osm to load right now for the stored template path (an edited .idf is translated again).
+
+    A file that cannot be translated is returned unchanged, so the build reports it as not loadable.
+    """
+    try:
+        return str(template_source(Path(path))[0])
+    except (OSError, RuntimeError):
+        return path
+
+
+_sources_cache: dict = {"key": None, "sources": {}}
+
+
+def library_sources(scene) -> dict[tuple[str, str], str]:
+    """(category, name) -> name of the template file the export takes that object from; cached per path+mtime.
+
+    The first file wins like in the build: the main template, then the added files in order.
+    """
+    files = [(scene.zonal_template_path, None)] if scene.zonal_template_path else []
+    files += [(p, ADDED_FILE_KINDS) for p in decode_extra_templates(scene.zonal_extra_templates)]
+    key = []
+    for stored, kinds in files:
+        path = bpy.path.abspath(stored)
+        try:
+            key.append((path, Path(path).stat().st_mtime_ns, kinds))
+        except OSError:
+            continue  # a missing file contributes nothing
+    if _sources_cache["key"] != key:
+        sources: dict[tuple[str, str], str] = {}
+        for path, _mtime, kinds in key:
+            try:
+                text = Path(template_osm_path(path)).read_text(encoding="utf-8", errors="replace")
+            except OSError:
+                continue
+            for cat, names in scan_osm_names(text).items():
+                if kinds is None or cat in kinds:
+                    for name in names:
+                        sources.setdefault((cat, name), Path(path).name)
+        _sources_cache.update(key=key, sources=sources)
+    return _sources_cache["sources"]
+
+
 class SCENE_OT_zonal_load_template(bpy.types.Operator):
-    """Use an .osm file as template."""
+    """Set the main template file."""
 
     bl_idname = "scene.zonal_load_template"
     bl_label = "Load Template (.osm)"
     bl_description = (
-        "Use an .osm as template: its space types, construction sets and constructions fill the "
-        "dropdowns and are copied into the exported model"
+        "Use an .osm as main template. Its names fill the dropdowns now; the file is read again and copied "
+        "into the model when you export (.osm, gbXML, IDF, SDD) or run a script on the scene. The scene is not changed"
     )
     bl_options = {"REGISTER", "UNDO"}
 
@@ -398,8 +436,8 @@ class SCENE_OT_zonal_load_template(bpy.types.Operator):
         """Read the template's names into the library and remember its path."""
         path = DEFAULT_TEMPLATE if self.use_default else Path(bpy.path.abspath(self.filepath))
         try:
-            path, _warnings = template_source(path)
-            names = scan_osm_names(path.read_text(encoding="utf-8", errors="replace"))
+            osm, _warnings = template_source(path)
+            names = scan_osm_names(osm.read_text(encoding="utf-8", errors="replace"))
         except (OSError, RuntimeError) as e:
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
@@ -422,65 +460,37 @@ class SCENE_OT_zonal_clear_template(bpy.types.Operator):
         return {"FINISHED"}
 
 
-_RESOURCE_FLAGS = (  # operator property -> template type
-    ("space_types", "SpaceType"),
-    ("construction_sets", "DefaultConstructionSet"),
-    ("constructions", "Construction"),
-    ("schedules", "Schedule"),
-)
-
-
 class SCENE_OT_zonal_import_resources(bpy.types.Operator):
-    """Take resources of an .osm / .idf file into the exported model."""
+    """Add an .osm / .idf file as a further template."""
 
     bl_idname = "scene.zonal_import_resources"
-    bl_label = "Open .osm Template"
+    bl_label = "Add Template File"
     bl_description = (
-        "Take the chosen kinds (space types, construction sets, constructions, schedules) of an .osm / .idf file "
-        "into the exported model and fill the library dropdowns. Several files can be added"
+        "Add the space types, construction sets, constructions and schedules of an .osm / .idf file. Their names "
+        "fill the dropdowns now; the objects are copied into the model when you export (.osm, gbXML, IDF, SDD) "
+        "or run a script on the scene. Several files can be added"
     )
     bl_options = {"REGISTER", "UNDO"}
 
     filepath: StringProperty(subtype="FILE_PATH")
     filter_glob: StringProperty(default="*.osm;*.idf", options={"HIDDEN"})
-    space_types: BoolProperty(name="Space Types", default=True)
-    construction_sets: BoolProperty(name="Construction Sets", default=True)
-    constructions: BoolProperty(name="Constructions", default=True)
-    schedules: BoolProperty(name="Schedules", default=True)
-
     def invoke(self, context, event):
         """Open the file browser."""
         context.window_manager.fileselect_add(self)
         return {"RUNNING_MODAL"}
 
-    def draw(self, context):
-        """Checkboxes for the kinds of resources to take."""
-        col = self.layout.column(align=True)
-        col.label(text="Take from file")
-        for key, _t in _RESOURCE_FLAGS:
-            col.prop(self, key)
-
     def execute(self, context):
         """Add the file to the extra templates and its names to the library."""
-        types = [t for key, t in _RESOURCE_FLAGS if getattr(self, key)]
-        if not types:
-            self.report({"WARNING"}, "Nothing selected to import")
-            return {"CANCELLED"}
         try:
-            path, _warnings = template_source(Path(bpy.path.abspath(self.filepath)))
-            names = scan_osm_names(path.read_text(encoding="utf-8", errors="replace"))
+            path = Path(bpy.path.abspath(self.filepath))
+            osm, _warnings = template_source(path)
+            names = scan_osm_names(osm.read_text(encoding="utf-8", errors="replace"))
         except (OSError, RuntimeError) as e:
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
-        wanted = {
-            "SpaceType": ("spacetype",),
-            "DefaultConstructionSet": ("cset",),
-            "Construction": ("construction",),
-            "Schedule": ("schedule", "scheduleset"),
-        }
-        added = load_library_names(context.scene, names, [c for t in types for c in wanted[t]])
+        added = load_library_names(context.scene, names, ADDED_FILE_KINDS)
         entries = decode_extra_templates(context.scene.zonal_extra_templates)
-        entries.append((str(path), types))
+        entries.append(str(path))
         context.scene.zonal_extra_templates = encode_extra_templates(entries)
         self.report({"INFO"}, f"{Path(self.filepath).name}: {added} names added to the library")
         return {"FINISHED"}
@@ -853,19 +863,18 @@ class VIEW3D_PT_zonal_library(PanelIcon, _SidebarPanel, bpy.types.Panel):
         lay.use_property_split = False
         lay.use_property_decorate = False
 
+        extras = decode_extra_templates(sc.zonal_extra_templates)
         lay.label(text="Template")
         row = lay.row(align=True)
         row.operator("scene.zonal_load_template", text="Default", **ik("template_load", "FILE_BLEND")).use_default = True
-        row.operator("scene.zonal_import_resources", text="Open .osm…", **ik("template_load", "FILEBROWSER"))
+        row.operator("scene.zonal_import_resources", text="Add .osm…", **ik("template_load", "FILEBROWSER"))
         if sc.zonal_template_path:
             row = lay.row(align=True)
             row.label(text=Path(sc.zonal_template_path).name, icon="CHECKMARK")
             row.operator("scene.zonal_clear_template", text="", **ik("template_clear", "X"))
-            lay.label(text="Copy from template")
-            lay.row(align=True).prop(sc, "zonal_template_types", expand=True)
-        for i, (path, types) in enumerate(decode_extra_templates(sc.zonal_extra_templates)):
+        for i, path in enumerate(extras):
             row = lay.row(align=True)
-            row.label(text=f"{Path(path).name}: {', '.join(types)}", icon="CHECKMARK")
+            row.label(text=Path(path).name, icon="CHECKMARK")
             row.operator("scene.zonal_remove_extra_template", text="", **ik("template_clear", "X")).index = i
 
 
@@ -897,8 +906,13 @@ class ZONAL_UL_library(bpy.types.UIList):
     """Library items of the category chosen in `scene.zonal_library_category` (built-in filter + sort by name)."""
 
     def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
-        """Draw an editable library name."""
-        layout.prop(item, "name", text="", emboss=False, icon="DOT")
+        """Draw an editable library name and the template file it comes from ("scene": from none)."""
+        split = layout.split(factor=0.6)
+        split.prop(item, "name", text="", emboss=False, icon="DOT")
+        source = split.row()
+        source.alignment = "RIGHT"
+        source.active = False
+        source.label(text=library_sources(context.scene).get((item.category, item.name), "scene"))
 
     def filter_items(self, context, data, propname):
         """Show only the chosen kind, applying the name filter and sorting."""
@@ -983,13 +997,13 @@ def register():
         name="Kind", items=[(c, label, "") for c, label in LIBRARY_KINDS.items()]
     )
     bpy.types.Scene.zonal_library_index = IntProperty()
-    bpy.types.Scene.zonal_template_path = StringProperty(name="Template", subtype="FILE_PATH")
-    bpy.types.Scene.zonal_extra_templates = StringProperty(name="Imported Resources", default="")  # JSON, see tools_core
-    bpy.types.Scene.zonal_template_types = EnumProperty(
-        name="Template Content",
-        items=TEMPLATE_TYPE_ITEMS,
-        options={"ENUM_FLAG"},
-        default={t[0] for t in TEMPLATE_TYPE_ITEMS},
+    bpy.types.Scene.zonal_template_path = StringProperty(
+        name="Template",
+        description="Main template file, read when you export or run a script on the scene",
+        subtype="FILE_PATH",
+    )
+    bpy.types.Scene.zonal_extra_templates = StringProperty(  # JSON, see tools_core
+        name="Imported Resources", description="More template files, read when you export or run a script on the scene", default=""
     )
     for key in _STRING_KEYS:
         setattr(bpy.types.Object, prop_name(key), _make_string_prop(key))
@@ -1007,7 +1021,6 @@ def unregister():
         delattr(bpy.types.Object, zone_prop_name(fd.key))
     del bpy.types.Scene.zonal_library_index
     del bpy.types.Scene.zonal_library_category
-    del bpy.types.Scene.zonal_template_types
     del bpy.types.Scene.zonal_template_path
     del bpy.types.Scene.zonal_extra_templates
     del bpy.types.Scene.zonal_library

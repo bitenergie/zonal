@@ -174,7 +174,7 @@ origin and relative north are set (`apply_space_transform`).
 
 `BuildOptions.template_osm` clones a template model and strips its spaces, zones, stories and so on, keeping space types, construction sets, constructions (with
 materials and schedules). `templates/MinimalTemplate.osm` is the bundled default. `BuildOptions.extra_templates` (`[(path, [types])]`, scene property
-`zonal_extra_templates`, operator `scene.zonal_import_resources`) merges only the chosen categories (`SpaceType`, `DefaultConstructionSet`, `Construction`,
+`zonal_extra_templates`, operator `scene.zonal_import_resources`) merges the listed categories (`SpaceType`, `DefaultConstructionSet`, `Construction`,
 `Schedule`) of further files; the first file wins on name clashes. An `.idf` template is translated first (`osm_reader.idf_to_osm_file`).
 
 ## Import pipeline

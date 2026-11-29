@@ -8,7 +8,7 @@ import bpy
 from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, StringProperty
 from bpy_extras.io_utils import ExportHelper, ImportHelper
 
-from ..core.osm_builder import BuildOptions, BuildReport
+from ..core.osm_builder import OPTIONAL_TEMPLATE_TYPES, TEMPLATE_TYPES, BuildOptions, BuildReport
 from ..core.tools_core import decode_extra_templates
 from .icons import PanelIcon, ik
 
@@ -425,9 +425,11 @@ def build_options(
         create_constructions: Create placeholder constructions.
         match_surfaces: Match coincident surfaces after the build.
     """
+    from .props import template_osm_path  # lazy: blender_props imports this module
+
     sc = context.scene
-    template = bpy.path.abspath(sc.zonal_template_path) if getattr(sc, "zonal_template_path", "") else ""
-    ttypes = sorted(getattr(sc, "zonal_template_types", ())) if template else []
+    template = getattr(sc, "zonal_template_path", "")
+    template = template_osm_path(bpy.path.abspath(template)) if template else ""
     p = prefs()
     tolerances = (
         {k: getattr(p, k) for k in ("plane_fix_tol", "plane_warn_dist", "sub_plane_dist", "sub_parallel")}
@@ -443,10 +445,9 @@ def build_options(
         match_surfaces=match_surfaces,
         overrides=overrides,
         template_osm=template,
-        template_types=ttypes,
         extra_templates=[
-            (bpy.path.abspath(path), types)
-            for path, types in decode_extra_templates(getattr(sc, "zonal_extra_templates", ""))
+            (template_osm_path(bpy.path.abspath(path)), [*TEMPLATE_TYPES, *OPTIONAL_TEMPLATE_TYPES])
+            for path in decode_extra_templates(getattr(sc, "zonal_extra_templates", ""))
         ],
     )
 

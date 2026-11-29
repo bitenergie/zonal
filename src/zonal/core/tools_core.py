@@ -96,19 +96,20 @@ IMPORT_CATEGORIES = {
 }
 
 
-def encode_extra_templates(entries) -> str:
-    """[(path, [types])] -> JSON text stored in a scene property."""
+def encode_extra_templates(paths) -> str:
+    """Template file paths -> JSON text stored in a scene property."""
     import json
 
-    return json.dumps([{"path": str(p), "types": list(t)} for p, t in entries])
+    return json.dumps([str(p) for p in paths])
 
 
-def decode_extra_templates(text) -> list[tuple[str, list[str]]]:
+def decode_extra_templates(text) -> list[str]:
     """Inverse of `encode_extra_templates`; anything malformed gives an empty list."""
     import json
 
     try:
         data = json.loads(text) if text else []
-        return [(str(d["path"]), [str(t) for t in d["types"]]) for d in data]
+        # earlier versions stored {"path": ..., "types": [...]}
+        return [d if isinstance(d, str) else str(d["path"]) for d in data]
     except (ValueError, TypeError, KeyError):
         return []

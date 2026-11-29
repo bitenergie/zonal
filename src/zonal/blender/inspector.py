@@ -71,7 +71,7 @@ def template_models(scene) -> list:
     from ..core.tools_core import decode_extra_templates
 
     paths = [getattr(scene, "zonal_template_path", "")]
-    paths += [p for p, _types in decode_extra_templates(getattr(scene, "zonal_extra_templates", ""))]
+    paths += decode_extra_templates(getattr(scene, "zonal_extra_templates", ""))
     paths = [bpy.path.abspath(p) for p in paths if p]
     stamp = []
     for p in paths:
@@ -85,17 +85,12 @@ def template_models(scene) -> list:
             from .ui import load_openstudio
 
             load_openstudio()
-        for p in paths:
-            if p.lower().endswith(".idf"):
-                from ..core.osm_reader import idf_to_osm_file
+        from .props import template_osm_path  # lazy: blender_props imports this module
 
-                out = Path(bpy.app.tempdir) / f"{Path(p).stem}_inspector.osm"
-                try:
-                    idf_to_osm_file(p, out)
-                except Exception:
-                    continue
-                p = str(out)
-            osm_paths.append(p)
+        for p in paths:
+            osm = template_osm_path(p)
+            if not osm.lower().endswith(".idf"):  # a failed translation stays .idf
+                osm_paths.append(osm)
         _models_cache.update(key=stamp, models=inspector_import.load_models(osm_paths) if osm_paths else [])
     return _models_cache["models"]
 
