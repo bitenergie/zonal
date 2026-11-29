@@ -414,7 +414,12 @@ def export_targets(context, use_selection: bool) -> dict[str, dict]:
 
 
 def build_options(
-    context, overrides: dict, *, scale: float, create_constructions: bool = True, match_surfaces: bool = False
+    context: bpy.types.Context,
+    overrides: dict,
+    *,
+    scale: float,
+    create_constructions: bool = True,
+    match_surfaces: bool = False,
 ) -> BuildOptions:
     """`BuildOptions` from the scene's template settings, the preferences and the operator options.
 

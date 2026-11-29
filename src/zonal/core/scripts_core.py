@@ -17,8 +17,12 @@ from __future__ import annotations
 
 import importlib
 import pkgutil
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    import openstudio
 
 ARG_TYPES = ("float", "int", "bool", "string", "choice", "path")
 
@@ -65,10 +69,10 @@ class ScriptContext:
 
     def __init__(
         self,
-        selected_names=(),
-        selected_spaces=(),
+        selected_names: Iterable[str] = (),
+        selected_spaces: Iterable[str] = (),
         progress: Callable[[float, str], None] | None = None,
-        selected_handles=(),
+        selected_handles: Iterable[str] = (),
     ):
         """Create the context of one script run.
 
@@ -168,7 +172,9 @@ class UserScript:
         """The variables of the script; override in subclasses. `model` serves model-dependent choices."""
         return []
 
-    def run(self, model, args: dict, ctx: ScriptContext) -> bool:  # pragma: no cover - interface
+    def run(
+        self, model: openstudio.model.Model, args: dict, ctx: ScriptContext
+    ) -> bool:  # pragma: no cover - interface
         """Do the work on `model`; subclasses must override.
 
         Args:

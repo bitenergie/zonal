@@ -918,7 +918,7 @@ class ZonalColorOverride(bpy.types.PropertyGroup):
     color: FloatVectorProperty(subtype="COLOR", size=3, min=0.0, max=1.0, default=(0.8, 0.8, 0.8))
 
 
-def apply_render_mode(scene, mode: str, rebuild_legend: bool = True) -> None:
+def apply_render_mode(scene: bpy.types.Scene, mode: str, rebuild_legend: bool = True) -> None:
     """Set the object colours for a render mode and update the legend.
 
     Args:

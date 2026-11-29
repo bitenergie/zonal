@@ -438,14 +438,6 @@ def blender_main():
         except Exception as e:
             print("inspector setup failed:", e)
         yield from panel_shot("inspector", "panel-inspector-surface")
-        try:
-            insp.type = "ThermalZone"
-            names = blender_inspector.object_names(scene, "ThermalZone")
-            if names:
-                insp.object = names[0]
-        except Exception as e:
-            print("inspector zone setup failed:", e)
-        yield from panel_shot("inspector", "panel-inspector-zone")
 
         st = scene.zonal_scripts
         st.category = "Alter or Add Model Elements"

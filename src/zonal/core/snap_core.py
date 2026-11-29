@@ -77,7 +77,7 @@ def closest_on_segment_to_ray(e1, e2, ray_o, ray_d):
 class SnapGeometry:
     """World-space vertices + edges with a per-view screen-space cache."""
 
-    def __init__(self, verts=None, e1=None, e2=None):
+    def __init__(self, verts: np.ndarray | None = None, e1: np.ndarray | None = None, e2: np.ndarray | None = None):
         """Store snap targets.
 
         Args:

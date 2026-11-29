@@ -56,7 +56,7 @@ def standards() -> dict:
     return json.loads(STANDARDS_JSON.read_text(encoding="utf-8"))
 
 
-def make_name(template, clim, building_type, spc_type, climate_first: bool) -> str:
+def make_name(template: str, clim: str, building_type: str, spc_type: str, climate_first: bool) -> str:
     """Name of a generated space type or construction set.
 
     Args:
