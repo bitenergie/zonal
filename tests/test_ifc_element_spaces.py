@@ -113,7 +113,7 @@ def surfaces(model, **where):
 def test_registered():
     script = sc.get("IFC", "Spaces from Building Elements")
     assert script.creates_geometry
-    assert [a.key for a in script.arguments(None)][0] == "position"
+    assert next(a.key for a in script.arguments(None)) == "position"
 
 
 @pytest.mark.parametrize("schema", SCHEMAS)
