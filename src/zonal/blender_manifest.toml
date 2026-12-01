@@ -1,7 +1,7 @@
 schema_version = "1.0.0"
 
 id = "zonal"
-version = "0.1.0-beta.2"
+version = "0.1.0-beta.3"
 name = "Zonal"
 tagline = "Building energy modeling for Blender, exports OpenStudio .osm"
 maintainer = "Marco Conte <bit@bitenergie.ch>"
