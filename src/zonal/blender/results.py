@@ -7,8 +7,6 @@ whose Value input is keyframed, so they animate and render without any handler.
 
 from __future__ import annotations
 
-import contextlib
-
 import bpy
 from bpy.props import (
     BoolProperty,
@@ -256,8 +254,6 @@ def heatmap_material(lo: float, hi: float):
     mat = bpy.data.materials.get(HEATMAP_MAT)
     if mat is None:
         mat = bpy.data.materials.new(HEATMAP_MAT)
-        with contextlib.suppress(Exception):  # always on in newer Blender
-            mat.use_nodes = True
         nt = mat.node_tree
         nt.nodes.clear()
         attr = nt.nodes.new("ShaderNodeAttribute")
@@ -293,8 +289,6 @@ def label_material():
     mat = bpy.data.materials.get(LABEL_MAT)
     if mat is None:
         mat = bpy.data.materials.new(LABEL_MAT)
-        with contextlib.suppress(Exception):
-            mat.use_nodes = True
         nt = mat.node_tree
         nt.nodes.clear()
         emi = nt.nodes.new("ShaderNodeEmission")

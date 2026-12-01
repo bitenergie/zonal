@@ -440,7 +440,7 @@ def test_icons(clean_scene, monkeypatch):
     # real collections / icons
     names = [p.stem for p in (ic.ICON_DIR / ic.theme_variant()).glob("*.png")]
     assert names
-    ic._previews.clear()
+    ic.unregister()
     coll = ic._collection(ic.theme_variant())
     assert names[0] in coll
     real = ic.icon_id(names[0])
