@@ -8,7 +8,9 @@ import pytest
 from mathutils import Vector
 
 SAMPLE = os.environ.get("ZONAL_SAMPLE_SQL", "")
-needs_sql = pytest.mark.skipif(not os.path.exists(SAMPLE), reason="sample eplusout.sql not available (ZONAL_SAMPLE_SQL)")
+needs_sql = pytest.mark.skipif(
+    not os.path.exists(SAMPLE), reason="sample eplusout.sql not available (ZONAL_SAMPLE_SQL)"
+)
 
 
 @pytest.fixture

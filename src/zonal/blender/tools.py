@@ -1025,7 +1025,9 @@ def _subscribe_msgbus():
     ):
         if key not in bpy.types.Object.bl_rna.properties:
             continue
-        bpy.msgbus.subscribe_rna(key=(bpy.types.Object, key), owner=_msgbus_owner, args=(), notify=_on_zonal_prop_changed)
+        bpy.msgbus.subscribe_rna(
+            key=(bpy.types.Object, key), owner=_msgbus_owner, args=(), notify=_on_zonal_prop_changed
+        )
 
 
 @persistent
@@ -1169,7 +1171,9 @@ class VIEW3D_PT_zonal_modeling_loose(_ZonalPanel, bpy.types.Panel):
             "object.zonal_project_loose", text="Project Selected", **ik("model_project_loose", "MOD_SHRINKWRAP")
         )
         op.scope = "SELECTED"
-        op = row.operator("object.zonal_project_loose", text="Project All", **ik("model_project_loose", "MOD_SHRINKWRAP"))
+        op = row.operator(
+            "object.zonal_project_loose", text="Project All", **ik("model_project_loose", "MOD_SHRINKWRAP")
+        )
         op.scope = "ALL"
 
 

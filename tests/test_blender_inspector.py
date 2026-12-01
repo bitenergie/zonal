@@ -457,9 +457,7 @@ def test_template_objects_show_their_properties(clean_scene):
 
     bpy = clean_scene
     scene, _ = _setup(bpy)
-    template = (
-        Path(__file__).resolve().parent.parent / "src" / "zonal" / "templates" / "MinimalTemplate.osm"
-    )
+    template = Path(__file__).resolve().parent.parent / "src" / "zonal" / "templates" / "MinimalTemplate.osm"
     scene.zonal_template_path = str(template)
     m = openstudio.osversion.VersionTranslator().loadModel(openstudio.path(str(template))).get()
 

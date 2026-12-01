@@ -1,5 +1,3 @@
-
-
 def test_auto_subsurface_type():
     from zonal.core.tools_geometry import auto_subsurface_type
 

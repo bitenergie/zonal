@@ -29,7 +29,7 @@ from ..core.search_core import class_of
 from ..core.tools_core import LIBRARY_CATEGORIES, LOOSE_COLLECTION, unique_name
 from . import schedule_ui
 from .icons import PanelIcon, icon_id, ik
-from .props import _field, category_names, library_add, library_names
+from .props import _field, category_names, exclude_name, library_add, library_names, set_excluded
 from .surface_ops import _space_of, _surface_type, is_loose
 from .widgets import field as draw_field
 from .widgets import field_row, split_column
@@ -143,6 +143,9 @@ def ensure_item(scene, tname: str, name: str):
         item = scene.zonal_model.add()
         item.type, item.name = tname, name
         populate_from_template(scene, item)
+        t = S.TYPES.get(tname)
+        if t is not None and t.category:  # creating a removed name brings it back
+            set_excluded(scene, t.category, name, False)
     return item
 
 
@@ -215,6 +218,7 @@ def export_json(scene) -> str:
 
 def _ref_search(category: str):
     """Search callback for a reference field."""
+
     def search(self, context, edit_text):
         """Suggest the names of the category."""
         return ref_names(context.scene, category)
@@ -345,7 +349,13 @@ _picker_cache: list = []  # callback enum items must stay referenced
 def _picker_items(self, context):
     """Hierarchy / Type selector; custom icons (theme dependent), built-in icons as fallback."""
     _picker_cache[:] = [
-        ("HIERARCHY", "Hierarchy", "Pick the object in the model tree", icon_id("inspector_hierarchy") or "OUTLINER", 0),
+        (
+            "HIERARCHY",
+            "Hierarchy",
+            "Pick the object in the model tree",
+            icon_id("inspector_hierarchy") or "OUTLINER",
+            0,
+        ),
         ("TYPE", "Type", "Pick a type, then one of its objects", icon_id("inspector_type") or "PRESET", 1),
     ]
     return _picker_cache
@@ -840,24 +850,39 @@ class SCENE_OT_zonal_weather_reload(bpy.types.Operator):
         return {"FINISHED"}
 
 
+def _removable(t: S.TypeDef) -> bool:
+    """Whether objects of this type are named resources that can be excluded from the export."""
+    return bool(t.category) and t.name not in S.NOT_CREATABLE and t.name != "Space"
+
+
 class SCENE_OT_zonal_model_remove(bpy.types.Operator):
     """Remove the selected Inspector object."""
 
     bl_idname = "scene.zonal_model_remove"
     bl_label = "Remove OpenStudio Object"
-    bl_description = "Remove the selected Inspector object (a Space or Building only loses its Inspector values)"
+    bl_description = (
+        "Remove the selected object: the export skips it, also when a template file contains it (restore it in "
+        "Template & Library). A Space or Building only loses its Inspector values"
+    )
     bl_options = {"REGISTER", "UNDO"}
 
     @classmethod
     def poll(cls, context):
-        """Only for an existing store item."""
+        """Only for an existing store item or a named resource (also one that only a template has)."""
         insp = context.scene.zonal_inspector
         t = S.TYPES.get(insp.type)
-        return t is not None and t.backing == "store" and get_item(context.scene, insp.type, insp.object) is not None
+        if t is None or t.backing != "store":
+            return False
+        if get_item(context.scene, insp.type, insp.object) is not None:
+            return True
+        return _removable(t) and insp.object in category_names(context.scene, t.category)
 
     def execute(self, context):
-        """Delete the item; types that cannot be created are reset to their defaults."""
+        """Exclude a named resource; other items are deleted (types that cannot be created: reset to defaults)."""
         insp = context.scene.zonal_inspector
+        t = S.TYPES[insp.type]
+        if _removable(t):
+            exclude_name(context.scene, t.category, insp.object)
         for i, item in enumerate(context.scene.zonal_model):
             if item.type == insp.type and item.name == insp.object:
                 context.scene.zonal_model.remove(i)

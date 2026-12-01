@@ -372,6 +372,13 @@ def _interior_point(poly):
     return (max(pairs)[1], y)
 
 
+# public names of the planar graph helpers (used by the IFC scripts)
+node_segments = _node
+bounded_faces = _bounded_faces
+point_in_polygon_2d = _pip2d
+interior_point = _interior_point
+
+
 def _drop_collinear(poly, tol):
     """Remove collinear vertices from a 2D polygon."""
     return [(p[0], p[1]) for p in simplify([(x, y, 0.0) for x, y in poly], tol)]

@@ -11,9 +11,7 @@ from zonal.core import osm_builder as ob
 from zonal.core.gltf_reader import GltfScene, read_gltf
 from zonal.core.osm_builder import BuildOptions, build_model
 
-TEMPLATE = str(
-    Path(__file__).resolve().parent.parent / "src" / "zonal" / "templates" / "MinimalTemplate.osm"
-)
+TEMPLATE = str(Path(__file__).resolve().parent.parent / "src" / "zonal" / "templates" / "MinimalTemplate.osm")
 Q = box_quads(0, 0, 0, 10, 5, 3)
 
 

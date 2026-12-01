@@ -174,7 +174,9 @@ def test_spaces_from_mesh_modifiers_option(clean_scene):
     mod = ob.modifiers.new("arr", "ARRAY")
     mod.count, mod.relative_offset_displace = 3, (2.0, 0, 0)
     select(bpy, ob)
-    assert bpy.ops.object.zonal_spaces_from_mesh(apply_modifiers=False, match=False, remove_source=False) == {"FINISHED"}
+    assert bpy.ops.object.zonal_spaces_from_mesh(apply_modifiers=False, match=False, remove_source=False) == {
+        "FINISHED"
+    }
     assert len(bpy.data.collections) == 1
     for c in list(bpy.data.collections):
         for o in list(c.objects):

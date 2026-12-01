@@ -361,7 +361,7 @@ class OBJECT_OT_zonal_project_loose(bpy.types.Operator):
     )
     surface_type: EnumProperty(
         name="Create",
-        default="AUTO",
+        default="FixedWindow",
         items=[("AUTO", "Auto", "Door when touching the bottom edge of a wall, Skylight on a roof, else Fixed Window")]
         + [(t, t, "") for t in schema.SUBSURFACE_TYPES],
     )
@@ -413,7 +413,9 @@ class OBJECT_OT_zonal_project_loose(bpy.types.Operator):
                     hit = True
                     stype = self.surface_type
                     if stype == "AUTO":
-                        stype = auto_subsurface_type(res, hpoly, _surface_type(host, host.data.polygons[0]), tol=self.tolerance)
+                        stype = auto_subsurface_type(
+                            res, hpoly, _surface_type(host, host.data.polygons[0]), tol=self.tolerance
+                        )
                     name = unique_name(stype, names)
                     names.add(name)
                     me = bpy.data.meshes.new(name)

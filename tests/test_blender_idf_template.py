@@ -50,7 +50,6 @@ def test_idf_template_keeps_its_path_and_follows_edits(clean_scene, tmp_path):
     bp.ZONAL_UL_library.draw_item(None, bpy.context, row, scene, item, 0, None, "", 0)
     row.split.return_value.row.return_value.label.assert_called_once_with(text="main.idf")
 
-
     # a file that is gone or broken is passed through, for the build to warn about
     main.unlink()
     extra.write_text("not an idf", "utf-8")

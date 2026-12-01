@@ -8,6 +8,7 @@ the OpenStudio objects in the scene or is saved as a new .osm. Logic lives in th
 from __future__ import annotations
 
 import json
+import re
 import tempfile
 import textwrap
 from pathlib import Path
@@ -185,6 +186,11 @@ class ZonalScriptsSettings(bpy.types.PropertyGroup):
         default="SCENE",
     )
     output_path: StringProperty(name="Output .osm", subtype="FILE_PATH", default="//script_result.osm")
+    ifc_path: StringProperty(
+        name="IFC File",
+        description="IFC file (.ifc, .ifczip) the IFC scripts read; empty: the project open in Bonsai",
+        subtype="FILE_PATH",
+    )
     status: StringProperty()
 
 
@@ -289,17 +295,64 @@ def _apply_visibility(context, ctx, space_of):
         visit(vl, lambda sp, visible=visible: sp in visible)
 
 
-def _save_template(context, model):
-    """The model's space types / construction sets / constructions become the scene template."""
+def _save_template(context, model, script=None, extra_name=None):
+    """The model's space types / construction sets / constructions become the scene template.
+
+    With `script.template_extra` (or an `extra_name`, the name of a script that ran as part of another one) they are
+    saved next to it and added to the extra template files instead, so the main template stays as it is. The names
+    are listed in the library by the update of the path properties.
+    """
     import openstudio
+
+    from ..core.tools_core import decode_extra_templates, encode_extra_templates
 
     base = Path(bpy.path.abspath("//")) if bpy.data.filepath else Path(tempfile.gettempdir())
     stem = Path(bpy.data.filepath).stem if bpy.data.filepath else "zonal"
-    path = base / f"{stem}_template.osm"
+    label = extra_name or (script.name if script is not None and script.template_extra else None)
+    suffix = re.sub(r"\W+", "_", label.lower()).strip("_") if label else "template"
+    path = base / f"{stem}_{suffix}.osm"
     if not model.save(openstudio.path(str(path)), True):
         raise RuntimeError(f"could not write '{path}'")
-    context.scene.zonal_template_path = str(path)
+    scene = context.scene
+    if label:
+        paths = decode_extra_templates(scene.zonal_extra_templates)
+        if str(path) not in paths:
+            paths.append(str(path))
+        scene.zonal_extra_templates = encode_extra_templates(paths)  # assigned again: lists its names in the library
+    else:
+        scene.zonal_template_path = str(path)  # lists its names in the library
     return path
+
+
+def _add_line_sets(context, line_sets):
+    """Create one mesh object per line set (plain meshes, no OpenStudio data).
+
+    They go into a new "IFC Plan" collection, or into the collection a line set names ("collection"), which is reused;
+    an object already in such a named collection is kept and not added again.
+
+    Returns:
+        The number of objects created.
+    """
+    cols, made = {}, 0
+    scale = 1.0 / (context.scene.unit_settings.scale_length or 1.0)
+    for ls in line_sets:
+        wanted = ls.get("collection")
+        col = cols.get(wanted)
+        if col is None:
+            col = bpy.data.collections.get(wanted) if wanted else None
+            if col is None:
+                col = bpy.data.collections.new(wanted or "IFC Plan")
+                context.scene.collection.children.link(col)
+            cols[wanted] = col
+        if wanted and ls["name"] in col.objects:
+            continue
+        mesh = bpy.data.meshes.new(ls["name"])
+        points = [tuple(c * scale for c in p) for p in ls["points"]]
+        mesh.from_pydata(points, [tuple(e) for e in ls.get("edges", ())], [tuple(f) for f in ls.get("faces", ())])
+        mesh.update()
+        col.objects.link(bpy.data.objects.new(ls["name"], mesh))
+        made += 1
+    return made
 
 
 def _inspector_hand_offs(context, ctx):
@@ -309,6 +362,10 @@ def _inspector_hand_offs(context, ctx):
 
     if ctx.weather_file:
         _weather_item(context.scene).epwPath = ctx.weather_file
+    if ctx.site:
+        item = _weather_item(context.scene)
+        for key, value in ctx.site.items():
+            setattr(item, key, value)
     if ctx.building_defaults:
         item = ensure_item(context.scene, "Building", S.BUILDING_NAME)
         for key, value in ctx.building_defaults.items():
@@ -400,6 +457,8 @@ class SCENE_OT_zonal_run_script(bpy.types.Operator):
             return {"CANCELLED"}
         model = src.model
         args = {a.key: a.value() for a in s.args}
+        if script.uses_ifc:
+            args["ifc_path"] = bpy.path.abspath(s.ifc_path) if s.ifc_path else ""
         wm.progress_begin(0, 100)
         ctx = sc.ScriptContext(
             selected_spaces=src.spaces,
@@ -417,12 +476,15 @@ class SCENE_OT_zonal_run_script(bpy.types.Operator):
         if not ok:
             s.status = "Failed"
             return {"CANCELLED"}
+        if n_lines := _add_line_sets(context, ctx.line_sets):
+            s.status = f"{script.name}: {n_lines} plan object(s)"
         if script.viewport:
             _apply_visibility(context, ctx, src.space_of)
             s.status = f"{script.name}: done"
             return {"FINISHED"}
         if not script.modifies_model:
-            s.status = f"{script.name}: done"
+            if not ctx.line_sets:
+                s.status = f"{script.name}: done"
             return {"FINISHED"}
         if s.output == "FILE":
             import openstudio
@@ -438,10 +500,14 @@ class SCENE_OT_zonal_run_script(bpy.types.Operator):
         notes = []
         try:
             if script.produces_template:
-                notes.append(f"template {_save_template(context, model).name}")
+                notes.append(f"template {_save_template(context, model, script).name}")
+            for label, extra_model in ctx.extra_templates:
+                notes.append(f"template {_save_template(context, extra_model, extra_name=label).name}")
             _inspector_hand_offs(context, ctx)
             if ctx.weather_file:
                 notes.append("weather file")
+            if ctx.site:
+                notes.append("site location")
         except Exception as e:
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
@@ -455,16 +521,28 @@ class SCENE_OT_zonal_run_script(bpy.types.Operator):
         scale = 1.0 / (context.scene.unit_settings.scale_length or 1.0)
         for w in data.get("warnings", [])[:5]:
             self.report({"WARNING"}, w)
-        cols = {c for n in src.replace_objs if (ob := bpy.data.objects.get(n)) for c in ob.users_collection}
+        previous, cols = {}, set()  # where the replaced objects are, so the result goes back there
         for n in src.replace_objs:
             ob = bpy.data.objects.get(n)
             if ob is not None:
+                cols.update(ob.users_collection)
+                if ob.users_collection:
+                    previous[n] = ob.users_collection[0]
                 bpy.data.objects.remove(ob, do_unlink=True)
-        for c in cols:  # space collections emptied by the replacement
-            if not c.objects and not c.children and c != context.scene.collection:
-                bpy.data.collections.remove(c)
         before = set(context.scene.objects)
-        counts = build_scene(context, data, scale, script.name)
+        scene = context.scene
+        # geometry that is only added must not reset the scene wide data of what is already there
+        keep = {k: scene[k] for k in ("northAxis", "shadingControls") if script.creates_geometry and k in scene}
+        keep = {k: v.to_dict() if hasattr(v, "to_dict") else v for k, v in keep.items()}
+        counts = build_scene(context, data, scale, script.name, previous)
+        master = context.scene.collection
+        for c in cols:  # collections the result no longer uses (removed or renamed spaces)
+            if c != master and not c.objects and not c.children:
+                bpy.data.collections.remove(c)
+        if "northAxis" in keep and not data.get("northAxis"):
+            scene["northAxis"] = keep["northAxis"]
+        if "shadingControls" in keep:
+            scene["shadingControls"] = {**keep["shadingControls"], **(data.get("shadingControls") or {})}
         _select(context, [o for o in context.scene.objects if o not in before and o.name in selected])
         s.status = f"{script.name}: " + (", ".join(f"{n} {k}" for k, n in counts.items()) or "no geometry")
         self.report({"INFO"}, s.status)
@@ -516,6 +594,8 @@ class VIEW3D_PT_zonal_scripts(PanelIcon, bpy.types.Panel):
             field(col, s, "script", "Script")
         if script is None:
             lay.label(text="No scripts available", icon="ERROR")
+        elif script.uses_ifc:
+            field_row(col, "IFC File").prop(s, "ifc_path", text="", placeholder="Bonsai project")
 
 
 class _ScriptsSub:

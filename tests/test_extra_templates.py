@@ -10,9 +10,7 @@ import openstudio
 from zonal.core.gltf_reader import Face, GltfScene
 from zonal.core.osm_builder import BuildOptions, build_model
 
-TEMPLATE = str(
-    Path(__file__).resolve().parent.parent / "src" / "zonal" / "templates" / "MinimalTemplate.osm"
-)
+TEMPLATE = str(Path(__file__).resolve().parent.parent / "src" / "zonal" / "templates" / "MinimalTemplate.osm")
 WALL = [(0.0, 0, 0), (10, 0, 0), (10, 0, 3), (0, 0, 3)]
 
 

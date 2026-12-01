@@ -10,9 +10,7 @@ from gltf_factory import box_quads, write_gltf
 from zonal.core import inspector_schema as S
 from zonal.core.osm_builder import BuildOptions, gltf_to_osm
 
-TEMPLATE = str(
-    Path(__file__).resolve().parent.parent / "src" / "zonal" / "templates" / "MinimalTemplate.osm"
-)
+TEMPLATE = str(Path(__file__).resolve().parent.parent / "src" / "zonal" / "templates" / "MinimalTemplate.osm")
 
 
 def load(path):

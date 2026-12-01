@@ -3,6 +3,13 @@
 Zonal is licensed under GPL-3.0-or-later (see `LICENSE`). The extension package
 bundles the following third-party software, which keeps its own license.
 
+## BIMxBEM
+
+The IFC scripts (`user_scripts/ifc`), in particular the space boundary processing, are a port of parts of BIMxBEM by
+Cyril Waechter, (c) Ecole Polytechnique Federale de Lausanne, Laboratory CNPA, 2019-2020, licensed under the GNU
+Lesser General Public License v3.0: <https://github.com/CyrilWaechter/BIMxBEM>. The ported code was rewritten for
+numpy and OpenStudio and is distributed under the add-on's GPL-3.0-or-later license.
+
 ## OpenStudio
 
 The `openstudio` Python wheels (version 3.11.0) in `wheels/` are redistributed
@@ -10,9 +17,9 @@ unmodified. Zonal is an independent project and is not affiliated with or
 endorsed by the Alliance for Energy Innovation, the U.S. Department of Energy
 or the OpenStudio project.
 
-Source: https://github.com/NREL/OpenStudio
+Source: [https://github.com/NREL/OpenStudio](https://github.com/NREL/OpenStudio)
 
-```
+```text
 OpenStudio(R), Copyright (c) 2008-2026, Alliance for Energy Innovation, LLC.
 
 Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:

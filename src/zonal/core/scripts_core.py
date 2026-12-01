@@ -95,6 +95,13 @@ class ScriptContext:
         # hand-offs to the host
         self.weather_file = ""  # .epw path the scene's Inspector weather file should use
         self.building_defaults: dict[str, str] = {}  # Building fields to set in the Inspector (name of the default)
+        self.site: dict[str, float] = {}  # Inspector weather file fields (latitude, longitude, elevation)
+        # plain line / face meshes to add to the scene (not OpenStudio objects):
+        # {"name": str, "points": [(x, y, z)] in metres, "edges": [(i, j)], "faces": [[i, ...]]},
+        # optional "collection": str (an existing one is reused; default: a new "IFC Plan")
+        self.line_sets: list[dict] = []
+        # (script name, model) pairs the host saves as extra template files (like a `template_extra` script does)
+        self.extra_templates: list[tuple[str, object]] = []
 
     # --- runner replacements
     def info(self, text: str):
@@ -165,8 +172,10 @@ class UserScript:
     reads_scene = True  # False: runs on an empty model (the scene geometry is irrelevant)
     edits_geometry = True  # False: the result is not written back as scene geometry (templates, weather, ...)
     produces_template = False  # the model's space types / construction sets become the scene template
+    template_extra = False  # with produces_template: added to the extra templates, the main template stays
     viewport = False  # Visualization: result is object visibility (ctx.show/hide_spaces, ctx.view_layers)
     model_dependent = False  # arguments() lists model objects (the panel offers a refresh button)
+    uses_ifc = False  # the host passes the IFC file chosen for all scripts as args["ifc_path"] ("" = none)
 
     def arguments(self, model) -> list[ArgDef]:
         """The variables of the script; override in subclasses. `model` serves model-dependent choices."""

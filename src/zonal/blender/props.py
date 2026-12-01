@@ -15,7 +15,9 @@ from bpy.props import BoolProperty, CollectionProperty, EnumProperty, IntPropert
 from ..core import inspector_schema, schema
 from ..core.tools_core import (
     LIBRARY_CATEGORIES,
+    decode_excluded,
     decode_extra_templates,
+    encode_excluded,
     encode_extra_templates,
     scan_osm_names,
     unique_name,
@@ -93,19 +95,49 @@ def used_names(scene, category: str) -> set[str]:
     return names
 
 
+def excluded_names(scene, category: str) -> list[str]:
+    """Names of a category the user removed: hidden from the dropdowns and skipped by the export."""
+    return sorted(n for c, n in decode_excluded(getattr(scene, "zonal_excluded", "")) if c == category)
+
+
+def set_excluded(scene, category: str, name: str, excluded: bool):
+    """Add or remove a (category, name) pair of the exclusion list."""
+    pairs = decode_excluded(scene.zonal_excluded)
+    if ((category, name) in pairs) != excluded:
+        pairs ^= {(category, name)}
+        scene.zonal_excluded = encode_excluded(pairs)
+
+
+def exclude_name(scene, category: str, name: str):
+    """Remove a name: library entry and Inspector object are deleted and the export skips it (templates included)."""
+    lib = scene.zonal_library
+    for i in reversed(range(len(lib))):
+        if lib[i].category == category and lib[i].name == name:
+            lib.remove(i)
+    tname = inspector_schema.type_for_category(category)
+    store = getattr(scene, "zonal_model", None)
+    if tname and store is not None:
+        for i in reversed(range(len(store))):
+            if store[i].type == tname and store[i].name == name:
+                store.remove(i)
+    set_excluded(scene, category, name, True)
+
+
 def category_names(scene, category: str) -> list[str]:
-    """Every name of a kind: library / template, names used on objects and Inspector store items."""
+    """Every name of a kind: library / template, names on objects and Inspector items, without the removed ones."""
     if category == "material":  # layer dropdown: all material kinds
         return sorted({n for c in inspector_schema.MATERIAL_CATEGORIES for n in category_names(scene, c)})
     names = set(library_names(scene, category)) | used_names(scene, category)
     tname = inspector_schema.type_for_category(category)
     if tname:
         names.update(i.name for i in getattr(scene, "zonal_model", ()) if i.type == tname)
-    return sorted(names)
+    return sorted(names.difference(excluded_names(scene, category)))
 
 
 def library_add(scene, category: str, name: str) -> bool:
-    """Add a name to the library; False if it is empty or already there."""
+    """Add a name to the library (a removed name comes back); False if it is empty or already there."""
+    if name:
+        set_excluded(scene, category, name, False)
     if not name or name in library_names(scene, category):
         return False
     item = scene.zonal_library.add()
@@ -119,7 +151,7 @@ def load_library_names(scene, names: dict, categories=None) -> int:
     for i in reversed(range(len(lib))):
         if "!" in lib[i].name:  # names saved with their IDF comment by earlier versions
             lib.remove(i)
-    have = {(i.category, i.name) for i in lib}
+    have = {(i.category, i.name) for i in lib} | decode_excluded(scene.zonal_excluded)
     added = 0
     for cat in names if categories is None else categories:
         for n in names.get(cat, ()):
@@ -142,6 +174,7 @@ def _collection_names(self, context, edit_text):
 
 def _library_search(cat: str):
     """Search callback suggesting the names of a library category."""
+
     def search(self, context, edit_text):
         """Suggest the names of the category."""
         return category_names(context.scene, cat)
@@ -178,6 +211,7 @@ def _make_string_prop(key: str):
     Space names and space attributes are redirected to the collection and the space store; an empty value deletes the
     custom property.
     """
+
     def get(self):
         """Read the value from where it is stored."""
         from .inspector import SPACE_ATTR_FIELD, get_space_attr  # lazy: inspector imports this module
@@ -199,6 +233,9 @@ def _make_string_prop(key: str):
         """Write the value to where it is stored."""
         from .inspector import SPACE_ATTR_FIELD, set_space_attr
 
+        used = LIBRARY_FIELDS.get(key) or ("schedule" if key in SCHEDULE_FIELDS else None)
+        if used and value:  # assigning a removed name brings it back
+            set_excluded(bpy.context.scene, used, value, False)
         if key == "spaceName" and self.type == "MESH":
             if value:  # the space of a surface is its collection
                 assign_space(self, value)
@@ -256,6 +293,14 @@ def _targets(context):
     return objs or ([context.object] if context.object and context.object.type == "MESH" else [])
 
 
+def _select_library_item(scene, category: str, name: str = ""):
+    """Make `name` (default: the first entry of the category) the active item of the Library list."""
+    for i, item in enumerate(scene.zonal_library):
+        if item.category == category and (not name or item.name == name):
+            scene.zonal_library_index = i
+            return
+
+
 class OBJECT_OT_zonal_lib_add(bpy.types.Operator):
     """Create a new named object and assign it to the selection."""
 
@@ -267,6 +312,7 @@ class OBJECT_OT_zonal_lib_add(bpy.types.Operator):
     category: StringProperty(options={"HIDDEN"})
     key: StringProperty(options={"HIDDEN", "SKIP_SAVE"})  # object property receiving a new resource ("" = none)
     name: StringProperty(name="Name")
+    assign: BoolProperty(default=True, options={"HIDDEN", "SKIP_SAVE"})  # False: only create (Library list)
 
     def invoke(self, context, event):
         """Propose a free name and ask for confirmation."""
@@ -289,6 +335,10 @@ class OBJECT_OT_zonal_lib_add(bpy.types.Operator):
         from .inspector import SPACE_ATTR_FIELD, ensure_item, set_space_attr
 
         library_add(context.scene, self.category, self.name)
+        if not self.assign:  # an Inspector object, so the export contains it even while nothing uses it
+            ensure_item(context.scene, inspector_schema.type_for_category(self.category), self.name)
+            _select_library_item(context.scene, self.category, self.name)
+            return {"FINISHED"}
         if self.category in RESOURCE_KINDS:  # not a surface property: a new Inspector object
             ensure_item(context.scene, inspector_schema.type_for_category(self.category), self.name)
             if self.key:
@@ -329,22 +379,67 @@ class OBJECT_OT_zonal_lib_clear(bpy.types.Operator):
 
 
 class SCENE_OT_zonal_lib_remove(bpy.types.Operator):
-    """Remove this name from the library."""
+    """Remove this name; the export skips it."""
 
     bl_idname = "scene.zonal_lib_remove"
     bl_label = "Remove from Library"
+    bl_description = (
+        "Remove this name: it leaves the dropdowns and the export skips it, also when a template file contains it. "
+        "It can be restored below the list"
+    )
     bl_options = {"REGISTER", "UNDO"}
 
     category: StringProperty(options={"HIDDEN"})
     name: StringProperty(options={"HIDDEN"})
 
     def execute(self, context):
-        """Delete the matching library entry."""
-        lib = context.scene.zonal_library
-        for i, item in enumerate(lib):
-            if item.category == self.category and item.name == self.name:
-                lib.remove(i)
-                break
+        """Exclude the name and select the next entry of the category."""
+        scene = context.scene
+        if self.name not in category_names(scene, self.category):
+            return {"FINISHED"}  # nothing to remove
+        at = scene.zonal_library_index
+        used = self.name in used_names(scene, self.category)
+        exclude_name(scene, self.category, self.name)
+        same = [i for i, item in enumerate(scene.zonal_library) if item.category == self.category]
+        if same:
+            scene.zonal_library_index = next((i for i in same if i >= at), same[-1])
+        if used:
+            self.report({"WARNING"}, f"'{self.name}' is still assigned: the export ignores these assignments")
+        return {"FINISHED"}
+
+
+class SCENE_OT_zonal_lib_restore(bpy.types.Operator):
+    """Bring a removed name back."""
+
+    bl_idname = "scene.zonal_lib_restore"
+    bl_label = "Restore"
+    bl_description = "Bring this removed name back: it is listed and exported again"
+    bl_options = {"REGISTER", "UNDO"}
+
+    category: StringProperty(options={"HIDDEN"})
+    name: StringProperty(options={"HIDDEN"})
+
+    def execute(self, context):
+        """Take the name off the exclusion list and list it again."""
+        library_add(context.scene, self.category, self.name)
+        _select_library_item(context.scene, self.category, self.name)
+        return {"FINISHED"}
+
+
+class SCENE_OT_zonal_lib_sync(bpy.types.Operator):
+    """List the names that only objects or the model use."""
+
+    bl_idname = "scene.zonal_lib_sync"
+    bl_label = "List Names from Objects"
+    bl_description = "Add the names used by objects or the Inspector to the list, so they can be selected and removed"
+    bl_options = {"REGISTER", "UNDO"}
+
+    category: StringProperty(options={"HIDDEN"})
+
+    def execute(self, context):
+        """Add every missing name of the category to the library."""
+        for name in category_names(context.scene, self.category):
+            library_add(context.scene, self.category, name)
         return {"FINISHED"}
 
 
@@ -408,6 +503,37 @@ def library_sources(scene) -> dict[tuple[str, str], str]:
                         sources.setdefault((cat, name), Path(path).name)
         _sources_cache.update(key=key, sources=sources)
     return _sources_cache["sources"]
+
+
+def sync_library_from_templates(scene) -> int:
+    """List the names of every template file (main: all kinds, added files: `ADDED_FILE_KINDS`) in the library.
+
+    Runs whenever a template path changes (`_on_templates`), whoever sets it: the buttons, a script or a dev script.
+    The Library list, the dropdowns and the Inspector type counts all read the library, so they follow the files.
+    Names already listed or removed by the user are left alone. Returns the number of names added.
+    """
+    files = [(scene.zonal_template_path, None)] if scene.zonal_template_path else []
+    files += [(p, ADDED_FILE_KINDS) for p in decode_extra_templates(scene.zonal_extra_templates)]
+    added = 0
+    for stored, kinds in files:
+        try:
+            osm = Path(template_osm_path(bpy.path.abspath(stored)))
+            names = scan_osm_names(osm.read_text(encoding="utf-8", errors="replace"))
+        except OSError:
+            continue  # a missing file contributes nothing
+        added += load_library_names(scene, names, kinds)
+    try:  # the Inspector type counts are cached for a few seconds
+        from . import inspector
+
+        inspector._type_items_state["items"] = []
+    except (ImportError, AttributeError):
+        pass
+    return added
+
+
+def _on_templates(self, context):
+    """Property update of the template paths."""
+    sync_library_from_templates(self)
 
 
 class SCENE_OT_zonal_load_template(bpy.types.Operator):
@@ -474,6 +600,7 @@ class SCENE_OT_zonal_import_resources(bpy.types.Operator):
 
     filepath: StringProperty(subtype="FILE_PATH")
     filter_glob: StringProperty(default="*.osm;*.idf", options={"HIDDEN"})
+
     def invoke(self, context, event):
         """Open the file browser."""
         context.window_manager.fileselect_add(self)
@@ -493,6 +620,31 @@ class SCENE_OT_zonal_import_resources(bpy.types.Operator):
         entries.append(str(path))
         context.scene.zonal_extra_templates = encode_extra_templates(entries)
         self.report({"INFO"}, f"{Path(self.filepath).name}: {added} names added to the library")
+        return {"FINISHED"}
+
+
+class SCENE_OT_zonal_reveal_template(bpy.types.Operator):
+    """Show a template file in the file browser of the system."""
+
+    bl_idname = "scene.zonal_reveal_template"
+    bl_label = "Show Template File"
+    bl_options = {"INTERNAL"}
+
+    path: StringProperty(options={"HIDDEN", "SKIP_SAVE"})
+
+    @classmethod
+    def description(cls, context, properties):
+        """The tooltip: the absolute path of the file (and a hint on the click)."""
+        path = bpy.path.abspath(properties.path)
+        return f"{path}\nClick to open the folder"
+
+    def execute(self, context):
+        """Open the folder of the file."""
+        folder = Path(bpy.path.abspath(self.path)).parent
+        if not folder.is_dir():
+            self.report({"ERROR"}, f"Folder not found: {folder}")
+            return {"CANCELLED"}
+        bpy.ops.wm.path_open(filepath=str(folder))
         return {"FINISHED"}
 
 
@@ -866,15 +1018,22 @@ class VIEW3D_PT_zonal_library(PanelIcon, _SidebarPanel, bpy.types.Panel):
         extras = decode_extra_templates(sc.zonal_extra_templates)
         lay.label(text="Template")
         row = lay.row(align=True)
-        row.operator("scene.zonal_load_template", text="Default", **ik("template_load", "FILE_BLEND")).use_default = True
+        row.operator(
+            "scene.zonal_load_template", text="Default", **ik("template_load", "FILE_BLEND")
+        ).use_default = True
         row.operator("scene.zonal_import_resources", text="Add .osm…", **ik("template_load", "FILEBROWSER"))
         if sc.zonal_template_path:
             row = lay.row(align=True)
-            row.label(text=Path(sc.zonal_template_path).name, icon="CHECKMARK")
+            op = row.operator(
+                "scene.zonal_reveal_template", text=Path(sc.zonal_template_path).name, icon="CHECKMARK", emboss=False
+            )
+            op.path = sc.zonal_template_path
             row.operator("scene.zonal_clear_template", text="", **ik("template_clear", "X"))
         for i, path in enumerate(extras):
             row = lay.row(align=True)
-            row.label(text=Path(path).name, icon="CHECKMARK")
+            row.operator(
+                "scene.zonal_reveal_template", text=Path(path).name, icon="CHECKMARK", emboss=False
+            ).path = path
             row.operator("scene.zonal_remove_extra_template", text="", **ik("template_clear", "X")).index = i
 
 
@@ -942,7 +1101,8 @@ class VIEW3D_PT_zonal_library_list(_SidebarPanel, bpy.types.Panel):
         row = lay.row()
         row.template_list("ZONAL_UL_library", "", sc, "zonal_library", sc, "zonal_library_index", rows=4)
         side = row.column(align=True)
-        side.operator("object.zonal_lib_add", text="", **ik("lib_add", "ADD")).category = cat
+        op = side.operator("object.zonal_lib_add", text="", **ik("lib_add", "ADD"))
+        op.category, op.assign = cat, False
         active = [i for i in sc.zonal_library if i.category == cat]
         idx = sc.zonal_library_index
         if 0 <= idx < len(sc.zonal_library) and sc.zonal_library[idx].category == cat:
@@ -950,9 +1110,20 @@ class VIEW3D_PT_zonal_library_list(_SidebarPanel, bpy.types.Panel):
             op.category, op.name = cat, sc.zonal_library[idx].name
             op = side.operator("scene.zonal_lib_inspect", text="", icon="VIEWZOOM")
             op.category, op.name = cat, sc.zonal_library[idx].name
-        extra = len(category_names(sc, cat)) - len(active)
+        extra = len(set(category_names(sc, cat)) - {i.name for i in active})
         if extra > 0:
-            lay.label(text=f"+ {extra} from objects / model (not removable here)", icon="INFO")
+            lay.operator("scene.zonal_lib_sync", text=f"List {extra} more from objects / model").category = cat
+        removed = excluded_names(sc, cat)
+        if removed:
+            header, body = lay.panel("zonal_library_removed", default_closed=True)
+            header.label(text=f"Removed, not exported ({len(removed)})")
+            if body is not None:
+                col = body.column(align=True)
+                for name in removed:
+                    row = col.row(align=True)
+                    row.label(text=name)
+                    op = row.operator("scene.zonal_lib_restore", text="", icon="LOOP_BACK")
+                    op.category, op.name = cat, name
 
 
 # --- registration --------------------------------------------------------------------
@@ -965,10 +1136,13 @@ CLASSES = (
     OBJECT_OT_zonal_zone_add,
     OBJECT_OT_zonal_zone_clear,
     SCENE_OT_zonal_lib_remove,
+    SCENE_OT_zonal_lib_restore,
+    SCENE_OT_zonal_lib_sync,
     SCENE_OT_zonal_lib_inspect,
     SCENE_OT_zonal_load_template,
     SCENE_OT_zonal_clear_template,
     SCENE_OT_zonal_import_resources,
+    SCENE_OT_zonal_reveal_template,
     SCENE_OT_zonal_remove_extra_template,
     VIEW3D_PT_zonal_properties,
     VIEW3D_PT_zonal_properties_space,
@@ -994,16 +1168,25 @@ def register():
         bpy.utils.register_class(c)
     bpy.types.Scene.zonal_library = CollectionProperty(type=ZonalLibraryItem)
     bpy.types.Scene.zonal_library_category = EnumProperty(
-        name="Kind", items=[(c, label, "") for c, label in LIBRARY_KINDS.items()]
+        name="Kind",
+        items=[(c, label, "") for c, label in LIBRARY_KINDS.items()],
+        update=lambda self, _context: _select_library_item(self, self.zonal_library_category),
     )
     bpy.types.Scene.zonal_library_index = IntProperty()
     bpy.types.Scene.zonal_template_path = StringProperty(
         name="Template",
         description="Main template file, read when you export or run a script on the scene",
         subtype="FILE_PATH",
+        update=_on_templates,
     )
     bpy.types.Scene.zonal_extra_templates = StringProperty(  # JSON, see tools_core
-        name="Imported Resources", description="More template files, read when you export or run a script on the scene", default=""
+        name="Imported Resources",
+        description="More template files, read when you export or run a script on the scene",
+        default="",
+        update=_on_templates,
+    )
+    bpy.types.Scene.zonal_excluded = StringProperty(  # JSON, see tools_core
+        name="Removed Names", description="Names removed from the library: the export skips them", default=""
     )
     for key in _STRING_KEYS:
         setattr(bpy.types.Object, prop_name(key), _make_string_prop(key))
@@ -1023,6 +1206,7 @@ def unregister():
     del bpy.types.Scene.zonal_library_category
     del bpy.types.Scene.zonal_template_path
     del bpy.types.Scene.zonal_extra_templates
+    del bpy.types.Scene.zonal_excluded
     del bpy.types.Scene.zonal_library
     for c in reversed(CLASSES):
         bpy.utils.unregister_class(c)

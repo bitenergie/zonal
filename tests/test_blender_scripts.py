@@ -313,6 +313,43 @@ def test_save_template_and_hand_offs(bs, clean_scene, tmp_path, monkeypatch):
     assert any(k[0] == "Building" and v.spaceType == "ST" for k, v in items.items())
 
 
+def test_save_extra_template_lists_names(bs, clean_scene):
+    import openstudio
+
+    from zonal.core.tools_core import decode_extra_templates
+
+    bpy = clean_scene
+    model = openstudio.model.Model()
+    openstudio.model.Construction(model).setName("Brick Wall")
+    path = bs._save_template(bpy.context, model, extra_name="Constructions")
+    sc_ = bpy.context.scene
+    assert path.name.endswith("_constructions.osm") and str(path) in decode_extra_templates(sc_.zonal_extra_templates)
+    assert not sc_.zonal_template_path  # the main template stays
+    assert any(i.name == "Brick Wall" and i.category == "construction" for i in sc_.zonal_library)
+    op = bpy.types.SCENE_OT_zonal_reveal_template
+    assert str(path) in op.description(None, type("P", (), {"path": str(path)})())
+    path.unlink()
+
+
+def test_template_path_assignment_fills_library_and_inspector(clean_scene, tmp_path):
+    """Setting the path from anywhere (dev script, script, button) lists the names; the Inspector counts them."""
+    import openstudio
+
+    from zonal.blender import inspector
+
+    bpy = clean_scene
+    model = openstudio.model.Model()
+    openstudio.model.Construction(model).setName("CH Wand")
+    osm = tmp_path / "t.osm"
+    model.save(openstudio.path(str(osm)), True)
+    sc_ = bpy.context.scene
+    sc_.zonal_template_path = str(osm)
+    assert any(i.name == "CH Wand" and i.category == "construction" for i in sc_.zonal_library)
+    assert "CH Wand" in inspector.object_names(sc_, "Construction")
+    item = inspector.ensure_item(sc_, "Construction", "CH Wand")  # filled from the template
+    assert item is not None and item.name == "CH Wand"
+
+
 def test_save_template_with_saved_blend(bs, clean_scene, tmp_path):
     import openstudio
 
@@ -430,7 +467,7 @@ def test_run_template_save_failure(bs, clean_scene, fakes, monkeypatch):
     _building(bpy)
     s = _set(bs, bpy, FAKE_CAT, "Handoff")
 
-    def boom(context, model):
+    def boom(context, model, script):
         raise RuntimeError("cannot save")
 
     monkeypatch.setattr(bs, "_save_template", boom)
@@ -551,3 +588,28 @@ def test_register_unregister_cycle(bs, clean_scene):
     assert bs._load_post in bpy.app.handlers.load_post
     # the choice list survives a JSON round trip
     json.dumps([["a", "A"]])
+
+
+def test_update_in_place_keeps_collections(clean_scene):
+    bpy = clean_scene
+    from zonal.blender.ui import build_scene
+
+    scene = bpy.context.scene
+    top = bpy.data.collections.new("My Building")
+    scene.collection.children.link(top)
+    room = bpy.data.collections.new("Room")
+    top.children.link(room)
+    shade = bpy.data.collections.new("Trees")
+    top.children.link(shade)
+    poly = [(0, 0, 0), (1, 0, 0), (1, 1, 0)]
+    data = {
+        "objects": [
+            {"name": "F", "polygon": poly, "space": "Room", "kind": "surface", "props": {}},
+            {"name": "S", "polygon": poly, "space": "", "kind": "shading", "props": {}},
+            {"name": "N", "polygon": poly, "space": "New Room", "kind": "surface", "props": {}},
+        ]
+    }
+    build_scene(bpy.context, data, 1.0, "Some Script", {"F": room, "S": shade})
+    assert [c.name for c in scene.collection.children] == ["My Building"]
+    assert sorted(c.name for c in top.children) == ["New Room", "Room", "Trees"]
+    assert list(room.objects.keys()) == ["F"] and list(shade.objects.keys()) == ["S"]

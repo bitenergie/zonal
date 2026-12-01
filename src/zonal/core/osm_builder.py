@@ -26,6 +26,8 @@ from .geometry import (
 )
 from .gltf_reader import Face, GltfScene, read_gltf
 
+MIN_AREA = 1e-6  # m2: smaller polygons are degenerate
+
 
 @dataclass
 class BuildOptions:
@@ -37,9 +39,12 @@ class BuildOptions:
         default_space_name: Space of faces that name none.
         create_constructions: Create placeholder (layer-less) constructions for construction names.
         match_surfaces: Run `Space.matchSurfaces` on coincident surfaces.
+        bulk_surfaces: From this many base surfaces on, create them (and their spaces) by loading OSM text:
+            OpenStudio's per-object creation and naming get slower with every object (quadratic).
         new_zone_for_space: Give spaces left without a thermal zone one of their own.
         overrides: Node name -> default extras.
         template_osm: Main .osm template whose resources (space types, constructions, ...) seed the model.
+        excluded: (library category, name) pairs that are removed from the templates and never created.
     """
 
     y_up: bool | None = None  # None: auto-detect from glTF generator
@@ -47,6 +52,7 @@ class BuildOptions:
     default_space_name: str = "Space 1"
     create_constructions: bool = True  # placeholder (layer-less) constructions by name
     match_surfaces: bool = False  # run Space.matchSurfaces on coincident surfaces
+    bulk_surfaces: int = 1500  # this many base surfaces or more are loaded from OSM text (0: always)
     new_zone_for_space: bool = False  # the plugin's "New Zone for Space": spaces left without a thermal zone get one
     overrides: dict = field(default_factory=dict)  # node name -> default extras
     template_osm: str = ""  # .osm whose templates (space types, constructions...) seed the model
@@ -58,6 +64,8 @@ class BuildOptions:
     plane_warn_dist: float = 0.0254
     sub_plane_dist: float = 0.05
     sub_parallel: float = 0.98
+    base_model: object = None  # build into this model instead of a new one (templates are then ignored)
+    excluded: set[tuple[str, str]] = field(default_factory=set)  # names the user removed from the library
 
 
 # template categories that can be taken over from `template_osm` (OpenStudio class names)
@@ -131,7 +139,7 @@ class _Builder:
         self.os, self.osm = openstudio, osm
         self.scene, self.opts = scene, opts
         self.report = BuildReport()
-        self.model = self.load_template() or osm.Model()
+        self.model = opts.base_model or self.load_template() or osm.Model()
         self.cache: dict[tuple[str, str], object] = {}
         self.surfaces: dict[str, object] = {}  # by name
         self.surface_polys: dict[str, tuple] = {}  # name -> (poly, normal, space name)
@@ -143,6 +151,13 @@ class _Builder:
         self.partition_groups: dict[str, object] = {}
         self.pending_adjacent: list[tuple[str, str, str]] = []  # (kind, name, other)
         self.metadata = {}  # (iddObjectType, name) -> metadata dict
+        self.bulk: dict[str, tuple] = {}  # base surface name -> (polygon, space name, surface) made from OSM text
+        self.bulk_skipped: set[str] = set()  # base surfaces `sanitize` rejected while preparing the text
+        self.bulk_spaces: dict[str, object] = {}  # space name -> space made from OSM text
+        self.bulk_subs: dict[str, object] = {}  # sub surface face name -> sub surface made from OSM text
+        self.sub_prep: dict[str, tuple | None] = {}  # sub surface face name -> (parent, polygon) checked in advance
+        self.skipped_names: set[tuple[str, str]] = set()  # excluded names something referred to (warned once)
+        self.drop_excluded()
 
     # -- helpers -----------------------------------------------------------------
     def warn(self, msg: str):
@@ -153,6 +168,24 @@ class _Builder:
     def has_template(self) -> bool:
         """Whether a main or an extra template was given."""
         return bool(self.opts.template_osm or self.opts.extra_templates)
+
+    def drop_excluded(self):
+        """Remove the excluded resources that came with the templates."""
+        for cat, name in sorted(self.opts.excluded):
+            for kind in (cat, "airwall") if cat == "construction" else (cat,):
+                obj = self.lookup(kind, name)
+                if obj is not None:
+                    obj.remove()
+
+    def is_excluded(self, kind: str, name: str) -> bool:
+        """Whether the user removed this name; the first reference to it adds a warning."""
+        key = ("construction" if kind == "airwall" else kind, name)
+        if key not in self.opts.excluded:
+            return False
+        if key not in self.skipped_names:
+            self.skipped_names.add(key)
+            self.warn(f"{key[0]} '{name}' is removed from the library: not exported, references to it are ignored")
+        return True
 
     @property
     def keep_schedules(self) -> bool:
@@ -256,8 +289,8 @@ class _Builder:
         return c
 
     def named(self, kind: str, name: str, factory):
-        """Get-or-create a named ModelObject."""
-        if not name:
+        """Get-or-create a named ModelObject (None for an empty or excluded name)."""
+        if not name or self.is_excluded(kind, name):
             return None
         key = (kind, name)
         if key not in self.cache:
@@ -289,7 +322,7 @@ class _Builder:
     def lookup(self, kind: str, name: str):
         """Existing template object of this kind/name (only resource kinds can come from a template)."""
         cls = self._CLASS_OF.get(kind)
-        if not self.has_template:
+        if not (self.has_template or self.opts.base_model):
             return None
         if kind == "schedule":  # a template schedule may be a ruleset, compact...
             found = self.model.getScheduleByName(name)
@@ -680,12 +713,15 @@ class _Builder:
         try:
             if wf.city():
                 site.setName(wf.city())
-            for getter, setter in (
-                ("latitude", "setLatitude"),
-                ("longitude", "setLongitude"),
-                ("timeZone", "setTimeZone"),
-                ("elevation", "setElevation"),
+            for getter, setter, index in (
+                ("latitude", "setLatitude", 6),  # the field indices of OS:WeatherFile
+                ("longitude", "setLongitude", 7),
+                ("timeZone", "setTimeZone", 8),
+                ("elevation", "setElevation", 9),
             ):
+                # the getters of an empty field abort / return garbage: only copy what is set
+                if not wf.getString(index, True, True).is_initialized():
+                    continue
                 if not getattr(site, setter)(float(getattr(wf, getter)())):
                     self.warn(f"{label}: could not set the Site {getter}")
         except Exception as e:
@@ -738,8 +774,14 @@ class _Builder:
         A new space gets its space type, story, unit, construction set, thermal zone and air loops from `extras`; the
         extras of later calls are ignored.
         """
-        existing = ("space", name) in self.cache
-        sp = self.named("space", name, lambda: self.osm.Space(self.model))
+        key = ("space", name)
+        existing = key in self.cache
+        if not existing and name in self.bulk_spaces:
+            sp = self.cache[key] = self.bulk_spaces[name]
+            if md := self.metadata.get(key):
+                self.apply_metadata("space", sp, md)
+        else:
+            sp = self.named("space", name, lambda: self.osm.Space(self.model))
         if existing:
             return sp
         if (st := self.spacetype(_s(extras, "spaceTypeName"))) is not None:
@@ -751,8 +793,7 @@ class _Builder:
         if (cs := self.cset(_s(extras, "constructionSetName"))) is not None:
             sp.setDefaultConstructionSet(cs)
         tzn = _s(extras, "thermalZoneName")
-        if tzn:
-            tz = self.zone(tzn)
+        if tzn and (tz := self.zone(tzn)) is not None:
             sp.setThermalZone(tz)
             self.attach_air_loops(tz, tzn, schema.indexed(extras.get("airLoopHVACNames")))
         return sp
@@ -789,6 +830,18 @@ class _Builder:
         The order matters: base surfaces, then sub surfaces, shading and partitions, then everything that refers to
         other surfaces by name.
         """
+        typed = []
+        for f in self.scene.faces:
+            t = _s(f.extras, "surfaceType")
+            if t not in schema.ALL_SURFACE_TYPES:
+                t = _auto_type(f.polygon)
+            elif t in schema.BASE_SURFACE_TYPES and f.node_face_count > 1:
+                t = _auto_type(f.polygon)  # one mesh, many faces: classify each face by tilt
+            typed.append((f, t))
+        self.load_surfaces(
+            [(f, t) for f, t in typed if t in schema.BASE_SURFACE_TYPES],
+            [(f, t) for f, t in typed if t in schema.SUBSURFACE_TYPES],
+        )
         sc = self.scene.scene_extras
         iddmap = {
             "OS:BuildingStory": "story",
@@ -824,15 +877,6 @@ class _Builder:
             building.setNorthAxis(float(sc.get("northAxis") or 0.0))
         except Exception as e:
             self.warn(f"northAxis: {e}")
-
-        typed = []
-        for f in self.scene.faces:
-            t = _s(f.extras, "surfaceType")
-            if t not in schema.ALL_SURFACE_TYPES:
-                t = _auto_type(f.polygon)
-            elif t in schema.BASE_SURFACE_TYPES and f.node_face_count > 1:
-                t = _auto_type(f.polygon)  # one mesh, many faces: classify each face by tilt
-            typed.append((f, t))
 
         for f, t in typed:
             if t in schema.BASE_SURFACE_TYPES:
@@ -877,7 +921,9 @@ class _Builder:
             self.warn(f"{name}: fewer than 3 distinct vertices, skipped")
             return None
         centroid, n = best_fit_plane(pts)
-        if n == (0.0, 0.0, 0.0):
+        if n == (0.0, 0.0, 0.0) or polygon_area(pts) < MIN_AREA:
+            # nearly collinear points have a normal but no area: OpenStudio's constructors refuse such a polygon,
+            # the OSM text loader does not
             self.warn(f"{name}: degenerate polygon (no area), skipped")
             return None
         worst = max_plane_distance(pts, centroid, n)
@@ -886,6 +932,103 @@ class _Builder:
                 self.warn(f"{name}: vertices were {worst:.3f} m out of plane, projected onto the best-fit plane")
             pts = project_to_plane(pts, centroid, n)
         return pts
+
+    def load_surfaces(self, base: list, subs: list):
+        """Create the spaces, base surfaces and sub surfaces of a large model from OSM text, not one object at a time.
+
+        OpenStudio's `Surface(...)` and `setName` scan the objects already in the model, so 40,000 surfaces take about
+        an hour; loading the same objects from text takes about a minute. The text is the current model plus one
+        `OS:Space` per space name, one `OS:Surface` per base face and one `OS:SubSurface` per window / door that passed
+        `prepare_sub_surface` (name, type, space or parent, vertices); everything else is set
+        through the API afterwards (`add_surface`). The loaded model replaces the contents of `self.model` (the caller's model object is
+        retargeted, so it is filled in place; objects it handed out earlier are stale), so this has to run before the builder holds any object of it. Does nothing (the objects are created one by one) for small
+        models, names that cannot be written as text and spaces that exist already (sub surfaces whose names clash are
+        created one by one).
+        """
+        import tempfile
+        import uuid
+        from pathlib import Path
+
+        if not base or len(base) < (self.opts.bulk_surfaces or 0):
+            return
+        unsafe = set(",;!\n\r")
+        names = [f.name for f, _t in base]
+        if len(set(names)) != len(names) or any(unsafe & set(n) for n in names):
+            return
+        taken = {sp.nameString() for sp in self.model.getSpaces()}
+        space_names = [_s(f.extras, "spaceName") or self.opts.default_space_name for f, _t in base]
+        if any(n in taken or unsafe & set(n) for n in space_names):
+            return
+        mark = len(self.report.warnings)
+        records, handles, skipped = [], {}, set()
+        for (f, t), spname in zip(base, space_names):
+            poly = self.sanitize(f.polygon, f.name)
+            if poly is None:
+                skipped.add(f.name)
+                continue
+            records.append((f, t, self.orient(poly, t, f.name), spname))
+            handles.setdefault(spname, f"{{{uuid.uuid4()}}}")
+        handle_of = {f.name: f"{{{uuid.uuid4()}}}" for f, _t, _p, _n in records}
+        for f, _t, poly, spname in records:  # the sub surface checks look surfaces up by name
+            self.surface_polys[f.name] = (poly, polygon_normal_unit(poly), spname)
+        self._surface_cache = None
+        prepared = []
+        for f, t in subs:
+            result = self.prepare_sub_surface(f)
+            self.sub_prep[f.name] = result
+            if result is not None:
+                prepared.append((f, t, *result, _s(f.extras, "subSurfaceName") or f.name))
+        taken_names = {f.name for f, _t, _p, _n in records}
+        sub_names = [name for *_x, name in prepared]
+        sub_text = (
+            len(set(sub_names)) == len(sub_names)
+            and not taken_names & set(sub_names)
+            and not any(unsafe & set(n) for n in sub_names)
+        )
+        blocks = [f"OS:Space,\n  {h},\n  {n};\n" for n, h in handles.items()]
+        for f, t, poly, spname in records:
+            vertices = ",\n".join("  " + ", ".join(repr(float(c)) for c in p) for p in poly)
+            head = f"OS:Surface,\n  {handle_of[f.name]},\n  {f.name},\n  {t},\n  ,\n  {handles[spname]},\n"
+            blocks.append(head + f"  Outdoors,\n  ,\n  SunExposed,\n  WindExposed,\n  ,\n  ,\n{vertices};\n")
+        for f, t, parent, poly, name in prepared if sub_text else ():
+            vertices = ",\n".join("  " + ", ".join(repr(float(c)) for c in p) for p in poly)
+            head = f"OS:SubSurface,\n  {{{uuid.uuid4()}}},\n  {name},\n  {t},\n  ,\n  {handle_of[parent]},\n"
+            blocks.append(head + f"  ,\n  ,\n  ,\n  ,\n  ,\n{vertices};\n")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "bulk.osm"
+            loaded = None
+            if self.model.save(self.os.path(str(path)), True):
+                path.write_text(path.read_text(encoding="utf-8") + "\n" + "\n".join(blocks), encoding="utf-8")
+                loaded = self.os.osversion.VersionTranslator().loadModel(self.os.path(str(path)))
+        if loaded is not None and loaded.is_initialized():
+            loaded = loaded.get()
+            surfaces = {s.nameString(): s for s in loaded.getSurfaces()}
+            spaces = {sp.nameString(): sp for sp in loaded.getSpaces()}
+            windows = {s.nameString() for s in loaded.getSubSurfaces()}
+            if (
+                all(f.name in surfaces for f, _t, _p, _n in records)
+                and all(n in spaces for n in handles)
+                and (not sub_text or all(name in windows for *_x, name in prepared))
+            ):
+                # Retarget the caller's model proxy at the loaded model (what SWIG's own `__init__` does): the caller
+                # keeps its object and sees the new contents. `Model.swap` leaves the objects pointing at the old
+                # workspace (relations like `surface.space()` crash), and every insert method is quadratic too.
+                self.model.this = loaded.this
+                # objects of the old contents are stale: fetch the new ones
+                surfaces = {s.nameString(): s for s in self.model.getSurfaces()}
+                spaces = {sp.nameString(): sp for sp in self.model.getSpaces()}
+                self.bulk_spaces = {n: spaces[n] for n in handles}
+                self.bulk_skipped = skipped
+                self.bulk = {f.name: (poly, spname, surfaces[f.name]) for f, _t, poly, spname in records}
+                if sub_text:
+                    by_name = {s.nameString(): s for s in self.model.getSubSurfaces()}
+                    self.bulk_subs = {f.name: by_name[name] for f, _t, _parent, _poly, name in prepared}
+                return
+        del self.report.warnings[mark:]  # the one by one path repeats the geometry checks
+        self.surface_polys.clear()
+        self._surface_cache = None
+        self.sub_prep.clear()
+        self.warn("surfaces could not be loaded from OSM text, created one by one instead")
 
     def orient(self, poly, surface_type: str, name: str):
         """Floors must face down and roofs / ceilings up: reverse an upside-down polygon (with a warning)."""
@@ -898,16 +1041,22 @@ class _Builder:
     def add_surface(self, f: Face, t: str):
         """Create a base surface (wall, floor, roof/ceiling) of type `t` from a face."""
         ex = f.extras
-        poly = self.sanitize(f.polygon, f.name)
-        if poly is None:
+        if f.name in self.bulk_skipped:
             return
-        poly = self.orient(poly, t, f.name)
-        spname = _s(ex, "spaceName") or self.opts.default_space_name
-        space = self.space(spname, ex)
-        s = self.osm.Surface(self.pts(poly), self.model)
-        s.setName(f.name)
-        s.setSpace(space)
-        s.setSurfaceType(t)
+        if f.name in self.bulk:
+            poly, spname, s = self.bulk[f.name]
+            self.space(spname, ex)
+        else:
+            poly = self.sanitize(f.polygon, f.name)
+            if poly is None:
+                return
+            poly = self.orient(poly, t, f.name)
+            spname = _s(ex, "spaceName") or self.opts.default_space_name
+            space = self.space(spname, ex)
+            s = self.osm.Surface(self.pts(poly), self.model)
+            s.setName(f.name)
+            s.setSpace(space)
+            s.setSurfaceType(t)
         self.apply_construction(s, ex)
         bc = _s(ex, "outsideBoundaryCondition")
         other = _s(ex, "outsideBoundaryConditionObjectName")
@@ -969,7 +1118,7 @@ class _Builder:
         polygon), then a relaxed one (flipped and / or slightly off the plane, inside after projection).
         """
         pname = _s(ex, "surfaceName")
-        if pname in self.surfaces:
+        if pname in self.surface_polys:
             return pname, self.conform_to_parent(poly, pname, name)
         names, normals, offsets = self._surface_index()
         if not names:
@@ -1028,16 +1177,20 @@ class _Builder:
             self._surface_cache = (names, normals, np.einsum("ij,ij->i", normals, firsts))
         return self._surface_cache
 
-    def add_sub_surface(self, f: Face, t: str):
-        """Create a sub surface (window, door, ...) of type `t` on its base surface.
+    def prepare_sub_surface(self, f: Face):
+        """``(base surface name, polygon)`` of a sub surface after the geometry checks, None (with a warning) to skip it.
 
-        Faces without a parent, not contained by it or dividing it are skipped with a warning.
+        Faces without a parent, not contained by it or dividing it are skipped.
         """
         ex = f.extras
         poly = self.sanitize(f.polygon, f.name)
         if poly is None:
-            return
+            return None
         parent, poly = self.locate_parent(poly, ex, f.name)
+        if parent is not None:
+            poly = self.sanitize(poly, f.name)  # conforming to the parent can collapse a sliver
+            if poly is None:
+                return None
         if parent is not None and not self.contained(poly, parent):
             # an explicit surfaceName is trusted for the plane, but the plugin still demands containment
             cut = self.dividing(poly)
@@ -1046,7 +1199,7 @@ class _Builder:
                 if cut
                 else f"sub surface '{f.name}': not contained by its base surface '{parent}', skipped"
             )
-            return
+            return None
         if parent is None:
             cut = self.dividing(poly)
             self.warn(
@@ -1054,15 +1207,31 @@ class _Builder:
                 if cut
                 else f"sub surface '{f.name}': no parent surface found, skipped"
             )
-            return
+            return None
         if polygon_area(poly) >= 0.999 * polygon_area(self.surface_polys[parent][0]):
             self.warn(f"sub surface '{f.name}': same size as its base surface '{parent}', skipped")
+            return None
+        return parent, poly
+
+    def add_sub_surface(self, f: Face, t: str):
+        """Create a sub surface (window, door, ...) of type `t` on its base surface (see `prepare_sub_surface`)."""
+        ex = f.extras
+        prepared = self.sub_prep.pop(f.name) if f.name in self.sub_prep else self.prepare_sub_surface(f)
+        if prepared is None:
             return
-        ss = self.osm.SubSurface(self.pts(poly), self.model)
-        ss.setName(_s(ex, "subSurfaceName") or f.name)
-        if not ss.setSurface(self.surfaces[parent]):
-            self.warn(f"sub surface '{f.name}': could not attach to '{parent}'")
-        ss.setSubSurfaceType(t)
+        parent, poly = prepared
+        if f.name in self.bulk_subs:
+            ss = self.bulk_subs[f.name]
+        else:
+            try:
+                ss = self.osm.SubSurface(self.pts(poly), self.model)
+            except Exception as e:  # OpenStudio rejects some polygons the checks above let through
+                self.warn(f"sub surface '{f.name}': OpenStudio rejected its vertices ({e}), skipped")
+                return
+            ss.setName(_s(ex, "subSurfaceName") or f.name)
+            if not ss.setSurface(self.surfaces[parent]):
+                self.warn(f"sub surface '{f.name}': could not attach to '{parent}'")
+            ss.setSubSurfaceType(t)
         self.apply_construction(ss, ex)
         other = _s(ex, "outsideBoundaryConditionObjectName")
         if other:

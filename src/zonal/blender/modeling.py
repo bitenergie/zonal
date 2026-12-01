@@ -309,6 +309,7 @@ class OBJECT_OT_zonal_spaces_from_mesh(bpy.types.Operator):
 
 def _library_search(category: str):
     """Search callback suggesting the names of a library category."""
+
     def search(self, context, edit_text):
         """Suggest the names of the category."""
         return library_names(context.scene, category)

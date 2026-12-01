@@ -187,8 +187,9 @@ def sel_space(model, i=0):
 
 
 def test_all_scripts_registered():
-    assert len(sc.categories()) == 6
-    assert sum(len(sc.scripts(c)) for c in sc.categories()) == 39  # every original user script
+    assert len(sc.categories()) == 7  # the six plug-in folders and IFC
+    assert sum(len(sc.scripts(c)) for c in sc.categories() if c != "IFC") == 39  # every original user script
+    assert len(sc.scripts("IFC")) == 10
 
 
 def test_visualization_scripts():

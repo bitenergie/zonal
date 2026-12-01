@@ -9,7 +9,7 @@ from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, St
 from bpy_extras.io_utils import ExportHelper, ImportHelper
 
 from ..core.osm_builder import OPTIONAL_TEMPLATE_TYPES, TEMPLATE_TYPES, BuildOptions, BuildReport
-from ..core.tools_core import decode_extra_templates
+from ..core.tools_core import decode_excluded, decode_extra_templates
 from .icons import PanelIcon, ik
 
 ADDON_ID = __package__.rsplit(".", 1)[0]  # "zonal" or "bl_ext.<repo>.zonal"
@@ -449,6 +449,7 @@ def build_options(
         create_constructions=create_constructions,
         match_surfaces=match_surfaces,
         overrides=overrides,
+        excluded=decode_excluded(getattr(sc, "zonal_excluded", "")),
         template_osm=template,
         extra_templates=[
             (template_osm_path(bpy.path.abspath(path)), [*TEMPLATE_TYPES, *OPTIONAL_TEMPLATE_TYPES])
@@ -581,7 +582,7 @@ class EXPORT_SCENE_OT_openstudio_idf(_ExportOptions, bpy.types.Operator, ExportH
     )
 
     def writer_format(self) -> str:
-        """"idf", or "idf_untranslated" for OpenStudio objects written as IDF text."""
+        """ "idf", or "idf_untranslated" for OpenStudio objects written as IDF text."""
         return "idf_untranslated" if self.untranslated else "idf"
 
 
@@ -728,11 +729,41 @@ def run_read(osm_path: str, fmt: str = "osm") -> dict:
     return {"gbxml": read_gbxml, "idf": read_idf, "sdd": read_sdd}.get(fmt, read_osm)(osm_path)
 
 
-def build_scene(context, data: dict, scale: float, collection_name: str) -> dict[str, int]:
-    """Create one mesh object (a single polygon face) per model surface, one collection per space."""
-    root = bpy.data.collections.new(collection_name)
-    context.scene.collection.children.link(root)
+def _scene_collections(scene) -> dict:
+    """Collection -> parent collection, for every collection of the scene."""
+    parents, todo = {}, [scene.collection]
+    while todo:
+        parent = todo.pop()
+        for child in parent.children:
+            if child not in parents:
+                parents[child] = parent
+                todo.append(child)
+    return parents
+
+
+def build_scene(
+    context, data: dict, scale: float, collection_name: str, previous: dict | None = None
+) -> dict[str, int]:
+    """Create one mesh object (a single polygon face) per model surface, one collection per space.
+
+    Args:
+        context: Blender context.
+        data: Scene data of `osm_reader.read_model`.
+        scale: Metres to Blender units.
+        collection_name: Name of the new collection holding the space collections.
+        previous: Object name -> collection of the (already removed) objects the data replaces. The scene is then
+            updated in place: existing collections are reused, no top collection is added and new spaces go next to
+            the replaced ones.
+    """
     cols: dict[str, bpy.types.Collection] = {}
+    if previous:
+        parents = _scene_collections(context.scene)
+        cols = {c.name: c for c in parents}
+        siblings = [parents[c] for c in previous.values() if c in parents]
+        root = max(siblings, key=siblings.count) if siblings else context.scene.collection
+    else:
+        root = bpy.data.collections.new(collection_name)
+        context.scene.collection.children.link(root)
     counts: dict[str, int] = {}
     space_values: dict[str, dict[str, str]] = {}
     zone_loops: dict[str, str] = {}
@@ -743,14 +774,18 @@ def build_scene(context, data: dict, scale: float, collection_name: str) -> dict
         if len(poly) < 3:
             continue
         label = item["space"] or {"shading": "Shading"}.get(item["kind"], "Unassigned")
-        if label not in cols:
-            cols[label] = bpy.data.collections.new(label)
-            root.children.link(cols[label])
+        # an object without a space (shading, ...) stays in the collection it was in
+        target = None if item["space"] or not previous else previous.get(item["name"])
+        if target is None:
+            if label not in cols:
+                cols[label] = bpy.data.collections.new(label)
+                root.children.link(cols[label])
+            target = cols[label]
         mesh = bpy.data.meshes.new(item["name"])
         mesh.from_pydata([tuple(c * scale for c in p) for p in poly], [], [tuple(range(len(poly)))])
         mesh.update()
         ob = bpy.data.objects.new(item["name"], mesh)
-        cols[label].objects.link(ob)
+        target.objects.link(ob)
         zone = item["props"].get("thermalZoneName")
         for k, v in item["props"].items():
             if k == "airLoopHVACNames" and zone:  # air loops serve the zone: stored once on the zone

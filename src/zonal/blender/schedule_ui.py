@@ -133,6 +133,7 @@ def clear_overrides(r) -> None:
 
 def _make_dates_prop(month: int):
     """Bool vector property showing and editing the effective dates of a month."""
+
     def get(self):
         """Effective state of the 31 days."""
         return [is_date(self, month, d) for d in range(1, 32)]
