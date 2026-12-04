@@ -251,19 +251,3 @@ def test_store_json_and_object_properties_agree(clean_scene):
     assert "Z1" in json.dumps(data)
     assert "thermalZoneName" not in surfaces[0]
     assert bi.get_item(scene, "Space", "Office").thermalZone == "Z1"
-
-
-def test_migrate_spaces_moves_surface_values_to_the_space(clean_scene):
-    bpy = clean_scene
-    from zonal.blender import inspector as bi
-
-    scene, surfaces = _cube(bpy, "Office")
-    surfaces[0]["thermalZoneName"] = "Z1"
-    surfaces[1]["thermalZoneName"] = "Z2"
-    surfaces[1]["buildingStoryName"] = "Story 1"
-    surfaces[2]["spaceName"] = "Lab"  # used to win over the collection
-    assert bpy.ops.scene.zonal_migrate_spaces() == {"FINISHED"}
-    office = bi.get_item(scene, "Space", "Office")
-    assert office.thermalZone == "Z1" and office.buildingStory == "Story 1"
-    assert surfaces[2].users_collection[0].name == "Lab"
-    assert not any(k in o for o in surfaces for k in ("thermalZoneName", "buildingStoryName", "spaceName"))

@@ -90,7 +90,11 @@ def object_faces(ob, depsgraph, *, scale: float = 1.0, overrides: dict | None = 
     if ob.data is not None:
         extras.update(custom_props(ob.data))
     extras.update(custom_props(ob))
-    extras.update(forced)
+    for k, v in forced.items():  # None drops a stale per-object value
+        if v is None:
+            extras.pop(k, None)
+        else:
+            extras[k] = v
     polys = faces_from_triangles(positions, indices)
     faces = []
     for k, poly in enumerate(polys):

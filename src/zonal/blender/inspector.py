@@ -433,13 +433,13 @@ SPACE_ATTR_FIELD = {  # custom-property key (schema) -> field of the Space store
 
 
 def get_space_attr(scene, ob, key: str) -> str:
-    """The value of a space attribute for the space `ob` is in (a legacy per-object value is only a fallback)."""
-    item = get_item(scene, "Space", _space_of(ob))
-    v = getattr(item, SPACE_ATTR_FIELD[key], "") if item is not None else ""
-    if v:
-        return v
-    legacy = ob.get(key)
-    return legacy if isinstance(legacy, str) else ""
+    """The value of a space attribute for the space `ob` is in. Objects outside any space keep it themselves."""
+    space = _space_of(ob)
+    if not space:
+        own = ob.get(key)
+        return own if isinstance(own, str) else ""
+    item = get_item(scene, "Space", space)
+    return (getattr(item, SPACE_ATTR_FIELD[key], "") if item is not None else "") or ""
 
 
 def set_space_attr(scene, ob, key: str, value: str) -> None:
@@ -453,8 +453,6 @@ def set_space_attr(scene, ob, key: str, value: str) -> None:
         return
     item = ensure_item(scene, "Space", space)
     setattr(item, SPACE_ATTR_FIELD[key], value)
-    if key in ob:
-        del ob[key]  # drop the legacy per-surface value so it cannot disagree
 
 
 def sync_from_object(scene, ob) -> None:
@@ -671,80 +669,6 @@ class SCENE_OT_zonal_tree_refresh(bpy.types.Operator):
     def execute(self, context):
         """Rebuild the tree."""
         build_tree(context.scene)
-        return {"FINISHED"}
-
-
-class SCENE_OT_zonal_migrate_spaces(bpy.types.Operator):
-    """Move per-surface space values to the spaces."""
-
-    bl_idname = "scene.zonal_migrate_spaces"
-    bl_label = "Move Values to Spaces"
-    bl_description = (
-        "Older scenes keep space type / zone / story / unit / construction set (and spaceName) on every surface. "
-        "Move them to the Space (one value per space) and remove them from the surfaces"
-    )
-    bl_options = {"REGISTER", "UNDO"}
-
-    def execute(self, context):
-        """Move the values into the Inspector store, reporting conflicting ones."""
-        from .props import assign_space
-        from .surface_ops import space_collection
-
-        scene = context.scene
-        relocated = 0
-        by_space: dict[str, list] = {}
-        for ob in scene.objects:
-            if ob.type != "MESH" or is_loose(ob):
-                continue
-            own = ob.get("spaceName")
-            if isinstance(own, str) and own and ob.get("surfaceType") != "SpaceShading":
-                if own != space_collection(ob):  # the property used to win over the collection: keep that space
-                    assign_space(ob, own)
-                    relocated += 1
-                del ob["spaceName"]
-            if sp := space_collection(ob):
-                by_space.setdefault(sp, []).append(ob)
-        moved, conflicts = 0, []
-        for sp, obs in by_space.items():
-            obs.sort(key=lambda o: o.name)
-            for key, field in SPACE_ATTR_FIELD.items():
-                vals = [v for o in obs for src in (o, o.data) if isinstance(v := src.get(key), str) and v]
-                if vals:
-                    if len(set(vals)) > 1:
-                        conflicts.append(f"{sp}: {key} {sorted(set(vals))} -> '{vals[0]}'")
-                    item = ensure_item(scene, "Space", sp)
-                    if not getattr(item, field):
-                        setattr(item, field, vals[0])
-                        moved += 1
-                for o in obs:
-                    for src in (o, o.data):
-                        if key in src:
-                            del src[key]
-            # air loops serve the thermal zone: move them to the ThermalZone item
-            from ..core import schema
-            from .scene import plain
-
-            loops = [
-                n for o in obs for src in (o, o.data) for n in schema.indexed(plain(src.get("airLoopHVACNames"))) if n
-            ]
-            zone = get_space_attr(scene, obs[0], "thermalZoneName")
-            if loops and zone:
-                zitem = ensure_item(scene, "ThermalZone", zone)
-                if not zitem.airLoops:
-                    zitem.airLoops = ", ".join(dict.fromkeys(loops))
-                    moved += 1
-                for o in obs:
-                    for src in (o, o.data):
-                        if "airLoopHVACNames" in src:
-                            del src["airLoopHVACNames"]
-        if hasattr(scene, "zonal_inspector"):
-            build_tree(scene)
-        for c in conflicts:
-            self.report({"WARNING"}, c)
-        self.report(
-            {"INFO"},
-            f"{moved} space value(s) moved, {relocated} surface(s) moved to their space, {len(conflicts)} conflict(s)",
-        )
         return {"FINISHED"}
 
 
@@ -1103,7 +1027,6 @@ class VIEW3D_PT_zonal_inspector(PanelIcon, bpy.types.Panel):
             row.template_list("ZONAL_UL_inspector_tree", "", insp, "tree", insp, "tree_index", rows=6)
             col = row.column(align=True)
             col.operator("scene.zonal_tree_refresh", text="", **ik("refresh", "FILE_REFRESH"))
-            col.operator("scene.zonal_migrate_spaces", text="", **ik("inspector_to_spaces", "IMPORT"))
             return
         tdef = S.TYPES.get(insp.type)
         col = lay.column(align=True)
@@ -1176,7 +1099,6 @@ CLASSES = (
     ZonalInspectorSettings,
     ZONAL_UL_inspector_tree,
     SCENE_OT_zonal_tree_refresh,
-    SCENE_OT_zonal_migrate_spaces,
     SCENE_OT_zonal_model_add,
     SCENE_OT_zonal_model_remove,
     SCENE_OT_zonal_schedule_duplicate,

@@ -262,26 +262,23 @@ SPACE_ATTR_KEYS = (  # properties of the Space (one value per space), not of a s
     "thermalZoneName",
 )
 ZONE_ATTR_KEYS = ("airLoopHVACNames",)  # properties of the Thermal Zone: one value per zone (all its spaces)
-FORCED_KEY = "!space"  # overrides[name][FORCED_KEY] = {extra: value} that beat the object's own extras
-SPACE_CONFLICTS: list[str] = []  # warnings of the last `default_space_overrides` call
+FORCED_KEY = "!space"  # overrides[name][FORCED_KEY] = {extra: value} that beat the object's own extras (None drops it)
 
 
 def default_space_overrides(objects) -> dict[str, dict]:
     """Per mesh object: its extras overrides. The space of a surface is its (original) collection.
 
-    Space attributes live on the Space (Inspector store, which wins in the builder). Legacy per-surface values
-    (`SPACE_ATTR_KEYS`) are only a fallback: one value per space (first non-empty, objects sorted by name) is
-    forced onto all its objects, and differing values are reported in `SPACE_CONFLICTS`.
+    Space attributes (`SPACE_ATTR_KEYS`) live on the Space (Inspector store) and air loops (`ZONE_ATTR_KEYS`) on the
+    thermal zone's store item: per-surface values of an object that belongs to a space are dropped (forced to None).
+    Only objects without any space keep their own values.
     """
     from ..core.tools_core import LOOSE_COLLECTION
-    from .inspector import get_item
-    from .scene import custom_props
+    from .inspector import get_item, get_space_attr
+    from .surface_ops import _space_of
 
-    by_zone: dict[str, list] = {}
-    SPACE_CONFLICTS.clear()
-    root = bpy.context.scene.collection
+    scene = bpy.context.scene
+    root = scene.collection
     out: dict[str, dict] = {}
-    groups: dict[str, list] = {}
     for ob in objects:
         if ob.type != "MESH":
             continue
@@ -289,57 +286,18 @@ def default_space_overrides(objects) -> dict[str, dict]:
         if any(c.name == LOOSE_COLLECTION for c in users):
             continue
         cols = [c for c in users if c != root]
-        extras: dict = {}
+        forced: dict = {}
+        if _space_of(ob):
+            forced.update(dict.fromkeys((*SPACE_ATTR_KEYS, *ZONE_ATTR_KEYS)))
         own = ob.get("spaceName")
-        own = own if isinstance(own, str) else ""
-        space = cols[0].name if cols else own
         if cols and own != cols[0].name and ob.get("surfaceType") != "SpaceShading":
             # the collection IS the space of a surface; a stale `spaceName` property must not move it
-            extras[FORCED_KEY] = {"spaceName": cols[0].name}
-        out[ob.name] = extras
-        if space:
-            groups.setdefault(space, []).append(ob)
-    for space, obs in groups.items():
-        obs.sort(key=lambda o: o.name)
-        props = {o.name: {**custom_props(o.data), **custom_props(o)} for o in obs}
-        forced = {}
-        for key in SPACE_ATTR_KEYS:
-            vals = [(o.name, props[o.name][key]) for o in obs if props[o.name].get(key) not in (None, "")]
-            if not vals:
-                continue
-            forced[key] = vals[0][1]
-            diff = sorted({str(v) for _n, v in vals if v != vals[0][1]})
-            if diff:
-                SPACE_CONFLICTS.append(
-                    f"Space '{space}': {key} differs between its objects; using '{vals[0][1]}' "
-                    f"(also found: {', '.join(diff)}). Run 'Move Values to Spaces' in the Inspector."
-                )
-        if forced:
-            for o in obs:
-                out[o.name].setdefault(FORCED_KEY, {}).update(forced)
-        item = get_item(bpy.context.scene, "Space", space)
-        zone = (getattr(item, "thermalZone", "") if item is not None else "") or forced.get("thermalZoneName", "")
-        if zone:
-            by_zone.setdefault(zone, []).extend((o, props[o.name]) for o in obs)
-    for zone, members in by_zone.items():  # air loops serve a thermal zone: one value for all its spaces
-        zitem = get_item(bpy.context.scene, "ThermalZone", zone)
-        stored = [n.strip() for n in (getattr(zitem, "airLoops", "") or "").split(",") if n.strip()]
-        if stored:  # the zone's own setting wins over any per-surface leftovers
-            for o, _p in members:
-                out[o.name].setdefault(FORCED_KEY, {})["airLoopHVACNames"] = {str(i): n for i, n in enumerate(stored)}
-            continue
-        for key in ZONE_ATTR_KEYS:
-            vals = [p[key] for _o, p in members if p.get(key) not in (None, "")]
-            if not vals:
-                continue
-            diff = sorted({str(v) for v in vals if v != vals[0]})
-            if diff:
-                SPACE_CONFLICTS.append(
-                    f"Thermal zone '{zone}': {key} differs between its objects; using '{vals[0]}' "
-                    f"(also found: {', '.join(diff)})."
-                )
-            for o, _p in members:
-                out[o.name].setdefault(FORCED_KEY, {})[key] = vals[0]
+            forced["spaceName"] = cols[0].name
+        zitem = get_item(scene, "ThermalZone", get_space_attr(scene, ob, "thermalZoneName"))
+        loops = [n.strip() for n in (getattr(zitem, "airLoops", "") or "").split(",") if n.strip()]
+        if loops:  # air loops serve the thermal zone: every surface of the zone gets the zone's value
+            forced["airLoopHVACNames"] = {str(i): n for i, n in enumerate(loops)}
+        out[ob.name] = {FORCED_KEY: forced} if forced else {}
     return out
 
 
@@ -531,7 +489,7 @@ class _ExportOptions:
         except Exception as e:
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
-        report_messages(self, [*SPACE_CONFLICTS, *report.warnings])
+        report_messages(self, report.warnings)
         self.report({"INFO"}, f"Wrote {out.name}: {report.summary()}")
         return {"FINISHED"}
 
@@ -667,13 +625,20 @@ def export_gltf_objects(context, filepath: str, names) -> None:
         for key in SPACE_ATTR_FIELD:
             if v := get_space_attr(context.scene, ob, key):
                 vals[key] = v
-        zitem = get_item(context.scene, "ThermalZone", vals.get("thermalZoneName", ""))
+        zitem = get_item(context.scene, "ThermalZone", vals.get("thermalZoneName") or "")
         loops = [n.strip() for n in (getattr(zitem, "airLoops", "") or "").split(",") if n.strip()]
         if loops:  # air loops belong to the thermal zone
             vals["airLoopHVACNames"] = {str(i): n for i, n in enumerate(loops)}
         for k, v in vals.items():
-            temp.append((ob, k, ob.get(k)))
-            ob[k] = v
+            for idb in (
+                (ob, ob.data) if v is None and ob.data is not None else (ob,)
+            ):  # None: hide a stale value on the object and mesh
+                old = idb.get(k)
+                temp.append((idb, k, old.to_dict() if hasattr(old, "to_dict") else old))
+                if v is None:
+                    idb.pop(k, None)
+                else:
+                    idb[k] = v
     try:
         export_gltf(context, filepath, True)
     finally:

@@ -137,19 +137,15 @@ hard to check and reset for users, so they are not stored per surface any more.
   buttons, `object.zonal_set_prop`) write to the store or move the object to a collection instead.
 - **Import** (`ui.build_scene`, shared by `.osm`, gbXML, IDF, SDD and glTF) puts these values on the space's store item (air loops on the zone's item),
   and creates the space collection; it does not write them on the surfaces. `osm_reader` reads each zone's air loops.
-- **Export** reads the store. Old scenes may still carry per-surface values, so `ui.default_space_overrides` uses them as a fallback only: it takes one value
-  per space (the first non-empty one, objects sorted by name), forces it onto all surfaces of the space through the `!space` key of the overrides
-  (`scene.object_faces` applies it after the object's own extras) and records a warning in `ui.SPACE_CONFLICTS` when the surfaces disagree. The same
-  function forces `spaceName` = collection name, so a stale property cannot move a surface. The store still wins in the builder (`apply_store_spaces`).
+- **Export** reads the store only. `ui.default_space_overrides` drops any per-surface (object or mesh) value of these keys on an object that belongs
+  to a space: it sets them to `None` under the `!space` key of the overrides, and `scene.object_faces` removes `None` keys after merging the object's own
+  extras. Only objects without any space keep their own values (`set_space_attr` writes them there too). The same function forces `spaceName` =
+  collection name, so a stale property cannot move a surface. The builder applies the store (`apply_store_spaces`).
   `airLoopHVACNames` is a property of the **thermal zone**, not of the space: OpenStudio's own glTF translator fills it from
   `thermalZone->airLoopHVACs()` (`GltfUserData.cpp`), and the builder calls `loop.addBranchForZone(zone)`. It is therefore the field `airLoops` (comma
-  separated names) of the `ThermalZone` store item, applied by `osm_builder.attach_air_loops` in `apply_store_resources`. When the zone item has loops,
-  the export forces them onto every surface of the zone and ignores per-surface leftovers; otherwise the legacy per-surface values are unified per zone
-  (all spaces that end up in the same zone get one value, with a warning on conflicts, `ui.ZONE_ATTR_KEYS`). OpenStudio can connect a zone to only one
+  separated names) of the `ThermalZone` store item, applied by `osm_builder.attach_air_loops` in `apply_store_resources`. The export forces the zone
+  item's loops onto every surface of the zone (`ui.ZONE_ATTR_KEYS`); per-surface values are dropped. OpenStudio can connect a zone to only one
   air loop in practice, so expect a single name.
-- **Migration.** The Inspector operator `scene.zonal_migrate_spaces` ("Move Values to Spaces") moves per-surface values to the store item of the space (the
-  first non-empty value wins, conflicts are reported; air loops go to the zone's item), deletes the keys from objects and meshes, and moves a surface whose `spaceName` differed from its
-  collection into that space, so the effective space stays the same as before.
 - **Standalone glTF export.** A glTF file has no collections, so `export_gltf_objects` temporarily writes `spaceName`, the space attributes and the zone's air loops onto
   the exported objects and restores them afterwards.
 

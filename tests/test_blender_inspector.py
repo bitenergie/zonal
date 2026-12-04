@@ -159,7 +159,7 @@ def test_sync_and_handlers(clean_scene):
     insp.type = "ThermalZone"
     # store backed without a name: returns, with a name: switches object
     bi.sync_from_object(scene, surfaces[0])
-    surfaces[0]["thermalZoneName"] = "ZoneQ"
+    bi.ensure_item(scene, "Space", "Office").thermalZone = "ZoneQ"
     bi.sync_from_object(scene, surfaces[0])
     assert insp.object == "ZoneQ"
     insp.type = "Space"

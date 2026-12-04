@@ -146,35 +146,39 @@ def test_sync_displace_and_overrides(clean_scene):
     bpy.context.scene.collection.objects.link(root)
 
     out = ui.default_space_overrides(bpy.context.scene.objects)
-    assert out[box.name] == {ui.FORCED_KEY: {"spaceName": "Office"}}  # the collection is the space
-    assert out["Other"] == {ui.FORCED_KEY: {"spaceName": "Spaced"}}  # a stale spaceName property is ignored
+    dropped = dict.fromkeys((*ui.SPACE_ATTR_KEYS, *ui.ZONE_ATTR_KEYS))
+    assert out[box.name] == {ui.FORCED_KEY: {**dropped, "spaceName": "Office"}}  # the collection is the space
+    assert out["Other"] == {ui.FORCED_KEY: {**dropped, "spaceName": "Spaced"}}  # a stale spaceName property is ignored
     assert out["rootmesh"] == {}
     assert "Loose" not in out and empty.name not in out
 
 
-def test_space_attributes_are_one_value_per_space(clean_scene):
+def test_per_surface_space_values_are_ignored(clean_scene):
     bpy = clean_scene
+    from zonal.blender import inspector as bi
     from zonal.blender import ui
 
     a = _room(bpy, "A", "Office")
-    b = _room(bpy, "B", "Office")
-    a["thermalZoneName"] = "Z1"
-    b["thermalZoneName"] = "Z2"
-    b["buildingStoryName"] = "Story 1"
-    out = ui.default_space_overrides(bpy.context.scene.objects)
-    forced = {n: {k: v for k, v in out[n][ui.FORCED_KEY].items() if k != "spaceName"} for n in ("A", "B")}
-    assert forced["A"] == forced["B"] == {"thermalZoneName": "Z1", "buildingStoryName": "Story 1"}
-    assert len(ui.SPACE_CONFLICTS) == 1 and "thermalZoneName" in ui.SPACE_CONFLICTS[0]
+    a["thermalZoneName"] = "Z1"  # per-surface leftovers: only the Space store counts
+    a.data["buildingStoryName"] = "Story 1"
+    assert bi.get_space_attr(bpy.context.scene, a, "thermalZoneName") == ""
+    forced = ui.default_space_overrides(bpy.context.scene.objects)["A"][ui.FORCED_KEY]
+    assert forced["thermalZoneName"] is None and forced["buildingStoryName"] is None
+    bi.set_space_attr(bpy.context.scene, a, "thermalZoneName", "Z2")
+    assert bi.get_space_attr(bpy.context.scene, a, "thermalZoneName") == "Z2"
 
 
-def test_air_loops_are_one_value_per_thermal_zone(clean_scene):
+def test_air_loops_come_from_the_thermal_zone(clean_scene):
     bpy = clean_scene
+    from zonal.blender import inspector as bi
     from zonal.blender import ui
 
-    a = _room(bpy, "A", "Office")
-    b = _room(bpy, "B", "Lab")  # another space, same thermal zone
-    a["thermalZoneName"] = b["thermalZoneName"] = "Z"
-    b["airLoopHVACNames"] = {"0": "Loop 1"}
+    _room(bpy, "A", "Office")
+    b = _room(bpy, "B", "Lab")
+    b["airLoopHVACNames"] = {"0": "Stale"}
+    for space in ("Office", "Lab"):
+        bi.ensure_item(bpy.context.scene, "Space", space).thermalZone = "Z"
+    bi.ensure_item(bpy.context.scene, "ThermalZone", "Z").airLoops = "Loop 1"
     out = ui.default_space_overrides(bpy.context.scene.objects)
     assert out["A"][ui.FORCED_KEY]["airLoopHVACNames"] == {"0": "Loop 1"} == out["B"][ui.FORCED_KEY]["airLoopHVACNames"]
 

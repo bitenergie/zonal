@@ -26,10 +26,12 @@ def _scene(bpy):
     for c in list(cube.users_collection):
         c.objects.unlink(cube)
     col.objects.link(cube)
-    cube["thermalZoneName"] = "Zone A"
     bpy.ops.object.select_all(action="DESELECT")
     cube.select_set(True)
     bpy.ops.object.zonal_separate_faces()
+    from zonal.blender.inspector import ensure_item
+
+    ensure_item(scene, "Space", "Office").thermalZone = "Zone A"
     return scene
 
 
@@ -121,19 +123,18 @@ def test_export_extras_priority_and_selection(clean_scene, tmp_path):
     bpy = clean_scene
     scene = _scene(bpy)
     meshes = sorted((o for o in scene.objects if o.type == "MESH"), key=lambda o: o.name)
-    del meshes[0]["thermalZoneName"]  # separate_faces copied the object property to every face
-    meshes[0].data["thermalZoneName"] = "FromMesh"
-    from zonal.blender.props import assign_space
-
-    assign_space(meshes[0], "S0")  # zones are per space: one space (collection) per face
-    assign_space(meshes[1], "S1")
-    meshes[1].data["thermalZoneName"] = "FromMesh"
-    meshes[1]["thermalZoneName"] = "FromObject"
+    meshes[0].data["outsideBoundaryCondition"] = "Adiabatic"
+    meshes[1].data["outsideBoundaryCondition"] = "Adiabatic"
+    meshes[1]["outsideBoundaryCondition"] = "Ground"
+    meshes[2]["thermalZoneName"] = "Stale"  # a space attribute on a surface is ignored: the Space store counts
+    meshes[2].data["thermalZoneName"] = "Stale"
     out = tmp_path / "e.osm"
     assert _export(bpy, out) == {"FINISHED"}
-    zones = _zone_of(_load(out))
-    assert zones[meshes[0].name] == "FromMesh"
-    assert zones[meshes[1].name] == "FromObject"
+    m = _load(out)
+    bc = {s.nameString(): s.outsideBoundaryCondition() for s in m.getSurfaces()}
+    assert bc[meshes[0].name] == "Adiabatic"
+    assert bc[meshes[1].name] == "Ground"
+    assert set(_zone_of(m).values()) == {"Zone A"}
 
     for o in scene.objects:
         o.select_set(o is meshes[2])
