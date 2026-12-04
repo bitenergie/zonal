@@ -33,6 +33,7 @@ def test_schedules_are_kept_only_when_requested():
     assert len(m.getScheduleRulesets()) == len(src.getScheduleRulesets())
 
 
+@pytest.mark.slow
 def test_first_file_wins_on_name_clash_and_main_template_combines():
     m, _ = build_model(
         scene(),

@@ -31,6 +31,9 @@ default-groups = ["dev", "docs"]
 [tool.pytest.ini_options]
 pythonpath = ["src", "tests"]
 testpaths = ["tests"]
+# full run: pytest -m "" (or -m slow for the slow ones only)
+addopts = ["-m", "not slow"]
+markers = ["slow: real IFC files / wizard / large templates (skipped by default)"]
 
 [tool.ruff]
 line-length = 120

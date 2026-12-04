@@ -32,3 +32,10 @@ def clean_scene(addon):
     bpy = addon
     bpy.ops.wm.read_factory_settings(use_empty=True)
     return bpy
+
+
+def pytest_collection_modifyitems(items):
+    """Tests on the real IFC sample files are slow (several seconds each): mark them ``slow``."""
+    for item in items:
+        if item.originalname.startswith("test_real_file"):
+            item.add_marker(pytest.mark.slow)

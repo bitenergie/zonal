@@ -308,6 +308,7 @@ def test_rpx_and_diagnostic(tmp_path):
     assert ok and len(model.getSurfaces()) == n - 1
 
 
+@pytest.mark.slow
 def test_wizard_creates_space_types_and_construction_set():
     model = openstudio.model.Model()
     _, c, ok = run("On Demand Template Generators", "Space Type and Construction Set Wizard", model=model)

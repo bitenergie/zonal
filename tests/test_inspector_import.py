@@ -148,6 +148,7 @@ def _day_values(rs, month, day):
     return [round(d.getValue(openstudio.Time(0, h, 30)), 4) for h in range(24)]
 
 
+@pytest.mark.slow
 def test_schedule_copy_matches_the_original(models):
     """Reading a ruleset and building it again gives the same values on every day of the year."""
     import calendar

@@ -37,6 +37,7 @@ def test_all_materials_and_errors():
     assert first
 
 
+@pytest.mark.slow
 def test_space_type_variants(monkeypatch):
     s = w.standards()
     m = openstudio.model.Model()
@@ -66,6 +67,7 @@ def test_space_type_variants(monkeypatch):
         _ = gen3.library
 
 
+@pytest.mark.slow
 def test_wizard_options():
     script = sc.get(CAT, NAME)
     args = script.arguments(None)
