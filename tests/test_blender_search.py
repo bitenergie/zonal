@@ -44,12 +44,15 @@ def test_helpers(clean_scene):
     assert bpy_scene is s
 
 
-def test_default_boundary():
+def test_default_boundary(clean_scene):
     from zonal.blender.search import _default_boundary
 
-    assert _default_boundary("Floor", {}) == ("Ground", "NoSun", "NoWind")
-    assert _default_boundary("Wall", {}) == ("Outdoors", "SunExposed", "WindExposed")
-    ob = {"outsideBoundaryCondition": "Adiabatic", "sunExposure": "SunExposed", "windExposure": "WindExposed"}
+    bpy = clean_scene
+    ob = bpy.data.objects.new("o", bpy.data.meshes.new("o"))
+    assert _default_boundary("Floor", ob) == ("Ground", "NoSun", "NoWind")
+    assert _default_boundary("Wall", ob) == ("Outdoors", "SunExposed", "WindExposed")
+    ob.zonal.outsideBoundaryCondition = "Adiabatic"
+    ob.zonal.sunExposure, ob.zonal.windExposure = "SunExposed", "WindExposed"
     assert _default_boundary("Wall", ob) == ("Adiabatic", "SunExposed", "WindExposed")
 
 
@@ -60,7 +63,7 @@ def test_search_operators_and_facts(clean_scene):
     surfaces = _cube_surfaces(bpy)
     scene = bpy.context.scene
     s = scene.zonal_search
-    surfaces[0]["constructionName"] = "Foo"
+    surfaces[0].zonal.constructionName = "Foo"
     f = bs._facts(surfaces[0], surfaces[0].data.polygons[0], 0.0)
     assert f["construction"] == "Foo" and f["name"] == surfaces[0].name
     s.type = "Floor"
@@ -80,7 +83,7 @@ def test_search_operators_and_facts(clean_scene):
     # hidden match is counted but not selected
     s.exclude_horizontal = False
     s.type = "Floor"
-    floor = next(o for o in surfaces if o.get("surfaceType") == "Floor")
+    floor = next(o for o in surfaces if o.zonal.surfaceType == "Floor")
     floor.hide_set(True)
     bpy.ops.object.zonal_search_model()
     assert s.count == 1 and not floor.select_get()
@@ -139,7 +142,7 @@ def test_report_operator_and_panel(clean_scene):
 def test_hide_others_unhide_and_view_layer(clean_scene):
     bpy = clean_scene
     surfaces = _cube_surfaces(bpy)
-    floors = [o for o in surfaces if o.get("surfaceType") == "Floor"]
+    floors = [o for o in surfaces if o.zonal.surfaceType == "Floor"]
     assert floors
     s = bpy.context.scene.zonal_search
     s.cls, s.type, s.hide_others = "Surface", "Floor", True

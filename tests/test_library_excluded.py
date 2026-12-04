@@ -3,12 +3,18 @@
 from conftest import requires_bpy
 
 
-def test_encoding():
-    from zonal.core.tools_core import decode_excluded, encode_excluded
+@requires_bpy
+def test_excluded_names_are_a_collection(clean_scene):
+    from zonal.blender import props as bp
 
-    pairs = {("construction", "A"), ("zone", "B")}
-    assert decode_excluded(encode_excluded(pairs)) == pairs
-    assert decode_excluded("") == set() and decode_excluded("{bad") == set()
+    scene = clean_scene.context.scene
+    bp.set_excluded(scene, "zone", "B", True)
+    bp.set_excluded(scene, "zone", "B", True)  # once only
+    bp.set_excluded(scene, "construction", "A", True)
+    assert bp.excluded_pairs(scene) == {("construction", "A"), ("zone", "B")}
+    assert bp.excluded_names(scene, "zone") == ["B"]
+    bp.set_excluded(scene, "zone", "B", False)
+    assert bp.excluded_pairs(scene) == {("construction", "A")}
 
 
 @requires_bpy
@@ -24,7 +30,7 @@ def test_remove_skips_template_object_and_restore(clean_scene, tmp_path):
     gone, kept = bp.library_names(scene, "construction")[:2]
     bpy.ops.mesh.primitive_plane_add()
     ob = bpy.context.object
-    ob["constructionName"] = gone
+    ob.zonal.constructionName = gone
     ob["thermalZoneName"] = "Zone R"
 
     def export():

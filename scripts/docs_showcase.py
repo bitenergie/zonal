@@ -11,7 +11,14 @@ import math
 import traceback
 
 ZONAL_NO_RUN = True
-exec(compile(open(r"C:\Users\marco\source\zonal\scripts\docs_screencast.py", encoding="utf-8").read(), "docs_screencast.py", "exec"), globals())
+exec(
+    compile(
+        open(r"C:\Users\marco\source\zonal\scripts\docs_screencast.py", encoding="utf-8").read(),
+        "docs_screencast.py",
+        "exec",
+    ),
+    globals(),
+)
 
 OUT3 = ROOT / ".cache" / "showcase"
 OUT3.mkdir(parents=True, exist_ok=True)
@@ -38,7 +45,7 @@ def run_script(category, name, **values):
 
 def meshes(stype):
     """Mesh objects of a surface type."""
-    return [o for o in scene.objects if o.type == "MESH" and o.get("surfaceType") == stype]
+    return [o for o in scene.objects if o.type == "MESH" and o.zonal.surfaceType == stype]
 
 
 def add_block(name, loc, dims):
@@ -105,21 +112,106 @@ def frame_view(az, elev, zoom=1.0):
 
 
 BUILDINGS = [
-    ("courtyard", "Set Courtyard Floor Plan",
-     dict(length=54.0, width=34.0, courtyard_length=20.0, courtyard_width=8.0, num_floors=3, floor_to_floor_height=3.6, plenum_height=0.0, perimeter_zone_depth=4.5),
-     0.30, 0.0, [], ("SURFACE_TYPE", "TYPE"), (-38, 60, 2.4)),
-    ("u-shape", "Set U-Shape Floor Plan",
-     dict(length=48.0, left_width=36.0, right_width=36.0, left_end_length=14.0, right_end_length=14.0, left_end_offset=24.0, num_floors=4, floor_to_floor_height=3.6, plenum_height=0.0, perimeter_zone_depth=4.5),
-     0.40, 0.5, [((-16.0, 18.0, 6.0), (10.0, 20.0, 12.0))], ("BOUNDARY",), (-128, 62, 2.3)),
-    ("h-shape", "Set H-Shape Floor Plan",
-     dict(length=52.0, left_width=36.0, center_width=10.0, right_width=36.0, left_end_length=16.0, right_end_length=16.0, left_upper_end_offset=13.0, right_upper_end_offset=13.0, num_floors=3, floor_to_floor_height=3.6, plenum_height=0.0, perimeter_zone_depth=4.5),
-     0.35, 0.0, [], ("ZONE",), (-35, 58, 2.5)),
-    ("tower", "Set Rectangular Floor Plan",
-     dict(length=26.0, width=18.0, num_floors=12, floor_to_floor_height=3.6, plenum_height=0.0, perimeter_zone_depth=4.5),
-     0.45, 0.0, [((-24.0, 9.0, 12.0), (12.0, 14.0, 24.0)), ((40.0, 9.0, 8.0), (12.0, 16.0, 16.0))], ("SURFACE_TYPE", "TYPE"), (-50, 78, 2.3)),
-    ("t-shape", "Set T-Shape Floor Plan",
-     dict(length=50.0, width=38.0, upper_end_width=16.0, lower_end_length=20.0, left_end_offset=15.0, num_floors=3, floor_to_floor_height=3.6, plenum_height=0.0, perimeter_zone_depth=4.5),
-     0.35, 0.5, [], ("BOUNDARY",), (-32, 58, 2.3)),
+    (
+        "courtyard",
+        "Set Courtyard Floor Plan",
+        dict(
+            length=54.0,
+            width=34.0,
+            courtyard_length=20.0,
+            courtyard_width=8.0,
+            num_floors=3,
+            floor_to_floor_height=3.6,
+            plenum_height=0.0,
+            perimeter_zone_depth=4.5,
+        ),
+        0.30,
+        0.0,
+        [],
+        ("SURFACE_TYPE", "TYPE"),
+        (-38, 60, 2.4),
+    ),
+    (
+        "u-shape",
+        "Set U-Shape Floor Plan",
+        dict(
+            length=48.0,
+            left_width=36.0,
+            right_width=36.0,
+            left_end_length=14.0,
+            right_end_length=14.0,
+            left_end_offset=24.0,
+            num_floors=4,
+            floor_to_floor_height=3.6,
+            plenum_height=0.0,
+            perimeter_zone_depth=4.5,
+        ),
+        0.40,
+        0.5,
+        [((-16.0, 18.0, 6.0), (10.0, 20.0, 12.0))],
+        ("BOUNDARY",),
+        (-128, 62, 2.3),
+    ),
+    (
+        "h-shape",
+        "Set H-Shape Floor Plan",
+        dict(
+            length=52.0,
+            left_width=36.0,
+            center_width=10.0,
+            right_width=36.0,
+            left_end_length=16.0,
+            right_end_length=16.0,
+            left_upper_end_offset=13.0,
+            right_upper_end_offset=13.0,
+            num_floors=3,
+            floor_to_floor_height=3.6,
+            plenum_height=0.0,
+            perimeter_zone_depth=4.5,
+        ),
+        0.35,
+        0.0,
+        [],
+        ("ZONE",),
+        (-35, 58, 2.5),
+    ),
+    (
+        "tower",
+        "Set Rectangular Floor Plan",
+        dict(
+            length=26.0,
+            width=18.0,
+            num_floors=12,
+            floor_to_floor_height=3.6,
+            plenum_height=0.0,
+            perimeter_zone_depth=4.5,
+        ),
+        0.45,
+        0.0,
+        [((-24.0, 9.0, 12.0), (12.0, 14.0, 24.0)), ((40.0, 9.0, 8.0), (12.0, 16.0, 16.0))],
+        ("SURFACE_TYPE", "TYPE"),
+        (-50, 78, 2.3),
+    ),
+    (
+        "t-shape",
+        "Set T-Shape Floor Plan",
+        dict(
+            length=50.0,
+            width=38.0,
+            upper_end_width=16.0,
+            lower_end_length=20.0,
+            left_end_offset=15.0,
+            num_floors=3,
+            floor_to_floor_height=3.6,
+            plenum_height=0.0,
+            perimeter_zone_depth=4.5,
+        ),
+        0.35,
+        0.5,
+        [],
+        ("BOUNDARY",),
+        (-32, 58, 2.3),
+    ),
 ]
 
 

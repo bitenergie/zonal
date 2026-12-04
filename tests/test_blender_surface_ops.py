@@ -6,6 +6,7 @@ pytestmark = requires_bpy
 
 
 def quad(bpy, name, pts, space=None, stype=None, loose=False, extra=None):
+    from zonal.blender import surface_data as sd
     from zonal.blender import surface_ops as so
 
     me = bpy.data.meshes.new(name)
@@ -19,14 +20,20 @@ def quad(bpy, name, pts, space=None, stype=None, loose=False, extra=None):
         if col.name not in bpy.context.scene.collection.children:
             bpy.context.scene.collection.children.link(col)
         col.objects.link(ob)
-        ob["spaceName"] = space
     else:
         bpy.context.scene.collection.objects.link(ob)
     if stype:
-        ob["surfaceType"] = stype
-    for k, v in (extra or {}).items():
+        ob.zonal.surfaceType = stype
+    for k, v in sd.apply_extras(ob, extra or {}).items():  # Object.zonal fields; others as custom properties
         ob[k] = v
     return ob
+
+
+def bc(ob):
+    """The boundary condition ("" = not set)."""
+    from zonal.blender import surface_data as sd
+
+    return sd.value(ob, "outsideBoundaryCondition")
 
 
 def select(bpy, *obs):
@@ -61,8 +68,6 @@ def test_surface_type_and_space_of(clean_scene):
     assert so._surface_type(b, b.data.polygons[0]) in ("Floor", "RoofCeiling")
     assert so._space_of(b) == "Scene Collection" or so._space_of(b) == ""
     c = quad(bpy, "c", [(0, 0, 0), (1, 0, 0), (1, 1, 0)], space="Room")
-    assert so._space_of(c) == "Room"
-    c["spaceName"] = ""
     assert so._space_of(c) == "Room"
     d = quad(bpy, "d", [(0, 0, 0), (1, 0, 0), (1, 1, 0)], loose=True)
     assert so._space_of(d) == ""
@@ -116,23 +121,23 @@ def test_match_full_overlap_and_unmatch(clean_scene):
     w2 = quad(bpy, "Win B", [(0.5, 0.5, 3), (0.5, 1, 3), (1, 1, 3), (1, 0.5, 3)], "B", "FixedWindow")
     select(bpy, a, b, w1, w2)
     assert bpy.ops.object.zonal_match_surfaces(mode="MATCH", scope="SELECTED") == {"FINISHED"}
-    assert a["outsideBoundaryCondition"] == "Surface" and a["outsideBoundaryConditionObjectName"] == "Floor B"
-    assert w1["outsideBoundaryConditionObjectName"] == "Win B"
+    assert bc(a) == "Surface" and a.zonal.adjacentSurface == b
+    assert w1.zonal.adjacentSurface == w2
     assert len([o for o in bpy.data.objects]) == 4  # identical outlines: no split
     # unmatch with scope selection of only one side clears both
     select(bpy, a)
     bpy.ops.object.zonal_match_surfaces(mode="UNMATCH", scope="SELECTED")
-    assert "outsideBoundaryCondition" not in a and "outsideBoundaryCondition" not in b
-    assert w1.get("outsideBoundaryCondition") == "Surface"
+    assert bc(a) == bc(b) == "" and a.zonal.adjacentSurface is None
+    assert bc(w1) == "Surface"
     # unmatch an object whose partner is missing; ALL scope
-    w1["outsideBoundaryConditionObjectName"] = "nope"
+    w1.zonal.adjacentSurface = None
     bpy.ops.object.zonal_match_surfaces(mode="UNMATCH", scope="ALL")
-    assert "outsideBoundaryCondition" not in w1 and "outsideBoundaryCondition" not in w2
+    assert bc(w1) == bc(w2) == ""
     # unmatch with nothing selected: object not wanted
-    w1["outsideBoundaryCondition"] = "Surface"
+    w1.zonal.outsideBoundaryCondition = "Surface"
     select(bpy)
     bpy.ops.object.zonal_match_surfaces(mode="UNMATCH", scope="SELECTED")
-    assert w1["outsideBoundaryCondition"] == "Surface"
+    assert bc(w1) == "Surface"
 
 
 def test_match_partial_split_with_stale_and_clone_selection(clean_scene):
@@ -143,7 +148,7 @@ def test_match_partial_split_with_stale_and_clone_selection(clean_scene):
         [(0, 0, 3), (2, 0, 3), (2, 2, 3), (0, 2, 3)],
         "A",
         "RoofCeiling",
-        extra={"outsideBoundaryCondition": "Surface", "outsideBoundaryConditionObjectName": "x"},
+        extra={"outsideBoundaryCondition": "Surface", "outsideBoundaryConditionObjectName": "Floor C"},
     )
     b = quad(
         bpy,
@@ -159,7 +164,7 @@ def test_match_partial_split_with_stale_and_clone_selection(clean_scene):
     objs = [o for o in bpy.context.scene.objects if o.type == "MESH"]
     assert len(objs) == 5
     assert abs(sum(o.data.polygons[0].area for o in objs) - 8 - 4) < 1e-6  # incl. 4 for C
-    stale = [o for o in objs if o.get("outsideBoundaryCondition") == "Surface"]
+    stale = [o for o in objs if bc(o) == "Surface"]
     assert len(stale) == 2
     # scope ALL with same-space pair skipped and non-wanted pair skipped
     select(bpy, c)
@@ -173,7 +178,7 @@ def test_match_unselected_clone_and_same_space(clean_scene):
     d = quad(bpy, "Floor A2", [(1, 0, 3), (1, 2, 3), (3, 2, 3), (3, 0, 3)], "A", "Floor")
     select(bpy)
     bpy.ops.object.zonal_match_surfaces(mode="MATCH", scope="ALL")
-    assert a.get("outsideBoundaryCondition") == "Surface"
+    assert bc(a) == "Surface"
     del d
 
 
@@ -197,7 +202,7 @@ def test_to_loose_and_project(clean_scene):
     select(bpy, win)
     assert bpy.ops.object.zonal_project_loose(scope="SELECTED", surface_type="Door") == {"FINISHED"}
     subs = [o for o in bpy.data.objects if o.get("zonal_source")]
-    assert len(subs) == 1 and subs[0]["surfaceType"] == "Door" and subs[0]["surfaceName"] == "Wall"
+    assert len(subs) == 1 and subs[0].zonal.surfaceType == "Door" and subs[0].zonal.parentSurface.name == "Wall"
     assert subs[0].users_collection[0].name == "R"  # same space as its host
     assert subs[0].modifiers  # displace
     # re-run all: replaces earlier projection; 'off' ignored, multi skipped
@@ -257,9 +262,9 @@ def test_intersect_cuts_a_wall_where_a_slab_passes_through(clean_scene):
     assert len(walls) == 2
     areas = sorted(round(o.data.polygons[0].area, 6) for o in walls)
     assert areas == [15.0, 15.0]
-    assert all(o["surfaceType"] == "Wall" and o["spaceName"] == "A" for o in walls)
+    assert all(o.zonal.surfaceType == "Wall" and o.zonal.spaceName == "A" for o in walls)
     # no boundary conditions are touched by an intersect
-    assert not any("outsideBoundaryCondition" in o for o in bpy.data.objects)
+    assert not any(bc(o) for o in bpy.data.objects)
 
 
 def test_intersect_skips_surfaces_with_sub_surfaces(clean_scene):

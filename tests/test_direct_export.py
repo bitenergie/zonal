@@ -125,7 +125,7 @@ def test_export_extras_priority_and_selection(clean_scene, tmp_path):
     meshes = sorted((o for o in scene.objects if o.type == "MESH"), key=lambda o: o.name)
     meshes[0].data["outsideBoundaryCondition"] = "Adiabatic"
     meshes[1].data["outsideBoundaryCondition"] = "Adiabatic"
-    meshes[1]["outsideBoundaryCondition"] = "Ground"
+    meshes[1].zonal.outsideBoundaryCondition = "Ground"
     meshes[2]["thermalZoneName"] = "Stale"  # a space attribute on a surface is ignored: the Space store counts
     meshes[2].data["thermalZoneName"] = "Stale"
     out = tmp_path / "e.osm"
@@ -146,8 +146,8 @@ def test_export_extras_priority_and_selection(clean_scene, tmp_path):
 def test_export_store_and_unwritable(clean_scene, tmp_path):
     bpy = clean_scene
     scene = _scene(bpy)
-    item = scene.zonal_model.add()
-    item.type, item.name = "ThermalZone", "Zone A"
+    item = scene.zonal.thermal_zone.add()
+    item.name = "Zone A"
     item.multiplier = 3
     out = tmp_path / "s.osm"
     assert _export(bpy, out) == {"FINISHED"}
@@ -190,7 +190,7 @@ def test_scene_extras_and_idprops(clean_scene):
 def test_standalone_gltf_export_and_import(clean_scene, tmp_path):
     bpy = clean_scene
     scene = _scene(bpy)
-    scene.zonal_template_path = ""
+    scene.zonal.template_path = ""
     glb = tmp_path / "s.glb"
     assert bpy.ops.export_scene.openstudio_gltf(filepath=str(glb)) == {"FINISHED"}
     assert glb.exists()
@@ -200,9 +200,9 @@ def test_standalone_gltf_export_and_import(clean_scene, tmp_path):
     assert bpy.ops.import_scene.openstudio_gltf(filepath=str(glb)) == {"FINISHED"}
     meshes = [o for o in bpy.data.objects if o.type == "MESH"]
     assert len(meshes) == 6
-    spaces = [i for i in bpy.context.scene.zonal_model if i.type == "Space"]
+    spaces = [c.zonal for c in bpy.data.collections if c.objects]
     assert spaces and all(i.thermalZone == "Zone A" for i in spaces)  # one value per space, on the space
-    assert sorted(o["surfaceType"] for o in meshes if "surfaceType" in o) == ["Floor", "RoofCeiling"] + ["Wall"] * 4
+    assert sorted(o.zonal.surfaceType for o in meshes) == ["Floor", "RoofCeiling"] + ["Wall"] * 4
 
 
 def test_standalone_gltf_selection_and_errors(clean_scene, tmp_path):
@@ -244,7 +244,7 @@ def _window(bpy):
     win = bpy.context.object
     win.rotation_euler = (1.5707963, 0, 0)
     bpy.ops.object.transform_apply(rotation=True)
-    win["surfaceType"] = "FixedWindow"
+    win.zonal.surfaceType = "FixedWindow"
     win["spaceName"] = "Office"
     return win
 
@@ -274,8 +274,8 @@ def test_standalone_gltf_carries_inspector_store(clean_scene, tmp_path):
     from zonal.core.gltf_reader import read_gltf
 
     scene = _scene(bpy)
-    item = scene.zonal_model.add()
-    item.type, item.name = "ThermalZone", "Zone A"
+    item = scene.zonal.thermal_zone.add()
+    item.name = "Zone A"
     glb = tmp_path / "store.glb"
     assert bpy.ops.export_scene.openstudio_gltf(filepath=str(glb)) == {"FINISHED"}
     assert "zonalModel" not in scene
@@ -315,8 +315,8 @@ def test_air_loops_are_set_on_the_zone(clean_scene, tmp_path):
     scene = _scene(bpy)
     meshes = [o for o in scene.objects if o.type == "MESH"]
     meshes[0]["airLoopHVACNames"] = {"0": "Stale Loop"}
-    item = scene.zonal_model.add()
-    item.type, item.name = "ThermalZone", "Zone A"
+    item = scene.zonal.thermal_zone.add()
+    item.name = "Zone A"
     item.airLoops = "Loop 1"
     out = tmp_path / "a.osm"
     assert _export(bpy, out) == {"FINISHED"}

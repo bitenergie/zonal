@@ -45,20 +45,20 @@ try:
     meshes = [o for o in scene.objects if o.type == "MESH"]
     print("objects after L-shape:", len(meshes), s.status)
     assert any(str(o.get("spaceName", "")).startswith("Story 1 West Space") for o in meshes)
-    assert any(o.get("surfaceType") == "Floor" for o in meshes)
+    assert any(o.zonal.surfaceType == "Floor" for o in meshes)
 
     # --- alter script on the scene model: window to wall ratio on the selected wall
     s.category = "Alter or Add Model Elements"
     s.script = "Set Window to Wall Ratio"
-    walls = [o for o in meshes if o.get("surfaceType") == "Wall" and o.get("outsideBoundaryCondition") == "Outdoors"]
+    walls = [o for o in meshes if o.zonal.surfaceType == "Wall" and o.zonal.outsideBoundaryCondition == "Outdoors"]
     assert walls, "no exterior walls"
     for o in bpy.context.view_layer.objects:
         o.select_set(False)
     walls[0].select_set(True)
     bpy.context.view_layer.objects.active = walls[0]
-    before = len([o for o in scene.objects if o.get("surfaceType") in ("FixedWindow", "OperableWindow")])
+    before = len([o for o in scene.objects if o.zonal.surfaceType in ("FixedWindow", "OperableWindow")])
     assert bpy.ops.scene.zonal_run_script() == {"FINISHED"}, s.status
-    after = [o for o in scene.objects if o.type == "MESH" and o.get("surfaceType") in ("FixedWindow", "OperableWindow")]
+    after = [o for o in scene.objects if o.type == "MESH" and o.zonal.surfaceType in ("FixedWindow", "OperableWindow")]
     print("windows:", before, "->", len(after), s.status)
     assert before == 0 and len(after) == 1
 
@@ -95,8 +95,8 @@ try:
     s.category = "On Demand Template Generators"
     s.output = "SCENE"
     assert bpy.ops.scene.zonal_run_script() == {"FINISHED"}, s.status
-    assert scene.zonal_template_path and Path(scene.zonal_template_path).is_file(), scene.zonal_template_path
-    print("template:", scene.zonal_template_path, "|", s.status)
+    assert scene.zonal.template_path and Path(scene.zonal.template_path).is_file(), scene.zonal.template_path
+    print("template:", scene.zonal.template_path, "|", s.status)
     n_objects = len(scene.objects)
     assert n_objects == len(scene.objects)  # geometry untouched
 

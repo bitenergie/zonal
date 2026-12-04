@@ -12,7 +12,14 @@ import math
 import traceback
 
 ZONAL_NO_RUN = True
-exec(compile(open(r"C:\Users\marco\source\zonal\scripts\docs_screencast.py", encoding="utf-8").read(), "docs_screencast.py", "exec"), globals())
+exec(
+    compile(
+        open(r"C:\Users\marco\source\zonal\scripts\docs_screencast.py", encoding="utf-8").read(),
+        "docs_screencast.py",
+        "exec",
+    ),
+    globals(),
+)
 
 OUT2 = ROOT / ".cache" / "start_shots"
 OUT2.mkdir(parents=True, exist_ok=True)
@@ -28,8 +35,14 @@ def rects():
     out = []
     for a in screen.areas:
         out.append(
-            {"type": a.type, "x": a.x, "y": a.y, "w": a.width, "h": a.height,
-             "regions": {r.type: [r.x, r.y, r.width, r.height] for r in a.regions}}
+            {
+                "type": a.type,
+                "x": a.x,
+                "y": a.y,
+                "w": a.width,
+                "h": a.height,
+                "regions": {r.type: [r.x, r.y, r.width, r.height] for r in a.regions},
+            }
         )
     return {"win": [win.width, win.height], "areas": out}
 
@@ -147,7 +160,9 @@ def start_shots():
     with ov():
         bpy.ops.wm.tool_set_by_id(name="zonal.draw_rectangle")
     try:
-        rect = bpy.context.workspace.tools.from_space_view3d_mode("OBJECT").operator_properties("view3d.zonal_draw_rectangle")
+        rect = bpy.context.workspace.tools.from_space_view3d_mode("OBJECT").operator_properties(
+            "view3d.zonal_draw_rectangle"
+        )
         rect.fixed_width, rect.fixed_height = 0.0, 0.0
         rect.clone_to_loose, rect.auto_boundary = False, False
     except Exception as e:
@@ -179,7 +194,11 @@ def start_shots():
     bpy.ops.mesh.primitive_plane_add(size=1, location=(0, 0, 0))
     wob = bpy.context.object
     wob.name = "Window rectangle"
-    wob.data.transform(Matrix.Translation((1.0, -2.0, 1.5)) @ Matrix.Rotation(math.radians(90), 4, "X") @ Matrix.Diagonal((1.8, 1.2, 1.0, 1.0)))
+    wob.data.transform(
+        Matrix.Translation((1.0, -2.0, 1.5))
+        @ Matrix.Rotation(math.radians(90), 4, "X")
+        @ Matrix.Diagonal((1.8, 1.2, 1.0, 1.0))
+    )
     for c in list(wob.users_collection):
         c.objects.unlink(wob)
     loose.objects.link(wob)
@@ -198,14 +217,14 @@ def start_shots():
         """Mean world y coordinate of an object's vertices."""
         return sum((o.matrix_world @ v.co).y for v in o.data.vertices) / len(o.data.vertices)
 
-    south = min((o for o in surfaces("Office") if o.get("surfaceType") == "Wall"), key=cy)
+    south = min((o for o in surfaces("Office") if o.zonal.surfaceType == "Wall"), key=cy)
     try:
         bpy.ops.object.zonal_zone_add(key="thermalZoneName", name="Office Zone")
     except Exception as e:
         log(f"zone {e}")
     for o in surfaces("Office"):
         try:
-            o.zonal_thermalZoneName = "Office Zone"
+            o.zonal.thermalZoneName = "Office Zone"
         except Exception:
             pass
     set_outdoor_bc(surfaces("Office"))

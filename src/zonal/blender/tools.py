@@ -15,6 +15,7 @@ from ..core import tools_geometry
 from ..core.snap_core import SnapGeometry
 from ..core.tools_core import surface_type_from_normal, unique_name
 from .icons import PanelIcon, ik, tool_icon
+from .surface_data import apply_extras, extras, surface_type
 from .ui import DISPLACE_NAME, sync_subsurface_displace
 from .widgets import field_row
 
@@ -76,6 +77,7 @@ def separate_faces(context, objects, set_surface_type: bool = True, max_faces: i
             nz = (rot @ poly.normal).normalized().z
             faces.append((coords, nz))
         props = {k: _plain(ob[k]) for k in ob.keys() if not k.startswith("_")}
+        data = extras(ob)  # Object.zonal values, re-applied to every piece
         cols, parent, pinv, base = list(ob.users_collection), ob.parent, ob.matrix_parent_inverse.copy(), ob.name
         bpy.data.objects.remove(ob, do_unlink=True)
         if me.users == 0:
@@ -93,8 +95,9 @@ def separate_faces(context, objects, set_surface_type: bool = True, max_faces: i
             new.parent, new.matrix_parent_inverse, new.matrix_world = parent, pinv, mw
             for k, v in props.items():
                 new[k] = v
-            if set_surface_type and "surfaceType" not in new:
-                new["surfaceType"] = surface_type_from_normal(nz)
+            apply_extras(new, data)
+            if set_surface_type and not surface_type(new):
+                new.zonal.surfaceType = surface_type_from_normal(nz)
             created.append(new)
     if created:
         for o in created:
@@ -624,7 +627,7 @@ class _DrawBase:
             loose_collection(create=True).objects.link(ob)
         else:
             context.collection.objects.link(ob)
-            ob["surfaceType"] = stype
+            ob.zonal.surfaceType = stype
             sync_subsurface_displace(ob)
         for o in context.view_layer.objects.selected:
             o.select_set(False)
@@ -825,8 +828,8 @@ GREY = (0.8, 0.8, 0.8)
 
 def _surface_type_of(ob) -> str:
     """The object's `surfaceType`, else the type guessed from its first face, "" for an empty mesh."""
-    t = ob.get("surfaceType")
-    if isinstance(t, str) and t in SURFACE_COLORS:
+    t = surface_type(ob)
+    if t in SURFACE_COLORS:
         return t
     if ob.data.polygons:
         return surface_type_from_normal((ob.matrix_world.to_3x3() @ ob.data.polygons[0].normal).normalized().z)
@@ -852,31 +855,15 @@ def _normal_color(ob):
     return (n.x * 0.5 + 0.5, n.y * 0.5 + 0.5, n.z * 0.5 + 0.5)
 
 
-def _store_space(scene, ob):
-    """The Inspector store item of the object's space, None if there is none."""
-    from .inspector import get_item
-    from .results import _space_of
-
-    sp = _space_of(ob)
-    return get_item(scene, "Space", sp) if sp else None
-
-
 def _name_for_mode(scene, ob, mode: str) -> str:
-    """Construction / zone / space type / story name of an object. The Inspector store (Space item) wins over
-    per-surface custom props, like in the export."""
-    if mode == "CONSTRUCTION":
-        v = ob.get("constructionName")
-        return v if isinstance(v, str) else ""
-    store_key, prop = {
-        "ZONE": ("thermalZone", "thermalZoneName"),
-        "SPACE_TYPE": ("spaceType", "spaceTypeName"),
-        "STORY": ("buildingStory", "buildingStoryName"),
+    """Construction / zone / space type / story name of an object (space attributes: from its space)."""
+    key = {
+        "CONSTRUCTION": "constructionName",
+        "ZONE": "thermalZoneName",
+        "SPACE_TYPE": "spaceTypeName",
+        "STORY": "buildingStoryName",
     }[mode]
-    item = _store_space(scene, ob)
-    v = getattr(item, store_key, "") if item is not None else ""
-    if not v:
-        v = ob.get(prop)
-    return v if isinstance(v, str) else ""
+    return getattr(ob.zonal, key)
 
 
 NAME_MODES = ("CONSTRUCTION", "ZONE", "SPACE_TYPE", "STORY")
@@ -937,8 +924,8 @@ def apply_render_mode(scene: bpy.types.Scene, mode: str, rebuild_legend: bool = 
             label = _surface_type_of(ob)
             rgb = SURFACE_COLORS.get(label, GREY)
         elif mode == "BOUNDARY":
-            v = ob.get("outsideBoundaryCondition")
-            label = v if isinstance(v, str) and v in BOUNDARY_COLORS else ""
+            v = ob.zonal.outsideBoundaryCondition
+            label = v if v in BOUNDARY_COLORS else ""
             rgb = BOUNDARY_COLORS.get(label, GREY)
         elif mode == "NORMAL":
             rgb = _normal_color(ob)
@@ -1015,19 +1002,17 @@ def _live_depsgraph_handler(scene, depsgraph=None):
 
 def _subscribe_msgbus():
     """Watch the properties that affect render mode colours."""
+    from .surface_data import ZonalSurface
+
     for key in (
-        "zonal_surfaceType",
-        "zonal_outsideBoundaryCondition",
-        "zonal_constructionName",
-        "zonal_thermalZoneName",
-        "zonal_spaceTypeName",
-        "zonal_buildingStoryName",
+        "surfaceType",
+        "outsideBoundaryCondition",
+        "constructionName",
+        "thermalZoneName",
+        "spaceTypeName",
+        "buildingStoryName",
     ):
-        if key not in bpy.types.Object.bl_rna.properties:
-            continue
-        bpy.msgbus.subscribe_rna(
-            key=(bpy.types.Object, key), owner=_msgbus_owner, args=(), notify=_on_zonal_prop_changed
-        )
+        bpy.msgbus.subscribe_rna(key=(ZonalSurface, key), owner=_msgbus_owner, args=(), notify=_on_zonal_prop_changed)
 
 
 @persistent
@@ -1103,17 +1088,10 @@ class SCENE_OT_zonal_zone_per_space(bpy.types.Operator):
         from .surface_ops import is_loose
 
         scene = context.scene
-        spaces = set()
-        for ob in scene.objects:
-            if ob.type != "MESH" or is_loose(ob):
-                continue
-            sp = _space_of(ob)
-            if sp:
-                ob["thermalZoneName"] = sp
-                spaces.add(sp)
-        for sp in spaces:  # the Inspector store wins over per-surface extras
+        spaces = {sp for ob in scene.objects if ob.type == "MESH" and not is_loose(ob) and (sp := _space_of(ob))}
+        for sp in spaces:  # the zone is a space attribute: stored on the space
             item = get_item(scene, "Space", sp)
-            if item is not None and hasattr(item, "thermalZone"):
+            if item is not None:
                 item.thermalZone = sp
         self.report({"INFO"}, f"{len(spaces)} space(s): one thermal zone each")
         return {"FINISHED"}
@@ -1317,9 +1295,11 @@ CLASSES = (
 def register():
     """Register the tools, their sub modules, scene properties and handlers."""
     from . import props as blender_props
+    from . import session
     from . import surface_ops as blender_surface_ops
 
     ZONAL_WT_draw_rectangle.bl_icon = tool_icon("tool_draw_rectangle")
+    session.register()
     blender_props.register()
     blender_surface_ops.register()
     for c in CLASSES:
@@ -1396,3 +1376,6 @@ def unregister():
 
     blender_surface_ops.unregister()
     blender_props.unregister()
+    from . import session
+
+    session.unregister()

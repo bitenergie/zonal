@@ -37,14 +37,13 @@ def test_shading_ui(clean_scene):
     ob = bpy.context.object
     ctx = MagicMock(object=ob)
     assert bp.VIEW3D_PT_zonal_properties_zone.poll(ctx)
-    ob["surfaceType"] = "SpaceShading"
+    ob.zonal.surfaceType = "SpaceShading"
     assert not bp.VIEW3D_PT_zonal_properties_zone.poll(ctx)
-    ob["spaceName"] = "Old"
-    ob.zonal_spaceName = "New"
-    assert ob["spaceName"] == "New" and ob.zonal_spaceName == "New"
+    ob.zonal.spaceName = "New"  # moves it into the space and names the space it shades
+    assert ob.zonal.shadingSpace.name == "New" and ob.zonal.spaceName == "New"
     result = bpy.ops.object.zonal_lib_add(category="schedule", key="transmittanceScheduleName", name="T")
     assert result == {"FINISHED"}
-    assert ob.zonal_transmittanceScheduleName == "T"
+    assert ob.zonal.transmittanceScheduleName == "T"
     layout = MagicMock()
     bp.draw_object_fields(layout, bpy.context, ob)
     layout.panel.assert_not_called()

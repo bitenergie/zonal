@@ -5,7 +5,6 @@ from __future__ import annotations
 import bpy
 from bpy.props import (
     BoolProperty,
-    CollectionProperty,
     EnumProperty,
     FloatProperty,
     IntProperty,
@@ -22,8 +21,10 @@ from ..core.search_core import (
     has_boundary_filters,
     matches,
 )
+from . import session
 from .icons import PanelIcon, ik
-from .props import BOUNDARY_CONDITIONS, SUN_EXPOSURE, WIND_EXPOSURE, category_names
+from .props import category_names
+from .surface_data import BOUNDARY_CONDITIONS, SUN_EXPOSURE, WIND_EXPOSURE, value
 from .surface_ops import _space_of, _surface_type, _world_polygon, is_loose
 from .widgets import PRIMARY_SCALE, draw_range, field, field_row, split_column
 
@@ -58,14 +59,8 @@ def _val(v: str) -> str:
     return "" if v == ANY else v
 
 
-class ZonalSearchHit(bpy.types.PropertyGroup):
-    """Name of one object found by the search."""
-
-    name: StringProperty()
-
-
-def _hit_picked(self, context):
-    """Clicking a row of the hits list selects that object."""
+def hit_picked(self, context):
+    """Clicking a row of the hits list (`WindowManager.zonal`) selects that object."""
     if not 0 <= self.hit_index < len(self.hits):
         return
     ob = context.scene.objects.get(self.hits[self.hit_index].name)
@@ -90,8 +85,6 @@ class ZONAL_UL_search_hits(bpy.types.UIList):
 class ZonalSearchSettings(bpy.types.PropertyGroup):
     """Filters and results of the Surface Search panel."""
 
-    hits: CollectionProperty(type=ZonalSearchHit)
-    hit_index: IntProperty(default=-1, update=_hit_picked, options={"HIDDEN", "SKIP_SAVE"})
     cls: EnumProperty(name="Class", items=_items(CLASSES), description="Kind of OpenStudio object to look for")
     name: StringProperty(name="Name", description="Case-insensitive part of the object name")
     type: EnumProperty(name="Type", items=_type_items)
@@ -135,14 +128,14 @@ class ZonalSearchSettings(bpy.types.PropertyGroup):
 
 def _default_boundary(stype: str, ob) -> tuple[str, str, str]:
     """boundary / sun / wind as the exporter would end up with them when the custom props are unset."""
-    bc = ob.get("outsideBoundaryCondition")
-    if not isinstance(bc, str) or not bc:
+    bc = value(ob, "outsideBoundaryCondition")
+    if not bc:
         bc = "Ground" if stype == "Floor" else "Outdoors"
-    sun = ob.get("sunExposure")
-    if not isinstance(sun, str) or not sun:
+    sun = value(ob, "sunExposure")
+    if not sun:
         sun = "SunExposed" if bc == "Outdoors" else "NoSun"
-    wind = ob.get("windExposure")
-    if not isinstance(wind, str) or not wind:
+    wind = value(ob, "windExposure")
+    if not wind:
         wind = "WindExposed" if bc == "Outdoors" else "NoWind"
     return bc, sun, wind
 
@@ -152,7 +145,7 @@ def _facts(ob, poly, north: float) -> dict:
     stype = _surface_type(ob, poly)
     pts = _world_polygon(ob, poly)
     bc, sun, wind = _default_boundary(stype, ob) if class_of(stype) in CLASSES_WITH_BOUNDARY else ("", "", "")
-    n = ob.get("constructionName")
+    n = ob.zonal.constructionName
     return {
         "class": class_of(stype),
         "name": ob.name,
@@ -194,7 +187,7 @@ def _story_of(scene, ob) -> str:
     """Building story of the object's space: the Inspector store wins over the per-object custom property."""
     from .inspector import get_item
 
-    item = get_item(scene, "Space", _space_of(ob)) if hasattr(scene, "zonal_model") else None
+    item = get_item(scene, "Space", _space_of(ob))
     story = getattr(item, "buildingStory", "") if item is not None else ""
     if story:
         return story
@@ -243,10 +236,11 @@ class _SearchBase:
             context.view_layer.objects.active = visible[0]
         s.count = len(found)
         s.report = "\n".join(o.name for o in found)
-        s.hits.clear()
+        st = session.state(context)
+        st.hits.clear()
         for o in found:
-            s.hits.add().name = o.name
-        s.hit_index = -1
+            st.hits.add().name = o.name
+        st.hit_index, st.hits_scene = -1, context.scene.name
         if s.hide_others:
             keep = {o.name for o in found}
             hide = [o for o in context.scene.objects if o.type == "MESH" and o.name not in keep]
@@ -483,12 +477,13 @@ class VIEW3D_PT_zonal_search_run(_SearchSub, bpy.types.Panel):
             row = lay.row(align=True)
             row.label(text=f"{s.count} found")
             row.operator("object.zonal_search_report", text="Report", **ik("search_report", "TEXT"))
-            if len(s.hits):
-                lay.template_list("ZONAL_UL_search_hits", "", s, "hits", s, "hit_index", rows=min(6, len(s.hits) + 1))
+            st = session.state(context)
+            if len(st.hits) and st.hits_scene == context.scene.name:
+                rows = min(6, len(st.hits) + 1)
+                lay.template_list("ZONAL_UL_search_hits", "", st, "hits", st, "hit_index", rows=rows)
 
 
 CLASSES_TO_REGISTER = (
-    ZonalSearchHit,
     ZonalSearchSettings,
     ZONAL_UL_search_hits,
     OBJECT_OT_zonal_search_model,

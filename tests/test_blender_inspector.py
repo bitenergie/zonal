@@ -46,7 +46,7 @@ def test_data_access(clean_scene):
 
     assert bi.ensure_item(scene, "ThermalZone", "") is None
     bi.ensure_item(scene, "ThermalZone", "Z")
-    assert bi.ensure_item(scene, "ThermalZone", "Z").name == "Z" and len(scene.zonal_model) == 1
+    assert bi.ensure_item(scene, "ThermalZone", "Z").name == "Z" and len(scene.zonal.thermal_zone) == 1
     assert [i.name for i in bi.store_items(scene, "ThermalZone")] == ["Z"]
     assert bi.get_item(scene, "ThermalZone", "nope") is None
 
@@ -104,11 +104,9 @@ def test_export_json(clean_scene, tmp_path):
     bi.ensure_item(scene, "Building", "Building")
     wf = bi.ensure_item(scene, "WeatherFile", "Weather File")
     wf.epwPath = str(tmp_path / "x.epw")  # unreadable: update hook finds nothing
-    bad = scene.zonal_model.add()
-    bad.type, bad.name = "Unknown", "u"
     payload = json.loads(bi.export_json(scene))
     names = {(o["type"], o["name"]) for o in payload["objects"]}
-    assert ("Space", "Ghost") not in names and ("Unknown", "u") not in names
+    assert ("Space", "Ghost") not in names
     assert ("ThermalZone", "Z") in names and ("Space", "Office") in names
     office = next(o for o in payload["objects"] if o["name"] == "Office")
     assert office.get("fields")
@@ -430,7 +428,7 @@ def test_search_callbacks_and_exception_path(clean_scene):
     assert len(bi._object_search(insp, ctx, "")) == 6
 
     # active object of another surface class: the type follows it
-    surfaces[1]["surfaceType"] = "FixedWindow"
+    surfaces[1].zonal.surfaceType = "FixedWindow"
     bi._syncing = False
     bi.sync_from_object(scene, surfaces[1])
     assert insp.type == "SubSurface"
@@ -458,7 +456,7 @@ def test_template_objects_show_their_properties(clean_scene):
     bpy = clean_scene
     scene, _ = _setup(bpy)
     template = Path(__file__).resolve().parent.parent / "src" / "zonal" / "templates" / "MinimalTemplate.osm"
-    scene.zonal_template_path = str(template)
+    scene.zonal.template_path = str(template)
     m = openstudio.osversion.VersionTranslator().loadModel(openstudio.path(str(template))).get()
 
     con = m.getConstructions()[0]
@@ -481,7 +479,7 @@ def test_template_objects_show_their_properties(clean_scene):
 
     # an object that is not in the template stays blank; no template -> blank
     assert bi.ensure_item(scene, "Construction", "Brand New").layer1 == ""
-    scene.zonal_template_path = ""
+    scene.zonal.template_path = ""
     assert bi.ensure_item(scene, "Construction", con.nameString() + " x").layer1 == ""
 
 
@@ -489,7 +487,6 @@ def test_zone_hvac_proxies_apply_per_object_zone(scene_with_two_zones=None):
     import bpy
 
     from zonal.blender import inspector as bi
-    from zonal.blender import props
 
     sc = bpy.context.scene
     obs = []
@@ -501,12 +498,12 @@ def test_zone_hvac_proxies_apply_per_object_zone(scene_with_two_zones=None):
         bi.ensure_item(sc, "Space", col.name).thermalZone = z
         obs.append(ob)
     for ob in obs:
-        setattr(ob, props.zone_prop_name("heatingSetpoint"), "Sched")
-        setattr(ob, props.zone_prop_name("idealAirLoads"), True)
+        ob.zonal.zone_heatingSetpoint = "Sched"
+        ob.zonal.zone_idealAirLoads = True
     for z in ("ZA", "ZB"):
         item = bi.get_item(sc, "ThermalZone", z)
         assert item.heatingSetpoint == "Sched" and item.idealAirLoads
-    assert getattr(obs[0], props.zone_prop_name("heatingSetpoint")) == "Sched"
+    assert obs[0].zonal.zone_heatingSetpoint == "Sched"
 
 
 def test_zone_add_and_clear_operators_apply_to_selection():
@@ -535,7 +532,7 @@ def test_zone_add_and_clear_operators_apply_to_selection():
     bpy.ops.object.zonal_zone_clear(key="coolingSetpoint")
     for z in ("ZC", "ZD"):
         assert bi.get_item(sc, "ThermalZone", z).coolingSetpoint == ""
-    assert props.zone_prop_name("coolingSetpoint") == "zonal_zone_coolingSetpoint"
+    assert props.zone_attr("coolingSetpoint") == "zone_coolingSetpoint"
 
 
 def test_pick_object_operator_registered_and_drawn_for_surface_fields():
@@ -544,4 +541,4 @@ def test_pick_object_operator_registered_and_drawn_for_surface_fields():
     from zonal.blender import props
 
     assert hasattr(bpy.ops.object, "zonal_pick_object")
-    assert set(props.PICKABLE_FIELDS) == {"surfaceName", "outsideBoundaryConditionObjectName"}
+    assert set(props.POINTER_FIELDS) == {"surfaceName", "outsideBoundaryConditionObjectName"}

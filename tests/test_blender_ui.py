@@ -29,7 +29,7 @@ def _window(bpy):
     win.rotation_euler = (1.5707963, 0, 0)
     win.location = (5, 0, 1.5)
     bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-    win["surfaceType"] = "FixedWindow"
+    win.zonal.surfaceType = "FixedWindow"
     win["spaceName"] = "Office"
     return win
 
@@ -127,10 +127,10 @@ def test_sync_displace_and_overrides(clean_scene):
     assert ui.DISPLACE_NAME in win.modifiers
     ui.sync_subsurface_displace(win)  # already there
     assert len(win.modifiers) == 1
-    win["surfaceType"] = "Wall"
+    win.zonal.surfaceType = "Wall"
     ui.sync_subsurface_displace(win)
     assert not win.modifiers
-    win["surfaceType"] = "FixedWindow"
+    win.zonal.surfaceType = "FixedWindow"
 
     loose = bpy.data.collections.new(LOOSE_COLLECTION)
     bpy.context.scene.collection.children.link(loose)
@@ -191,7 +191,7 @@ def test_export_osm_gbxml_and_import(clean_scene, tmp_path):
     box["thermalZoneName"] = "Zone 1"
     win = _window(bpy)
     bpy.context.scene["northAxis"] = 20.0
-    bpy.context.scene.zonal_template_path = ""
+    bpy.context.scene.zonal.template_path = ""
 
     # modifier muting path: displace is visible during export_gltf and restored afterwards
     ui.sync_subsurface_displace(win)
@@ -214,7 +214,7 @@ def test_export_osm_gbxml_and_import(clean_scene, tmp_path):
     # import both formats
     bpy.ops.wm.read_factory_settings(use_empty=True)
     assert bpy.ops.import_scene.openstudio_osm(filepath=str(out)) == {"FINISHED"}
-    assert any(o.get("surfaceType") for o in bpy.data.objects)
+    assert any(o.zonal.surfaceType != "DEFAULT" for o in bpy.data.objects)
     assert "m" in bpy.data.collections
     bpy.ops.wm.read_factory_settings(use_empty=True)
     assert bpy.ops.import_scene.openstudio_gbxml(filepath=str(xml), apply_unit_scale=False) == {"FINISHED"}
@@ -233,13 +233,13 @@ def test_export_with_store_and_template(clean_scene, tmp_path):
     insp.export_json = lambda scene: '{"Building": {}}'
     try:
         tpl = __import__("pathlib").Path(ui_mod.__file__).parent / "templates" / "MinimalTemplate.osm"
-        bpy.context.scene.zonal_template_path = str(tpl)
+        bpy.context.scene.zonal.template_path = str(tpl)
         out = tmp_path / "t.osm"
         res = bpy.ops.export_scene.openstudio_osm(filepath=str(out))
         assert res == {"FINISHED"}
     finally:
         insp.export_json = orig
-        bpy.context.scene.zonal_template_path = ""
+        bpy.context.scene.zonal.template_path = ""
 
 
 def test_export_errors(clean_scene, tmp_path):

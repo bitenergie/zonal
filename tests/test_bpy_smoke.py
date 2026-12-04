@@ -1,7 +1,7 @@
 def test_register_and_clean(clean_scene):
     bpy = clean_scene
     assert len(bpy.data.objects) == 0
-    assert hasattr(bpy.types.Scene, "zonal_model")
+    assert hasattr(bpy.types.Scene, "zonal") and hasattr(bpy.types.Collection, "zonal")
 
 
 def test_second_clean_scene_keeps_registration(clean_scene):

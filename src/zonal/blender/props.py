@@ -1,8 +1,6 @@
-"""Interactive OpenStudio properties: dropdown fields, name library with +/- buttons, .osm templates (imports bpy).
+"""Interactive OpenStudio properties: surface fields, name library with +/- buttons, .osm templates (imports bpy).
 
-The values still live in plain object custom properties (what the exporter reads); the `zonal_*` properties
-registered on `bpy.types.Object` are proxies that read/write those custom properties, which gives search
-dropdowns and enum menus instead of free text fields.
+The surface values live in `Object.zonal` (see `surface_data`); this module draws them and manages the name library.
 """
 
 from __future__ import annotations
@@ -13,56 +11,31 @@ import bpy
 from bpy.props import BoolProperty, CollectionProperty, EnumProperty, IntProperty, StringProperty
 
 from ..core import inspector_schema, schema
-from ..core.tools_core import (
-    LIBRARY_CATEGORIES,
-    decode_excluded,
-    decode_extra_templates,
-    encode_excluded,
-    encode_extra_templates,
-    scan_osm_names,
-    unique_name,
-)
+from ..core.tools_core import LIBRARY_CATEGORIES, scan_osm_names, unique_name
+from . import surface_data
 from .icons import PanelIcon, ik
+from .surface_data import (
+    ENUM_FIELDS,
+    POINTER_FIELDS,
+    SPACE_ATTRS,
+    set_value,
+    surface_type,
+    zone_attr,
+    zone_item,
+)
 from .widgets import field, field_row, split_column
 
 DEFAULT_TEMPLATE = Path(__file__).parent.parent / "templates" / "MinimalTemplate.osm"
 
-BOUNDARY_CONDITIONS = ("Outdoors", "Ground", "Surface", "Adiabatic", "Foundation")
-SUN_EXPOSURE = ("SunExposed", "NoSun")
-WIND_EXPOSURE = ("WindExposed", "NoWind")
-
-# enum fields: key -> (label, choices)
-ENUM_FIELDS = {
-    "surfaceType": ("Surface Type", schema.ALL_SURFACE_TYPES),
-    "outsideBoundaryCondition": ("Boundary Condition", BOUNDARY_CONDITIONS),
-    "sunExposure": ("Sun Exposure", SUN_EXPOSURE),
-    "windExposure": ("Wind Exposure", WIND_EXPOSURE),
-}
 # library-backed fields shown with a dropdown and +/-:  key -> category
 LIBRARY_FIELDS = {key: cat for cat, (key, _label) in LIBRARY_CATEGORIES.items()}
-LABELS = {key: label for _cat, (key, label) in LIBRARY_CATEGORIES.items()}
-LABELS.update(
-    {
-        "spaceName": "Space",
-        "outsideBoundaryConditionObjectName": "Adjacent Surface",
-        "surfaceName": "Parent Surface",
-        "transmittanceScheduleName": "Transmittance Schedule",
-    }
-)
 SCHEDULE_FIELDS = ("transmittanceScheduleName",)  # object fields naming a schedule
-ZONE_PROXY_KEYS = ("idealAirLoads", *inspector_schema.ZONE_SETPOINTS)
-PICKABLE_FIELDS = ("surfaceName", "outsideBoundaryConditionObjectName")  # fields naming another surface
 SPACE = "space"  # pseudo library category: spaces are collections
 # kinds of the Library list: the per-object categories plus resources that only the Inspector refers to
 RESOURCE_KINDS = {"schedule": "Schedule", "scheduleset": "Schedule Set"}
 LIBRARY_KINDS = {**{c: label for c, (_k, label) in LIBRARY_CATEGORIES.items()}, **RESOURCE_KINDS}
 # kinds an added template file contributes (the main template contributes every kind)
 ADDED_FILE_KINDS = ("spacetype", "cset", "construction", *RESOURCE_KINDS)
-
-
-def prop_name(key: str) -> str:
-    """Name of the proxy property that edits the custom property `key`."""
-    return f"zonal_{key}"
 
 
 # --- library -------------------------------------------------------------------------
@@ -73,6 +46,44 @@ class ZonalLibraryItem(bpy.types.PropertyGroup):
 
     name: StringProperty()
     category: StringProperty()
+
+
+def _on_templates(self, context):
+    """Update of a template path (main file or an added one): list the file's names in the library."""
+    sync_library_from_templates(self.id_data)
+
+
+class ZonalTemplateFile(bpy.types.PropertyGroup):
+    """A template file added to the main one (its space types, construction sets, constructions, schedules)."""
+
+    path: StringProperty(name="File", subtype="FILE_PATH", update=_on_templates)
+
+
+class ZonalExcludedName(bpy.types.PropertyGroup):
+    """A library name (`name`) of `category` the user removed: hidden in the dropdowns, skipped by the export."""
+
+    category: StringProperty()
+
+
+def extra_template_paths(scene) -> list[str]:
+    """The added template files, in import order (the first file wins on name clashes)."""
+    return [i.path for i in scene.zonal.templates if i.path]
+
+
+def add_extra_template(scene, path: str) -> None:
+    """Add a template file (its names are listed in the library)."""
+    scene.zonal.templates.add().path = path  # the update lists its names
+
+
+def remove_extra_template(scene, index: int) -> None:
+    """Stop importing from the added template file at `index`."""
+    if 0 <= index < len(scene.zonal.templates):
+        scene.zonal.templates.remove(index)
+
+
+def excluded_pairs(scene) -> set[tuple[str, str]]:
+    """(category, name) of every name the user removed."""
+    return {(i.category, i.name) for i in scene.zonal.excluded}
 
 
 def library_names(scene, category: str) -> list[str]:
@@ -87,25 +98,28 @@ def used_names(scene, category: str) -> set[str]:
         return set()
     key = entry[0]
     names = {v for ob in scene.objects if ob.type == "MESH" and isinstance(v := ob.get(key), str) and v}
-    from .inspector import SPACE_ATTR_FIELD
+    from .inspector import SPACE_ATTR_FIELD, store_items
 
     field = SPACE_ATTR_FIELD.get(key)
     if field:  # values set on the spaces (Inspector store)
-        names.update(v for i in getattr(scene, "zonal_model", ()) if i.type == "Space" and (v := getattr(i, field, "")))
+        names.update(v for i in store_items(scene, "Space") if (v := getattr(i, field, "")))
     return names
 
 
 def excluded_names(scene, category: str) -> list[str]:
     """Names of a category the user removed: hidden from the dropdowns and skipped by the export."""
-    return sorted(n for c, n in decode_excluded(getattr(scene, "zonal_excluded", "")) if c == category)
+    return sorted(i.name for i in scene.zonal.excluded if i.category == category)
 
 
 def set_excluded(scene, category: str, name: str, excluded: bool):
     """Add or remove a (category, name) pair of the exclusion list."""
-    pairs = decode_excluded(scene.zonal_excluded)
-    if ((category, name) in pairs) != excluded:
-        pairs ^= {(category, name)}
-        scene.zonal_excluded = encode_excluded(pairs)
+    items = scene.zonal.excluded
+    at = next((k for k, i in enumerate(items) if i.category == category and i.name == name), -1)
+    if excluded and at < 0:
+        item = items.add()
+        item.category, item.name = category, name
+    elif not excluded and at >= 0:
+        items.remove(at)
 
 
 def exclude_name(scene, category: str, name: str):
@@ -114,12 +128,12 @@ def exclude_name(scene, category: str, name: str):
     for i in reversed(range(len(lib))):
         if lib[i].category == category and lib[i].name == name:
             lib.remove(i)
+    from .inspector import store_collection
+
     tname = inspector_schema.type_for_category(category)
-    store = getattr(scene, "zonal_model", None)
-    if tname and store is not None:
-        for i in reversed(range(len(store))):
-            if store[i].type == tname and store[i].name == name:
-                store.remove(i)
+    store = store_collection(scene, tname) if tname else None
+    if store is not None and (i := store.find(name)) >= 0:
+        store.remove(i)
     set_excluded(scene, category, name, True)
 
 
@@ -130,7 +144,9 @@ def category_names(scene, category: str) -> list[str]:
     names = set(library_names(scene, category)) | used_names(scene, category)
     tname = inspector_schema.type_for_category(category)
     if tname:
-        names.update(i.name for i in getattr(scene, "zonal_model", ()) if i.type == tname)
+        from .inspector import store_items
+
+        names.update(i.name for i in store_items(scene, tname))
     return sorted(names.difference(excluded_names(scene, category)))
 
 
@@ -151,7 +167,7 @@ def load_library_names(scene, names: dict, categories=None) -> int:
     for i in reversed(range(len(lib))):
         if "!" in lib[i].name:  # names saved with their IDF comment by earlier versions
             lib.remove(i)
-    have = {(i.category, i.name) for i in lib} | decode_excluded(scene.zonal_excluded)
+    have = {(i.category, i.name) for i in lib} | excluded_pairs(scene)
     added = 0
     for cat in names if categories is None else categories:
         for n in names.get(cat, ()):
@@ -160,16 +176,6 @@ def load_library_names(scene, names: dict, categories=None) -> int:
                 item.name, item.category = n, cat
                 added += 1
     return added
-
-
-def _mesh_object_names(self, context, edit_text):
-    """Names of the mesh objects, for search fields."""
-    return [o.name for o in context.scene.objects if o.type == "MESH"]
-
-
-def _collection_names(self, context, edit_text):
-    """Names of the collections, for search fields."""
-    return [c.name for c in bpy.data.collections]
 
 
 def _library_search(cat: str):
@@ -189,99 +195,20 @@ def assign_space(ob, name: str):
         col = bpy.data.collections.new(name)
         bpy.context.scene.collection.children.link(col)
     moving = [ob]
-    if ob.type == "MESH" and ob.get("surfaceType") not in schema.SUBSURFACE_TYPES:  # sub surfaces follow their parent
+    if ob.type == "MESH" and surface_type(ob) not in schema.SUBSURFACE_TYPES:  # sub surfaces follow their parent
         moving += [
             o
             for o in bpy.data.objects
-            if o.type == "MESH" and o.get("surfaceName") == ob.name and o.get("surfaceType") in schema.SUBSURFACE_TYPES
+            if o.type == "MESH" and o.zonal.parentSurface == ob and surface_type(o) in schema.SUBSURFACE_TYPES
         ]
     for o in moving:
-        if o.get("surfaceType") == "SpaceShading" and "spaceName" in o:
-            o["spaceName"] = col.name  # the property wins over the collection on export
+        if surface_type(o) == "SpaceShading":
+            o.zonal.shadingSpace = col
         if o.name not in col.objects:
             col.objects.link(o)
         for c in list(o.users_collection):
             if c is not col:
                 c.objects.unlink(o)
-
-
-def _make_string_prop(key: str):
-    """String proxy property for the custom property `key`.
-
-    Space names and space attributes are redirected to the collection and the space store; an empty value deletes the
-    custom property.
-    """
-
-    def get(self):
-        """Read the value from where it is stored."""
-        from .inspector import SPACE_ATTR_FIELD, get_space_attr  # lazy: inspector imports this module
-
-        if key == "spaceName" and self.type == "MESH":
-            from .surface_ops import _space_of
-
-            own = self.get(key)
-            if self.get("surfaceType") == "SpaceShading" and isinstance(own, str) and own:
-                return own
-
-            return _space_of(self)
-        if key in SPACE_ATTR_FIELD:  # a space property: one value for the whole space
-            return get_space_attr(bpy.context.scene, self, key)
-        v = self.get(key)
-        return v if isinstance(v, str) else ""
-
-    def set_(self, value):
-        """Write the value to where it is stored."""
-        from .inspector import SPACE_ATTR_FIELD, set_space_attr
-
-        used = LIBRARY_FIELDS.get(key) or ("schedule" if key in SCHEDULE_FIELDS else None)
-        if used and value:  # assigning a removed name brings it back
-            set_excluded(bpy.context.scene, used, value, False)
-        if key == "spaceName" and self.type == "MESH":
-            if value:  # the space of a surface is its collection
-                assign_space(self, value)
-        elif key in SPACE_ATTR_FIELD:
-            set_space_attr(bpy.context.scene, self, key, value)
-        elif value:
-            self[key] = value
-        elif key in self:
-            del self[key]
-
-    cat = LIBRARY_FIELDS.get(key)
-    if cat:
-        search = _library_search(cat)
-    elif key == "spaceName":
-        search = _collection_names
-    elif key in SCHEDULE_FIELDS:
-        search = _library_search("schedule")
-    else:
-        search = _mesh_object_names
-    return StringProperty(name=LABELS[key], get=get, set=set_, search=search, search_options={"SUGGESTION"})
-
-
-def _make_enum_prop(key: str):
-    """Enum proxy property for the custom property `key`, with a first entry meaning "not set"."""
-    label, choices = ENUM_FIELDS[key]
-    items = [("DEFAULT", "Default" if key != "surfaceType" else "(auto from tilt)", "")] + [(c, c, "") for c in choices]
-    values = [""] + list(choices)
-
-    def get(self):
-        """Index of the stored value, 0 if unset or unknown."""
-        v = self.get(key)
-        return values.index(v) if v in values else 0
-
-    def set_(self, idx):
-        """Store the chosen value, or delete the property for the first entry."""
-        if idx <= 0:
-            if key in self:
-                del self[key]
-        else:
-            self[key] = values[idx]
-        if key == "surfaceType":
-            from .ui import sync_subsurface_displace
-
-            sync_subsurface_displace(self)
-
-    return EnumProperty(name=label, items=items, get=get, set=set_)
 
 
 # --- operators -----------------------------------------------------------------------
@@ -332,7 +259,7 @@ class OBJECT_OT_zonal_lib_add(bpy.types.Operator):
             if bpy.data.collections.get(self.name) is None:
                 bpy.context.scene.collection.children.link(bpy.data.collections.new(self.name))
             return {"FINISHED"}
-        from .inspector import SPACE_ATTR_FIELD, ensure_item, set_space_attr
+        from .inspector import ensure_item
 
         library_add(context.scene, self.category, self.name)
         if not self.assign:  # an Inspector object, so the export contains it even while nothing uses it
@@ -343,14 +270,11 @@ class OBJECT_OT_zonal_lib_add(bpy.types.Operator):
             ensure_item(context.scene, inspector_schema.type_for_category(self.category), self.name)
             if self.key:
                 for ob in _targets(context):
-                    ob[self.key] = self.name
+                    setattr(ob.zonal, self.key, self.name)
             return {"FINISHED"}
         key = LIBRARY_CATEGORIES[self.category][0]
         for ob in _targets(context):
-            if key in SPACE_ATTR_FIELD:
-                set_space_attr(context.scene, ob, key, self.name)
-            else:
-                ob[key] = self.name
+            setattr(ob.zonal, key, self.name)  # a space attribute goes to the object's space
         return {"FINISHED"}
 
 
@@ -366,15 +290,13 @@ class OBJECT_OT_zonal_lib_clear(bpy.types.Operator):
 
     def execute(self, context):
         """Clear the property on the objects or on their space."""
-        from .inspector import SPACE_ATTR_FIELD, set_space_attr
-
         for ob in _targets(context):
-            if self.key in SPACE_ATTR_FIELD:
-                set_space_attr(context.scene, ob, self.key, "")
-            elif self.key == "spaceName":
+            if self.key == "spaceName":
                 continue  # a surface always has its collection as space
-            elif self.key in ob:
-                del ob[self.key]
+            if self.key in SPACE_ATTRS:
+                setattr(ob.zonal, self.key, "")  # clears it on the object's space
+            else:
+                set_value(ob, self.key, "")
         return {"FINISHED"}
 
 
@@ -481,8 +403,8 @@ def library_sources(scene) -> dict[tuple[str, str], str]:
 
     The first file wins like in the build: the main template, then the added files in order.
     """
-    files = [(scene.zonal_template_path, None)] if scene.zonal_template_path else []
-    files += [(p, ADDED_FILE_KINDS) for p in decode_extra_templates(scene.zonal_extra_templates)]
+    files = [(scene.zonal.template_path, None)] if scene.zonal.template_path else []
+    files += [(p, ADDED_FILE_KINDS) for p in extra_template_paths(scene)]
     key = []
     for stored, kinds in files:
         path = bpy.path.abspath(stored)
@@ -512,8 +434,8 @@ def sync_library_from_templates(scene) -> int:
     The Library list, the dropdowns and the Inspector type counts all read the library, so they follow the files.
     Names already listed or removed by the user are left alone. Returns the number of names added.
     """
-    files = [(scene.zonal_template_path, None)] if scene.zonal_template_path else []
-    files += [(p, ADDED_FILE_KINDS) for p in decode_extra_templates(scene.zonal_extra_templates)]
+    files = [(scene.zonal.template_path, None)] if scene.zonal.template_path else []
+    files += [(p, ADDED_FILE_KINDS) for p in extra_template_paths(scene)]
     added = 0
     for stored, kinds in files:
         try:
@@ -529,11 +451,6 @@ def sync_library_from_templates(scene) -> int:
     except (ImportError, AttributeError):
         pass
     return added
-
-
-def _on_templates(self, context):
-    """Property update of the template paths."""
-    sync_library_from_templates(self)
 
 
 class SCENE_OT_zonal_load_template(bpy.types.Operator):
@@ -568,7 +485,7 @@ class SCENE_OT_zonal_load_template(bpy.types.Operator):
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
         added = load_library_names(context.scene, names)
-        context.scene.zonal_template_path = str(path)
+        context.scene.zonal.template_path = str(path)
         self.report({"INFO"}, f"Template {path.name}: {added} names added to the library")
         return {"FINISHED"}
 
@@ -582,7 +499,7 @@ class SCENE_OT_zonal_clear_template(bpy.types.Operator):
 
     def execute(self, context):
         """Forget the template path."""
-        context.scene.zonal_template_path = ""
+        context.scene.zonal.template_path = ""
         return {"FINISHED"}
 
 
@@ -616,9 +533,7 @@ class SCENE_OT_zonal_import_resources(bpy.types.Operator):
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
         added = load_library_names(context.scene, names, ADDED_FILE_KINDS)
-        entries = decode_extra_templates(context.scene.zonal_extra_templates)
-        entries.append(str(path))
-        context.scene.zonal_extra_templates = encode_extra_templates(entries)
+        add_extra_template(context.scene, str(path))
         self.report({"INFO"}, f"{Path(self.filepath).name}: {added} names added to the library")
         return {"FINISHED"}
 
@@ -659,28 +574,30 @@ class SCENE_OT_zonal_remove_extra_template(bpy.types.Operator):
 
     def execute(self, context):
         """Remove the entry from the extra templates."""
-        entries = decode_extra_templates(context.scene.zonal_extra_templates)
-        if 0 <= self.index < len(entries):
-            del entries[self.index]
-        context.scene.zonal_extra_templates = encode_extra_templates(entries)
+        remove_extra_template(context.scene, self.index)
         return {"FINISHED"}
 
 
 # --- drawing -------------------------------------------------------------------------
 
 
+def attr_of(key: str) -> str:
+    """Attribute of `Object.zonal` that edits the schema key `key`."""
+    return POINTER_FIELDS[key][0] if key in POINTER_FIELDS else key
+
+
 def _field(col, ob, key):
     """Draw a surface or space property with its new, pick and clear buttons."""
     cat = SPACE if key == "spaceName" else "schedule" if key in SCHEDULE_FIELDS else LIBRARY_FIELDS.get(key)
-    pn = prop_name(key)
-    row = field_row(col, ob.bl_rna.properties[pn].name)
-    row.prop(ob, pn, text="")
+    attr = attr_of(key)
+    row = field_row(col, ob.zonal.bl_rna.properties[attr].name)
+    row.prop(ob.zonal, attr, text="")
     if cat:
         op = row.operator("object.zonal_lib_add", text="", **ik("lib_add", "ADD"))
         op.category = cat
         if key in SCHEDULE_FIELDS:
             op.key = key
-    if key in PICKABLE_FIELDS:
+    if key in POINTER_FIELDS:
         row.operator("object.zonal_pick_object", text="", **ik("pick_object", "EYEDROPPER")).key = key
     if key not in ENUM_FIELDS and key != "spaceName":
         row.operator("object.zonal_lib_clear", text="", **ik("lib_clear", "REMOVE")).key = key
@@ -688,16 +605,16 @@ def _field(col, ob, key):
 
 def is_shading(ob) -> bool:
     """Whether the object is a shading surface."""
-    return ob.get("surfaceType") in schema.SHADING_TYPES
+    return surface_type(ob) in schema.SHADING_TYPES
 
 
 def draw_surface_fields(layout, context, ob):
     """Draw the surface type and construction of an object, plus the fields of sub surfaces and shading surfaces."""
     col = split_column(layout)
-    field(col, ob, prop_name("surfaceType"))
-    if ob.get("surfaceType") in schema.SUBSURFACE_TYPES:
+    field(col, ob.zonal, "surfaceType")
+    if surface_type(ob) in schema.SUBSURFACE_TYPES:
         _field(col, ob, "surfaceName")
-    if ob.get("surfaceType") == "SpaceShading":
+    if surface_type(ob) == "SpaceShading":
         _field(col, ob, "spaceName")
     _field(col, ob, "constructionName")
     if is_shading(ob):
@@ -718,53 +635,6 @@ def draw_space_fields(layout, context, ob):
         _field(col, ob, key)
 
 
-def zone_prop_name(key: str) -> str:
-    """Name of the proxy property that edits the zone setpoint `key`."""
-    return f"zonal_zone_{key}"
-
-
-def _zone_item(ob, create: bool):
-    """The ThermalZone store item of the zone `ob`'s space belongs to (None: no zone / not created yet)."""
-    from .inspector import ensure_item, get_item, get_space_attr
-
-    zone = get_space_attr(bpy.context.scene, ob, "thermalZoneName") if ob.type == "MESH" else ""
-    if not zone:
-        return None
-    return (ensure_item if create else get_item)(bpy.context.scene, "ThermalZone", zone)
-
-
-def _make_zone_prop(fd: inspector_schema.FieldDef):
-    """Object proxy of a ThermalZone field: reads / writes the zone of the object's space.
-
-    Being an Object property, Alt+click (or Alt+Enter) applies a value to every selected object, i.e. to each
-    one's own zone, exactly like the Space fields.
-    """
-    key = fd.key
-
-    def get(self):
-        """Value of the object's thermal zone, or the field default."""
-        item = _zone_item(self, False)
-        return getattr(item, key) if item is not None else fd.default_value
-
-    def set_(self, value):
-        """Store the value on the object's thermal zone."""
-        item = _zone_item(self, True)
-        if item is not None:
-            setattr(item, key, value)
-
-    if fd.kind == inspector_schema.BOOL:
-        return BoolProperty(name=fd.label, get=get, set=set_)
-
-    def search(self, context, edit_text):
-        """Suggest names of the referenced category."""
-        return category_names(context.scene, fd.ref)
-
-    return StringProperty(name=fd.label, get=get, set=set_, search=search, search_options={"SUGGESTION"})
-
-
-ZONE_FIELDS = tuple(fd for fd in inspector_schema.TYPES["ThermalZone"].fields if fd.key in ZONE_PROXY_KEYS)
-
-
 def draw_zone_fields(layout, context, ob):
     """HVAC of the thermal zone the object's space belongs to: ideal air loads + the four setpoint schedules."""
     from .inspector import get_space_attr
@@ -775,10 +645,10 @@ def draw_zone_fields(layout, context, ob):
         col.label(text="Set a Thermal Zone in the Space panel", icon="INFO")
         return
     col.label(text=f"Values below belong to zone '{zone}'", icon="INFO")
-    field(col, ob, zone_prop_name("idealAirLoads"))
+    field(col, ob.zonal, zone_attr("idealAirLoads"))
     col.separator()
     for key in inspector_schema.ZONE_SETPOINTS:
-        row = field(col, ob, zone_prop_name(key))
+        row = field(col, ob.zonal, zone_attr(key))
         row.operator("object.zonal_zone_add", text="", **ik("lib_add", "ADD")).key = key
         row.operator("object.zonal_zone_clear", text="", **ik("lib_clear", "REMOVE")).key = key
 
@@ -852,7 +722,7 @@ class OBJECT_OT_zonal_pick_object(bpy.types.Operator):
             if ob is None or picked is ob:
                 self.report({"WARNING"}, "Pick a different surface")
                 return {"CANCELLED"}
-            setattr(ob, prop_name(self.key), picked.name)
+            set_value(ob, self.key, picked)
             context.area.tag_redraw()
             return {"FINISHED"}
         return {"RUNNING_MODAL"}
@@ -883,7 +753,7 @@ class OBJECT_OT_zonal_zone_add(bpy.types.Operator):
             return {"CANCELLED"}
         ensure_item(context.scene, "ScheduleConstant", self.name)
         for ob in _targets(context):
-            setattr(ob, zone_prop_name(self.key), self.name)
+            setattr(ob.zonal, zone_attr(self.key), self.name)
         return {"FINISHED"}
 
 
@@ -902,19 +772,19 @@ class OBJECT_OT_zonal_zone_clear(bpy.types.Operator):
         if self.key not in inspector_schema.ZONE_SETPOINTS:
             return {"CANCELLED"}
         for ob in _targets(context):
-            if _zone_item(ob, False) is not None:
-                setattr(ob, zone_prop_name(self.key), "")
+            if zone_item(ob, False) is not None:
+                setattr(ob.zonal, zone_attr(self.key), "")
         return {"FINISHED"}
 
 
 def draw_boundary_fields(layout, context, ob):
     """Draw boundary condition, adjacent surface and sun / wind exposure."""
     col = split_column(layout)
-    field(col, ob, prop_name("outsideBoundaryCondition"))
-    if ob.get("outsideBoundaryCondition") == "Surface":
+    field(col, ob.zonal, "outsideBoundaryCondition")
+    if ob.zonal.outsideBoundaryCondition == "Surface":
         _field(col, ob, "outsideBoundaryConditionObjectName")
-    field(col, ob, prop_name("sunExposure"))
-    field(col, ob, prop_name("windExposure"))
+    field(col, ob.zonal, "sunExposure")
+    field(col, ob.zonal, "windExposure")
 
 
 def draw_object_fields(layout, context, ob):
@@ -1015,19 +885,19 @@ class VIEW3D_PT_zonal_library(PanelIcon, _SidebarPanel, bpy.types.Panel):
         lay.use_property_split = False
         lay.use_property_decorate = False
 
-        extras = decode_extra_templates(sc.zonal_extra_templates)
+        extras = extra_template_paths(sc)
         lay.label(text="Template")
         row = lay.row(align=True)
         row.operator(
             "scene.zonal_load_template", text="Default", **ik("template_load", "FILE_BLEND")
         ).use_default = True
         row.operator("scene.zonal_import_resources", text="Add .osm…", **ik("template_load", "FILEBROWSER"))
-        if sc.zonal_template_path:
+        if sc.zonal.template_path:
             row = lay.row(align=True)
             op = row.operator(
-                "scene.zonal_reveal_template", text=Path(sc.zonal_template_path).name, icon="CHECKMARK", emboss=False
+                "scene.zonal_reveal_template", text=Path(sc.zonal.template_path).name, icon="CHECKMARK", emboss=False
             )
-            op.path = sc.zonal_template_path
+            op.path = sc.zonal.template_path
             row.operator("scene.zonal_clear_template", text="", **ik("template_clear", "X"))
         for i, path in enumerate(extras):
             row = lay.row(align=True)
@@ -1130,6 +1000,8 @@ class VIEW3D_PT_zonal_library_list(_SidebarPanel, bpy.types.Panel):
 
 CLASSES = (
     ZonalLibraryItem,
+    ZonalTemplateFile,
+    ZonalExcludedName,
     OBJECT_OT_zonal_lib_add,
     OBJECT_OT_zonal_lib_clear,
     OBJECT_OT_zonal_pick_object,
@@ -1153,14 +1025,6 @@ CLASSES = (
     VIEW3D_PT_zonal_library_list,
 )
 
-_STRING_KEYS = (
-    *LIBRARY_FIELDS,
-    *SCHEDULE_FIELDS,
-    "spaceName",
-    "outsideBoundaryConditionObjectName",
-    "surfaceName",
-)
-
 
 def register():
     """Register the classes, the scene properties and the object proxy properties."""
@@ -1173,40 +1037,14 @@ def register():
         update=lambda self, _context: _select_library_item(self, self.zonal_library_category),
     )
     bpy.types.Scene.zonal_library_index = IntProperty()
-    bpy.types.Scene.zonal_template_path = StringProperty(
-        name="Template",
-        description="Main template file, read when you export or run a script on the scene",
-        subtype="FILE_PATH",
-        update=_on_templates,
-    )
-    bpy.types.Scene.zonal_extra_templates = StringProperty(  # JSON, see tools_core
-        name="Imported Resources",
-        description="More template files, read when you export or run a script on the scene",
-        default="",
-        update=_on_templates,
-    )
-    bpy.types.Scene.zonal_excluded = StringProperty(  # JSON, see tools_core
-        name="Removed Names", description="Names removed from the library: the export skips them", default=""
-    )
-    for key in _STRING_KEYS:
-        setattr(bpy.types.Object, prop_name(key), _make_string_prop(key))
-    for key in ENUM_FIELDS:
-        setattr(bpy.types.Object, prop_name(key), _make_enum_prop(key))
-    for fd in ZONE_FIELDS:
-        setattr(bpy.types.Object, zone_prop_name(fd.key), _make_zone_prop(fd))
+    surface_data.register()
 
 
 def unregister():
     """Remove the properties and unregister the classes."""
-    for key in _STRING_KEYS + tuple(ENUM_FIELDS):
-        delattr(bpy.types.Object, prop_name(key))
-    for fd in ZONE_FIELDS:
-        delattr(bpy.types.Object, zone_prop_name(fd.key))
+    surface_data.unregister()
     del bpy.types.Scene.zonal_library_index
     del bpy.types.Scene.zonal_library_category
-    del bpy.types.Scene.zonal_template_path
-    del bpy.types.Scene.zonal_extra_templates
-    del bpy.types.Scene.zonal_excluded
     del bpy.types.Scene.zonal_library
     for c in reversed(CLASSES):
         bpy.utils.unregister_class(c)

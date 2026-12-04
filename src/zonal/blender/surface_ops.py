@@ -17,6 +17,7 @@ from ..core.tools_geometry import (
     project_polygon,
     split_overlap,
 )
+from .surface_data import apply_extras, clear_adjacency, extras, surface_type
 from .ui import sync_subsurface_displace
 
 
@@ -44,8 +45,8 @@ def _world_polygon(ob, poly):
 
 def _surface_type(ob, poly) -> str:
     """The object's valid `surfaceType`, else the type guessed from the face normal."""
-    t = ob.get("surfaceType")
-    if isinstance(t, str) and t in schema.ALL_SURFACE_TYPES:
+    t = surface_type(ob)
+    if t:
         return t
     return surface_type_from_normal((ob.matrix_world.to_3x3() @ poly.normal).normalized().z)
 
@@ -58,13 +59,13 @@ def space_collection(ob) -> str:
 
 
 def _space_of(ob) -> str:
-    """The space of `ob`: its collection. Only objects outside any collection fall back to a `spaceName` property
-    (space shading surfaces name their space that way)."""
+    """The space of `ob`: its collection. Only objects outside any collection fall back to the space they shade
+    (`shadingSpace` of a SpaceShading surface)."""
     s = space_collection(ob)
     if s:
         return s
-    v = ob.get("spaceName")
-    return v if isinstance(v, str) else ""
+    col = ob.zonal.shadingSpace
+    return col.name if col is not None else ""
 
 
 def _single_face_surfaces(scene, types):
@@ -113,7 +114,7 @@ def _set_world_polygon(ob, poly):
 
 
 def _clone_surface(ob, poly, names):
-    """New single-face object next to `ob` (same collections, parent, transform and custom properties)."""
+    """New single-face object next to `ob` (same collections, parent, transform, OpenStudio data and custom props)."""
     name = unique_name(ob.name, names)
     names.add(name)
     new = bpy.data.objects.new(name, _new_mesh(ob.data, name, _local_coords(ob, poly)))
@@ -127,6 +128,7 @@ def _clone_surface(ob, poly, names):
     for k in ob.keys():
         if not k.startswith("_"):
             new[k] = _plain(ob[k])
+    apply_extras(new, extras(ob))
     return new
 
 
@@ -140,7 +142,7 @@ def _cut_crossing(context, want, tol: float) -> int:
     items = list(_single_face_surfaces(context.scene, schema.BASE_SURFACE_TYPES))
     if len(items) < 2:
         return 0
-    hosts = {str(o.get("surfaceName")) for o in context.scene.objects if o.type == "MESH" and o.get("surfaceName")}
+    hosts = {p.name for o in context.scene.objects if o.type == "MESH" and (p := o.zonal.parentSurface) is not None}
     polys = [p for _o, p in items]
     lo = np.array([np.min(p, axis=0) for p in polys]) - tol
     hi = np.array([np.max(p, axis=0) for p in polys]) + tol
@@ -159,15 +161,11 @@ def _cut_crossing(context, want, tol: float) -> int:
         if len(pieces) < 2:
             continue
         _set_world_polygon(ob, pieces[0])
-        if ob.get("outsideBoundaryCondition") == "Surface":  # the match no longer fits the smaller piece
-            for k in ("outsideBoundaryCondition", "outsideBoundaryConditionObjectName"):
-                if k in ob:
-                    del ob[k]
+        if ob.zonal.outsideBoundaryCondition == "Surface":  # the match no longer fits the smaller piece
+            clear_adjacency(ob)
         for piece in pieces[1:]:
             new = _clone_surface(ob, piece, names)
-            for k in ("outsideBoundaryCondition", "outsideBoundaryConditionObjectName"):
-                if k in new:
-                    del new[k]
+            clear_adjacency(new)
             created += 1
     return created
 
@@ -213,16 +211,14 @@ class OBJECT_OT_zonal_match_surfaces(bpy.types.Operator):
         if self.mode == "UNMATCH":
             n = 0
             for ob in context.scene.objects:
-                if ob.type != "MESH" or ob.get("outsideBoundaryCondition") != "Surface":
+                if ob.type != "MESH" or ob.zonal.outsideBoundaryCondition != "Surface":
                     continue
-                other = bpy.data.objects.get(ob.get("outsideBoundaryConditionObjectName", ""))
+                other = ob.zonal.adjacentSurface
                 if not (want(ob.name) or (other is not None and want(other.name))):
                     continue
                 for o in (ob, other):
                     if o is not None:
-                        for k in ("outsideBoundaryCondition", "outsideBoundaryConditionObjectName"):
-                            if k in o:
-                                del o[k]
+                        clear_adjacency(o)
                 n += 1
             self.report({"INFO"}, f"Unmatched {n} surfaces")
             return {"FINISHED"}
@@ -295,10 +291,8 @@ class OBJECT_OT_zonal_match_surfaces(bpy.types.Operator):
                         if k < len(polys_and):
                             objs.append(new)
                         else:
-                            if new.get("outsideBoundaryCondition") == "Surface":  # stale match of the larger surface
-                                for key in ("outsideBoundaryCondition", "outsideBoundaryConditionObjectName"):
-                                    if key in new:
-                                        del new[key]
+                            if new.zonal.outsideBoundaryCondition == "Surface":  # stale match of the larger one
+                                clear_adjacency(new)
                             wpoly = _world_polygon(new, new.data.polygons[0])
                             work[index.add(wpoly)] = (new, wpoly, space)
                 ins.append(objs)
@@ -309,10 +303,10 @@ class OBJECT_OT_zonal_match_surfaces(bpy.types.Operator):
         for a, b in pairs:
             for x, y in ((a, b), (b, a)):
                 ob = bpy.data.objects[x]
-                ob["outsideBoundaryCondition"] = "Surface"
-                ob["outsideBoundaryConditionObjectName"] = y
-                if self.reset_constructions and "constructionName" in ob:
-                    del ob["constructionName"]
+                ob.zonal.outsideBoundaryCondition = "Surface"
+                ob.zonal.adjacentSurface = bpy.data.objects[y]
+                if self.reset_constructions:
+                    ob.zonal.constructionName = ""
         msg = f"Matched {len(pairs)} pairs ({2 * len(pairs)} surfaces)"
         if created:
             msg += f"; split surfaces into {created} extra pieces"
@@ -424,8 +418,8 @@ class OBJECT_OT_zonal_project_loose(bpy.types.Operator):
                     ob = bpy.data.objects.new(name, me)
                     for c in host.users_collection:
                         c.objects.link(ob)
-                    ob["surfaceType"] = stype
-                    ob["surfaceName"] = host.name
+                    ob.zonal.surfaceType = stype
+                    ob.zonal.parentSurface = host
                     ob["zonal_source"] = f"{src.name}:{poly.index}"
                     sync_subsurface_displace(ob)
                     made += 1

@@ -254,8 +254,8 @@ def test_scene_model_selection(bs, clean_scene, fakes):
     bpy.context.view_layer.objects.active = target
     bpy.context.scene["zonalModel"] = "stale"  # exercised: removed afterwards
     scene = bpy.context.scene
-    ins = bpy.context.scene.zonal_model.add()
-    ins.type, ins.name = "Building", "Test Building"
+    ins = bpy.context.scene.zonal.building.add()
+    ins.name = "Test Building"
     src = bs._scene_model(bpy.context)
     assert [s.nameString() for s in src.model.getPlanarSurfaces() if str(s.handle()) in src.handles] == [target.name]
     assert len(src.replace_objs) == len(meshes)
@@ -266,7 +266,7 @@ def test_scene_model_selection(bs, clean_scene, fakes):
     assert src.space_of[target.name] == _space_of(target)
     # a template path / unit scale
     scene.unit_settings.scale_length = 1.0
-    scene.zonal_template_path = ""
+    scene.zonal.template_path = ""
     assert bs._scene_model(bpy.context).model is not None
 
 
@@ -294,7 +294,7 @@ def test_save_template_and_hand_offs(bs, clean_scene, tmp_path, monkeypatch):
     bpy = clean_scene
     model = openstudio.model.Model()
     path = bs._save_template(bpy.context, model)
-    assert path.is_file() and bpy.context.scene.zonal_template_path == str(path)
+    assert path.is_file() and bpy.context.scene.zonal.template_path == str(path)
     assert path.name == "zonal_template.osm"
     path.unlink()
     # saved .blend path -> stem + folder
@@ -308,7 +308,9 @@ def test_save_template_and_hand_offs(bs, clean_scene, tmp_path, monkeypatch):
     ctx.weather_file = "C:/w/x.epw"
     ctx.building_defaults = {"spaceType": "ST"}
     bs._inspector_hand_offs(bpy.context, ctx)
-    items = {(i.type, i.name): i for i in bpy.context.scene.zonal_model}
+    from zonal.blender.inspector import all_items
+
+    items = {(i.os_type, i.name): i for i in all_items(bpy.context.scene)}
     assert any(k[0] == "WeatherFile" for k in items)
     assert any(k[0] == "Building" and v.spaceType == "ST" for k, v in items.items())
 
@@ -316,15 +318,15 @@ def test_save_template_and_hand_offs(bs, clean_scene, tmp_path, monkeypatch):
 def test_save_extra_template_lists_names(bs, clean_scene):
     import openstudio
 
-    from zonal.core.tools_core import decode_extra_templates
+    from zonal.blender.props import extra_template_paths
 
     bpy = clean_scene
     model = openstudio.model.Model()
     openstudio.model.Construction(model).setName("Brick Wall")
     path = bs._save_template(bpy.context, model, extra_name="Constructions")
     sc_ = bpy.context.scene
-    assert path.name.endswith("_constructions.osm") and str(path) in decode_extra_templates(sc_.zonal_extra_templates)
-    assert not sc_.zonal_template_path  # the main template stays
+    assert path.name.endswith("_constructions.osm") and str(path) in extra_template_paths(sc_)
+    assert not sc_.zonal.template_path  # the main template stays
     assert any(i.name == "Brick Wall" and i.category == "construction" for i in sc_.zonal_library)
     op = bpy.types.SCENE_OT_zonal_reveal_template
     assert str(path) in op.description(None, type("P", (), {"path": str(path)})())
@@ -343,7 +345,7 @@ def test_template_path_assignment_fills_library_and_inspector(clean_scene, tmp_p
     osm = tmp_path / "t.osm"
     model.save(openstudio.path(str(osm)), True)
     sc_ = bpy.context.scene
-    sc_.zonal_template_path = str(osm)
+    sc_.zonal.template_path = str(osm)
     assert any(i.name == "CH Wand" and i.category == "construction" for i in sc_.zonal_library)
     assert "CH Wand" in inspector.object_names(sc_, "Construction")
     item = inspector.ensure_item(sc_, "Construction", "CH Wand")  # filled from the template
@@ -402,13 +404,13 @@ def test_run_creates_and_alters_scene(bs, clean_scene, fakes):
     # alter script on the scene model with a selection
     s.category = "Alter or Add Model Elements"
     s.script = "Set Window to Wall Ratio"
-    walls = [o for o in meshes if o.get("surfaceType") == "Wall" and o.get("outsideBoundaryCondition") == "Outdoors"]
+    walls = [o for o in meshes if o.zonal.surfaceType == "Wall" and o.zonal.outsideBoundaryCondition == "Outdoors"]
     for o in bpy.context.view_layer.objects:
         o.select_set(False)
     walls[0].select_set(True)
     bpy.context.view_layer.objects.active = walls[0]
     assert bpy.ops.scene.zonal_run_script() == {"FINISHED"}, s.status
-    wins = [o for o in scene.objects if o.type == "MESH" and o.get("surfaceType") in ("FixedWindow", "OperableWindow")]
+    wins = [o for o in scene.objects if o.type == "MESH" and o.zonal.surfaceType in ("FixedWindow", "OperableWindow")]
     assert len(wins) == 1
     # result as a file
     n = len(scene.objects)
@@ -449,8 +451,8 @@ def test_run_fake_script_variants(bs, clean_scene, fakes):
     _set(bs, bpy, FAKE_CAT, "Handoff")
     assert bpy.ops.scene.zonal_run_script() == {"FINISHED"}
     assert "template" in s.status and "weather file" in s.status
-    assert Path(scene.zonal_template_path).is_file() and len(scene.objects) == n
-    Path(scene.zonal_template_path).unlink()
+    assert Path(scene.zonal.template_path).is_file() and len(scene.objects) == n
+    Path(scene.zonal.template_path).unlink()
     # viewport script
     _set(bs, bpy, FAKE_CAT, "Viewport")
     assert bpy.ops.scene.zonal_run_script() == {"FINISHED"} and "done" in s.status

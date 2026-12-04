@@ -1,4 +1,4 @@
-"""In-process tests of blender_props (zonal_* proxies, library, template operators, panels)."""
+"""In-process tests of blender_props (Object.zonal fields, library, template operators, panels)."""
 
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -25,7 +25,6 @@ def test_pure_helpers(clean_scene):
     bpy = clean_scene
     from zonal.blender import props as bp
 
-    assert bp.prop_name("x") == "zonal_x"
     scene = bpy.context.scene
     assert bp.library_add(scene, "zone", "Z1") is True
     assert bp.library_add(scene, "zone", "Z1") is False
@@ -38,8 +37,6 @@ def test_pure_helpers(clean_scene):
     assert bp.used_names(scene, "zone") == {"Z2"}
     assert {"Z1", "Z2"} <= set(bp.category_names(scene, "zone"))
     ctx = SimpleNamespace(scene=scene)
-    assert "Obj" in bp._mesh_object_names(None, ctx, "")
-    assert bp._collection_names(None, ctx, "") == [c.name for c in bpy.data.collections]
     assert "Z1" in bp._library_search("zone")(None, ctx, "")
 
 
@@ -56,41 +53,42 @@ def test_assign_space(clean_scene):
     assert len(bpy.data.collections["Room"].objects) == 2
 
 
-def test_string_proxy(clean_scene):
+def test_string_fields(clean_scene):
     bpy = clean_scene
     ob = _mesh(bpy)
-    ob.zonal_thermalZoneName = "Zone X"
-    assert ob["thermalZoneName"] == "Zone X" and ob.zonal_thermalZoneName == "Zone X"
-    ob.zonal_thermalZoneName = ""
+    ob.zonal.thermalZoneName = "Zone X"  # outside any space: kept on the object itself
+    assert ob["thermalZoneName"] == "Zone X" and ob.zonal.thermalZoneName == "Zone X"
+    ob.zonal.thermalZoneName = ""
     assert "thermalZoneName" not in ob
-    ob.zonal_thermalZoneName = ""  # already absent
-    ob.zonal_spaceName = "Sp"
+    ob.zonal.thermalZoneName = ""  # already absent
+    ob.zonal.spaceName = "Sp"
     assert ob.users_collection[0].name == "Sp"
-    ob.zonal_surfaceName = "P"
-    assert ob["surfaceName"] == "P"
+    ob.zonal.thermalZoneName = "Zone Y"  # in a space now: stored on the space
+    assert "thermalZoneName" not in ob and bpy.data.collections["Sp"].zonal.thermalZone == "Zone Y"
+    parent = _mesh(bpy, "P")
+    ob.zonal.parentSurface = parent
+    assert ob.zonal.parentSurface.name == "P"
     empty = bpy.data.objects.new("E", None)
     bpy.context.scene.collection.objects.link(empty)
-    empty.zonal_spaceName = "NoAssign"  # non mesh: no collection move
-    assert empty["spaceName"] == "NoAssign"
-    ob["thermalZoneName"] = 5  # non str -> ""
-    assert ob.zonal_thermalZoneName == ""
+    empty.zonal.spaceName = "NoAssign"  # non mesh: no collection move
+    assert "NoAssign" not in bpy.data.collections
+    ob.zonal.parentSurface = empty  # the pointer only accepts mesh objects (poll), Python is not stopped
+    assert ob.zonal.parentSurface == empty
 
 
-def test_enum_proxy(clean_scene):
+def test_enum_fields(clean_scene):
     bpy = clean_scene
     ob = _mesh(bpy)
-    assert ob.zonal_sunExposure == "DEFAULT"
-    ob.zonal_sunExposure = "NoSun"
-    assert ob["sunExposure"] == "NoSun" and ob.zonal_sunExposure == "NoSun"
-    ob.zonal_sunExposure = "DEFAULT"
-    assert "sunExposure" not in ob
-    ob.zonal_sunExposure = "DEFAULT"
-    ob.zonal_surfaceType = "Wall"
-    assert ob["surfaceType"] == "Wall"
-    ob.zonal_surfaceType = "DEFAULT"
-    assert "surfaceType" not in ob
-    ob["outsideBoundaryCondition"] = "bogus"
-    assert ob.zonal_outsideBoundaryCondition == "DEFAULT"
+    assert ob.zonal.sunExposure == "DEFAULT"
+    ob.zonal.sunExposure = "NoSun"
+    assert ob.zonal.sunExposure == "NoSun" and "sunExposure" not in ob
+    ob.zonal.sunExposure = "DEFAULT"
+    ob.zonal.surfaceType = "Wall"
+    assert ob.zonal.surfaceType == "Wall"
+    ob.zonal.surfaceType = "DEFAULT"
+    with pytest.raises(TypeError):
+        ob.zonal.outsideBoundaryCondition = "bogus"
+    assert ob.zonal.outsideBoundaryCondition == "DEFAULT"
 
 
 def test_lib_add_operator(clean_scene):
@@ -150,9 +148,9 @@ def test_templates(clean_scene, tmp_path):
 
     scene = bpy.context.scene
     assert bpy.ops.scene.zonal_load_template(use_default=True) == {"FINISHED"}
-    assert scene.zonal_template_path == str(bp.DEFAULT_TEMPLATE)
+    assert scene.zonal.template_path == str(bp.DEFAULT_TEMPLATE)
     assert bpy.ops.scene.zonal_clear_template() == {"FINISHED"}
-    assert scene.zonal_template_path == ""
+    assert scene.zonal.template_path == ""
     with pytest.raises(RuntimeError):  # ERROR report becomes an exception through bpy.ops
         bpy.ops.scene.zonal_load_template(filepath=str(tmp_path / "missing.osm"))
     f = tmp_path / "t.osm"
@@ -180,12 +178,12 @@ def test_panels(clean_scene):
     empty = bpy.data.objects.new("E", None)
     assert not bp.VIEW3D_PT_zonal_properties.poll(SimpleNamespace(object=empty))
 
-    ob["surfaceType"] = "FixedWindow"
-    ob["outsideBoundaryCondition"] = "Surface"
+    ob.zonal.surfaceType = "FixedWindow"
+    ob.zonal.outsideBoundaryCondition = "Surface"
     bp.VIEW3D_PT_zonal_properties.draw(SimpleNamespace(layout=MagicMock()), ctx)
     ob["spaceName"] = "S"
-    ob["surfaceType"] = "Wall"
-    ob["outsideBoundaryCondition"] = "Outdoors"
+    ob.zonal.surfaceType = "Wall"
+    ob.zonal.outsideBoundaryCondition = "Outdoors"
     lay = MagicMock()
     lay.panel.return_value = (MagicMock(), MagicMock())
     bp.draw_object_fields(lay, ctx, ob)
@@ -197,5 +195,5 @@ def test_panels(clean_scene):
         bp.library_add(scene, "zone", f"Z{i}")
     lay = MagicMock()
     bp.VIEW3D_PT_zonal_library.draw(SimpleNamespace(layout=lay), ctx)
-    scene.zonal_template_path = "C:/x/t.osm"
+    scene.zonal.template_path = "C:/x/t.osm"
     bp.VIEW3D_PT_zonal_library.draw(SimpleNamespace(layout=lay), ctx)

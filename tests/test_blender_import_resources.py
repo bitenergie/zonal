@@ -2,19 +2,7 @@
 
 import pytest
 
-from zonal.core.tools_core import (
-    IMPORT_CATEGORIES,
-    decode_extra_templates,
-    encode_extra_templates,
-)
-
-
-def test_extra_template_roundtrip_and_garbage():
-    paths = ["a.osm", "b.idf"]
-    assert decode_extra_templates(encode_extra_templates(paths)) == paths
-    assert decode_extra_templates('[{"path": "a.osm", "types": ["Schedule"]}]') == ["a.osm"]  # old format
-    for bad in ("", "nope", "[1]", '[{"types": []}]'):
-        assert decode_extra_templates(bad) == []
+from zonal.core.tools_core import IMPORT_CATEGORIES
 
 
 def test_import_categories_are_template_types():

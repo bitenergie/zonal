@@ -38,7 +38,7 @@ win.scale = (2, 1, 1)
 win.rotation_euler = (1.5707963, 0, 0)
 win.location = (5, -0.0, 1.5)
 bpy.ops.object.transform_apply(location=False, rotation=True, scale=True)
-win["surfaceType"] = "FixedWindow"
+win.zonal.surfaceType = "FixedWindow"
 win["spaceName"] = "Office"
 bpy.context.scene["northAxis"] = 20.0
 

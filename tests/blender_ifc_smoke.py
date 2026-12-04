@@ -95,7 +95,7 @@ try:
         run("Wall Centre Lines", source, room_faces=True)
         run("Check Report", source, **{k: str(ifc_path.parent / "ifc_report.md") for k in ("report_path",)})
         assert any(c.name.startswith("IFC Plan") for c in bpy.data.collections)
-        assert scene.zonal_extra_templates and "constructions" in scene.zonal_extra_templates
+        assert any("constructions" in i.path for i in scene.zonal.templates)
         out = str(ifc_path.parent / f"smoke_{source.lower()}.osm")
         assert bpy.ops.export_scene.openstudio_osm(filepath=out) == {"FINISHED"}
         import openstudio
@@ -107,7 +107,7 @@ try:
         print(source, counts)
         assert model.getSpaces() and model.getSurfaces() and layered
         clear()
-        scene.zonal_extra_templates = ""
+        scene.zonal.templates.clear()
     if len(results) == 2:
         assert results["FILE"] == results["BONSAI"], results
     assert hashlib.sha256(ifc_path.read_bytes()).hexdigest() == digest, "the IFC file was modified"

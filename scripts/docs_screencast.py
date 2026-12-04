@@ -81,14 +81,36 @@ OTHER = [
 ]
 # original sidebar order (parents before their children)
 ORIGINAL = [
-    P["library"], P["library_list"], P["modeling"], P["matching"], P["loose"], P["spaces"], P["shading"],
-    P["render"], P["render_colors"], m_search.VIEW3D_PT_zonal_search, m_search.VIEW3D_PT_zonal_search_boundary,
-    m_search.VIEW3D_PT_zonal_search_orientation, m_search.VIEW3D_PT_zonal_search_geometry,
-    m_search.VIEW3D_PT_zonal_search_options, m_search.VIEW3D_PT_zonal_search_run, m_insp.VIEW3D_PT_zonal_inspector,
-    m_insp.VIEW3D_PT_zonal_inspector_props, m_scr.VIEW3D_PT_zonal_scripts, m_scr.VIEW3D_PT_zonal_scripts_variables,
-    m_scr.VIEW3D_PT_zonal_scripts_run, m_scr.VIEW3D_PT_zonal_scripts_io, m_scr.VIEW3D_PT_zonal_scripts_help,
-    m_res.VIEW3D_PT_zonal_results, m_res.VIEW3D_PT_zonal_results_heatmap, m_res.VIEW3D_PT_zonal_results_labels,
-    m_res.VIEW3D_PT_zonal_results_animation, P["properties"], P["p_space"], P["p_zone"], P["p_boundary"],
+    P["library"],
+    P["library_list"],
+    P["modeling"],
+    P["matching"],
+    P["loose"],
+    P["spaces"],
+    P["shading"],
+    P["render"],
+    P["render_colors"],
+    m_search.VIEW3D_PT_zonal_search,
+    m_search.VIEW3D_PT_zonal_search_boundary,
+    m_search.VIEW3D_PT_zonal_search_orientation,
+    m_search.VIEW3D_PT_zonal_search_geometry,
+    m_search.VIEW3D_PT_zonal_search_options,
+    m_search.VIEW3D_PT_zonal_search_run,
+    m_insp.VIEW3D_PT_zonal_inspector,
+    m_insp.VIEW3D_PT_zonal_inspector_props,
+    m_scr.VIEW3D_PT_zonal_scripts,
+    m_scr.VIEW3D_PT_zonal_scripts_variables,
+    m_scr.VIEW3D_PT_zonal_scripts_run,
+    m_scr.VIEW3D_PT_zonal_scripts_io,
+    m_scr.VIEW3D_PT_zonal_scripts_help,
+    m_res.VIEW3D_PT_zonal_results,
+    m_res.VIEW3D_PT_zonal_results_heatmap,
+    m_res.VIEW3D_PT_zonal_results_labels,
+    m_res.VIEW3D_PT_zonal_results_animation,
+    P["properties"],
+    P["p_space"],
+    P["p_zone"],
+    P["p_boundary"],
 ]
 ORIG_OPTS = {c: set(getattr(c, "bl_options", set())) for c in ORIGINAL + [m_ui.SCENE_PT_zonal]}
 orig_ui_scale = bpy.context.preferences.view.ui_scale
@@ -251,17 +273,18 @@ def add_box(name, dims, base_xy):
 def surfaces(prefix=None):
     """Mesh objects with a surface type, optionally filtered by name prefix."""
     return [
-        o for o in scene.objects
-        if o.type == "MESH" and o.get("surfaceType") and (prefix is None or o.name.startswith(prefix))
+        o
+        for o in scene.objects
+        if o.type == "MESH" and o.zonal.surfaceType != "DEFAULT" and (prefix is None or o.name.startswith(prefix))
     ]
 
 
 def set_outdoor_bc(objs):
     """Set floors to Ground and all other surfaces to Outdoors."""
     for o in objs:
-        t = o.get("surfaceType")
+        t = o.zonal.surfaceType
         try:
-            o.zonal_outsideBoundaryCondition = "Ground" if t == "Floor" else "Outdoors"
+            o.zonal.outsideBoundaryCondition = "Ground" if t == "Floor" else "Outdoors"
         except Exception as e:
             log(f"bc {e}")
             return
@@ -348,7 +371,7 @@ def walkthrough():
 
     # 3 draw the volume (grows from the floor)
     box = add_box("Office", (5, 4, 3), (0, 0))
-    
+
     def grow(t):
         """Animation step: scale the box up."""
         k = max(0.02, ease(t))
@@ -384,9 +407,7 @@ def walkthrough():
     yield from still("04-separate-faces")
 
     # 5 window from loose geometry
-    loose = bpy.data.collections.get("Zonal - Loose Geometry") or bpy.data.collections.new(
-        "Zonal - Loose Geometry"
-    )
+    loose = bpy.data.collections.get("Zonal - Loose Geometry") or bpy.data.collections.new("Zonal - Loose Geometry")
     if loose.name not in scene.collection.children:
         scene.collection.children.link(loose)
     from mathutils import Matrix
@@ -395,7 +416,11 @@ def walkthrough():
     win_ob = bpy.context.object
     win_ob.name = "Window rectangle"
     # mesh in world position on the south wall plane (y = -2), 1.8 x 1.2 m; the object is slid in along y
-    win_ob.data.transform(Matrix.Translation((1.0, -2.0, 1.5)) @ Matrix.Rotation(math.radians(90), 4, "X") @ Matrix.Diagonal((1.8, 1.2, 1.0, 1.0)))
+    win_ob.data.transform(
+        Matrix.Translation((1.0, -2.0, 1.5))
+        @ Matrix.Rotation(math.radians(90), 4, "X")
+        @ Matrix.Diagonal((1.8, 1.2, 1.0, 1.0))
+    )
     for c in list(win_ob.users_collection):
         c.objects.unlink(win_ob)
     loose.objects.link(win_ob)
@@ -422,7 +447,7 @@ def walkthrough():
         """Mean world y coordinate of an object's vertices."""
         return sum((o.matrix_world @ v.co).y for v in o.data.vertices) / len(o.data.vertices)
 
-    south = min((o for o in surfaces("Office") if o.get("surfaceType") == "Wall"), key=cen_y)
+    south = min((o for o in surfaces("Office") if o.zonal.surfaceType == "Wall"), key=cen_y)
     select_objs([south])
     yield from set_panels(["properties", "p_space", "p_zone", "p_boundary"])
     try:
@@ -431,7 +456,7 @@ def walkthrough():
         log(f"zone_add: {e}")
     for o in surfaces("Office"):
         try:
-            o.zonal_thermalZoneName = "Office Zone"
+            o.zonal.thermalZoneName = "Office Zone"
         except Exception:
             pass
     set_outdoor_bc(surfaces("Office"))
@@ -441,7 +466,11 @@ def walkthrough():
     # 7 colour modes
     yield from set_panels(["render", "render_colors"])
     select_objs([])
-    for label, ids in (("Surface Type", ("SURFACE_TYPE", "TYPE")), ("Boundary Condition", ("BOUNDARY",)), ("Thermal Zone", ("ZONE",))):
+    for label, ids in (
+        ("Surface Type", ("SURFACE_TYPE", "TYPE")),
+        ("Boundary Condition", ("BOUNDARY",)),
+        ("Thermal Zone", ("ZONE",)),
+    ):
         m = mode_id(*ids)
         if m:
             render_mode(m)
@@ -471,7 +500,9 @@ def walkthrough():
         for o, home in cor_faces:
             o.location = home + Vector((0, k, 0))
 
-    yield from run(4.0, "8 · Match All: the shared wall gets the boundary condition “Surface” in both spaces", slide_apart)
+    yield from run(
+        4.0, "8 · Match All: the shared wall gets the boundary condition “Surface” in both spaces", slide_apart
+    )
     for o, home in cor_faces:
         o.location = home
     yield from still("08-matching")
@@ -508,6 +539,7 @@ def walkthrough():
 
 
 if not NO_RUN:
+
     def step_fn(gen=walkthrough()):
         """Timer callback driving the walkthrough; restores the UI when it ends or fails."""
         try:
@@ -526,7 +558,6 @@ if not NO_RUN:
             except Exception:
                 pass
             return None
-
 
     log("started")
     bpy.app.timers.register(step_fn, first_interval=0.5)

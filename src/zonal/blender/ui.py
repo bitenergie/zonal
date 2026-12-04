@@ -9,7 +9,7 @@ from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, St
 from bpy_extras.io_utils import ExportHelper, ImportHelper
 
 from ..core.osm_builder import OPTIONAL_TEMPLATE_TYPES, TEMPLATE_TYPES, BuildOptions, BuildReport
-from ..core.tools_core import decode_excluded, decode_extra_templates
+from . import surface_data
 from .icons import PanelIcon, ik
 
 ADDON_ID = __package__.rsplit(".", 1)[0]  # "zonal" or "bl_ext.<repo>.zonal"
@@ -290,7 +290,7 @@ def default_space_overrides(objects) -> dict[str, dict]:
         if _space_of(ob):
             forced.update(dict.fromkeys((*SPACE_ATTR_KEYS, *ZONE_ATTR_KEYS)))
         own = ob.get("spaceName")
-        if cols and own != cols[0].name and ob.get("surfaceType") != "SpaceShading":
+        if cols and own != cols[0].name and surface_data.surface_type(ob) != "SpaceShading":
             # the collection IS the space of a surface; a stale `spaceName` property must not move it
             forced["spaceName"] = cols[0].name
         zitem = get_item(scene, "ThermalZone", get_space_attr(scene, ob, "thermalZoneName"))
@@ -312,7 +312,7 @@ def sync_subsurface_displace(ob) -> None:
     from ..core import schema
 
     mod = ob.modifiers.get(DISPLACE_NAME)
-    if ob.get("surfaceType") in schema.SUBSURFACE_TYPES:
+    if surface_data.surface_type(ob) in schema.SUBSURFACE_TYPES:
         if mod is None:
             mod = ob.modifiers.new(DISPLACE_NAME, "DISPLACE")
             mod.mid_level = 0.0
@@ -388,10 +388,10 @@ def build_options(
         create_constructions: Create placeholder constructions.
         match_surfaces: Match coincident surfaces after the build.
     """
-    from .props import template_osm_path  # lazy: blender_props imports this module
+    from .props import excluded_pairs, extra_template_paths, template_osm_path  # lazy: props imports this module
 
     sc = context.scene
-    template = getattr(sc, "zonal_template_path", "")
+    template = sc.zonal.template_path
     template = template_osm_path(bpy.path.abspath(template)) if template else ""
     p = prefs()
     tolerances = (
@@ -407,11 +407,11 @@ def build_options(
         create_constructions=create_constructions,
         match_surfaces=match_surfaces,
         overrides=overrides,
-        excluded=decode_excluded(getattr(sc, "zonal_excluded", "")),
+        excluded=excluded_pairs(sc),
         template_osm=template,
         extra_templates=[
             (template_osm_path(bpy.path.abspath(path)), [*TEMPLATE_TYPES, *OPTIONAL_TEMPLATE_TYPES])
-            for path in decode_extra_templates(getattr(sc, "zonal_extra_templates", ""))
+            for path in extra_template_paths(sc)
         ],
     )
 
@@ -618,9 +618,10 @@ def export_gltf_objects(context, filepath: str, names) -> None:
         ob = bpy.data.objects.get(n)
         if ob is None:
             continue
-        vals = dict(names[n].get(FORCED_KEY, {})) if isinstance(names, dict) else {}
+        vals = surface_data.extras(ob)  # Object.zonal: Blender's glTF exporter only writes custom properties
+        vals.update(names[n].get(FORCED_KEY, {}) if isinstance(names, dict) else {})
         space = space_collection(ob)
-        if space and ob.get("surfaceType") != "SpaceShading":
+        if space and surface_data.surface_type(ob) != "SpaceShading":
             vals["spaceName"] = space
         for key in SPACE_ATTR_FIELD:
             if v := get_space_attr(context.scene, ob, key):
@@ -730,6 +731,8 @@ def build_scene(
         root = bpy.data.collections.new(collection_name)
         context.scene.collection.children.link(root)
     counts: dict[str, int] = {}
+    created: dict[str, bpy.types.Object] = {}  # surface name in the file -> object (Blender may rename it)
+    pending: list[tuple] = []  # (object, its own extras)
     space_values: dict[str, dict[str, str]] = {}
     zone_loops: dict[str, str] = {}
     from .inspector import SPACE_ATTR_FIELD as SPACE_FIELD_OF_KEY
@@ -751,6 +754,8 @@ def build_scene(
         mesh.update()
         ob = bpy.data.objects.new(item["name"], mesh)
         target.objects.link(ob)
+        created[item["name"]] = ob
+        own: dict = {}
         zone = item["props"].get("thermalZoneName")
         for k, v in item["props"].items():
             if k == "airLoopHVACNames" and zone:  # air loops serve the zone: stored once on the zone
@@ -764,21 +769,24 @@ def build_scene(
             elif k == "spaceName" and item["kind"] != "shading":  # the collection is the space
                 continue
             else:
-                ob[k] = v
-        sync_subsurface_displace(ob)
+                own[k] = cols.get(v, v) if k == "spaceName" else v  # a shaded space: its collection
+        pending.append((ob, own))
         counts[item["kind"]] = counts.get(item["kind"], 0) + 1
+    for ob, own in pending:  # after every object exists: adjacent / parent surfaces are object pointers
+        for k, v in surface_data.apply_extras(ob, own, created).items():
+            ob[k] = v.name if isinstance(v, bpy.types.ID) else v
+        sync_subsurface_displace(ob)
     if zone_loops:
         from .inspector import ensure_item
 
         for zone, loops in zone_loops.items():
             ensure_item(context.scene, "ThermalZone", zone).airLoops = loops
-    if space_values:
-        from .inspector import ensure_item
-
-        for space, fields in space_values.items():
-            store = ensure_item(context.scene, "Space", space)
+    for space, fields in space_values.items():
+        # the collection itself (its name may have got a ".001" suffix); a space's values live on it
+        col = cols.get(space)
+        if col is not None:
             for field, v in fields.items():
-                setattr(store, field, v)
+                setattr(col.zonal, field, v)
     context.scene["northAxis"] = float(data.get("northAxis") or 0.0)
     if data.get("shadingControls"):  # definitions travel as a scene property; sub surfaces refer to them by name
         context.scene["shadingControls"] = data["shadingControls"]
@@ -978,8 +986,8 @@ class OBJECT_OT_zonal_set_prop(bpy.types.Operator):
                 assign_space(ob, self.value)
             elif self.key in SPACE_ATTR_FIELD:  # one value for the whole space
                 set_space_attr(context.scene, ob, self.key, self.value)
-            else:
-                ob[self.key] = self.value
+            elif not surface_data.set_value(ob, self.key, self.value):
+                ob[self.key] = self.value  # not an Object.zonal field: a plain extra
         return {"FINISHED"}
 
 

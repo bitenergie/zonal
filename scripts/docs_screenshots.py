@@ -105,14 +105,27 @@ def blender_main():
 
         pkg = "bl_ext.user_default.zonal"
         zonal = importlib.import_module(pkg)
-        blender_inspector, blender_props, blender_results, blender_scripts, blender_search, blender_surface_ops, blender_tools = (
+        (
+            blender_inspector,
+            blender_props,
+            blender_results,
+            blender_scripts,
+            blender_search,
+            blender_surface_ops,
+            blender_tools,
+        ) = (
             importlib.import_module(f"{pkg}.blender.{m}")
             for m in ("inspector", "props", "results", "scripts", "search", "surface_ops", "tools")
         )
         user_args = list(globals()["ZONAL_ARGS"])
         # panel helpers (ORIGINAL list, clones with fresh collapsed state): see docs_screencast.py
         globals()["ZONAL_NO_RUN"] = True
-        exec(compile((ROOT / "scripts" / "docs_screencast.py").read_text(encoding="utf-8"), "docs_screencast.py", "exec"), globals())
+        exec(
+            compile(
+                (ROOT / "scripts" / "docs_screencast.py").read_text(encoding="utf-8"), "docs_screencast.py", "exec"
+            ),
+            globals(),
+        )
     else:
         sys.path.insert(0, str(ROOT / "src"))
         sys.path.append(str(ROOT / ".venv" / "Lib" / "site-packages"))  # openstudio bindings (same CPython ABI)
@@ -165,7 +178,7 @@ def blender_main():
 
     def meshes(stype):
         """Mesh objects of a surface type."""
-        return [o for o in scene.objects if o.type == "MESH" and o.get("surfaceType") == stype]
+        return [o for o in scene.objects if o.type == "MESH" and o.zonal.surfaceType == stype]
 
     bpy.ops.scene.zonal_load_template("EXEC_DEFAULT", use_default=True)
 

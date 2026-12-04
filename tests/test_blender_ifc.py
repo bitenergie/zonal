@@ -3,7 +3,6 @@
 import pytest
 
 from zonal.core import scripts_core as sc
-from zonal.core.tools_core import decode_extra_templates
 
 openstudio = pytest.importorskip("openstudio")
 
@@ -68,14 +67,14 @@ def _run(bpy, name):
 def test_extra_template_keeps_main_template(bs, clean_scene, fakes):
     bpy = clean_scene
     scene = bpy.context.scene
-    scene.zonal_template_path = "main.osm"
+    scene.zonal.template_path = "main.osm"
     s = _run(bpy, "IFC Constructions Test")
     _run(bpy, "IFC Constructions Test")  # a second run does not list the file twice
-    paths = decode_extra_templates(scene.zonal_extra_templates)
-    assert scene.zonal_template_path == "main.osm"
+    paths = [i.path for i in scene.zonal.templates]
+    assert scene.zonal.template_path == "main.osm"
     assert len(paths) == 1 and paths[0].endswith("_ifc_constructions_test.osm")
     assert "site location" in s.status
-    weather = next(i for i in scene.zonal_model if i.type == "WeatherFile")
+    weather = next(iter(scene.zonal.weather_file))
     assert (weather.latitude, weather.longitude, weather.elevation) == pytest.approx((47.5, 8.5, 400.0))
 
 

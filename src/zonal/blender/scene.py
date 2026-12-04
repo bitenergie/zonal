@@ -12,6 +12,7 @@ import numpy as np
 
 from ..core.geometry import faces_from_triangles
 from ..core.gltf_reader import Face, GltfScene
+from . import surface_data
 
 _SKIP_PREFIXES = ("_", "cycles")
 
@@ -66,7 +67,8 @@ def displace_muted(scene):
 def object_faces(ob, depsgraph, *, scale: float = 1.0, overrides: dict | None = None) -> list[Face]:
     """World-space polygons of one mesh object (modifiers applied), with its merged extras.
 
-    Merge order, lowest to highest priority: operator defaults < mesh custom properties < object custom properties.
+    Merge order, lowest to highest priority: operator defaults < mesh custom properties < object custom properties
+    < `Object.zonal` < forced space values.
     """
     ev = ob.evaluated_get(depsgraph)
     mesh = ev.to_mesh()
@@ -90,6 +92,7 @@ def object_faces(ob, depsgraph, *, scale: float = 1.0, overrides: dict | None = 
     if ob.data is not None:
         extras.update(custom_props(ob.data))
     extras.update(custom_props(ob))
+    extras.update(surface_data.extras(ob))  # the typed values win over plain custom properties
     for k, v in forced.items():  # None drops a stale per-object value
         if v is None:
             extras.pop(k, None)

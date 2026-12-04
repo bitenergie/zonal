@@ -276,7 +276,7 @@ def main():
     scene = bpy.context.scene
     template = ROOT / "dist" / "standard_model" / "swiss_template.osm"
     u_values = build_template(template)
-    scene.zonal_template_path = str(template)
+    scene.zonal.template_path = str(template)
 
     model, plan_name = build_geometry(opts)
     data = read_model(model)

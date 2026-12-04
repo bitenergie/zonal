@@ -12,6 +12,7 @@ from ..core.tools_core import surface_type_from_normal, unique_name
 from ..core.volume_core import order_cells, split_into_cells
 from .icons import ik
 from .props import library_names
+from .surface_data import extras, surface_type
 from .surface_ops import _space_of, _world_polygon, is_loose
 from .ui import sync_subsurface_displace
 
@@ -20,7 +21,7 @@ def _plan_faces(context):
     """(object, world polygon) for every face of the selected, not yet OpenStudio, mesh objects."""
     out = []
     for ob in context.selected_objects:
-        if ob.type == "MESH" and not is_loose(ob) and "surfaceType" not in ob:
+        if ob.type == "MESH" and not is_loose(ob) and not surface_type(ob):
             out += [(ob, _world_polygon(ob, p)) for p in ob.data.polygons]
     return out
 
@@ -91,7 +92,7 @@ class OBJECT_OT_zonal_spaces_from_diagram(bpy.types.Operator):
                 me.update()
                 ob = bpy.data.objects.new(name, me)
                 col.objects.link(ob)
-                ob["surfaceType"] = stype
+                ob.zonal.surfaceType = stype
                 sync_subsurface_displace(ob)
                 made += 1
             item = ensure_item(context.scene, "Space", cname)  # space attributes live on the space only
@@ -110,7 +111,7 @@ class OBJECT_OT_zonal_spaces_from_diagram(bpy.types.Operator):
 
 def _source_meshes(context):
     """Selected mesh objects that are not loose geometry and not yet OpenStudio surfaces."""
-    return [o for o in context.selected_objects if o.type == "MESH" and not is_loose(o) and "surfaceType" not in o]
+    return [o for o in context.selected_objects if o.type == "MESH" and not is_loose(o) and not surface_type(o)]
 
 
 def _world_mesh(context, objs, apply_modifiers=True):
@@ -268,7 +269,7 @@ class OBJECT_OT_zonal_spaces_from_mesh(bpy.types.Operator):
                 me.update()
                 ob = bpy.data.objects.new(name, me)
                 col.objects.link(ob)
-                ob["surfaceType"] = stype
+                ob.zonal.surfaceType = stype
                 sync_subsurface_displace(ob)
                 created.append(ob)
             item = ensure_item(context.scene, "Space", cname)  # space attributes live on the space only
@@ -299,7 +300,7 @@ class OBJECT_OT_zonal_spaces_from_mesh(bpy.types.Operator):
                     bpy.ops.object.zonal_match_surfaces(mode=mode, scope="SELECTED", tolerance=self.tolerance)
                 except RuntimeError as e:
                     self.report({"WARNING"}, f"Surface matching ({mode.lower()}) failed: {e}")
-            matched = sum(1 for o in bpy.data.objects if o.get("outsideBoundaryCondition") == "Surface")
+            matched = sum(1 for o in bpy.data.objects if o.zonal.outsideBoundaryCondition == "Surface")
             msg += f"; {matched} surfaces matched"
         if open_names:
             self.report({"WARNING"}, f"Not watertight (faces used as modelled): {', '.join(open_names[:5])}")
@@ -418,13 +419,10 @@ class OBJECT_OT_zonal_set_shading(bpy.types.Operator):
         for ob in context.selected_objects:
             if ob.type != "MESH" or is_loose(ob):
                 continue
-            ob["surfaceType"] = self.group
+            ob.zonal.surfaceType = self.group
+            ob.zonal.shadingSpace = None
             if self.group == "SpaceShading":
-                sp = self.space or _space_of(ob)
-                if sp:
-                    ob["spaceName"] = sp
-            elif "spaceName" in ob:
-                del ob["spaceName"]
+                ob.zonal.shadingSpace = bpy.data.collections.get(self.space or _space_of(ob))
             sync_subsurface_displace(ob)
             n += 1
         self.report({"INFO"}, f"{n} object(s) set to {self.group}")
@@ -455,7 +453,7 @@ class OBJECT_OT_zonal_set_partition(bpy.types.Operator):
         for ob in context.selected_objects:
             if ob.type != "MESH" or is_loose(ob):
                 continue
-            ob["surfaceType"] = schema.PARTITION_TYPE
+            ob.zonal.surfaceType = schema.PARTITION_TYPE
             if self.space:
                 from .props import assign_space
 
@@ -479,6 +477,7 @@ def hover_lines(context, ob, poly_index: int) -> list[str]:
     pts = _world_polygon(ob, poly)
     scale = context.scene.unit_settings.scale_length or 1.0
     props = {k: ob[k] for k in ob.keys() if not k.startswith("_")}
+    props.update(extras(ob))  # Object.zonal wins, like in the export
     return describe(
         ob.name,
         stype,

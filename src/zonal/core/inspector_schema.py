@@ -3,7 +3,7 @@
 Two kinds of inspector types:
 * ``backing == "object"``: the "object" is a Blender mesh object; its fields are the object custom properties the
   exporter already reads (shown through the `zonal_<key>` proxies of blender_props).
-* ``backing == "store"``: the object lives in ``Scene.zonal_model`` (one item per OpenStudio object); the items are
+* ``backing == "store"``: the object lives in ``Scene.zonal`` (one typed collection per type; spaces on ``Collection.zonal``); the items are
   serialised to the scene custom property ``zonalModel`` (JSON) on export and applied by `osm_builder`.
 
 Field kinds: string, float, int, bool, enum, ref (name of another object, see ``ref``), autocalc (float that may be
@@ -80,7 +80,7 @@ class TypeDef:
         name: OpenStudio class name without the `OS:` prefix.
         label: Text shown in the Inspector.
         group: Inspector section (Geometry, HVAC or Resources).
-        backing: "object" (custom properties on a Blender object) or "store" (`Scene.zonal_model`).
+        backing: "object" (custom properties on a Blender object) or "store" (`Scene.zonal` / `Collection.zonal`).
         category: Library category the names of this type belong to ("" = none).
         fields: The editable fields.
         surface_class: Search class of an object-backed type (see `search_core`).

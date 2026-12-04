@@ -94,39 +94,3 @@ IMPORT_CATEGORIES = {
     "SPACE_TYPE": ("Space Types", ["SpaceType"]),
     "ALL": ("Everything", ["SpaceType", "DefaultConstructionSet", "Construction", "Schedule"]),
 }
-
-
-def encode_extra_templates(paths) -> str:
-    """Template file paths -> JSON text stored in a scene property."""
-    import json
-
-    return json.dumps([str(p) for p in paths])
-
-
-def encode_excluded(pairs) -> str:
-    """(category, name) pairs removed from the library -> JSON text stored in a scene property."""
-    import json
-
-    return json.dumps(sorted(list(p) for p in set(pairs)))
-
-
-def decode_excluded(text) -> set[tuple[str, str]]:
-    """Inverse of `encode_excluded`; anything malformed gives an empty set."""
-    import json
-
-    try:
-        return {(str(c), str(n)) for c, n in json.loads(text)} if text else set()
-    except (ValueError, TypeError):
-        return set()
-
-
-def decode_extra_templates(text) -> list[str]:
-    """Inverse of `encode_extra_templates`; anything malformed gives an empty list."""
-    import json
-
-    try:
-        data = json.loads(text) if text else []
-        # earlier versions stored {"path": ..., "types": [...]}
-        return [d if isinstance(d, str) else str(d["path"]) for d in data]
-    except (ValueError, TypeError, KeyError):
-        return []

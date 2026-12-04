@@ -116,8 +116,9 @@ def test_scene_queries(br, clean_scene):
     col.objects.link(b)
     assert br._space_of(a) == ""
     assert br._space_of(b) == "Space X"
-    a["spaceName"] = "Explicit"
-    assert br._space_of(a) == "Explicit"
+    a.zonal.surfaceType = "SpaceShading"  # outside any collection: the space it shades
+    a.zonal.shadingSpace = col
+    assert br._space_of(a) == "Space X"
     lab = _plane(bpy, "L")
     lab[br.LABEL_PROP] = True
     ctx = SimpleNamespace(scene=bpy.context.scene, selected_objects=[b])
@@ -146,10 +147,10 @@ def test_face_pose_floor_wall_and_empty(br, clean_scene):
 
 def _wall_with_window(bpy, window_loc, window_size, offset=0.0):
     wall = _plane(bpy, "Wall", size=4.0, rot=(1.5707963, 0, 0))
-    wall["surfaceType"] = "Wall"
+    wall.zonal.surfaceType = "Wall"
     win = _plane(bpy, "Win", loc=window_loc, size=window_size, rot=(1.5707963, 0, 0))
-    win["surfaceType"] = "FixedWindow"
-    win["surfaceName"] = "Wall"
+    win.zonal.surfaceType = "FixedWindow"
+    win.zonal.parentSurface = bpy.data.objects["Wall"]
     return wall, win
 
 
@@ -185,7 +186,7 @@ def test_free_spot_sideways_and_nonrect(br, clean_scene):
     for x, expect_right in ((1.0, False), (-1.0, True)):
         win = _plane(bpy, f"W{x}", loc=(x, 0, 0), size=1.0, rot=(1.5707963, 0, 0))
         win.scale = (1.0, 4.0, 1.0)
-        win["surfaceType"] = "Door"
+        win.zonal.surfaceType = "Door"
         bpy.context.view_layer.update()
         subs = br._sub_points([win])
         res = br._free_spot(wall, poly, n, start, subs, 0.0)
@@ -204,8 +205,8 @@ def test_free_spot_sideways_and_nonrect(br, clean_scene):
     floor = _plane(bpy, "Fl", size=4.0)
     fp = floor.data.polygons[0]
     win = _plane(bpy, "FW", loc=(0, 0, 0), size=1.0)
-    win["surfaceType"] = "Skylight"
-    win["surfaceName"] = "Fl"
+    win.zonal.surfaceType = "Skylight"
+    win.zonal.parentSurface = bpy.data.objects["Fl"]
     subs = br._sub_points([win])
     assert isinstance(br._free_spot(floor, fp, Vector((0, 0, 1)), floor.matrix_world @ fp.center, subs), Vector)
 
@@ -275,8 +276,8 @@ def test_apply_with_mocked_sql(br, clean_scene):
     _plane(bpy, "Cube", loc=(0, 0, 0))
     _plane(bpy, "Cube 1", loc=(2, 0, 0), rot=(1.5707963, 0, 0))
     win = _plane(bpy, "Win", loc=(2, 0, 0), size=0.2, rot=(1.5707963, 0, 0))
-    win["surfaceType"] = "FixedWindow"
-    win["surfaceName"] = "Cube 1"
+    win.zonal.surfaceType = "FixedWindow"
+    win.zonal.parentSurface = bpy.data.objects["Cube 1"]
     from zonal.core.results_core import Series
 
     ser = Series([1.0, 2.0, 3.0, 4.0], "C", "", 1.0)

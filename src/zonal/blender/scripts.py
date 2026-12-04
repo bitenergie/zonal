@@ -304,7 +304,7 @@ def _save_template(context, model, script=None, extra_name=None):
     """
     import openstudio
 
-    from ..core.tools_core import decode_extra_templates, encode_extra_templates
+    from .props import add_extra_template, extra_template_paths, sync_library_from_templates
 
     base = Path(bpy.path.abspath("//")) if bpy.data.filepath else Path(tempfile.gettempdir())
     stem = Path(bpy.data.filepath).stem if bpy.data.filepath else "zonal"
@@ -315,12 +315,12 @@ def _save_template(context, model, script=None, extra_name=None):
         raise RuntimeError(f"could not write '{path}'")
     scene = context.scene
     if label:
-        paths = decode_extra_templates(scene.zonal_extra_templates)
-        if str(path) not in paths:
-            paths.append(str(path))
-        scene.zonal_extra_templates = encode_extra_templates(paths)  # assigned again: lists its names in the library
+        if str(path) in extra_template_paths(scene):
+            sync_library_from_templates(scene)  # the file was written again: list its new names
+        else:
+            add_extra_template(scene, str(path))  # lists its names in the library
     else:
-        scene.zonal_template_path = str(path)  # lists its names in the library
+        scene.zonal.template_path = str(path)  # lists its names in the library
     return path
 
 

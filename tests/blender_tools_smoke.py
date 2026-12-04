@@ -26,7 +26,7 @@ try:
     assert bpy.ops.object.zonal_separate_faces() == {"FINISHED"}
     objs = [o for o in bpy.data.objects if o.type == "MESH"]
     assert len(objs) == 6, len(objs)
-    types = sorted(o["surfaceType"] for o in objs)
+    types = sorted(o.zonal.surfaceType for o in objs)
     assert types == ["Floor"] + ["RoofCeiling"] + ["Wall"] * 4, types
     assert all(o["thermalZoneName"] == "Z1" and col in o.users_collection for o in objs)
     assert all(len(o.data.polygons) == 1 for o in objs)

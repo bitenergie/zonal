@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import calendar
 import datetime
-import json
 
 import bpy
 from bpy.props import (
@@ -24,6 +23,40 @@ from bpy.props import (
 from ..core import schedule_rules as R
 from .icons import ik
 from .widgets import draw_range
+
+
+class ZonalTypeLimits(bpy.types.PropertyGroup):
+    """ScheduleTypeLimits of an editable schedule (copied from the template schedule it was duplicated from)."""
+
+    name: StringProperty(name="Name")  # "" = none
+    has_lower: BoolProperty(name="Lower Limit")
+    lower: FloatProperty(name="Lower Limit Value")
+    has_upper: BoolProperty(name="Upper Limit")
+    upper: FloatProperty(name="Upper Limit Value")
+    numeric: StringProperty(name="Numeric Type")
+    unit: StringProperty(name="Unit Type")
+
+
+def limits_to_dict(limits) -> dict | None:
+    """The type limits in the schema's form (None: no type limits)."""
+    if not limits.name:
+        return None
+    return {
+        "name": limits.name,
+        "lower": round(limits.lower, 5) if limits.has_lower else None,
+        "upper": round(limits.upper, 5) if limits.has_upper else None,
+        "numeric": limits.numeric,
+        "unit": limits.unit,
+    }
+
+
+def limits_from_dict(limits, data: dict | None) -> None:
+    """Fill the type limits from the schema's form (None / {} clears them)."""
+    data = data or {}
+    limits.name = data.get("name") or ""
+    limits.has_lower, limits.lower = data.get("lower") is not None, float(data.get("lower") or 0.0)
+    limits.has_upper, limits.upper = data.get("upper") is not None, float(data.get("upper") or 0.0)
+    limits.numeric, limits.unit = data.get("numeric") or "", data.get("unit") or ""
 
 
 class ZonalTimeValue(bpy.types.PropertyGroup):
@@ -190,8 +223,8 @@ def export_days(item) -> str:
     """Default day table, extra days and type limits as the schema's JSON ("" without any)."""
     days: dict = {d.key: _table(d.points) for d in item.extra_days}
     days["default"] = _table(item.profile)
-    if item.type_limits:
-        days["limits"] = json.loads(item.type_limits)
+    if limits := limits_to_dict(item.type_limits):
+        days["limits"] = limits
     return R.dumps_days(days)
 
 
@@ -199,7 +232,7 @@ def load_schedule(item, data: dict) -> None:
     """Fill a store item with the editable schedule `data` ({"value", "rules": [R.Rule], "days"})."""
     days = data["days"]
     item.scheduleValue = data["value"]
-    item.type_limits = json.dumps(days["limits"]) if days.get("limits") else ""
+    limits_from_dict(item.type_limits, days.get("limits"))
     _fill_table(item.profile, days.get("default", ()))
     item.extra_days.clear()
     for key in R.EXTRA_DAYS:
@@ -516,8 +549,8 @@ def _draw_table(layout, points, target: str) -> None:
 def draw_days(layout, item) -> None:
     """The default day table and the design / custom days (called from the Inspector for a schedule)."""
     layout.separator()
-    if item.type_limits:
-        layout.label(text=f"Type Limits: {json.loads(item.type_limits).get('name', '')}")
+    if item.type_limits.name:
+        layout.label(text=f"Type Limits: {item.type_limits.name}")
     if not len(item.profile):
         _profile_op(layout, "default", "NEW", text="Use Time Table for the Default Day", icon="TIME")
     else:
@@ -687,6 +720,7 @@ def draw_rules(layout, item) -> None:
 
 
 CLASSES = (
+    ZonalTypeLimits,
     ZonalTimeValue,
     ZonalDayProfile,
     ZonalScheduleRule,

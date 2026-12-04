@@ -20,15 +20,14 @@ def test_spaces_from_diagram(clean_scene):
     assert cols == ["Story 1 Space 1", "Story 2 Space 1"]
     c2 = bpy.data.collections["Story 2 Space 1"]
     assert len(c2.objects) == 6
-    types = sorted(o["surfaceType"] for o in c2.objects)
+    types = sorted(o.zonal.surfaceType for o in c2.objects)
     assert types == ["Floor", "RoofCeiling", "Wall", "Wall", "Wall", "Wall"]
     assert not any("buildingStoryName" in o or "thermalZoneName" in o for o in c2.objects)  # on the space only
-    item = bpy.context.scene.zonal_model[0] if len(bpy.context.scene.zonal_model) == 1 else None
     from zonal.blender.inspector import get_item
 
     item = get_item(bpy.context.scene, "Space", "Story 2 Space 1")
     assert item.buildingStory == "Story 2" and item.thermalZone == "Story 2 Space 1"
-    floor = next(o for o in c2.objects if o["surfaceType"] == "Floor")
+    floor = next(o for o in c2.objects if o.zonal.surfaceType == "Floor")
     assert round(floor.data.vertices[0].co.z, 6) == 3.0
     assert floor.data.polygons[0].normal.z < -0.99
 
@@ -57,8 +56,8 @@ def test_set_space_attributes(clean_scene):
     scene = bpy.context.scene
     office = get_item(scene, "Space", "Office")
     assert office.spaceType == "Office Type" and office.buildingStory == "Story 3"
-    assert b.zonal_spaceTypeName == "Office Type"  # whole space
-    assert get_item(scene, "Space", "Hall") is None and c.zonal_spaceTypeName == ""  # other spaces untouched
+    assert b.zonal.spaceTypeName == "Office Type"  # whole space
+    assert get_item(scene, "Space", "Hall").spaceType == "" and c.zonal.spaceTypeName == ""  # other spaces untouched
     assert bpy.ops.object.zonal_set_space_attributes(zone_per_space=True) == {"FINISHED"}
     assert office.thermalZone == "Office"
     assert bpy.ops.object.zonal_set_space_attributes() == {"CANCELLED"}  # nothing to set
@@ -69,11 +68,11 @@ def test_set_shading_and_partition(clean_scene):
     a = quad(bpy, "a", PLAN, space="Office", stype="Wall")
     select(bpy, a)
     assert bpy.ops.object.zonal_set_shading(group="SpaceShading") == {"FINISHED"}
-    assert a["surfaceType"] == "SpaceShading" and a["spaceName"] == "Office"
+    assert a.zonal.surfaceType == "SpaceShading" and a.zonal.shadingSpace.name == "Office"
     bpy.ops.object.zonal_set_shading(group="SiteShading")
-    assert a["surfaceType"] == "SiteShading" and "spaceName" not in a
+    assert a.zonal.surfaceType == "SiteShading" and a.zonal.shadingSpace is None
     assert bpy.ops.object.zonal_set_partition(space="Hall") == {"FINISHED"}
-    assert a["surfaceType"] == "InteriorPartitionSurface" and a.users_collection[0].name == "Hall"
+    assert a.zonal.surfaceType == "InteriorPartitionSurface" and a.users_collection[0].name == "Hall"
 
 
 def test_hover_lines(clean_scene):
@@ -142,12 +141,12 @@ def test_spaces_from_mesh_matches_shared_walls(clean_scene):
     scene = bpy.context.scene
     assert get_item(scene, "Space", "Story 2 Space 1").buildingStory == "Story 2"
     assert get_item(scene, "Space", "Story 1 Space 2").thermalZone == "Story 1 Space 2"
-    matched = [o for o in bpy.data.objects if o.get("outsideBoundaryCondition") == "Surface"]
+    matched = [o for o in bpy.data.objects if o.zonal.outsideBoundaryCondition == "Surface"]
     # big room wall split in two halves (2) + 2 partners, partition between the small rooms (2), ceiling/floor (2)
     assert len(matched) == 8
     for o in matched:
-        other = bpy.data.objects[o["outsideBoundaryConditionObjectName"]]
-        assert other["outsideBoundaryConditionObjectName"] == o.name
+        other = o.zonal.adjacentSurface
+        assert other.zonal.adjacentSurface == o
         assert o.users_collection[0] is not other.users_collection[0]
 
 

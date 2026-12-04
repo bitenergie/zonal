@@ -17,7 +17,7 @@ def test_idf_template_keeps_its_path_and_follows_edits(clean_scene, tmp_path):
     from zonal.blender import inspector as bi
     from zonal.blender import props as bp
     from zonal.blender import ui
-    from zonal.core.tools_core import decode_extra_templates
+    from zonal.blender.props import extra_template_paths
 
     def names(path):
         m = openstudio.osversion.VersionTranslator().loadModel(openstudio.path(path)).get()
@@ -29,8 +29,8 @@ def test_idf_template_keeps_its_path_and_follows_edits(clean_scene, tmp_path):
     _write_idf(extra, "Extra")
     assert bpy.ops.scene.zonal_load_template(filepath=str(main)) == {"FINISHED"}
     assert bpy.ops.scene.zonal_import_resources(filepath=str(extra)) == {"FINISHED"}
-    assert scene.zonal_template_path == str(main)
-    assert decode_extra_templates(scene.zonal_extra_templates) == [str(extra)]
+    assert scene.zonal.template_path == str(main)
+    assert extra_template_paths(scene) == [str(extra)]
 
     opts = ui.build_options(bpy.context, {}, scale=1.0)
     assert names(opts.template_osm) == {"Old"}
@@ -55,5 +55,5 @@ def test_idf_template_keeps_its_path_and_follows_edits(clean_scene, tmp_path):
     extra.write_text("not an idf", "utf-8")
     opts = ui.build_options(bpy.context, {}, scale=1.0)
     assert opts.template_osm == str(main)
-    scene.zonal_template_path = ""
-    scene.zonal_extra_templates = ""
+    scene.zonal.template_path = ""
+    scene.zonal.templates.clear()

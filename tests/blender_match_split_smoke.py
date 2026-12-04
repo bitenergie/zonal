@@ -29,7 +29,7 @@ def quad(name, pts, space):
 a = quad("Ceiling A", [(0, 0, 3), (2, 0, 3), (2, 2, 3), (0, 2, 3)], "A")  # faces up
 b = quad("Floor B", [(1, 0, 3), (1, 2, 3), (3, 2, 3), (3, 0, 3)], "B")  # faces down
 for o in (a, b):
-    o["surfaceType"] = "RoofCeiling" if o is a else "Floor"
+    o.zonal.surfaceType = "RoofCeiling" if o is a else "Floor"
     o.select_set(True)
 bpy.ops.object.zonal_match_surfaces(mode="MATCH", scope="SELECTED")
 
@@ -37,15 +37,13 @@ bpy.data.objects.remove(bpy.data.objects["Cube"])
 objs = [o for o in bpy.context.scene.objects if o.type == "MESH"]
 print("objects:", sorted(o.name for o in objs))
 area = {o.name: o.data.polygons[0].area for o in objs}
-matched = {
-    o.name: o.get("outsideBoundaryConditionObjectName") for o in objs if o.get("outsideBoundaryCondition") == "Surface"
-}
+matched = {o.name: o.zonal.adjacentSurface.name for o in objs if o.zonal.outsideBoundaryCondition == "Surface"}
 print("areas:", area, "matched:", matched)
 assert len(objs) == 4 and abs(sum(area.values()) - 8.0) < 1e-6  # shared 2+2, A not B 2, B not A 2
 assert len(matched) == 2 and all(matched[matched[k]] == k for k in matched)
 assert any(abs(area[k] - 2.0) < 1e-6 for k in matched)
 
 # changing the space moves the object into that collection (created when missing)
-a.zonal_spaceName = "Kitchen"
+a.zonal.spaceName = "Kitchen"
 assert [c.name for c in a.users_collection] == ["Kitchen"], [c.name for c in a.users_collection]
 print("OK")

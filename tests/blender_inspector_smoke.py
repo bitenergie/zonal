@@ -40,7 +40,7 @@ try:
     s.type = "Floor"
     assert bpy.ops.object.zonal_search_model() == {"FINISHED"}
     sel = [o for o in scene.objects if o.select_get()]
-    assert len(sel) == 1 and sel[0]["surfaceType"] == "Floor" and s.count == 1, (len(sel), s.count)
+    assert len(sel) == 1 and sel[0].zonal.surfaceType == "Floor" and s.count == 1, (len(sel), s.count)
 
     s.type, s.exclude_horizontal = "ANY", True
     bpy.ops.object.zonal_search_model()
@@ -87,30 +87,30 @@ try:
     # --- Inspector: store-backed types -----------------------------------------------------
     insp.type = "ThermalZone"
     assert bpy.ops.scene.zonal_model_add("EXEC_DEFAULT", name="Zone A") == {"FINISHED"}
-    item = next(i for i in scene.zonal_model if i.type == "ThermalZone")
+    item = next(iter(scene.zonal.thermal_zone))
     item.multiplier = 4
     item.insideConvection = "TARP"
     assert insp.object == "Zone A" and "Zone A" in [i.name for i in scene.zonal_library]
 
     insp.type = "BuildingStory"
     bpy.ops.scene.zonal_model_add("EXEC_DEFAULT", name="Story A")
-    story = next(i for i in scene.zonal_model if i.type == "BuildingStory")
+    story = next(iter(scene.zonal.building_story))
     story.nominalZCoordinate = 2.5
 
     insp.type = "Space"
     assert insp.object == "Office"
-    space = next(i for i in scene.zonal_model if i.type == "Space" and i.name == "Office")
+    space = bpy.data.collections["Office"].zonal
     space.thermalZone, space.buildingStory = "Zone A", "Story A"
     space.xOrigin = 5.0
     space.volume_hard, space.volume = True, 120.0
     insp.type = "Building"
     assert insp.object == "Building"
-    b = next(i for i in scene.zonal_model if i.type == "Building")
+    b = next(iter(scene.zonal.building))
     b.standardsTemplate = "90.1-2019"
 
     insp.type = "WeatherFile"
     assert insp.object == "Weather File"
-    wf = next(i for i in scene.zonal_model if i.type == "WeatherFile")
+    wf = next(iter(scene.zonal.weather_file))
     from zonal.blender.inspector import _differs, epw_data
 
     epw_file = out.with_name("smoke.epw")
@@ -132,7 +132,7 @@ try:
     from zonal.blender.inspector import ref_names
 
     assert "Medium Office Lighting Schedule" in ref_names(scene, "schedule")
-    ss = next(i for i in scene.zonal_model if i.type == "DefaultScheduleSet")
+    ss = next(iter(scene.zonal.default_schedule_set))
     ss.lighting = "Medium Office Lighting Schedule"
 
     # names that only exist on surfaces / in the library are listed too, and get an item when picked
@@ -145,7 +145,7 @@ try:
     assert {"Story A", "Building Story", "Building Story 1"} <= set(object_names(scene, "BuildingStory"))
     insp.type = "BuildingStory"
     insp.object = "Building Story"
-    assert any(i.type == "BuildingStory" and i.name == "Building Story" for i in scene.zonal_model)
+    assert "Building Story" in scene.zonal.building_story
     insp.name = "Story Renamed"  # renames the surface property and the library too
     assert surfaces[2]["buildingStoryName"] == "Story Renamed" and insp.object == "Story Renamed"
     assert "Building Story" not in object_names(scene, "BuildingStory")
@@ -154,7 +154,7 @@ try:
     insp.type = "BuildingStory"
     bpy.ops.scene.zonal_model_add("EXEC_DEFAULT", name="Tmp")
     assert bpy.ops.scene.zonal_model_remove() == {"FINISHED"}
-    assert "Tmp" not in [i.name for i in scene.zonal_model]
+    assert "Tmp" not in scene.zonal.building_story
 
     import json
 

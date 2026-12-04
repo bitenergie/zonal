@@ -27,8 +27,8 @@ TEMPLATES: dict[str, tuple[str, str, str]] = {
         _HEAD
         + """
 # Name = "<space> <n>" where space is the collection the object lives in.
-for space in sorted({o.zonal_spaceName or "Space" for o in objects}):
-    group = [o for o in objects if (o.zonal_spaceName or "Space") == space]
+for space in sorted({o.zonal.spaceName or "Space" for o in objects}):
+    group = [o for o in objects if (o.zonal.spaceName or "Space") == space]
     for i, o in enumerate(group, 1):
         o.name = f"{space} {i}"
 print(f"Renamed {len(objects)} objects")
@@ -57,12 +57,12 @@ print(f"Renamed {len(objects)} objects")
 SPACE_NAME = "Office 1"
 ALSO_ZONE = True      # also set thermalZoneName to the same name
 
-# The space of a surface is its collection: zonal_spaceName moves the object into that collection.
+# The space of a surface is its collection: zonal.spaceName moves the object into that collection.
 # Zone / story / space type ... belong to the space (all its surfaces), not to one surface.
 for o in objects:
-    o.zonal_spaceName = SPACE_NAME
+    o.zonal.spaceName = SPACE_NAME
     if ALSO_ZONE:
-        o.zonal_thermalZoneName = SPACE_NAME
+        o.zonal.thermalZoneName = SPACE_NAME
 print(f"Moved {len(objects)} objects to space {SPACE_NAME}")
 """,
     ),
@@ -75,9 +75,9 @@ print(f"Moved {len(objects)} objects to space {SPACE_NAME}")
 SET_ZONE = True
 
 for o in objects:
-    name = o.zonal_spaceName
+    name = o.zonal.spaceName
     if name and SET_ZONE:
-        o.zonal_thermalZoneName = name
+        o.zonal.thermalZoneName = name
 print(f"Updated {len(objects)} objects")
 """,
     ),
@@ -86,14 +86,14 @@ print(f"Updated {len(objects)} objects")
         "zonal_set_property.py",
         _HEAD
         + """
-# Any schema key from the OpenStudio extras, e.g.
+# A field of o.zonal (named like the OpenStudio schema key), e.g.
 #   surfaceType: Wall | RoofCeiling | Floor     outsideBoundaryCondition: Outdoors | Ground | Adiabatic | Surface
-#   constructionName, spaceTypeName, buildingStoryName, sunExposure, windExposure
+#   constructionName, sunExposure, windExposure; spaceTypeName, buildingStoryName (set on the object's space)
 KEY = "outsideBoundaryCondition"
 VALUE = "Adiabatic"
 
 for o in objects:
-    o[KEY] = VALUE
+    setattr(o.zonal, KEY, VALUE)
 print(f"Set {KEY} = {VALUE!r} on {len(objects)} objects")
 """,
     ),
@@ -106,8 +106,8 @@ KEY = "constructionName"
 
 n = 0
 for o in objects:
-    if KEY in o.keys():
-        del o[KEY]
+    if o.zonal.is_property_set(KEY):
+        o.zonal.property_unset(KEY)  # back to "not set"
         n += 1
 print(f"Removed {KEY} from {n} objects")
 """,
@@ -128,8 +128,8 @@ for o in objects:
     if n.length == 0:
         continue
     tilt = degrees(n.normalized().angle(Vector((0, 0, 1))))
-    o["surfaceType"] = "Floor" if tilt > 150 else "RoofCeiling" if tilt < 30 else "Wall"
-    print(f"{o.name}: tilt {tilt:.0f} -> {o['surfaceType']}")
+    o.zonal.surfaceType = "Floor" if tilt > 150 else "RoofCeiling" if tilt < 30 else "Wall"
+    print(f"{o.name}: tilt {tilt:.0f} -> {o.zonal.surfaceType}")
 """,
     ),
     "list_surfaces": (
@@ -143,7 +143,7 @@ total = 0.0
 for o in sorted(objects, key=lambda x: x.name):
     area = sum(p.area for p in o.data.polygons) * o.matrix_world.to_scale()[0] * o.matrix_world.to_scale()[1]
     total += area
-    props = ", ".join(f"{k}={o[k]}" for k in KEYS if k in o.keys())
+    props = ", ".join(f"{k}={v}" for k in KEYS if (v := getattr(o.zonal, k)) not in ("", "DEFAULT"))
     print(f"{o.name:30s} {area:9.2f} m2  {props}")
 print(f"{len(objects)} objects, total area {total:.2f} m2")
 """,

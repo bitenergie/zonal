@@ -23,8 +23,11 @@ def make_obj(bpy, name, verts, faces, col=None, **props):
     me.update()
     ob = bpy.data.objects.new(name, me)
     (col or bpy.context.scene.collection).objects.link(ob)
-    for k, v in props.items():
-        ob[k] = v
+    for k, v in props.items():  # Object.zonal fields (space attributes go to the space); the rest stays raw
+        try:
+            setattr(ob.zonal, k, v)
+        except (AttributeError, TypeError):
+            ob[k] = v
     return ob
 
 
@@ -79,7 +82,7 @@ def test_separate_faces(clean_scene):
     bpy.context.scene.collection.children.link(col)
     parent = bpy.data.objects.new("P", None)
     bpy.context.scene.collection.objects.link(parent)
-    c = make_obj(bpy, "Cube", CUBE_V, CUBE_F, col=col, spaceName="Room", surfaceType="Wall", _skip=1)
+    c = make_obj(bpy, "Cube", CUBE_V, CUBE_F, col=col, surfaceType="Wall", constructionName="C", _skip=1)
     c.parent = parent
     c["lst"] = [1, 2]
     c["d"] = {"a": 1}
@@ -87,7 +90,8 @@ def test_separate_faces(clean_scene):
     n = t.separate_faces(bpy.context, [c])
     assert n == 6
     objs = [o for o in bpy.data.objects if o.name.startswith("Cube")]
-    assert len(objs) == 6 and all(o["spaceName"] == "Room" and o.parent == parent for o in objs)
+    assert len(objs) == 6 and all(o.zonal.spaceName == "Room" and o.parent == parent for o in objs)
+    assert all(o.zonal.constructionName == "C" for o in objs)  # Object.zonal is copied to every piece
     assert all("_skip" not in o for o in objs)
     assert objs[0]["d"]["a"] == 1
     assert bpy.context.view_layer.objects.active in objs
@@ -95,7 +99,7 @@ def test_separate_faces(clean_scene):
     c2 = cube(bpy, "Box")
     select(bpy, c2)
     t.separate_faces(bpy.context, [c2], set_surface_type=True)
-    types = {o["surfaceType"] for o in bpy.data.objects if o.name.startswith("Box")}
+    types = {o.zonal.surfaceType for o in bpy.data.objects if o.name.startswith("Box")}
     assert {"Floor", "RoofCeiling", "Wall"} <= types
     c3 = cube(bpy, "Plain")
     t.separate_faces(bpy.context, [c3], set_surface_type=False)
@@ -760,10 +764,10 @@ def test_create_and_finish(clean_scene):
     stale.select_set(True)
     assert d._create(ctx, sq, Vector((0, 0, 1))) == {"FINISHED"}
     ob = bpy.context.view_layer.objects.active
-    assert ob["surfaceType"] == "RoofCeiling" and not stale.select_get()
+    assert ob.zonal.surfaceType == "RoofCeiling" and not stale.select_get()
     # reversed winding flips
     assert d._create(ctx, sq, Vector((0, 0, -1))) == {"FINISHED"}
-    assert bpy.context.view_layer.objects.active["surfaceType"] == "Floor"
+    assert bpy.context.view_layer.objects.active.zonal.surfaceType == "Floor"
     # clone to loose
     dl = draw_surface_fake(t, clone_to_loose=True)
     assert dl._create(ctx, sq, Vector((0, 0, 1))) == {"FINISHED"}
@@ -836,7 +840,7 @@ def test_rectangle_operator(clean_scene):
     ):
         assert r2.invoke(ctx2, None) == {"FINISHED"}
     ob = bpy.context.view_layer.objects.active
-    assert ob["surfaceType"] == "Wall"
+    assert ob.zonal.surfaceType == "Wall"
     # size_from with fixed values (and negative directions)
     r3 = rect_fake(t)
     r3.origin, r3.axis_u, r3.axis_v = Vector((0, 0, 0)), Vector((1, 0, 0)), Vector((0, 1, 0))
@@ -904,7 +908,7 @@ def test_name_color_and_surface_type(clean_scene):
     assert t.name_color("a") == t.name_color("a") != t.name_color("b")
     o = make_obj(bpy, "w", CUBE_V[:4], [[0, 1, 2, 3]], surfaceType="Wall")
     assert t._surface_type_of(o) == "Wall"
-    o["surfaceType"] = "bogus"
+    o.zonal.surfaceType = "DEFAULT"
     assert t._surface_type_of(o) == "RoofCeiling" or t._surface_type_of(o) == "Floor"
     empty = bpy.data.objects.new("e", bpy.data.meshes.new("e"))
     assert t._surface_type_of(empty) == ""
@@ -953,8 +957,6 @@ def test_apply_render_mode(clean_scene):
     item = blender_inspector.ensure_item(sc, "Space", "Sp")
     item.thermalZone = "StoreZ"
     assert t._name_for_mode(sc, a, "ZONE") == "StoreZ"
-    assert t._store_space(sc, a).name == item.name
-    assert t._store_space(sc, e) is None or True
 
 
 def test_render_mode_operator_and_msgbus(clean_scene):
@@ -964,7 +966,7 @@ def test_render_mode_operator_and_msgbus(clean_scene):
     assert bpy.ops.view3d.zonal_render_mode(mode="SURFACE_TYPE") == {"FINISHED"}
     assert t._live_mode == "SURFACE_TYPE"
     # live recolour via the message bus callback
-    a["surfaceType"] = "Floor"
+    a.zonal.surfaceType = "Floor"
     t._on_zonal_prop_changed()
     assert tuple(a.color)[:3] == pytest.approx(t.SURFACE_COLORS["Floor"])
     # shading branch
@@ -989,16 +991,9 @@ def test_render_mode_operator_and_msgbus(clean_scene):
     t._live_mode = "ZONE"
     t._load_post()
     assert t._live_mode == "OFF" and t._scene_geo is None and t._scene_geo_dirty is True
-    # missing proxy property is skipped
     with patch.object(t.bpy.msgbus, "subscribe_rna") as sub:
         t._subscribe_msgbus()
         assert sub.call_count == 6
-    props = MagicMock()
-    props.__contains__ = lambda self, k: False
-    fake_types = SimpleNamespace(Object=SimpleNamespace(bl_rna=SimpleNamespace(properties=props)))
-    with patch.object(t.bpy, "types", fake_types), patch.object(t.bpy.msgbus, "subscribe_rna") as sub:
-        t._subscribe_msgbus()
-        sub.assert_not_called()
 
 
 # --- sidebar --------------------------------------------------------------------------------
@@ -1020,7 +1015,8 @@ def test_zone_per_space(clean_scene):
     sc.collection.objects.link(nospace)
     item = blender_inspector.ensure_item(sc, "Space", "Office")
     assert bpy.ops.scene.zonal_zone_per_space() == {"FINISHED"}
-    assert a["thermalZoneName"] == "Office" and item.thermalZone == "Office"
+    assert a.zonal.thermalZoneName == "Office" and item.thermalZone == "Office"
+    assert "thermalZoneName" not in a  # stored on the space only
 
 
 def test_panels_draw(clean_scene):

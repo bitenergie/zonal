@@ -77,7 +77,7 @@ def test_blender_import_export_keeps_shading_control(clean_scene, tmp_path):
     assert m.save(openstudio.path(str(src)), True)
     n_windows = len(m.getSubSurfaces())
 
-    bpy.context.scene.zonal_template_path = ""
+    bpy.context.scene.zonal.template_path = ""
     assert bpy.ops.import_scene.openstudio_osm(filepath=str(src)) == {"FINISHED"}
     out = tmp_path / "out.osm"
     assert bpy.ops.export_scene.openstudio_osm(filepath=str(out)) == {"FINISHED"}
@@ -96,7 +96,7 @@ def test_blender_export_is_loadable_and_translates(clean_scene, tmp_path, fmt):
     m, _name = _model_with_shading_control()
     src = tmp_path / "in.osm"
     m.save(openstudio.path(str(src)), True)
-    bpy.context.scene.zonal_template_path = ""
+    bpy.context.scene.zonal.template_path = ""
     bpy.ops.import_scene.openstudio_osm(filepath=str(src))
     out = tmp_path / "out.osm"
     bpy.ops.export_scene.openstudio_osm(filepath=str(out))
@@ -111,7 +111,7 @@ def test_blender_export_is_loadable_and_translates(clean_scene, tmp_path, fmt):
 def _roundtrip(bpy, m, tmp_path):
     src = tmp_path / "in.osm"
     assert m.save(openstudio.path(str(src)), True)
-    bpy.context.scene.zonal_template_path = ""
+    bpy.context.scene.zonal.template_path = ""
     assert bpy.ops.import_scene.openstudio_osm(filepath=str(src)) == {"FINISHED"}
     out = tmp_path / "out.osm"
     assert bpy.ops.export_scene.openstudio_osm(filepath=str(out)) == {"FINISHED"}
@@ -164,7 +164,7 @@ def test_unreferenced_or_undefined_controls(clean_scene, tmp_path):
     m, _name = _model_with_shading_control()
     src = tmp_path / "in.osm"
     m.save(openstudio.path(str(src)), True)
-    bpy.context.scene.zonal_template_path = ""
+    bpy.context.scene.zonal.template_path = ""
     bpy.ops.import_scene.openstudio_osm(filepath=str(src))
     assert "shadingControls" in bpy.context.scene
     # a control with no window pointing to it is still created (Add Shading Controls makes such ones)
@@ -228,7 +228,7 @@ def test_script_edit_keeps_shading_controls_through_scene(clean_scene, tmp_path)
     m, _name = _model_with_shading_control()
     src = tmp_path / "in.osm"
     m.save(openstudio.path(str(src)), True)
-    bpy.context.scene.zonal_template_path = ""
+    bpy.context.scene.zonal.template_path = ""
     bpy.ops.import_scene.openstudio_osm(filepath=str(src))
     source = bs._scene_model(bpy.context)  # scene -> model (direct), as scripts do
     assert len(source.model.getShadingControls()) == 1

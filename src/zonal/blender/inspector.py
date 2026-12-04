@@ -2,7 +2,7 @@
 
 Object-backed types (Surface, SubSurface, ...) edit the mesh objects' custom properties through the `zonal_<key>`
 proxies of blender_props. Store-backed types (Space, ThermalZone, BuildingStory, construction sets, ...) live in
-`Scene.zonal_model` and are exported as the scene extra ``zonalModel`` (see inspector_schema / osm_builder).
+`Scene.zonal` (one typed collection per type; Space: `Collection.zonal`) and are exported as the scene extra ``zonalModel`` (see inspector_schema / osm_builder).
 """
 
 from __future__ import annotations
@@ -27,9 +27,20 @@ from ..core import epw
 from ..core import inspector_schema as S
 from ..core.search_core import class_of
 from ..core.tools_core import LIBRARY_CATEGORIES, LOOSE_COLLECTION, unique_name
-from . import schedule_ui
+from . import schedule_ui, session
 from .icons import PanelIcon, icon_id, ik
-from .props import _field, category_names, exclude_name, library_add, library_names, set_excluded
+from .props import (
+    ZonalExcludedName,
+    ZonalTemplateFile,
+    _field,
+    _on_templates,
+    category_names,
+    exclude_name,
+    library_add,
+    library_names,
+    set_excluded,
+)
+from .surface_data import SPACE_ATTRS
 from .surface_ops import _space_of, _surface_type, is_loose
 from .widgets import field as draw_field
 from .widgets import field_row, split_column
@@ -50,14 +61,39 @@ def space_names(scene) -> list[str]:
     return sorted(names)
 
 
-def store_items(scene, tname: str):
-    """The Inspector store items of a type."""
-    return [i for i in scene.zonal_model if i.type == tname]
+def space_collection_of(scene, name: str):
+    """The collection of the space `name`, None if there is none (`scene` kept for symmetry with the store API)."""
+    col = bpy.data.collections.get(name) if name else None
+    return None if col is None or col.name == LOOSE_COLLECTION else col
+
+
+def store_collection(scene, tname: str):
+    """The `Scene.zonal` collection of a store type (not Space), None for other types."""
+    return getattr(scene.zonal, store_attr(tname)) if tname in STORE_TYPES else None
+
+
+def store_items(scene, tname: str) -> list:
+    """The Inspector store items of a type (Space: the `Collection.zonal` group of every space)."""
+    if tname == "Space":
+        return [col.zonal for n in space_names(scene) if (col := space_collection_of(scene, n)) is not None]
+    coll = store_collection(scene, tname)
+    return list(coll) if coll is not None else []
+
+
+def all_items(scene):
+    """Every store item of the scene (spaces included); `item.os_type` names its type."""
+    for tname in STORE_TYPES:
+        yield from store_collection(scene, tname)
+    yield from store_items(scene, "Space")
 
 
 def get_item(scene, tname: str, name: str):
-    """The store item of that type and name, None if there is none."""
-    return next((i for i in scene.zonal_model if i.type == tname and i.name == name), None)
+    """The store item of that type and name, None if there is none (Space: the group of its collection)."""
+    if tname == "Space":
+        col = space_collection_of(scene, name)
+        return col.zonal if col is not None else None
+    coll = store_collection(scene, tname)
+    return coll.get(name) if coll is not None and name else None
 
 
 _models_cache: dict = {"key": None, "models": []}
@@ -68,10 +104,9 @@ def template_models(scene) -> list:
     from pathlib import Path
 
     from ..core import inspector_import
-    from ..core.tools_core import decode_extra_templates
+    from .props import extra_template_paths
 
-    paths = [getattr(scene, "zonal_template_path", "")]
-    paths += decode_extra_templates(getattr(scene, "zonal_extra_templates", ""))
+    paths = [scene.zonal.template_path, *extra_template_paths(scene)]
     paths = [bpy.path.abspath(p) for p in paths if p]
     stamp = []
     for p in paths:
@@ -115,10 +150,10 @@ def populate_from_template(scene, item) -> bool:
     """Fill a new store item with the values the object has in the template (so existing ones show their properties)."""
     from ..core import inspector_import
 
-    t = S.TYPES.get(item.type)
+    t = S.TYPES.get(item.os_type)
     if t is None or t.backing != "store" or not t.category:
         return False
-    values = inspector_import.read_from_models(template_models(scene), item.type, item.name)
+    values = inspector_import.read_from_models(template_models(scene), item.os_type, item.name)
     if values is None:
         return False
     for fd in t.fields:
@@ -139,9 +174,9 @@ def populate_from_template(scene, item) -> bool:
 def ensure_item(scene, tname: str, name: str):
     """The store item of that type and name, created and filled from the template if missing."""
     item = get_item(scene, tname, name)
-    if item is None and name:
-        item = scene.zonal_model.add()
-        item.type, item.name = tname, name
+    if item is None and name and tname in STORE_TYPES:  # a space exists as soon as its collection does
+        item = store_collection(scene, tname).add()
+        item.name = name
         populate_from_template(scene, item)
         t = S.TYPES.get(tname)
         if t is not None and t.category:  # creating a removed name brings it back
@@ -185,12 +220,9 @@ def ref_names(scene, category: str) -> list[str]:
 
 def export_json(scene) -> str:
     """The store as JSON for the ``zonalModel`` scene extra ("" when there is nothing to export)."""
-    spaces = set(space_names(scene))
     objs = []
-    for item in scene.zonal_model:
-        t = S.TYPES.get(item.type)
-        if t is None or (item.type == "Space" and item.name not in spaces):
-            continue
+    for item in all_items(scene):
+        t = S.TYPES[item.os_type]
         values = {}
         for fd in t.fields:
             if fd.key in SCENE_ONLY_KEYS:
@@ -209,7 +241,9 @@ def export_json(scene) -> str:
             values[fd.key] = "" if (fd.kind == S.ENUM and v == "DEFAULT") else v
             if fd.kind == S.AUTOCALC:
                 values[f"{fd.key}_hard"] = getattr(item, f"{fd.key}_hard")
-        objs.append({"type": item.type, "name": item.name, "values": values})
+        if item.os_type == "Space" and not S.export_fields("Space", values):
+            continue  # every collection has the group: only spaces with values are written
+        objs.append({"type": item.os_type, "name": item.name, "values": values})
     return S.dumps_model(objs) if objs else ""
 
 
@@ -290,20 +324,72 @@ def _make_prop(fd: S.FieldDef) -> dict:
     return {fd.key: StringProperty(name=label)}
 
 
-class ZonalModelObject(bpy.types.PropertyGroup):
-    """One OpenStudio object of the Inspector store; the field properties are added below from inspector_schema."""
-
-    type: StringProperty()
-    rules: CollectionProperty(type=schedule_ui.ZonalScheduleRule)  # ScheduleConstant: prioritised rule list
-    rule_index: IntProperty(default=0)
-    profile: CollectionProperty(type=schedule_ui.ZonalTimeValue)  # schedule: default day time table
-    extra_days: CollectionProperty(type=schedule_ui.ZonalDayProfile)  # schedule: design / custom days
-    type_limits: StringProperty()  # schedule: ScheduleTypeLimits as JSON
+_SCHEDULE_EXTRAS = {  # ScheduleConstant only: the rule / time-table collections (see schedule_ui)
+    "rules": lambda: CollectionProperty(type=schedule_ui.ZonalScheduleRule),  # prioritised rule list
+    "rule_index": lambda: IntProperty(default=0),
+    "profile": lambda: CollectionProperty(type=schedule_ui.ZonalTimeValue),  # default day time table
+    "extra_days": lambda: CollectionProperty(type=schedule_ui.ZonalDayProfile),  # design / custom days
+    "type_limits": lambda: PointerProperty(type=schedule_ui.ZonalTypeLimits),  # ScheduleTypeLimits
+}
 
 
-for _fd in S.ALL_FIELDS.values():
-    if _fd.key not in SCENE_ONLY_KEYS:
-        ZonalModelObject.__annotations__.update(_make_prop(_fd))
+def store_attr(tname: str) -> str:
+    """Name of the `Scene.zonal` collection holding the objects of a store type ("ThermalZone" -> "thermal_zone")."""
+    return "".join(f"_{c.lower()}" if c.isupper() else c for c in tname).lstrip("_")
+
+
+def _space_name(self):
+    """A space is its collection: the name is the collection's."""
+    return self.id_data.name
+
+
+def _type_class(t: S.TypeDef) -> type:
+    """One PropertyGroup class per store type, holding only that type's fields; `os_type` names the type."""
+    ann: dict = {}
+    for fd in t.fields:
+        if fd.key not in SCENE_ONLY_KEYS:
+            ann.update(_make_prop(fd))
+    if any(fd.kind == S.RULES for fd in t.fields):
+        ann.update({k: make() for k, make in _SCHEDULE_EXTRAS.items()})
+    if t.name == "Space":  # lives on the Collection (Collection.zonal): its name is the collection's
+        ann["name"] = StringProperty(name="Name", get=_space_name)
+    return type(
+        f"ZonalOS_{t.name}",
+        (bpy.types.PropertyGroup,),
+        {"__annotations__": ann, "__doc__": f"OS:{t.label} of the Inspector store.", "os_type": t.name},
+    )
+
+
+TYPE_CLASSES: dict[str, type] = {t.name: _type_class(t) for t in S.TYPES.values() if t.backing == "store"}
+STORE_TYPES = tuple(n for n in TYPE_CLASSES if n != "Space")  # types kept in Scene.zonal (Space: Collection.zonal)
+
+ZonalModel = type(
+    "ZonalModel",
+    (bpy.types.PropertyGroup,),
+    {
+        "__doc__": "The OpenStudio objects of the scene that are not Blender data: one typed collection per type.",
+        "__annotations__": {
+            "schema_version": IntProperty(default=1, options={"HIDDEN"}),
+            "template_path": StringProperty(
+                name="Template",
+                description="Main template file, read when you export or run a script on the scene",
+                subtype="FILE_PATH",
+                update=_on_templates,
+            ),
+            "templates": CollectionProperty(  # added template files, see props.extra_template_paths
+                type=ZonalTemplateFile,
+                name="Imported Resources",
+                description="More template files, read when you export or run a script on the scene",
+            ),
+            "excluded": CollectionProperty(  # see props.excluded_names
+                type=ZonalExcludedName,
+                name="Removed Names",
+                description="Names removed from the library: the export skips them",
+            ),
+            **{store_attr(n): CollectionProperty(type=TYPE_CLASSES[n]) for n in STORE_TYPES},
+        },
+    },
+)
 
 
 def _type_counts(scene) -> dict[str, int]:
@@ -423,13 +509,7 @@ def _name_for_type(ob, tname: str) -> str:
 
 # --- space attributes: one value per space (Space store item), never per surface -------------
 
-SPACE_ATTR_FIELD = {  # custom-property key (schema) -> field of the Space store item
-    "spaceTypeName": "spaceType",
-    "thermalZoneName": "thermalZone",
-    "buildingStoryName": "buildingStory",
-    "buildingUnitName": "buildingUnit",
-    "constructionSetName": "defaultConstructionSet",
-}
+SPACE_ATTR_FIELD = {key: field for key, (_label, field, _cat) in SPACE_ATTRS.items()}  # schema key -> Space field
 
 
 def get_space_attr(scene, ob, key: str) -> str:
@@ -494,7 +574,7 @@ def _on_depsgraph(scene, depsgraph=None):
         _last_active = ob.name
         if hasattr(scene, "zonal_inspector") and ob.select_get():
             sync_from_object(scene, ob)
-        if hasattr(scene, "zonal_inspector") and scene.zonal_inspector.tree_n != len(scene.objects):
+        if session.state().tree_key != _tree_key(scene):
             build_tree(scene)
     except Exception:
         pass
@@ -543,12 +623,12 @@ def _set_name(self, value):
         return  # a template schedule is found by its name
     existing = set(object_names(sc, self.type)) - {old}
     new = unique_name(value, existing)
-    if self.type == "Space":
-        col = bpy.data.collections.get(old)
+    if self.type == "Space":  # the space's values live on the collection and follow the rename
+        item = None
+        col = space_collection_of(sc, old)
         if col is not None:
             col.name = new
             new = col.name
-        item = get_item(sc, "Space", old)
     else:
         item = get_item(sc, self.type, old)
         entry = LIBRARY_CATEGORIES.get(t.category)
@@ -560,9 +640,8 @@ def _set_name(self, value):
             for lib in sc.zonal_library:
                 if lib.category == t.category and lib.name == old:
                     lib.name = new
-            for other in sc.zonal_model:
-                other_type = S.TYPES.get(other.type)
-                for fd in other_type.fields if other_type else ():
+            for other in all_items(sc):
+                for fd in S.TYPES[other.os_type].fields:
                     if fd.kind == S.REF and fd.ref == t.category and getattr(other, fd.key) == old:
                         setattr(other, fd.key, new)
     if item is not None:
@@ -573,14 +652,9 @@ def _set_name(self, value):
 # --- hierarchy picker (flattened tree in a UIList; Blender has no Python tree view API) -----------
 
 
-class ZonalTreeRow(bpy.types.PropertyGroup):
-    """One row of the hierarchy: `name` = object name, `kind` = Inspector type ("" = group header)."""
-
-    kind: StringProperty()
-    label: StringProperty()
-    depth: IntProperty()
-    expandable: BoolProperty()
-    expanded: BoolProperty(default=True)
+def _tree_key(scene) -> str:
+    """Scene and object count: the hierarchy is rebuilt when it changes."""
+    return f"{scene.name}:{len(scene.objects)}"
 
 
 def _surface_kinds() -> dict[str, str]:
@@ -589,11 +663,11 @@ def _surface_kinds() -> dict[str, str]:
 
 
 def build_tree(scene) -> None:
-    """Rebuild `scene.zonal_inspector.tree` from the scene (keeps the collapsed state of rows that still exist)."""
+    """Rebuild the hierarchy (`WindowManager.zonal.tree`) from the scene (keeps the collapsed state of rows)."""
     from ..core import inspector_tree as T
     from .search import _story_of
 
-    insp = scene.zonal_inspector
+    insp = session.state()
     collapsed = {r.kind + ":" + r.name for r in insp.tree if not r.expanded}
     kinds = _surface_kinds()
     tree: dict[str, dict[str, list[tuple[str, str]]]] = {}
@@ -618,20 +692,21 @@ def build_tree(scene) -> None:
         item = insp.tree.add()
         item.kind, item.name, item.label, item.depth, item.expandable = r.kind, r.name, r.label, r.depth, r.expandable
         item.expanded = r.key not in collapsed
-    insp.tree_n = len(scene.objects)
+    insp.tree_key = _tree_key(scene)
     insp.tree_index = -1
 
 
-def _tree_picked(self, context):
-    """Clicking a row points the Inspector at that object."""
-    if not 0 <= self.tree_index < len(self.tree):
+def tree_picked(state, context):
+    """Clicking a row of the hierarchy points the Inspector at that object."""
+    if not 0 <= state.tree_index < len(state.tree):
         return
-    row = self.tree[self.tree_index]
+    row = state.tree[state.tree_index]
     if not row.kind or row.kind not in S.TYPES:
         return
-    if self.type != row.kind:
-        self.type = row.kind
-    self.object = row.name
+    insp = context.scene.zonal_inspector
+    if insp.type != row.kind:
+        insp.type = row.kind
+    insp.object = row.name
 
 
 class ZONAL_UL_inspector_tree(bpy.types.UIList):
@@ -675,9 +750,6 @@ class SCENE_OT_zonal_tree_refresh(bpy.types.Operator):
 class ZonalInspectorSettings(bpy.types.PropertyGroup):
     """Selection state of the OpenStudio Inspector."""
 
-    tree: CollectionProperty(type=ZonalTreeRow)
-    tree_index: IntProperty(default=-1, update=_tree_picked, options={"HIDDEN", "SKIP_SAVE"})
-    tree_n: IntProperty(default=-1, options={"HIDDEN"})  # object count at the last rebuild
     picker: EnumProperty(name="Selector", items=_picker_items)
     type: EnumProperty(name="Type", items=_type_items, update=_on_type)
     object: StringProperty(name="Object", search=_object_search, search_options={"SUGGESTION"}, update=_on_object)
@@ -807,10 +879,13 @@ class SCENE_OT_zonal_model_remove(bpy.types.Operator):
         t = S.TYPES[insp.type]
         if _removable(t):
             exclude_name(context.scene, t.category, insp.object)
-        for i, item in enumerate(context.scene.zonal_model):
-            if item.type == insp.type and item.name == insp.object:
-                context.scene.zonal_model.remove(i)
-                break
+        coll = store_collection(context.scene, insp.type)
+        if coll is not None and (i := coll.find(insp.object)) >= 0:
+            coll.remove(i)
+        elif insp.type == "Space" and (item := get_item(context.scene, "Space", insp.object)) is not None:
+            for key in item.bl_rna.properties.keys():  # back to defaults; the collection stays
+                if key not in ("rna_type", "name"):
+                    item.property_unset(key)
         if insp.type in S.NOT_CREATABLE:
             ensure_item(context.scene, insp.type, insp.object)  # back to defaults
         else:
@@ -875,8 +950,8 @@ class SCENE_OT_zonal_schedule_duplicate(bpy.types.Operator):
         for rule in data["rules"]:  # "<source> Rule 1" -> "<copy> Rule 1"
             if rule.name.startswith(source):
                 rule.name = name + rule.name[len(source) :]
-        copy = scene.zonal_model.add()
-        copy.type, copy.name = "ScheduleConstant", name
+        copy = store_collection(scene, "ScheduleConstant").add()
+        copy.name = name
         schedule_ui.load_schedule(copy, data)
         library_add(scene, "schedule", name)
         insp.object = name
@@ -995,10 +1070,10 @@ def _draw_object_fields(layout, context, tname: str, ob):
         if (
             key == "outsideBoundaryConditionObjectName"
             and tname == "Surface"
-            and ob.get("outsideBoundaryCondition") != "Surface"
+            and ob.zonal.outsideBoundaryCondition != "Surface"
         ):
             continue
-        if key == "spaceName" and tname == "ShadingSurface" and ob.get("surfaceType") != "SpaceShading":
+        if key == "spaceName" and tname == "ShadingSurface" and ob.zonal.surfaceType != "SpaceShading":
             continue
         _field(col, ob, key)
     if tname == "Surface":
@@ -1024,7 +1099,8 @@ class VIEW3D_PT_zonal_inspector(PanelIcon, bpy.types.Panel):
         lay.row(align=True).prop(insp, "picker", expand=True)
         if insp.picker == "HIERARCHY":
             row = lay.row()
-            row.template_list("ZONAL_UL_inspector_tree", "", insp, "tree", insp, "tree_index", rows=6)
+            st = session.state(context)
+            row.template_list("ZONAL_UL_inspector_tree", "", st, "tree", st, "tree_index", rows=6)
             col = row.column(align=True)
             col.operator("scene.zonal_tree_refresh", text="", **ik("refresh", "FILE_REFRESH"))
             return
@@ -1094,8 +1170,8 @@ class VIEW3D_PT_zonal_inspector_props(_InspectorSub, bpy.types.Panel):
 
 CLASSES = (
     *schedule_ui.CLASSES,
-    ZonalModelObject,
-    ZonalTreeRow,
+    *TYPE_CLASSES.values(),
+    ZonalModel,
     ZonalInspectorSettings,
     ZONAL_UL_inspector_tree,
     SCENE_OT_zonal_tree_refresh,
@@ -1113,7 +1189,8 @@ def register():
     """Register the classes, the scene properties and the depsgraph handler."""
     for c in CLASSES:
         bpy.utils.register_class(c)
-    bpy.types.Scene.zonal_model = CollectionProperty(type=ZonalModelObject)
+    bpy.types.Scene.zonal = PointerProperty(type=ZonalModel)
+    bpy.types.Collection.zonal = PointerProperty(type=TYPE_CLASSES["Space"])
     bpy.types.Scene.zonal_inspector = PointerProperty(type=ZonalInspectorSettings)
     if _on_depsgraph not in bpy.app.handlers.depsgraph_update_post:
         bpy.app.handlers.depsgraph_update_post.append(_on_depsgraph)
@@ -1124,6 +1201,7 @@ def unregister():
     if _on_depsgraph in bpy.app.handlers.depsgraph_update_post:
         bpy.app.handlers.depsgraph_update_post.remove(_on_depsgraph)
     del bpy.types.Scene.zonal_inspector
-    del bpy.types.Scene.zonal_model
+    del bpy.types.Collection.zonal
+    del bpy.types.Scene.zonal
     for c in reversed(CLASSES):
         bpy.utils.unregister_class(c)

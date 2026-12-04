@@ -21,6 +21,7 @@ from mathutils import Quaternion, Vector
 
 from ..core.results_core import ObjectInfo, SqlResults, frame_times, key_kind, key_label, match_objects, value_range
 from .icons import PanelIcon, ik
+from .surface_data import surface_type
 from .surface_ops import is_loose
 
 PROP = "zonal_result"  # keyframed float custom prop on result objects
@@ -396,11 +397,7 @@ SUB_TYPES = {
 
 def _sub_points(cands):
     """[(object, world bound-box corners)] for the sub-surface objects (computed once per apply)."""
-    return [
-        (o, [o.matrix_world @ Vector(c) for c in o.bound_box])
-        for o in cands
-        if str(o.get("surfaceType", "")) in SUB_TYPES
-    ]
+    return [(o, [o.matrix_world @ Vector(c) for c in o.bound_box]) for o in cands if surface_type(o) in SUB_TYPES]
 
 
 def _free_spot(ob, poly, n: Vector, start: Vector, subs, margin: float = 0.0) -> Vector:
@@ -419,9 +416,7 @@ def _free_spot(ob, poly, n: Vector, start: Vector, subs, margin: float = 0.0) ->
             *(
                 c
                 for o, c in subs
-                if o is not ob
-                and o.get("surfaceName", ob.name) == ob.name
-                and all(abs(n.dot(p - start)) < 0.1 for p in c)
+                if o is not ob and o.zonal.parentSurface in (None, ob) and all(abs(n.dot(p - start)) < 0.1 for p in c)
             ),
         )
     ]
@@ -456,7 +451,7 @@ def _face_pose(ob, offset: float, subs=(), margin: float = 0.0):
         return _center([ob]), Quaternion()
     n = (mw.to_3x3() @ poly.normal).normalized()
     center = mw @ poly.center
-    if subs and str(ob.get("surfaceType", "")) not in SUB_TYPES:
+    if subs and surface_type(ob) not in SUB_TYPES:
         center = _free_spot(ob, poly, n, center, subs, margin)
     if abs(n.z) > 0.999:  # floor / roof: text reads along +X, from above (ceiling-side faces flipped)
         rot = Quaternion() if n.z > 0 else Quaternion((1.0, 0.0, 0.0), 3.14159265)
