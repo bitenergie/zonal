@@ -34,3 +34,12 @@ Keys act on the area under the mouse pointer. Details: [Get started](get-started
 | Project | Loose rectangle **on the wall** (within *Tolerance*, 1 mm) becomes a sub surface; projecting again replaces it. Always a Fixed Window (choose another type in the redo panel); only the Draw Rectangle tool with *Auto Boundary* picks Door / Skylight automatically. |
 | Match | Facing, coplanar surfaces of **different** spaces get boundary `Surface`; partial overlaps are split; *Unmatch* clears. Run it once after all spaces exist and again after moving one. |
 | Colours | **Rendering** panel: Surface Type, Boundary Condition, Thermal Zone ... only a viewport aid, never exported. |
+
+## Common mistakes
+
+| Mistake | Fix |
+| --- | --- |
+| **Object scale not applied.** Auto merge, snapping, tolerances and the Mesh Tools then work on wrong distances. | Apply it first: ++ctrl+a++ > *Scale* (or *All Transforms*). |
+| **2D commands on a non-flat mesh.** The 2D commands work only on flat (2D) meshes, all vertices at the same Z. Blender's own commands (knife, bisect, ...) are not a substitute. | Use the Zonal commands in **Mesh Tools > 2D Tools**, and run *Flatten to XY* first if the mesh is not flat. |
+| **Vertices not merged.** Edges that only touch stay open, so no faces form and surfaces do not connect. | Select all, ++m++ > *By Distance* (Merge by Distance). |
+| **Edges not intersected.** Crossing edges have no vertex where they meet, so *Faces from Edges* finds no rooms. | Mesh Tools > 2D Tools > *Intersect All Edges*, then merge vertices. |
