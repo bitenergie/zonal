@@ -1294,14 +1294,15 @@ CLASSES = (
 
 def register():
     """Register the tools, their sub modules, scene properties and handlers."""
+    from . import mesh_tools, session
     from . import props as blender_props
-    from . import session
     from . import surface_ops as blender_surface_ops
 
     ZONAL_WT_draw_rectangle.bl_icon = tool_icon("tool_draw_rectangle")
     session.register()
     blender_props.register()
     blender_surface_ops.register()
+    mesh_tools.register()
     for c in CLASSES:
         bpy.utils.register_class(c)
     bpy.types.Scene.zonal_match_scope = EnumProperty(
@@ -1371,9 +1372,11 @@ def unregister():
     del bpy.types.Scene.zonal_legend
     for c in reversed(CLASSES):
         bpy.utils.unregister_class(c)
+    from . import mesh_tools
     from . import props as blender_props
     from . import surface_ops as blender_surface_ops
 
+    mesh_tools.unregister()
     blender_surface_ops.unregister()
     blender_props.unregister()
     from . import session

@@ -40,3 +40,9 @@ THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDER(S) AND ANY CONTRIBUTORS "AS IS
 The OpenStudio wheel also contains compiled third-party libraries. Their
 licenses are listed in the OpenStudio repository (`LICENSE.md` and its
 third-party license files); the wheel itself does not ship them as separate files.
+
+## bpypolyskel
+
+The Roof Builder (`core/bpypolyskel/`) bundles bpypolyskel (prochitecture),
+based on polyskel by Botffy and the straight skeleton algorithm of Felkel and Obdrzalek, licensed under
+GPL-3.0: <https://github.com/prochitecture/bpypolyskel>. Included unmodified.

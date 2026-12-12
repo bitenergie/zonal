@@ -38,7 +38,7 @@ markers = ["slow: real IFC files / wizard / large templates (skipped by default)
 [tool.ruff]
 line-length = 120
 src = ["src", "tests"]
-extend-exclude = ["typings", "reference"]
+extend-exclude = ["typings", "reference", "src/zonal/core/bpypolyskel"]
 
 [tool.ruff.lint]
 ignore = [
