@@ -172,7 +172,7 @@ def neighbours(walls, margin: float) -> list[list[list[int]]]:
     return out
 
 
-def join(walls, exterior: str, interior: str, margin: float = 0.1) -> list[tuple[np.ndarray, np.ndarray]]:
+def join(walls: list[Wall], exterior: str, interior: str, margin: float = 0.1) -> list[tuple[np.ndarray, np.ndarray]]:
     """The lines of the walls at the chosen positions, extended / trimmed to meet each other.
 
     Args:
@@ -322,7 +322,9 @@ def graph(segments, tol: float = MERGE_TOL) -> tuple[list[tuple], list[tuple[int
     return verts, sorted(edges)
 
 
-def dissolve_parallel(segments, distance: float) -> list[tuple[np.ndarray, np.ndarray]]:
+def dissolve_parallel(
+    segments: list[tuple[np.ndarray, np.ndarray]], distance: float
+) -> list[tuple[np.ndarray, np.ndarray]]:
     """Segments with nearly parallel lines closer than `distance` moved onto the longest of them.
 
     Removes the strips between walls that were drawn side by side, e.g. one wall per material layer. Whatever ends
@@ -435,7 +437,9 @@ def _ray_hits(p, d, a, b, snap: float) -> tuple[np.ndarray, np.ndarray, np.ndarr
     return cross, np.where(first, *distances), np.where(first[..., None], *points)
 
 
-def extend_open_ends(verts, edges, max_length: float, snap: float = MIN_WIDTH) -> list[tuple]:
+def extend_open_ends(
+    verts: list[tuple], edges: list[tuple[int, int]], max_length: float, snap: float = MIN_WIDTH
+) -> list[tuple]:
     """New segments that carry every open line end straight on to the next line, to split open areas.
 
     The shortest extension is made first and later ones also stop on it. An end that passes another line's end
@@ -619,7 +623,9 @@ def _pinch_links(verts, edges, walls) -> list[tuple]:
     return out
 
 
-def connect_islands(verts, edges, walls) -> tuple[list[tuple], list[tuple[int, int]], int]:
+def connect_islands(
+    verts: list[tuple], edges: list[tuple[int, int]], walls: list[Wall]
+) -> tuple[list[tuple], list[tuple[int, int]], int]:
     """Link every block of rooms that lies inside another room to its surroundings, so that no room faces overlap.
 
     A room face has no holes: two links cut the surrounding room into faces that go around the block. A block that

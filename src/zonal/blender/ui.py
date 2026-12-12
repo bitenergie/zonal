@@ -708,7 +708,7 @@ def _scene_collections(scene) -> dict:
 
 
 def build_scene(
-    context, data: dict, scale: float, collection_name: str, previous: dict | None = None
+    context: bpy.types.Context, data: dict, scale: float, collection_name: str, previous: dict | None = None
 ) -> dict[str, int]:
     """Create one mesh object (a single polygon face) per model surface, one collection per space.
 

@@ -363,7 +363,7 @@ def usable(poly) -> bool:
     return area >= MIN_AREA and 2 * area / perimeter >= MIN_WIDTH
 
 
-def match_pieces(polygons, tol: float = MATCH_TOL) -> list[Piece]:
+def match_pieces(polygons: list[tuple[int, list]], tol: float = MATCH_TOL) -> list[Piece]:
     """Pair the coincident parts of facing polygons of different spaces.
 
     Args:

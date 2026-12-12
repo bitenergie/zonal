@@ -7,6 +7,7 @@ processing is in `boundary_core`. The IFC file is only read: sites far from the 
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import numpy as np
@@ -257,7 +258,9 @@ class Conversion:
     boundaries: int
 
 
-def convert(data: IfcData, options: core.Options | None = None, progress=None) -> Conversion:
+def convert(
+    data: IfcData, options: core.Options | None = None, progress: Callable[[float, str], None] | None = None
+) -> Conversion:
     """Read the boundaries of a file and process them.
 
     Args:

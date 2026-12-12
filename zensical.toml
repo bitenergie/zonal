@@ -17,6 +17,7 @@ nav = [
   { "Home" = "index.md" },
   { "Get started" = "get-started.md" },
   { "Usage" = [
+    { "Workflows" = "workflows.md" },
     { "Interface guide" = "interface-guide.md" },
     { "User scripts" = "user-scripts.md" },
     { "Cheat sheet" = "cheat-sheet.md" },

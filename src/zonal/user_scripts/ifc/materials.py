@@ -13,6 +13,7 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass, replace
 from functools import cached_property
+from typing import Any
 
 import numpy as np
 
@@ -90,7 +91,7 @@ class Notes:
 
 
 # --- units and properties -----------------------------------------------------------------
-def unit_factor(data: IfcData, unit_type: str | None, unit=None) -> float:
+def unit_factor(data: IfcData, unit_type: str | None, unit: Any = None) -> float:
     """Factor turning a value of `unit_type` into SI units (kg, m, J, W, K).
 
     Args:
@@ -358,7 +359,14 @@ class MaterialFactory:
         """A massless material with a given resistance (m2K/W)."""
         return self.make(Phys("massless", name, 0.0, max(resistance, MIN_RESISTANCE)))
 
-    def glazing(self, name_u, u, shgc=None, vt=None, report: bool = True):
+    def glazing(
+        self,
+        name_u: float | None,
+        u: float | None,
+        shgc: float | None = None,
+        vt: float | None = None,
+        report: bool = True,
+    ):
         """The SimpleGlazing material of windows named after `name_u` (U-value as written in the file).
 
         Args:

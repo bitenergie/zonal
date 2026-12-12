@@ -15,6 +15,7 @@ from __future__ import annotations
 import itertools
 import math
 from collections import Counter
+from collections.abc import Callable, Collection
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -459,7 +460,9 @@ def _verify(result: Result, surfaces: list) -> dict:
     return {"verified": rooms - len(missing), "cells": len(found), "unmatched": missing}
 
 
-def reconstruct_group(elements: list, options: Options, progress=lambda fraction, text: None) -> Result:
+def reconstruct_group(
+    elements: list, options: Options, progress: Callable[[float, str], None] = lambda fraction, text: None
+) -> Result:
     """Find the rooms enclosed by `elements` (one connected group) and their surfaces.
 
     Args:
@@ -707,7 +710,9 @@ def merge_results(parts: list) -> Result:
     return out
 
 
-def reconstruct(elements: list, options: Options, progress=lambda fraction, text: None) -> Result:
+def reconstruct(
+    elements: list, options: Options, progress: Callable[[float, str], None] = lambda fraction, text: None
+) -> Result:
     """Find the rooms enclosed by `elements` and their surfaces, one group of connected elements at a time.
 
     Args:
@@ -853,7 +858,9 @@ def _project(verts: np.ndarray, surface: Surface):
     return res["and_a"] if res else []
 
 
-def place_openings(result: Result, openings: list, excluded=(), interior: bool = True) -> tuple[list, dict]:
+def place_openings(
+    result: Result, openings: list, excluded: Collection[int] = (), interior: bool = True
+) -> tuple[list, dict]:
     """Project each opening onto the nearest surfaces parallel to it.
 
     Args:

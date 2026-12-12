@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import itertools
 import math
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -2124,7 +2125,7 @@ def process(
     ground: Ground | None = None,
     options: Options | None = None,
     log: Log | None = None,
-    progress=None,
+    progress: Callable[[float, str], None] | None = None,
 ) -> list[OutSurface]:
     """Run all steps (see the module docstring) on freshly read boundaries, which are modified.
 

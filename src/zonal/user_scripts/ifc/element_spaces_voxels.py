@@ -304,7 +304,9 @@ def _region(grid: Grid, mask_crop: np.ndarray, offset, label: int) -> Region:
     )
 
 
-def find_rooms(grid: Grid, solid: np.ndarray, min_volume: float, min_width: float):
+def find_rooms(
+    grid: Grid, solid: np.ndarray, min_volume: float, min_width: float
+) -> tuple[np.ndarray, list[Region], list, list]:
     """Flood fill the empty voxels.
 
     Args:
@@ -466,7 +468,9 @@ def _polyline(grid: Grid, flat: list) -> list[tuple]:
     return [tuple(float(c) for c in grid.origin + (p[i] + 0.5) * grid.size) for i in ids]
 
 
-def find_leaks(grid: Grid, solid: np.ndarray, labels: np.ndarray, radius: int, min_volume: float, min_width: float):
+def find_leaks(
+    grid: Grid, solid: np.ndarray, labels: np.ndarray, radius: int, min_volume: float, min_width: float
+) -> list[Leak]:
     """Rooms that only exist when gaps up to ``2 * radius`` voxels are closed.
 
     Args:

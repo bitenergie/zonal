@@ -13,6 +13,7 @@ from __future__ import annotations
 import itertools
 import math
 from collections import defaultdict
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
@@ -150,7 +151,9 @@ def element_candidates(faces: list[FaceGroup], mid: bool, surface_only: bool = F
     return out
 
 
-def snap_directions(normals: np.ndarray, extents: np.ndarray, order: np.ndarray, snap: float):
+def snap_directions(
+    normals: np.ndarray, extents: np.ndarray, order: np.ndarray, snap: float
+) -> tuple[np.ndarray, np.ndarray]:
     """Group nearly parallel normals into shared directions.
 
     A normal joins the direction of a heavier one when they are within `PARALLEL`, or within `DIRECTION_SNAP` as
@@ -183,7 +186,9 @@ def snap_directions(normals: np.ndarray, extents: np.ndarray, order: np.ndarray,
     return dirs[:count], of
 
 
-def cluster_offsets(offsets: np.ndarray, weights: np.ndarray, tiers: np.ndarray, order: np.ndarray, snap: float):
+def cluster_offsets(
+    offsets: np.ndarray, weights: np.ndarray, tiers: np.ndarray, order: np.ndarray, snap: float
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
     """Cluster the offsets of parallel planes and place each cluster at the weighted mean of its best tier.
 
     Seeds are taken from heaviest to lightest (best tier first) where no earlier seed lies within `snap`; every
@@ -552,7 +557,17 @@ class _Partition:
         return leaves
 
 
-def partition(planes: Planes, lo, hi, points, labels, weights, air, label_at, settings: Settings):
+def partition(
+    planes: Planes,
+    lo: Sequence[float],
+    hi: Sequence[float],
+    points: np.ndarray,
+    labels: np.ndarray,
+    weights: np.ndarray,
+    air: np.ndarray,
+    label_at: Callable,
+    settings: Settings,
+) -> tuple[list, bool]:
     """Cut the box `lo`..`hi` into labelled convex cells.
 
     Args:
