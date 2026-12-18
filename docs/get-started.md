@@ -55,7 +55,7 @@ if Blender is new to you (or you come from SketchUp), read [Blender in five minu
 | Move / Rotate / Scale | ++m++ / ++q++ / ++s++ | ++g++ / ++r++ / ++s++, then type a number and press ++enter++ |
 | Lock to an axis | arrow keys | after ++g++ press ++x++, ++y++ or ++z++ |
 | Exact size | type in the Measurements box | **N > Item > Dimensions** |
-| Rectangle tool | Rectangle (++r++) | **Draw Rectangle Tool** in the toolbar |
+| Rectangle tool | Rectangle (++r++) | **Draw Rectangle Tool** in the toolbar, for windows and doors |
 | Push / Pull | Push/Pull | none: add a box, or select a face in Edit Mode and press ++e++ (extrude) |
 | Group / Component | Group, Component | **Object**. Every OpenStudio surface is one object |
 | Tags (layers) | Tags | **Collections**. A collection is a space |
@@ -101,29 +101,19 @@ click it once so it is highlighted (the *active* collection). Everything you add
 
 ### 4. Model the room
 
-=== "Add a box (recommended for the first model)"
+1. Hover the viewport, press ++shift+a++ and choose **Mesh > Cube** to add a box.
+2. Open the **Item** tab of the sidebar. Type `5`, `4`, `3` in **Dimensions** X, Y, Z (++tab++ jumps to the next field) and `1.5` in **Location Z**.
+   The cube is centred on its origin, so this puts the floor at `Z = 0`.
 
-    1. Hover the viewport, press ++shift+a++ and choose **Mesh > Cube**.
-    2. Open the **Item** tab of the sidebar. Type `5`, `4`, `3` in **Dimensions** X, Y, Z (++tab++ jumps to the next field) and `1.5` in **Location Z**.
-       The cube is centred on its origin, so this puts the floor at `Z = 0`.
-
-    <div class="zonal-pair" markdown>
-    ![The box in the viewport](img/start/04a-box.webp)
-    ![The Item tab with location and dimensions](img/start/04a-item-panel.webp){ width="350" }
-    </div>
-
-=== "Draw it, like in SketchUp"
-
-    1. Pick the **Draw Rectangle Tool** in the toolbar. Its options appear in the tool settings bar.
-    2. **Untick Clone to Loose Geometry and Auto Boundary.** They are on by default because the tool is meant for windows (step 6);
-       with them on, the rectangle becomes a drawing aid instead of a surface.
-    3. Click two opposite corners for the floor. Points snap to vertices, edge midpoints and edges; hold ++ctrl++ to snap to a grid
-       (**Snap Increment**). Set **Fixed Width** and **Fixed Height** to place a rectangle of exact size with one click.
-    4. Repeat for the walls and the roof, snapping to the vertices that already exist, then continue with step 6 (each rectangle is already one surface, you can skip step 5).
-
-    ![The Draw Rectangle Tool with Clone to Loose Geometry and Auto Boundary off](img/start/04b-draw-tool.webp)
+<div class="zonal-pair" markdown>
+![The box in the viewport](img/start/04a-box.webp)
+![The Item tab with location and dimensions](img/start/04a-item-panel.webp){ width="350" }
+</div>
 
 ### 5. Separate Faces
+
+!!! note "Scale"
+    Typing **Dimensions** changes the object's **Scale**. Reset it to 1 with ++ctrl+a++ > **Scale**: the size stays, and snapping and tolerances work correctly.
 
 OpenStudio needs one object per surface. Select the box, open **Modeling** and click **Separate Faces**. Every face becomes its own
 object (`Office`, `Office 1`, ...) with `surfaceType` (Wall, Floor, RoofCeiling) set from its direction.

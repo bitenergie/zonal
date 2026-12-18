@@ -1,0 +1,17 @@
+# Workflows
+
+Four ways to get a building into Zonal, depending on what you start with. Every workflow ends the same way:
+check the model with the [Rendering](../manual/rendering.md) modes, **Match** the shared walls, then **Export .osm**
+(see [Get started](../get-started.md), steps 8 to 10).
+
+| You start with | Chapter |
+| --- | --- |
+| Nothing, or a picture (sketch, scan, aerial photo, plan image) | [From zero or a picture](from-zero-or-picture.md) |
+| A 2D drawing (DXF, DWG) | [From a 2D drawing](from-2d-drawing.md) |
+| A 3D model (gbXML, glTF, GeoJSON, OBJ, STL) | [From a 3D model](from-3d-model.md) |
+| An IFC project open in Bonsai | [From IFC](from-ifc.md) |
+
+!!! tip
+    Zonal reads **one thing**: Blender meshes. A space is a collection, a surface is a mesh face with a *Surface Type*.
+    Anything Blender can import is a possible source; the work is turning its geometry into collections of surfaces.
+    Meshes you only want to trace over belong in the `Zonal - Loose Geometry` collection (never exported).
