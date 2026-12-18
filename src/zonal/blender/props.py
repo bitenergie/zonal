@@ -215,9 +215,8 @@ def assign_space(ob, name: str):
 
 
 def _targets(context):
-    """The selected mesh objects, else the active mesh object."""
-    objs = [o for o in context.selected_objects if o.type == "MESH"]
-    return objs or ([context.object] if context.object and context.object.type == "MESH" else [])
+    """The selected mesh objects (not the active object when it is deselected)."""
+    return [o for o in context.selected_objects if o.type == "MESH"]
 
 
 def _select_library_item(scene, category: str, name: str = ""):

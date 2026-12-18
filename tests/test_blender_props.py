@@ -138,7 +138,7 @@ def test_clear_remove_targets(clean_scene):
     assert bp.library_names(scene, "zone") == []
     # active (not selected) object fallback
     ob.select_set(False)
-    assert bp._targets(SimpleNamespace(selected_objects=[], object=ob)) == [ob]
+    assert bp._targets(SimpleNamespace(selected_objects=[], object=ob)) == []
     assert bp._targets(SimpleNamespace(selected_objects=[], object=None)) == []
 
 
