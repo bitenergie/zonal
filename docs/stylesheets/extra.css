@@ -1,35 +1,52 @@
-/* readable text in tables */
-.md-typeset table:not([class]) {
-  font-size: 0.8rem;
-  display: table;
-  width: 100%;
-}
-.md-typeset table:not([class]) th,
-.md-typeset table:not([class]) td {
-  font-size: 0.8rem;
-  line-height: 1.6;
-  padding: 0.9em 1em;
-  vertical-align: top;
-}
-.md-typeset table:not([class]) td:first-child {
-  width: 300px;
-}
-.md-typeset table:not([class]) h4 {
-  margin: 0 0 0.4em;
-  font-size: 1rem;
-}
+/* ================================================================================================
+   Blender manual look in the logo colours (teal #16aaaf / #0a8aa0, green #7abe42): flat, "Reference" boxes, definition lists, captioned figures
+   ================================================================================================ */
+body[data-md-color-primary="custom"] {
+  --md-primary-fg-color: #0a8aa0; --md-primary-fg-color--light: #16aaaf; --md-primary-fg-color--dark: #07677a;
+  --md-accent-fg-color: #07778b; --md-typeset-a-color: #07778b; --md-accent-fg-color--transparent: #16aaaf1f; }
+body[data-md-color-scheme="slate"][data-md-color-primary="custom"] {
+  --md-default-bg-color: #191a1c; --md-typeset-a-color: #35c2c6; --md-accent-fg-color: #35c2c6; --md-accent-fg-color--transparent: #16aaaf1f; --md-code-bg-color: #232427; }
 
-/* images: sized to the cell, zoomable on click */
+.md-header { background: #1d1d1d; color: #e6e6e6; }
+/* top tabs: part of the dark header, the current one underlined in the logo green */
+.md-tabs { background: #1d1d1d; color: #e6e6e6; border-bottom: 2px solid #0a8aa0; }
+.md-tabs__item--active .md-tabs__link { color: #fff; font-weight: 700; box-shadow: inset 0 -3px 0 #7abe42; }
+.md-header .md-search__button { color: #e6e6e6; background-color: #303030; }
+.md-header .md-search__button::before { background-color: #e6e6e6; }
+.md-typeset h1 { font-weight: 700; color: var(--md-default-fg-color); }
+.md-typeset h2 { font-weight: 700; border-bottom: 1px solid var(--md-default-fg-color--lightest); padding-bottom: .25em; }
+.md-typeset h3 { font-weight: 700; }
+
+/* reference box at the top of a manual page: label / value pairs */
+.md-typeset .admonition.reference { border: 0; border-left: .2rem solid var(--md-primary-fg-color--light); border-radius: 0;
+  box-shadow: none; font-size: .72rem; background: color-mix(in srgb, var(--md-primary-fg-color--light) 9%, transparent); }
+.md-typeset .reference > .admonition-title { background: none; font-weight: 700; padding-left: .8rem; }
+.md-typeset .reference > .admonition-title::before { display: none; }
+.md-typeset .reference > dl { display: grid; grid-template-columns: max-content 1fr; gap: .15rem 1rem; margin: .2rem 0 .7rem; }
+.md-typeset .reference > dl > dt { font-weight: 700; }
+.md-typeset .reference > dl > dd { margin: 0; }
+.md-typeset .reference > dl > dd > p { margin: 0; }
+
+/* option lists */
+.md-typeset dt { font-weight: 700; }
+.md-typeset dd { margin-top: .2em; margin-bottom: 1em; }
+
+/* figures with caption */
+.md-typeset figure { display: block; width: auto; margin: 1.2em auto; text-align: center; }
+.md-typeset figcaption { max-width: none; margin: .4em auto 0; font-style: italic; font-size: .68rem;
+  color: var(--md-default-fg-color--light); }
+
+/* tables */
+.md-typeset table:not([class]) { font-size: .72rem; }
+.md-typeset table:not([class]) th { font-weight: 700; }
+
+/* images: fit the page, zoomable on click */
 .md-typeset table img,
 .md-typeset img[src*="img/"] {
   max-width: 100%;
   height: auto;
   cursor: zoom-in;
   border-radius: 4px;
-}
-.md-typeset table td:first-child img {
-  max-height: 520px;
-  width: auto;
 }
 
 /* home page hero */
@@ -66,7 +83,7 @@
 /* ================================================================================================
    Announcement bar, footer
    ================================================================================================ */
-.md-banner { background: linear-gradient(90deg, #4f46e5, #7c3aed 55%, #c026d3); color: #fff; }
+.md-banner { background: #07677a; color: #fff; }
 .md-banner a { color: #fff; text-decoration: underline; text-underline-offset: 3px; font-weight: 600; }
 .zonal-announce { display: inline-flex; flex-wrap: wrap; gap: .5rem; align-items: center; justify-content: center; font-size: .7rem; padding: .25rem 0; }
 .zonal-announce__tag { background: rgba(255,255,255,.2); border: 1px solid rgba(255,255,255,.45); border-radius: 99px; padding: 0 .65rem;
@@ -77,7 +94,7 @@
 /* ================================================================================================
    Home page (everything is scoped by the hero, so other pages are untouched)
    ================================================================================================ */
-.md-content:has(.zonal-hero) { --zonal-a: var(--md-primary-fg-color); --zonal-b: #c026d3; --zonal-line: color-mix(in srgb, var(--md-default-fg-color) 12%, transparent); }
+.md-content:has(.zonal-hero) { --zonal-a: var(--md-primary-fg-color); --zonal-b: #5a9e2f; --zonal-line: color-mix(in srgb, var(--md-default-fg-color) 12%, transparent); }
 
 /* hero: blueprint grid + drifting colour blobs */
 .zonal-hero { position: relative; overflow: hidden; isolation: isolate; border: 1px solid var(--zonal-line); padding: 2.5rem 2.5rem 2.2rem; border-radius: 22px; }
@@ -86,7 +103,7 @@
   background-image: linear-gradient(var(--zonal-line) 1px, transparent 1px), linear-gradient(90deg, var(--zonal-line) 1px, transparent 1px);
   background-size: 34px 34px; mask-image: radial-gradient(ellipse at 70% 40%, #000 0%, transparent 75%); }
 .zonal-hero::after { width: 26rem; height: 26rem; right: -6rem; top: -9rem; border-radius: 50%; filter: blur(60px); opacity: .45;
-  background: conic-gradient(from 0deg, var(--zonal-a), var(--zonal-b), #06b6d4, var(--zonal-a)); animation: zonal-spin 22s linear infinite; }
+  background: conic-gradient(from 0deg, var(--zonal-a), var(--zonal-b), #16aaaf, var(--zonal-a)); animation: zonal-spin 22s linear infinite; }
 @keyframes zonal-spin { to { transform: rotate(360deg) scale(1.1); } }
 .zonal-hero h1 { font-size: clamp(1.9rem, 3.6vw, 2.9rem); font-weight: 800; letter-spacing: -.025em; line-height: 1.12; margin: .6rem 0 1rem;
   background: linear-gradient(100deg, var(--md-default-fg-color) 30%, var(--zonal-a) 62%, var(--zonal-b)); -webkit-background-clip: text; background-clip: text; color: transparent; }
@@ -98,7 +115,7 @@
 .zonal-badge { display: inline-flex; align-items: center; gap: .45rem; font-size: .7rem; font-weight: 700; letter-spacing: .08em; text-transform: uppercase;
   padding: .25rem .8rem; border-radius: 99px; color: var(--zonal-a); border: 1px solid color-mix(in srgb, var(--zonal-a) 40%, transparent);
   background: color-mix(in srgb, var(--zonal-a) 10%, transparent); }
-.zonal-badge::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: #f59e0b; box-shadow: 0 0 0 0 #f59e0b; animation: zonal-ping 2s infinite; }
+.zonal-badge::before { content: ""; width: .5rem; height: .5rem; border-radius: 50%; background: #7abe42; box-shadow: 0 0 0 0 #7abe42; animation: zonal-ping 2s infinite; }
 @keyframes zonal-ping { 70% { box-shadow: 0 0 0 .5rem transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
 
 /* section headings with an accent bar */
@@ -153,9 +170,9 @@
 
 /* header download button */
 .zonal-download { display: inline-flex; align-items: center; gap: .4rem; align-self: center; margin: 0 .4rem 0 .8rem; padding: .3rem .95rem; border-radius: 99px;
-  font-size: .68rem; font-weight: 700; color: #fff !important; white-space: nowrap; background: linear-gradient(100deg, #7c3aed, #c026d3);
-  box-shadow: 0 2px 10px rgba(124,58,237,.45); transition: transform .2s, box-shadow .2s; }
-.zonal-download:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(192,38,211,.5); }
+  font-size: .68rem; font-weight: 700; color: #fff !important; white-space: nowrap; background: #0a8aa0;
+  transition: transform .2s, box-shadow .2s; }
+.zonal-download:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(22,170,175,.5); }
 .zonal-download svg { flex: none; }
 @media (max-width: 44.9375em) { .zonal-download span { display: none; } .zonal-download { padding: .35rem; margin: 0 .2rem; } }
 

@@ -16,12 +16,67 @@ extra_javascript = [
 nav = [
   { "Home" = "index.md" },
   { "Get started" = "get-started.md" },
-  { "Usage" = [
-    { "Workflows" = "workflows.md" },
-    { "Interface guide" = "interface-guide.md" },
-    { "User scripts" = "user-scripts.md" },
-    { "Cheat sheet" = "cheat-sheet.md" },
+  { "Workflows" = "workflows.md" },
+  { "Reference Manual" = [
+    "manual/index.md",
+    { "Import / Export" = "manual/file.md" },
+    { "Modeling" = [
+      "manual/modeling/index.md",
+      { "Draw Rectangle" = "manual/modeling/draw-rectangle.md" },
+      { "Info Tool" = "manual/modeling/info-tool.md" },
+      { "Surface" = "manual/modeling/surface.md" },
+      { "Subsurface" = "manual/modeling/subsurface.md" },
+      { "Spaces & Groups" = "manual/modeling/spaces-groups.md" },
+      { "Shading" = "manual/modeling/shading.md" },
+    ] },
+    { "Mesh Tools" = [
+      "manual/mesh-tools/index.md",
+      { "2D Tools" = "manual/mesh-tools/2d-tools.md" },
+      { "3D" = "manual/mesh-tools/3d-tools.md" },
+    ] },
+    { "Properties" = [
+      "manual/properties/index.md",
+      { "Space" = "manual/properties/space.md" },
+      { "Thermal Zone" = "manual/properties/thermal-zone.md" },
+      { "Boundary" = "manual/properties/boundary.md" },
+    ] },
+    { "Template & Library" = [
+      "manual/library/index.md",
+      { "Library" = "manual/library/library.md" },
+    ] },
+    { "Surface Search" = [
+      "manual/search/index.md",
+      { "Boundary" = "manual/search/boundary.md" },
+      { "Orientation" = "manual/search/orientation.md" },
+      { "Geometry" = "manual/search/geometry.md" },
+      { "Options" = "manual/search/options.md" },
+      { "Search and Results" = "manual/search/results.md" },
+    ] },
+    { "OpenStudio Inspector" = [
+      "manual/inspector/index.md",
+      { "Properties" = "manual/inspector/properties.md" },
+      { "Schedules" = "manual/inspector/schedules.md" },
+    ] },
+    { "Rendering" = "manual/rendering.md" },
+    { "Results" = [
+      "manual/results/index.md",
+      { "Heatmap" = "manual/results/heatmap.md" },
+      { "Labels" = "manual/results/labels.md" },
+      { "Animation" = "manual/results/animation.md" },
+    ] },
+    { "Scripts" = [
+      "manual/scripts/index.md",
+      { "Building Shapes" = "manual/scripts/building-shapes.md" },
+      { "Alter or Add Elements" = "manual/scripts/alter-model.md" },
+      { "Reports" = "manual/scripts/reports.md" },
+      { "Visualization" = "manual/scripts/visualization.md" },
+      { "Component Library" = "manual/scripts/component-library.md" },
+      { "Template Generators" = "manual/scripts/templates.md" },
+      { "IFC" = "manual/scripts/ifc.md" },
+    ] },
+    { "Preferences" = "manual/preferences.md" },
   ] },
+  { "Cheat sheet" = "cheat-sheet.md" },
   { "Dev" = [
     { "Setup" = "dev/setup.md" },
     { "Architecture" = "dev/architecture.md" },
@@ -37,7 +92,9 @@ favicon = "img/logo.svg"
 features = [
   "navigation.instant",
   "navigation.tabs",
-  "navigation.sections",
+  "navigation.indexes",
+  "navigation.path",
+  "navigation.footer",
   "navigation.top",
   "content.code.copy",
 ]
@@ -47,8 +104,8 @@ scheme = "default"
 [[project.theme.palette]]
 media = "(prefers-color-scheme: light)"
 scheme = "default"
-palette.primary = "indigo"
-palette.accent = "deep purple"
+primary = "custom"
+accent = "custom"
 toggle.icon = "lucide/sun"
 toggle.name = "Switch to dark mode"
 
@@ -56,8 +113,8 @@ toggle.name = "Switch to dark mode"
 [[project.theme.palette]]
 media = "(prefers-color-scheme: dark)"
 scheme = "slate"
-palette.primary = "indigo"
-palette.accent = "deep purple"
+primary = "custom"
+accent = "custom"
 toggle.icon = "lucide/moon"
 toggle.name = "Switch to light mode"
 

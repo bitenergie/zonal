@@ -1,7 +1,7 @@
 # Workflows
 
 Four ways to get a building into Zonal, depending on what you start with. Every workflow ends the same way:
-check the model with the [Rendering](interface-guide.md#rendering) modes, **Match** the shared walls, then **Export .osm**
+check the model with the [Rendering](manual/rendering.md) modes, **Match** the shared walls, then **Export .osm**
 (see [Get started](get-started.md), steps 8 to 10).
 
 | You start with | Chapter |
@@ -51,7 +51,7 @@ Use this when you have no digital model: model by hand, or trace a picture.
    loose rectangles and use **Project Selected**. Use **Set Window to Wall Ratio** from the Scripts panel for whole facades.
 6. **Add shading.** Model neighbours or trees as meshes and set them **Site / Building** shading (*Modeling > Shading*).
 7. **Match and export.** Run **Match** once all spaces exist, assign thermal zones, space types and constructions in the
-   [Inspector](interface-guide.md#search-and-inspector), then **Export .osm**.
+   [Inspector](manual/inspector/index.md), then **Export .osm**.
 
 !!! note
     A picture is only a tracing aid: it is never exported. For a site photo or map, model the building first in a
@@ -165,4 +165,4 @@ They need the **Bonsai** add-on (it ships `ifcopenshell`); Zonal only reads the 
 8. **Export.** **Export .osm** as usual. The *Constructions* template is added automatically; add a main template for
    schedules and loads.
 
-Details of every IFC script are in [User scripts > IFC](user-scripts.md#ifc).
+Details of every IFC script are in [Scripts ‣ IFC](manual/scripts/ifc.md).

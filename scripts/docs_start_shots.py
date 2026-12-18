@@ -1,4 +1,4 @@
-"""Screenshots for docs/get-started.md and docs/interface-guide.md, taken from a *running* Blender.
+"""Screenshots for docs/get-started.md and docs/manual/, taken from a *running* Blender.
 
     exec(open(r"C:\\Users\\marco\\source\\zonal\\scripts\\docs_start_shots.py").read())
 

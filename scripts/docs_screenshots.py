@@ -1,4 +1,4 @@
-"""Produce the screenshots used by docs/interface-guide.md.
+"""Produce the screenshots used by the pages under docs/manual/.
 
 Run it through uv (starts a *GUI* Blender, because panels only exist in a window; it quits when done):
 

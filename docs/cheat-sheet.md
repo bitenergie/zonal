@@ -1,6 +1,6 @@
 # Cheat sheet
 
-Keys act on the area under the mouse pointer. Details: [Get started](get-started.md) · [Interface guide](interface-guide.md).
+Keys act on the area under the mouse pointer. Details: [Get started](get-started.md) · [Reference manual](manual/index.md).
 
 ## View and select
 

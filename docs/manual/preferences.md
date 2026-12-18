@@ -1,0 +1,62 @@
+# Preferences
+
+!!! reference "Reference"
+
+    Editor
+    :   Preferences
+
+    Menu
+    :   Edit ‣ Preferences ‣ Add-ons ‣ Zonal
+
+## General
+
+OpenStudio Install
+:   Only needed when the extension was installed without the bundled wheel: an OpenStudio folder (with
+    `Python/openstudio.py` and `bin/`) whose Python version matches Blender's.
+
+OpenStudio Application
+:   The `OpenStudioApp` executable used by [Open in OpenStudioApplication](file.md#tools).
+
+Unit System
+:   *SI* or *IP* display units of the current scene. Exported models are always SI.
+
+Show Warnings After Export / Import
+:   Report the first translation warnings in the status bar.
+
+Warnings Shown in Status Bar
+:   How many warnings are reported there.
+
+New Thermal Zone for Each New Space
+:   Every space gets a thermal zone of its name: default of *Create Spaces From Diagram*, and applied on export to
+    spaces without a zone.
+
+Auto-Update Render Mode
+:   Re-colour the viewport after every change while a [render mode](rendering.md) is on. Turn off for very large scenes.
+
+Disable OpenStudio Scripts
+:   Disable the [Scripts](scripts/index.md) panel.
+
+## Draw Tools
+
+Snap Radius
+:   Pixel distance within which the cursor snaps to a vertex, midpoint or edge.
+
+Snap Edge Budget
+:   Maximum number of scene edges cached for snapping.
+
+Sub Surface Offset
+:   Viewport-only offset of sub surfaces along their normal, against z-fighting.
+
+## Geometry Repair on Export
+
+Out-of-Plane Tolerance
+:   Vertices further than this from the best-fit plane are projected onto it.
+
+Out-of-Plane Warning Distance
+:   Projecting a vertex further than this is reported as a warning.
+
+Sub Surface Plane Distance
+:   A sub surface within this distance of its base surface plane still belongs to it.
+
+Sub Surface Parallel Limit
+:   Minimum |cos| between the normals of sub surface and base surface in the relaxed parent search.

@@ -16,7 +16,7 @@ assign spaces, zones, constructions and schedules, check the model visually and 
 OpenStudio / EnergyPlus in one click. Existing OpenStudio models can be imported back into Blender to edit them.
 
 [Get started](get-started.md){ .md-button .md-button--primary }
-[Usage guide](interface-guide.md){ .md-button }
+[Reference manual](manual/index.md){ .md-button }
 
 </div>
 <div class="zonal-hero__img" markdown>
@@ -134,7 +134,7 @@ Match Surfaces, window-to-wall ratio, overhangs and site shading. Colours show t
 
 -   ![L-shaped building coloured by boundary condition](img/view-render-boundary.png)
 
-    **L-shape**, 4 storeys, the model used throughout the [Usage guide](interface-guide.md).
+    **L-shape**, 4 storeys, the model used throughout the [Reference manual](manual/index.md).
 
 </div>
 
@@ -162,11 +162,11 @@ Templates in `.osm` or `.idf` format provide space types, construction sets and 
 
     Ten illustrated steps, with SketchUp-to-Blender translation tables for first-time Blender users.
 
--   :lucide-book-open:{ .lg .middle } **[Usage guide](interface-guide.md)**
+-   :lucide-book-open:{ .lg .middle } **[Reference manual](manual/index.md)**
 
     ---
 
-    Every panel and tool explained with screenshots.
+    One page for every panel, tool and option.
 
 -   :lucide-keyboard:{ .lg .middle } **[Cheat sheet](cheat-sheet.md)**
 
@@ -174,7 +174,7 @@ Templates in `.osm` or `.idf` format provide space types, construction sets and 
 
     Shortcuts and the habits that differ from SketchUp, on one page.
 
--   :lucide-scroll-text:{ .lg .middle } **[User scripts](user-scripts.md)**
+-   :lucide-scroll-text:{ .lg .middle } **[User scripts](manual/scripts/index.md)**
 
     ---
 

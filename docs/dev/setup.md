@@ -25,7 +25,7 @@ uv run zensical build    # static site in ./site
 
 !!! note "Screenshots are generated"
     Run `uv run python scripts/docs_screenshots.py` to regenerate every image of the
-    [interface guide](../interface-guide.md).
+    [reference manual](../manual/index.md).
 
 ### Regenerating the screenshots and the hero animation
 

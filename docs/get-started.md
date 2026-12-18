@@ -236,7 +236,7 @@ If anything looks wrong, **Tools > Show Errors and Warnings** lists what the exp
 
 ## Next steps
 
-- [Interface guide](interface-guide.md): every panel in detail.
+- [Reference manual](manual/index.md): every panel in detail.
 - [Cheat sheet](cheat-sheet.md): shortcuts on one page.
-- [User scripts](user-scripts.md): the Scripts panel and all 39 ported scripts (building shapes, window-to-wall ratio, overhangs, ...).
+- [User scripts](manual/scripts/index.md): the Scripts panel and all 39 ported scripts (building shapes, window-to-wall ratio, overhangs, ...).
 - [Dev](dev/setup.md): build, test and extend the add-on.
