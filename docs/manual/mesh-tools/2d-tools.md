@@ -19,13 +19,19 @@ Every tool except *Flatten to XY* has a **Tolerance** in *Adjust Last Operation*
 
 Split the selected edges where they cross, where a vertex lies on another edge and where they overlap.
 
+![Two slanted lines crossing a horizontal line, before and after the edges are split at the crossings](../../img/reference/mesh_intersection.png)
+
 ## T-Trim
 
 Extend or trim the selected edges to the **active** edge and split it there.
 
+![A vertical line extended to the active horizontal line, which is split there](../../img/reference/mesh_t-trim.png)
+
 ## L-Trim
 
 Extend or trim exactly two selected edges to their common corner.
+
+![A horizontal and a vertical line joined at their common corner](../../img/reference/mesh_l-trim.png)
 
 ## Center Edge
 
@@ -39,6 +45,8 @@ Angle
 
 Delete Originals
 :   Remove the two source edges.
+
+![The two long sides of a narrow rectangle replaced by one edge halfway between them](../../img/reference/mesh_center-edge.png)
 
 ## Make Faces from Edges
 

@@ -33,4 +33,4 @@ src/zonal/wheels/
 !tests/data/*.gltf
 
 # Local-only reference material
-reference/
+/reference/
