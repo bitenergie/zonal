@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import functools
 import math
 
-from .mesh2d_core import line_intersection, polygon_area_xy
+from .mesh2d_core import line_intersection, polygon_area_xy, positive_boundary, split_pinched
 
 
 class RoofError(Exception):
@@ -48,14 +49,38 @@ def drop_collinear(poly, tol: float = 1e-6):
     return pts
 
 
-def roof_faces(outline, holes=(), pitch_deg: float = 30.0, height: float = 0.0, overhang: float = 0.0):
-    """Faces of a hipped roof over a horizontal footprint.
+def _weld(verts, faces, tol: float = 1e-5):
+    """Merge vertices that coincide in XY (so at any pitch) and clean up the faces.
 
-    `outline` / `holes` are lists of 3D points with the same z (any winding). With `height` > 0 the highest skeleton
-    node reaches that height above the eaves, else the roof has the pitch `pitch_deg`. `overhang` moves the eaves
-    outward. Returns ``(verts, faces)``: 3D tuples and index lists, counter-clockwise seen from above (normals up).
-    Raises `RoofError` if the skeleton fails.
+    Where many skeleton arcs meet in one point (a rounded apse) bpypolyskel returns that node several times, so faces
+    repeat a point and can collapse to fewer than three. Faces pinched at a point are split, empty ones dropped.
     """
+    unique: list = []
+    index = []
+    for v in verts:
+        k = next((i for i, u in enumerate(unique) if math.dist(u[:2], v[:2]) <= tol), len(unique))
+        if k == len(unique):
+            unique.append(tuple(v))
+        index.append(k)
+    return unique, [loop for f in faces for loop in split_pinched([index[i] for i in f])]
+
+
+def eaves_outline(poly, overhang: float):
+    """``(outline, pockets)`` of a counter-clockwise footprint with the eaves moved outward.
+
+    Where the overhang closes a narrow notch the moved edges cross: the crossed parts are cut off, and a notch that
+    is closed only at its mouth leaves a pocket (a new hole).
+    """
+    loops = positive_boundary(offset_polygon(poly, overhang))
+    outer = [loop for loop in loops if polygon_area_xy(loop) > 1e-8]
+    if len(outer) != 1:
+        raise RoofError("the overhang leaves no single outline")
+    return outer[0], [loop for loop in loops if polygon_area_xy(loop) < -1e-8]
+
+
+@functools.lru_cache(maxsize=32)
+def _skeleton(outline: tuple, holes: tuple, overhang: float):
+    """Roof with a 45 degree pitch: pitch and height only scale its z, so dragging them reuses the skeleton."""
     import mathutils
 
     from .bpypolyskel import polygonize
@@ -70,21 +95,30 @@ def roof_faces(outline, holes=(), pitch_deg: float = 30.0, height: float = 0.0, 
             h.reverse()  # holes run clockwise
         hs.append(h)
     if overhang:
-        poly = offset_polygon(poly, overhang)
+        poly, pockets = eaves_outline(poly, overhang)
+        poly = drop_collinear(poly)
+        hs += [drop_collinear(h) for h in pockets]
     verts = [mathutils.Vector(p) for p in poly]
     info = []
     for h in hs:
         info.append((len(verts), len(h)))
         verts += [mathutils.Vector(p) for p in h]
     try:
-        faces = polygonize(
-            verts,
-            0,
-            len(poly),
-            info or None,
-            height=height if height > 0 else 0.0,
-            tan=math.tan(math.radians(pitch_deg)),
-        )
+        faces = polygonize(verts, 0, len(poly), info or None, tan=1.0)
     except Exception as e:
         raise RoofError(str(e) or type(e).__name__) from e
-    return [tuple(v) for v in verts], [list(f) for f in faces]
+    return _weld(verts, faces)
+
+
+def roof_faces(outline, holes=(), pitch_deg: float = 30.0, height: float = 0.0, overhang: float = 0.0):
+    """Faces of a hipped roof over a horizontal footprint.
+
+    `outline` / `holes` are lists of 3D points with the same z (any winding). With `height` > 0 the highest skeleton
+    node reaches that height above the eaves, else the roof has the pitch `pitch_deg`. `overhang` moves the eaves
+    outward. Returns ``(verts, faces)``: 3D tuples and index lists, counter-clockwise seen from above (normals up).
+    Raises `RoofError` if the skeleton fails.
+    """
+    verts, faces = _skeleton(tuple(map(tuple, outline)), tuple(tuple(map(tuple, h)) for h in holes), overhang)
+    z = outline[0][2]
+    scale = height / max(v[2] - z for v in verts) if height > 0 else math.tan(math.radians(pitch_deg))
+    return [(v[0], v[1], z + (v[2] - z) * scale) for v in verts], [list(f) for f in faces]

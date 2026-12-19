@@ -1,5 +1,7 @@
 """Pure tests for core/mesh2d_core.py and core/skeleton_core.py (the skeleton needs mathutils from the bpy wheel)."""
 
+import math
+
 import pytest
 
 from zonal.core import mesh2d_core as m
@@ -115,6 +117,49 @@ def test_hip_roof_l_shape_and_hole():
     hole = [(8, 8, 0), (12, 8, 0), (12, 12, 0), (8, 12, 0)]
     _, faces = roof_faces(outer, [hole], pitch_deg=30)
     assert len(faces) == 8
+
+
+def test_hip_roof_rounded_apse_has_no_degenerate_faces():
+    """All arcs of the apse meet in one point: the skeleton returns it several times."""
+    pytest.importorskip("mathutils")
+    from zonal.core.skeleton_core import roof_faces
+
+    apse = [(62, -2.5), (62, -1), (55, -1), (55, 12.6667), (44, 12.6667), (44, 26.3333), (55, 26.3333), (55, 40)]
+    apse += [(99, 40), (99, 32), (103, 32), (103, 24), (76, 24), (76, -1), (69, -1), (69, -2.5), (68.8807, -3.4059)]
+    apse += [(68.5311, -4.25), (67.9749, -4.9749), (67.25, -5.5311), (66.4059, -5.8807), (65.5, -6)]
+    apse += [(64.5941, -5.8807), (63.75, -5.5311), (63.0251, -4.9749), (62.4689, -4.25), (62.1193, -3.4059)]
+    for overhang in (0.0, 0.34):
+        verts, faces = roof_faces([(x, y, 0.0) for x, y in apse], pitch_deg=37.44, overhang=overhang)
+        assert all(len(f) >= 3 and len(set(f)) == len(f) for f in faces)
+        assert all(math.dist(a, b) > 1e-5 for i, a in enumerate(verts) for b in verts[i + 1 :])
+
+
+def test_positive_boundary_cuts_crossed_offset():
+    from zonal.core.skeleton_core import eaves_outline
+
+    u = [(0, 0, 2.0), (10, 0, 2.0), (10, 8, 2.0), (6, 8, 2.0), (6, 3, 2.0), (5, 3, 2.0), (5, 8, 2.0), (0, 8, 2.0)]
+    outline, pockets = eaves_outline(u, 1.0)  # the 1 m notch closes
+    assert not pockets and abs(m.polygon_area_xy(outline) - 12 * 10) < 1e-6
+    assert {p[2] for p in outline} == {2.0}
+    # a notch with a narrow mouth and a wide inside: closing the mouth leaves a pocket
+    bottle = [(0, 0, 0), (12, 0, 0), (12, 10, 0), (6.5, 10, 0), (6.5, 8, 0), (9, 8, 0), (9, 3, 0), (3, 3, 0)]
+    bottle += [(3, 8, 0), (5.5, 8, 0), (5.5, 10, 0), (0, 10, 0)]
+    outline, pockets = eaves_outline(bottle, 0.75)
+    assert abs(m.polygon_area_xy(outline) - 13.5 * 11.5) < 1e-6
+    assert [round(m.polygon_area_xy(p), 6) for p in pockets] == [-4.5 * 3.5]
+
+
+def test_hip_roof_overhang_closes_notch_and_reuses_skeleton():
+    pytest.importorskip("mathutils")
+    from zonal.core import skeleton_core as sk
+
+    u = [(0, 0, 0), (10, 0, 0), (10, 8, 0), (6, 8, 0), (6, 3, 0), (5, 3, 0), (5, 8, 0), (0, 8, 0)]
+    sk._skeleton.cache_clear()
+    verts, faces = sk.roof_faces(u, pitch_deg=45, overhang=1.0)
+    assert len(faces) == 4 and abs(max(v[2] for v in verts) - 5.0) < 1e-6  # one 12 x 10 hip roof
+    high, same = sk.roof_faces(u, height=2.0, overhang=1.0)
+    assert same == faces and abs(max(v[2] for v in high) - 2.0) < 1e-6
+    assert sk._skeleton.cache_info().hits == 1
 
 
 def test_split_pinched_cell_and_collinear_ray():

@@ -576,13 +576,14 @@ class MESH_OT_zonal_roof_builder(_EditOp, bpy.types.Operator):
 
     def execute(self, context):
         """Build the roofs."""
-        built, failed = 0, 0
+        built, failed, flat_found = 0, 0, False
         for ob in _objects(context):
             bm = bmesh.from_edit_mesh(ob.data)
             mw, inv = ob.matrix_world, ob.matrix_world.inverted()
             faces = [f for f in bm.faces if f.select]
             flat = [f for f in faces if abs((mw.to_3x3() @ f.normal).normalized().z) > 0.999]
             failed += len(faces) - len(flat)
+            flat_found |= bool(flat)
             new_faces = []
             for outline, holes, group in _footprints(flat, mw):
                 try:
@@ -616,7 +617,8 @@ class MESH_OT_zonal_roof_builder(_EditOp, bpy.types.Operator):
             bm.select_flush_mode()
             bmesh.update_edit_mesh(ob.data)
         if not built:
-            self.report({"WARNING"}, "Select horizontal faces")
+            if not flat_found:  # a failed skeleton has already been reported
+                self.report({"WARNING"}, "Select horizontal faces")
             return {"CANCELLED"}
         if failed:
             self.report({"WARNING"}, f"{built} roof(s) built, {failed} face(s) skipped")

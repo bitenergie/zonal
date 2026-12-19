@@ -204,6 +204,64 @@ def split_pinched(cell):
     return out
 
 
+def _winding(p, poly) -> int:
+    """How often the closed polygon runs counter-clockwise around `p` (2D)."""
+    n = 0
+    for a, b in zip(poly, poly[1:] + poly[:1]):
+        side = (b[0] - a[0]) * (p[1] - a[1]) - (p[0] - a[0]) * (b[1] - a[1])
+        if a[1] <= p[1] < b[1] and side > 0:
+            n += 1
+        elif b[1] <= p[1] < a[1] and side < 0:
+            n -= 1
+    return n
+
+
+def positive_boundary(poly, tol: float = 1e-6):
+    """Boundary loops of the area a self-crossing polygon runs counter-clockwise around (XY; z of the first point).
+
+    Cleans up an offset outline: outer loops come back counter-clockwise, enclosed pockets clockwise. Loops that
+    run the wrong way round or lie inside the area are dropped.
+    """
+    segs = list(zip(poly, poly[1:] + poly[:1]))
+    vx = _VertexIndex(tol)
+    pieces: dict = {}
+    for (a, b), splits in zip(segs, split_points(segs, tol)):
+        a, b = _xy(a), _xy(b)
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        pts = sorted([a, b] + splits, key=lambda p: (p[0] - a[0]) * dx + (p[1] - a[1]) * dy)
+        for u, v in itertools.pairwise([vx.get(p) for p in pts]):
+            if u != v:
+                pieces[u, v] = None
+    out: dict = {}
+    for u, v in pieces:
+        a, b = vx.pts[u], vx.pts[v]
+        step = 10 * tol / math.dist(a, b)
+        nx, ny = (b[1] - a[1]) * step, -(b[0] - a[0]) * step  # to the right
+        mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+        if _winding((mx + nx, my + ny), poly) <= 0 < _winding((mx - nx, my - ny), poly):
+            out.setdefault(u, []).append(v)
+
+    def turn(u, v, w):
+        """Signed angle between the edges u-v and v-w."""
+        (ax, ay), (bx, by), (cx, cy) = vx.pts[u], vx.pts[v], vx.pts[w]
+        return math.atan2((bx - ax) * (cy - by) - (by - ay) * (cx - bx), (bx - ax) * (cx - bx) + (by - ay) * (cy - by))
+
+    loops = []
+    while out:
+        start = prev = next(iter(out))
+        cur = out[start].pop()
+        loop = [start]
+        while cur != start and out.get(cur):
+            loop.append(cur)
+            nxt = max(out[cur], key=lambda w: turn(prev, cur, w))  # keep the area tight on the left
+            out[cur].remove(nxt)
+            prev, cur = cur, nxt
+        out = {k: v for k, v in out.items() if v}
+        if cur == start:
+            loops += [[(*vx.pts[i], poly[0][2]) for i in c] for c in split_pinched(loop)]
+    return loops
+
+
 def inside_xy(p, poly) -> bool:
     """Even-odd point in polygon test (2D)."""
     inside = False
