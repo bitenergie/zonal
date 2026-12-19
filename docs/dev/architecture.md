@@ -1,13 +1,11 @@
 # Architecture
 
 The add-on exports the Blender scene to an OpenStudio model (`.osm`, plus gbXML, SDD and IDF through the same model) and imports those formats back
-into Blender. The export **does not go through glTF**: `scene.collect_scene` reads the evaluated meshes and their Zonal properties directly and
-`osm_builder` builds the model with the OpenStudio API.
+into Blender. `scene.collect_scene` reads the evaluated meshes and their Zonal properties directly and `osm_builder` builds the model with the
+OpenStudio API.
 
-The exported values follow the `extras` schema of OpenStudio's glTF forward translator (model → glTF). Its C++ source and the
-`*.extras.schema.json` files in [OpenStudio's `src/gltf`](https://github.com/NREL/OpenStudio/tree/develop/src/gltf) are the **specification for the property keys** (`surfaceType`, `spaceName`, ...);
-the add-on is in that sense the inverse of that translator. glTF itself is a separate, standalone feature (operators `export_scene.openstudio_gltf`
-and `import_scene.openstudio_gltf`), not part of the `.osm` export.
+Property keys (`surfaceType`, `spaceName`, ...) use the names of OpenStudio's
+[`*.extras.schema.json`](https://github.com/NREL/OpenStudio/tree/develop/src/gltf) files.
 
 ## Two layers
 
@@ -82,8 +80,7 @@ flowchart LR
    template `.osm`, per-node `overrides`, optional `match_surfaces`). It returns the model plus a `BuildReport` (counts and warnings).
 3. The model is saved as `.osm` (`scene_to_osm`), or translated to gbXML (`scene_to_gbxml`), SDD (`scene_to_sdd`) or IDF.
 
-glTF is separate: `gltf_reader.read_gltf` parses a glTF file (Y-up files written by OpenStudio, generator `OpenStudio`, are converted automatically) and
-`osm_builder.gltf_to_osm` / `gltf_to_gbxml` convert it without Blender. The Blender operators wrap Blender's own glTF exporter with extras.
+glTF is one more, standalone, import / export format. `GltfScene` and `Face` (in `gltf_reader`) are the builder's input types for every source.
 
 ### Repairs
 

@@ -32,6 +32,7 @@ network = "Download BCL weather files from the Scripts panel"
 paths_exclude_pattern = [
   "__pycache__/",
   "*.pyc",
+  "CLAUDE.md",
   "/*.zip",
   ".*",
 ]
