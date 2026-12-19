@@ -7,6 +7,7 @@ proxies of blender_props. Store-backed types (Space, ThermalZone, BuildingStory,
 
 from __future__ import annotations
 
+import atexit
 import time
 from typing import Any
 
@@ -144,6 +145,12 @@ def template_schedule(scene, name: str) -> dict | None:
     if name not in info:
         info[name] = inspector_import.describe_from_models(models, name)
     return info[name]
+
+
+def clear_template_cache() -> None:
+    """Free the cached template models (SWIG cannot destroy them once the interpreter is shutting down)."""
+    _models_cache.update(key=None, models=[])
+    _schedule_cache.update(models=None, info={})
 
 
 def populate_from_template(scene, item) -> bool:
@@ -1187,6 +1194,7 @@ CLASSES = (
 
 def register():
     """Register the classes, the scene properties and the depsgraph handler."""
+    atexit.register(clear_template_cache)
     for c in CLASSES:
         bpy.utils.register_class(c)
     bpy.types.Scene.zonal = PointerProperty(type=ZonalModel)
@@ -1198,6 +1206,8 @@ def register():
 
 def unregister():
     """Undo `register`."""
+    atexit.unregister(clear_template_cache)
+    clear_template_cache()
     if _on_depsgraph in bpy.app.handlers.depsgraph_update_post:
         bpy.app.handlers.depsgraph_update_post.remove(_on_depsgraph)
     del bpy.types.Scene.zonal_inspector
