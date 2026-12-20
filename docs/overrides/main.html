@@ -3,7 +3,12 @@
 {% block announce %}
   <span class="zonal-announce">
     <span class="zonal-announce__tag">Beta</span>
+    {% if config.theme.language == "de" %}
+    Zonal <strong>0.1.0-beta</strong> ist im Test: rechnen Sie mit Ecken und Kanten und inkompatiblen Änderungen.
+    <a href="https://github.com/bitenergie/zonal/issues">Problem melden</a>
+    {% else %}
     Zonal <strong>0.1.0-beta</strong> is in testing: expect rough edges and breaking changes.
     <a href="https://github.com/bitenergie/zonal/issues">Report an issue</a>
+    {% endif %}
   </span>
 {% endblock %}

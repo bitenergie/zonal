@@ -130,6 +130,11 @@ toggle.name = "Switch to light mode"
 
 [project.extra]
 generator = false
+# Language switcher. English is built at the site root, German by scripts/build_docs.py into site/de/.
+alternate = [
+  { name = "English", link = "/", lang = "en" },
+  { name = "Deutsch", link = "/de/", lang = "de" },
+]
 
 [project.markdown_extensions]
 # Python-Markdown

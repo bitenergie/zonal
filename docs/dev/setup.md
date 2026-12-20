@@ -20,7 +20,7 @@ uv run python scripts/build.py --install  # ...and installs into Blender
 ```
 uv sync --group docs
 uv run zensical serve    # live preview
-uv run zensical build    # static site in ./site
+uv run python scripts/build_docs.py    # static site in ./site, German in ./site/de
 ```
 
 !!! note "Screenshots are generated"

@@ -11,6 +11,9 @@ typings/
 dist/
 repo/
 site/
+build/
+zensical.*.toml
+build_docs.log
 src/zonal/wheels/
 *.zip
 
