@@ -131,9 +131,11 @@ toggle.name = "Switch to light mode"
 [project.extra]
 generator = false
 # Language switcher. English is built at the site root, German by scripts/build_docs.py into site/de/.
+# Full URLs: Zensical does not prefix the project path (/zonal/) to these links, so "/de/" would point to the domain root.
+# Consequence: `zensical serve` links to the published site, not to the local one.
 alternate = [
-  { name = "English", link = "/", lang = "en" },
-  { name = "Deutsch", link = "/de/", lang = "de" },
+  { name = "English", link = "https://bitenergie.github.io/zonal/", lang = "en" },
+  { name = "Deutsch", link = "https://bitenergie.github.io/zonal/de/", lang = "de" },
 ]
 
 [project.markdown_extensions]
