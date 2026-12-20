@@ -1,0 +1,49 @@
+"""UI translations: one `<lang>.py` per language holding `TRANSLATIONS = {English msgid: translation}`.
+
+Blender translates `bl_label`, `bl_description`, property names / descriptions, enum items and `layout.label(text=)`
+by looking the English string up here, so the source code keeps plain English literals (no wrapper calls). Strings
+built at run time (f-strings, `self.report(...)`) are not looked up: wrap those in `pgettext(...)`.
+
+Add a language: create `<lang>.py`, add its Blender locale code to `LOCALES`, list it in `scripts/i18n_extract.py`
+(`LANGS`). `uv run python scripts/i18n_extract.py` lists the strings still missing.
+"""
+
+import importlib
+
+# Blender locale code -> module name in this package
+LOCALES = {"de_DE": "de"}
+
+# Blender matches operator names (bl_label of operators) in the "Operator" context, everything else in "*".
+CONTEXTS = ("*", "Operator")
+
+
+def build() -> dict[str, dict[tuple[str, str], str]]:
+    """The dict `bpy.app.translations.register` expects: {locale: {(context, msgid): translation}}."""
+    tables = {}
+    for locale, module in LOCALES.items():
+        table = importlib.import_module(f"{__name__}.{module}").TRANSLATIONS
+        tables[locale] = {(ctx, msgid): text for msgid, text in table.items() if text for ctx in CONTEXTS}
+    return tables
+
+
+def pgettext(msgid: str) -> str:
+    """Translate a run-time string (report messages, labels built in code) into the user's language."""
+    import bpy
+
+    return bpy.app.translations.pgettext(msgid)
+
+
+def register() -> None:
+    import bpy
+
+    unregister()
+    bpy.app.translations.register(__name__, build())
+
+
+def unregister() -> None:
+    import bpy
+
+    try:
+        bpy.app.translations.unregister(__name__)
+    except (RuntimeError, ValueError):
+        pass  # not registered
