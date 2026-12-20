@@ -82,7 +82,10 @@ nav = [
     ] },
     { "Preferences" = "manual/preferences.md" },
   ] },
-  { "Cheat sheet" = "cheat-sheet.md" },
+  { "Cheat sheet" = [
+    { "Blender" = "cheat-sheet.md" },
+    { "OpenStudio energy model" = "cheat-sheet-openstudio.md" },
+  ] },
   { "Dev" = [
     { "Setup" = "dev/setup.md" },
     { "Architecture" = "dev/architecture.md" },

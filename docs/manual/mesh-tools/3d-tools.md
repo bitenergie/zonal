@@ -22,6 +22,8 @@ Height
 Roof Face
 :   Keep a face on top.
 
+![Flat floor faces, before and after they are extruded into walls with a roof face on top](../../img/reference/mesh_extrude-2d-faces.png)
+
 ## Intersect
 
 Leave Edit Mode and run [Intersect](../modeling/surface.md#surface-matching) on the selected objects.
@@ -39,3 +41,5 @@ Overhang
 
 Remove Base Face
 :   Delete the footprint face.
+
+![A flat footprint and the hipped roof built over it](../../img/reference/mesh_roof-builder.png)

@@ -53,12 +53,16 @@ Delete Originals
 Split the selected edges at their intersections and fill every closed cell with a face. Faces do not overlap and
 dangling edges are ignored.
 
+![An L-shaped outline of edges, before and after its closed cells are filled with faces](../../img/reference/mesh_face-from-edge.png)
+
 ## Extend Open Edges
 
 Extend the free end of a selected edge until it hits another selected edge.
 
 Max Length
 :   Longest extension.
+
+![Short inner lines of an L-shaped floor plan, before and after they are extended to the neighbouring edges](../../img/reference/mesh_extend-open-edges.png)
 
 ## Flatten to XY
 
@@ -69,3 +73,5 @@ Z
 
 Use Active Vertex
 :   Take Z from the active vertex.
+
+![A tilted mesh, before and after its vertices are set to the same height](../../img/reference/mesh_flatten_to-xy.png)

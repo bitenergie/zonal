@@ -180,3 +180,53 @@ body[data-md-color-scheme="slate"][data-md-color-primary="custom"] {
 .md-typeset .zonal-triptych { display: flex; flex-wrap: wrap; gap: .8rem; margin: 1rem 0; }
 .md-typeset .zonal-triptych figure { flex: 1 1 14rem; min-width: 0; margin: 0; }
 .md-typeset .zonal-triptych img { width: 100%; height: auto; display: block; border-radius: 6px; }
+
+/* cheat sheet: OpenStudio relationship tree */
+.md-typeset .zonal-tree { font-size: .72rem; }
+.md-typeset .zonal-tree ul { list-style: none; margin: 0; }
+.md-typeset .zonal-tree li { position: relative; margin: 0; padding: .2rem 0 .2rem 1.1rem; }
+.md-typeset .zonal-tree > ul > li { padding-left: 0; }
+.md-typeset .zonal-tree li li::before, .md-typeset .zonal-tree li li::after { content: ""; position: absolute; left: 0; border: 0 solid var(--md-default-fg-color--lighter); }
+.md-typeset .zonal-tree li li::before { top: 0; bottom: 0; border-left-width: 1px; }
+.md-typeset .zonal-tree li li:last-child::before { bottom: auto; height: .95rem; }
+.md-typeset .zonal-tree li li::after { top: .95rem; width: .8rem; border-top-width: 1px; }
+.md-typeset .zonal-tree .zt { --zt: #8a8f98; display: inline-block; padding: 0 .5rem; border-radius: 4px; border-left: .2rem solid var(--zt);
+  background: color-mix(in srgb, var(--zt) 18%, transparent); }
+.md-typeset .zonal-tree .zt-zone { --zt: #e53935; }
+.md-typeset .zonal-tree .zt-space { --zt: #e4672a; }
+.md-typeset .zonal-tree .zt-type { --zt: #f59e0b; }
+.md-typeset .zonal-tree .zt-load { --zt: #5b78c0; }
+.md-typeset .zonal-tree .zt-geo { --zt: #a0784a; }
+.md-typeset .zonal-tree .zt-light { --zt: #4fa3b8; }
+.md-typeset .zonal-tree .zt-hvac, .md-typeset .zonal-tree .zt-res { --zt: #6b7078; }
+
+/* cheat sheet: OpenStudio inheritance matrix (dots, arrows drawn upwards) */
+.md-typeset .zonal-inherit { overflow-x: auto; margin: 1em 0; font-size: .66rem; }
+.md-typeset .zonal-inherit__table { width: 100%; min-width: 36rem; table-layout: fixed; border-collapse: collapse; }
+.md-typeset .zonal-inherit__table th, .md-typeset .zonal-inherit__table td { border: 1px solid var(--md-default-fg-color--lightest); text-align: center; vertical-align: middle; padding: 0 .2rem; }
+.md-typeset .zonal-inherit__table td { position: relative; height: 2.6rem; }
+.md-typeset .zonal-inherit__table thead th { padding: .4rem 0; font-size: .82em; overflow-wrap: anywhere; background: color-mix(in srgb, var(--md-primary-fg-color--light) 12%, transparent); }
+.md-typeset .zonal-inherit__table tbody th { text-align: left; }
+.md-typeset .zonal-inherit__table tbody tr:nth-child(odd) { background: var(--md-default-fg-color--lightest); }
+.md-typeset .zonal-inherit i { display: inline-block; position: relative; z-index: 1; width: 1.1rem; height: 1.1rem; box-sizing: border-box; border-radius: 50%; vertical-align: middle; }
+.md-typeset .zonal-inherit i.r { border: .18rem solid #b3231f; background: #e9c4c4; }
+.md-typeset .zonal-inherit i.y { border: .18rem solid #d9b92b; background: #f8efc0; }
+.md-typeset .zonal-inherit i.n { border: 1px dotted var(--md-default-fg-color); }
+.md-typeset .zonal-inherit i.t { outline: 1px dashed var(--md-default-fg-color); outline-offset: .2rem; }
+.md-typeset .zonal-inherit b { font-size: 1rem; }
+.md-typeset .zonal-inherit td b { position: absolute; top: -.75rem; left: 50%; transform: translateX(-50%); z-index: 2; line-height: 1.4rem; }
+/* up: line from the middle to the top of the cell; dn: line from the bottom into the dot, with arrow head */
+.md-typeset .zonal-inherit td.up::before, .md-typeset .zonal-inherit td.dn::after { content: ""; position: absolute; left: calc(50% - .5px); width: 1px; background: var(--md-default-fg-color); }
+.md-typeset .zonal-inherit td.up::before { top: 0; bottom: 50%; }
+.md-typeset .zonal-inherit td.dn::after { top: 50%; bottom: 0; }
+.md-typeset .zonal-inherit td.dn > i::after { content: ""; position: absolute; top: calc(100% + .05rem); left: 50%; transform: translateX(-50%);
+  border: .22rem solid transparent; border-top: 0; border-bottom: .38rem solid var(--md-default-fg-color); }
+/* sub surface constructions skip the surface and go straight to the space: a second line left of the dots */
+.md-typeset .zonal-inherit td.side { background: linear-gradient(var(--md-default-fg-color) 0 0) calc(50% - 1.2rem) 0 / 1px 100% no-repeat; }
+.md-typeset .zonal-inherit td.elbow-start { background:
+  linear-gradient(var(--md-default-fg-color) 0 0) calc(50% - 1.2rem) 0 / 1px 50% no-repeat,
+  linear-gradient(var(--md-default-fg-color) 0 0) calc(50% - .6rem) 50% / 1.2rem 1px no-repeat; }
+.md-typeset .zonal-inherit td.elbow-end { background:
+  linear-gradient(var(--md-default-fg-color) 0 0) calc(50% - 1.2rem) 100% / 1px 50% no-repeat,
+  linear-gradient(var(--md-default-fg-color) 0 0) calc(50% - .6rem) 50% / 1.2rem 1px no-repeat; }
+.md-typeset .zonal-inherit--legend { display: flex; flex-wrap: wrap; gap: .6rem 1.4rem; align-items: center; padding: .3rem; }

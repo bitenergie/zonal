@@ -1,4 +1,4 @@
-# Cheat sheet
+# Blender cheat sheet
 
 Keys act on the area under the mouse pointer. Details: [Get started](get-started.md) · [Reference manual](manual/index.md).
 
