@@ -19,10 +19,10 @@ uv run pytest -q                          # all but `slow` (~1.5 min)
 uv run pytest -q -m ""                    # incl. slow (real IFC, wizard; ~5 min)
 uv run ruff check .
 uv run python scripts/build.py [--install]   # dist/zonal-<ver>.zip; --install puts it in Blender's user_default
-blender -b --factory-startup --python tests/blender_smoke.py -- C:\path\out.osm   # headless e2e (Windows paths)
+BLENDER_USER_RESOURCES=<empty scratch dir> blender -b --factory-startup --python tests/blender_smoke.py -- C:\path\out.osm   # headless e2e (Windows paths)
 ```
 
-Other `tests/blender_*_smoke.py` cover single panels. `tests/blender_installed.py` checks the zip's wheel: run with `BLENDER_USER_RESOURCES` set to a scratch dir.
+Every `blender -b` run, `--factory-startup` included, needs `BLENDER_USER_RESOURCES` set to an empty scratch dir: without it Blender can delete the real profile's extension packages. Other `tests/blender_*_smoke.py` cover single panels. `tests/blender_installed.py` checks the zip's wheel.
 
 ## Architecture
 

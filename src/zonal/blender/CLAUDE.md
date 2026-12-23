@@ -9,7 +9,7 @@ Modules register from `tools.register()` / `ui.py`. Pure logic belongs in `core/
 - Space attributes: `inspector.get_space_attr/set_space_attr`. `ui.default_space_overrides` sets per-surface values of space objects to `None`; imports (`ui.build_scene`) write the store; standalone glTF export writes them on objects temporarily.
 
 ## Inspector (`inspector.py` + `core/inspector_schema.py`)
-Surface-like types edit `Object.zonal`; other types live in the store (`get_item/ensure_item/store_items/all_items`), Space in `Collection.zonal`. New type/field = one entry in `inspector_schema.TYPES` (a test checks the setter exists). Field kinds `COLOR` and `RULES` (`schedule_ui.py`; calendar = pattern - `exc_MM` + `inc_MM` bit masks, since `dates_MM` BoolVectors max 32). Not covered: Facility, Daylighting, Glare, IlluminanceMap, ShadingControl, FrameAndDivider, Rendering:Color.
+Surface-like types edit `Object.zonal`, daylighting types their Empty (above); other types live in the store (`get_item/ensure_item/store_items/all_items`), Space in `Collection.zonal`. New type/field = one entry in `inspector_schema.TYPES` (a test checks the setter exists). Field kinds `COLOR` and `RULES` (`schedule_ui.py`; calendar = pattern - `exc_MM` + `inc_MM` bit masks, since `dates_MM` BoolVectors max 32). Not covered: Facility, ShadingControl, FrameAndDivider, Rendering:Color.
 No tree view in Blender: Hierarchy is a `UIList` over `WindowManager.zonal.tree`, collapsed in `filter_items`, rebuilt by `scene.zonal_tree_refresh` and depsgraph handler (`tree_key`).
 
 ## Panels
