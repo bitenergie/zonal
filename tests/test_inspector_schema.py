@@ -75,6 +75,9 @@ def test_setters_exist_in_openstudio():
         "SimpleGlazing": m.SimpleGlazing,
         "Shade": m.Shade,
         "ScheduleConstant": m.ScheduleConstant,
+        "DaylightingControl": m.DaylightingControl,
+        "IlluminanceMap": m.IlluminanceMap,
+        "GlareSensor": m.GlareSensor,
     }
     for t in S.TYPES.values():
         for fd in t.fields:

@@ -18,6 +18,7 @@ The fields of the picked object.
 | --- | --- | --- |
 | Geometry | Surface, SubSurface, ShadingSurface, InteriorPartitionSurface | The object's Zonal properties |
 | Geometry | Building, Space | Scene; Space on its collection |
+| Daylighting | Daylighting:Control, IlluminanceMap, Glare:Sensor | The Empty's properties |
 | Simulation | WeatherFile | Scene |
 | HVAC | ThermalZone | Scene |
 | Resources | BuildingStory, BuildingUnit, SpaceType, Default Construction / Schedule Sets, Default (Sub)Surface Constructions | Scene |
@@ -36,4 +37,4 @@ A field of *Building*. Click **+ North Axis** to add it (scene custom property `
 Pick an `.epw` file: its location data fills the fields. A field that differs from the file gets a button to reset it.
 
 !!! note
-    Not covered yet: Facility, Daylighting:Control, Glare:Sensor, IlluminanceMap, ShadingControl, FrameAndDivider.
+    Not covered yet: Facility, ShadingControl, FrameAndDivider.

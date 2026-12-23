@@ -1312,6 +1312,7 @@ def register():
     )
     bpy.types.Scene.zonal_legend = CollectionProperty(type=ZonalLegendItem)
     bpy.types.Scene.zonal_color_overrides = CollectionProperty(type=ZonalColorOverride)
+    from . import daylighting
     from . import inspector as blender_inspector
     from . import modeling as blender_modeling
     from . import results as blender_results
@@ -1319,6 +1320,7 @@ def register():
     from . import search as blender_search
 
     blender_modeling.register()
+    daylighting.register()
     blender_search.register()
     blender_inspector.register()
     blender_results.register()
@@ -1364,8 +1366,10 @@ def unregister():
     blender_results.unregister()
     blender_inspector.unregister()
     blender_search.unregister()
+    from . import daylighting
     from . import modeling as blender_modeling
 
+    daylighting.unregister()
     blender_modeling.unregister()
     del bpy.types.Scene.zonal_color_overrides
     del bpy.types.Scene.zonal_match_scope

@@ -1,7 +1,8 @@
 """OpenStudio Inspector panel: pick an OpenStudio type, pick an object of that type, edit its fields (imports bpy).
 
 Object-backed types (Surface, SubSurface, ...) edit the mesh objects' custom properties through the `zonal_<key>`
-proxies of blender_props. Store-backed types (Space, ThermalZone, BuildingStory, construction sets, ...) live in
+proxies of blender_props. Empty-backed types (the daylighting objects, see `daylighting`) keep their fields in
+`Object.zonal_<type>` of an Empty marked with `Object.zonal_kind`. Store-backed types (Space, ThermalZone, BuildingStory, construction sets, ...) live in
 `Scene.zonal` (one typed collection per type; Space: `Collection.zonal`) and are exported as the scene extra ``zonalModel`` (see inspector_schema / osm_builder).
 """
 
@@ -206,6 +207,41 @@ def mesh_objects_of(scene, tname: str):
     return sorted(out, key=lambda o: o.name)
 
 
+def empty_kind(ob) -> str:
+    """The daylighting type of an Empty, "" for every other object."""
+    return ob.zonal_kind if ob.type == "EMPTY" and ob.zonal_kind != "NONE" else ""
+
+
+def empty_props(ob):
+    """The field group of a daylighting Empty."""
+    return getattr(ob, f"zonal_{store_attr(ob.zonal_kind)}")
+
+
+def field_values(item, tdef: S.TypeDef) -> dict:
+    """Field key -> plain value of a property group, as `inspector_schema.export_fields` takes it."""
+    values = {}
+    for fd in tdef.fields:
+        if fd.key in SCENE_ONLY_KEYS:
+            continue
+        v = None if fd.kind in (S.RULES, S.DAYS) else getattr(item, fd.key)
+        if fd.kind == S.RULES:
+            v = schedule_ui.export_rules(item)
+        elif fd.kind == S.DAYS:
+            v = schedule_ui.export_days(item)
+        elif fd.kind == S.COLOR:
+            v = S.rgb_to_hex(v) if getattr(item, f"{fd.key}_set") else ""
+        elif fd.kind == S.OBJECT:  # a deleted object stays alive while the pointer uses it: not in the scene = unset
+            v = v.name if v is not None and v.users_collection else ""
+        elif fd.kind == S.FILE and v:
+            v = bpy.path.abspath(v)  # "//relative" paths are relative to the .blend
+        elif fd.kind in (S.FLOAT, S.AUTOCALC):
+            v = round(v, 5)  # drop single-precision noise (39.83 -> 39.830002)
+        values[fd.key] = "" if (fd.kind == S.ENUM and v == "DEFAULT") else v
+        if fd.kind == S.AUTOCALC:
+            values[f"{fd.key}_hard"] = getattr(item, f"{fd.key}_hard")
+    return values
+
+
 def object_names(scene, tname: str) -> list[str]:
     """Names of the objects of an Inspector type."""
     t = S.TYPES.get(tname)
@@ -213,6 +249,8 @@ def object_names(scene, tname: str) -> list[str]:
         return []
     if t.backing == "object":
         return [o.name for o in mesh_objects_of(scene, tname)]
+    if t.backing == "empty":
+        return sorted(o.name for o in scene.objects if empty_kind(o) == tname)
     if tname in S.SINGLETONS:
         return [S.SINGLETONS[tname]]
     if tname == "Space":
@@ -229,25 +267,7 @@ def export_json(scene) -> str:
     """The store as JSON for the ``zonalModel`` scene extra ("" when there is nothing to export)."""
     objs = []
     for item in all_items(scene):
-        t = S.TYPES[item.os_type]
-        values = {}
-        for fd in t.fields:
-            if fd.key in SCENE_ONLY_KEYS:
-                continue
-            v = None if fd.kind in (S.RULES, S.DAYS) else getattr(item, fd.key)
-            if fd.kind == S.RULES:
-                v = schedule_ui.export_rules(item)
-            elif fd.kind == S.DAYS:
-                v = schedule_ui.export_days(item)
-            elif fd.kind == S.COLOR:
-                v = S.rgb_to_hex(v) if getattr(item, f"{fd.key}_set") else ""
-            elif fd.kind == S.FILE and v:
-                v = bpy.path.abspath(v)  # "//relative" paths are relative to the .blend
-            elif fd.kind in (S.FLOAT, S.AUTOCALC):
-                v = round(v, 5)  # drop single-precision noise (39.83 -> 39.830002)
-            values[fd.key] = "" if (fd.kind == S.ENUM and v == "DEFAULT") else v
-            if fd.kind == S.AUTOCALC:
-                values[f"{fd.key}_hard"] = getattr(item, f"{fd.key}_hard")
+        values = field_values(item, S.TYPES[item.os_type])
         if item.os_type == "Space" and not S.export_fields("Space", values):
             continue  # every collection has the group: only spaces with values are written
         objs.append({"type": item.os_type, "name": item.name, "values": values})
@@ -301,6 +321,14 @@ def _make_prop(fd: S.FieldDef) -> dict:
     label = f"{fd.label} ({fd.unit})" if fd.unit else fd.label
     if fd.kind == S.REF:
         return {fd.key: StringProperty(name=label, search=_ref_search(fd.ref), search_options={"SUGGESTION"})}
+    if fd.kind == S.OBJECT:
+        return {
+            fd.key: PointerProperty(
+                name=label,
+                type=bpy.types.Object,
+                poll=lambda self, ob: ob.zonal_kind == fd.ref and bool(ob.users_collection),
+            )
+        }
     if fd.kind == S.FILE:
         return {fd.key: StringProperty(name=label, update=_on_epw)}
     if fd.kind in (S.RULES, S.DAYS):
@@ -369,6 +397,8 @@ def _type_class(t: S.TypeDef) -> type:
 
 TYPE_CLASSES: dict[str, type] = {t.name: _type_class(t) for t in S.TYPES.values() if t.backing == "store"}
 STORE_TYPES = tuple(n for n in TYPE_CLASSES if n != "Space")  # types kept in Scene.zonal (Space: Collection.zonal)
+# daylighting Empties: one field group per type on Object
+EMPTY_CLASSES: dict[str, type] = {t.name: _type_class(t) for t in S.TYPES.values() if t.backing == "empty"}
 
 ZonalModel = type(
     "ZonalModel",
@@ -418,6 +448,8 @@ def _type_counts(scene) -> dict[str, int]:
     for t in S.TYPES.values():
         if t.backing == "object":
             counts[t.name] = surf.get(t.surface_class, 0)
+        elif t.backing == "empty":
+            counts[t.name] = sum(empty_kind(o) == t.name for o in scene.objects)
         elif t.name in S.SINGLETONS:
             counts[t.name] = 1
         elif t.name == "Space":
@@ -505,6 +537,8 @@ def _name_for_type(ob, tname: str) -> str:
     t = S.TYPES.get(tname)
     if t is None or t.backing == "object":
         return ob.name if t is not None else ""
+    if t.backing == "empty":
+        return ob.name if empty_kind(ob) == tname else ""
     if tname == "Space":
         return _space_of(ob)
     entry = LIBRARY_CATEGORIES.get(t.category)
@@ -545,13 +579,18 @@ def set_space_attr(scene, ob, key: str, value: str) -> None:
 def sync_from_object(scene, ob) -> None:
     """Point the Inspector at the active surface: its own type for surfaces, its zone / story / space for store types."""
     global _syncing
-    if ob is None or ob.type != "MESH" or not ob.data.polygons or is_loose(ob):
+    if ob is None:
+        return
+    kind = empty_kind(ob)
+    if not kind and (ob.type != "MESH" or not ob.data.polygons or is_loose(ob)):
         return
     insp = scene.zonal_inspector
     t = S.TYPES.get(insp.type)
     if t is None:
         return
-    if t.backing == "object":
+    if kind and t.backing != "store":
+        tname, name = kind, ob.name
+    elif not kind and t.backing != "store":
         cls = class_of(_surface_type(ob, ob.data.polygons[0]))
         tname = next((n for n, d in S.TYPES.items() if d.backing == "object" and d.surface_class == cls), insp.type)
         name = ob.name
@@ -618,7 +657,7 @@ def _set_name(self, value):
     old, t = self.object, S.TYPES.get(self.type)
     if t is None or not old or not value or value == old:
         return
-    if t.backing == "object":
+    if t.backing != "store":
         ob = bpy.data.objects.get(old)
         if ob is not None:
             ob.name = value
@@ -679,8 +718,13 @@ def build_tree(scene) -> None:
     kinds = _surface_kinds()
     tree: dict[str, dict[str, list[tuple[str, str]]]] = {}
     entries: list[tuple[str, str, str, str]] = []
+    empties: list[tuple[str, str, str]] = []  # (space, name, type) of the daylighting objects
     space_story: dict[str, str] = {}  # one story per space: first non-empty among its objects
     for ob in scene.objects:
+        if kind := empty_kind(ob):
+            if space := _name_for_type(ob, "Space"):
+                empties.append((space, ob.name, kind))
+            continue
         if ob.type != "MESH" or not ob.data.polygons or is_loose(ob):
             continue
         space = _name_for_type(ob, "Space")
@@ -694,6 +738,8 @@ def build_tree(scene) -> None:
         entries.append((space, ob.name, kind, story))
     for space, name, kind, _story in entries:
         tree.setdefault(space_story[space], {}).setdefault(space, []).append((name, kind))
+    for space, name, kind in empties:
+        tree.setdefault(space_story.get(space, ""), {}).setdefault(space, []).append((name, kind))
     insp.tree.clear()
     for r in T.flatten(S.SINGLETONS.get("Building", "Building"), tree):
         item = insp.tree.add()
@@ -1070,6 +1116,20 @@ def _draw_store_fields(layout, scene, tdef: S.TypeDef, item):
             draw_field(col, item, fd.key)
 
 
+def _draw_empty_fields(layout, ob):
+    """Draw the fields of a daylighting object; the size of an illuminance map is the Empty's X / Y scale."""
+    tname = ob.zonal_kind
+    col = split_column(layout)
+    field_row(col, "Space").label(text=_space_of(ob) or "(none: move into a space collection)")
+    if tname == "IlluminanceMap":  # the Empty's scale is the size of the map
+        row = col.row(align=True)
+        row.prop(ob, "scale", index=0, text="X Length")
+        row.prop(ob, "scale", index=1, text="Y Length")
+    item = empty_props(ob)
+    for fd in S.TYPES[tname].fields:
+        draw_field(col, item, fd.key)
+
+
 def _draw_object_fields(layout, context, tname: str, ob):
     """Draw the properties of an object backed type."""
     col = split_column(layout)
@@ -1154,10 +1214,13 @@ class VIEW3D_PT_zonal_inspector_props(_InspectorSub, bpy.types.Panel):
         lay.label(text=f"OS:{tdef.label}")
         if tdef.name not in S.SINGLETONS:
             draw_field(split_column(lay), insp, "name")
-        if tdef.backing == "object":
+        if tdef.backing != "store":
             ob = bpy.data.objects.get(insp.object)
             if ob is None:
                 lay.label(text="Object not found", icon="ERROR")
+            elif tdef.backing == "empty":
+                if empty_kind(ob) == tdef.name:
+                    _draw_empty_fields(lay, ob)
             else:
                 _draw_object_fields(lay, context, tdef.name, ob)
             return
@@ -1178,6 +1241,7 @@ class VIEW3D_PT_zonal_inspector_props(_InspectorSub, bpy.types.Panel):
 CLASSES = (
     *schedule_ui.CLASSES,
     *TYPE_CLASSES.values(),
+    *EMPTY_CLASSES.values(),
     ZonalModel,
     ZonalInspectorSettings,
     ZONAL_UL_inspector_tree,
@@ -1197,6 +1261,13 @@ def register():
     atexit.register(clear_template_cache)
     for c in CLASSES:
         bpy.utils.register_class(c)
+    bpy.types.Object.zonal_kind = EnumProperty(
+        name="OpenStudio Type",
+        items=[("NONE", "None", ""), *((n, S.TYPES[n].label, "") for n in EMPTY_CLASSES)],
+        default="NONE",
+    )
+    for name, cls in EMPTY_CLASSES.items():
+        setattr(bpy.types.Object, f"zonal_{store_attr(name)}", PointerProperty(type=cls))
     bpy.types.Scene.zonal = PointerProperty(type=ZonalModel)
     bpy.types.Collection.zonal = PointerProperty(type=TYPE_CLASSES["Space"])
     bpy.types.Scene.zonal_inspector = PointerProperty(type=ZonalInspectorSettings)
@@ -1213,5 +1284,8 @@ def unregister():
     del bpy.types.Scene.zonal_inspector
     del bpy.types.Collection.zonal
     del bpy.types.Scene.zonal
+    for name in EMPTY_CLASSES:
+        delattr(bpy.types.Object, f"zonal_{store_attr(name)}")
+    del bpy.types.Object.zonal_kind
     for c in reversed(CLASSES):
         bpy.utils.unregister_class(c)

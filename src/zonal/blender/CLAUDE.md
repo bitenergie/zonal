@@ -6,6 +6,7 @@ Modules register from `tools.register()` / `ui.py`. Pure logic belongs in `core/
 - `Object.zonal`: typed props named by schema key (enums `"DEFAULT"` = unset), pointers `adjacentSurface`, `parentSurface`, `shadingSpace` (Collection); views `spaceName`, space attributes, `zone_<key>` (Alt+click edits all selected).
 - `Scene.zonal` (`inspector.ZonalModel`): one typed collection per store type (`store_attr("ThermalZone")` = `thermal_zone`), plus `template_path`, `templates[]`, `excluded[]`. `WindowManager.zonal`: rebuilt lists, never saved.
 - Schema keys are interchange only: `surface_data.extras(ob)` (export, wins over plain custom props, which pass through) and `apply_extras` (import; unknown values / missing targets stay plain props). In code use `value/set_value/surface_type`. No migration of files older than 0.1.0-beta.4.
+- Daylighting objects (`daylighting.py`): Empties with `Object.zonal_kind` and `Object.zonal_<type>`; space = collection; illuminance map size = X/Y scale; zones link them by pointer (no `users_collection` = deleted).
 - Space attributes: `inspector.get_space_attr/set_space_attr`. `ui.default_space_overrides` sets per-surface values of space objects to `None`; imports (`ui.build_scene`) write the store; standalone glTF export writes them on objects temporarily.
 
 ## Inspector (`inspector.py` + `core/inspector_schema.py`)

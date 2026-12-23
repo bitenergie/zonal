@@ -59,6 +59,15 @@ def read_fields(model, tname: str, name: str) -> dict | None:
     obj = _find(model, tname, name)
     if obj is None:
         return None
+    out = object_fields(obj, tdef)
+    if tname == "Construction":
+        for i, layer in enumerate(list(obj.layers())[: S.MAX_LAYERS], 1):
+            out[f"layer{i}"] = layer.nameString()
+    return out
+
+
+def object_fields(obj, tdef) -> dict:
+    """The values of the `tdef` fields that have a setter, read from the model object `obj`."""
     out: dict = {}
     for fd in tdef.fields:
         if not fd.setter or fd.kind == S.AUTOCALC:
@@ -93,9 +102,6 @@ def read_fields(model, tname: str, name: str) -> dict | None:
         else:
             value = value if isinstance(value, (int, float)) else str(value)
         out[fd.key] = value
-    if tname == "Construction":
-        for i, layer in enumerate(list(obj.layers())[: S.MAX_LAYERS], 1):
-            out[f"layer{i}"] = layer.nameString()
     return out
 
 

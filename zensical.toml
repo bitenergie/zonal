@@ -34,6 +34,7 @@ nav = [
       { "Subsurface" = "manual/modeling/subsurface.md" },
       { "Spaces & Groups" = "manual/modeling/spaces-groups.md" },
       { "Shading" = "manual/modeling/shading.md" },
+      { "Daylighting" = "manual/modeling/daylighting.md" },
     ] },
     { "Mesh Tools" = [
       "manual/mesh-tools/index.md",

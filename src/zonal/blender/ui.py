@@ -787,6 +787,10 @@ def build_scene(
         if col is not None:
             for field, v in fields.items():
                 setattr(col.zonal, field, v)
+    from . import daylighting
+
+    if n := daylighting.create(context, data, cols, root, scale):
+        counts["daylighting"] = n
     context.scene["northAxis"] = float(data.get("northAxis") or 0.0)
     if data.get("shadingControls"):  # definitions travel as a scene property; sub surfaces refer to them by name
         context.scene["shadingControls"] = data["shadingControls"]

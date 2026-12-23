@@ -11,7 +11,7 @@ from datetime import UTC
 
 import numpy as np
 
-from . import inspector_schema, schedule_rules, schema
+from . import daylighting, inspector_schema, schedule_rules, schema
 from .geometry import (
     best_fit_plane,
     dot,
@@ -814,6 +814,84 @@ class _Builder:
             if not tz.renderingColor().is_initialized():
                 tz.setRenderingColor(self.osm.RenderingColor(self.model))
 
+    # -- daylighting (scene extra "daylighting", see `daylighting`) --------------------------------
+    def apply_daylighting(self):
+        """Daylighting controls, illuminance maps and glare sensors, then the thermal zones that use them."""
+        made: dict[tuple[str, str], object] = {}
+        for d in self.scene.scene_extras.get("daylighting") or []:
+            tname, name = d.get("type"), d.get("name")
+            if tname not in daylighting.TYPES or not name:
+                continue
+            space = self.space_by_name(d.get("space") or "")
+            if space is None:
+                self.warn(f"{name}: its space '{d.get('space') or ''}' has no surfaces, skipped")
+                continue
+            try:
+                obj = getattr(self.osm, tname)(self.model)
+                obj.setName(name)
+                obj.setSpace(space)
+                to_space = np.linalg.inv(daylighting.transformation_matrix(space.transformation()))
+                pose = daylighting.matrix_pose(to_space @ np.array(d["matrix"], dtype=float))
+                daylighting.set_local_pose(obj, tname, *pose)
+                if tname == daylighting.MAP:
+                    obj.setXLength(float(d["size"][0]))
+                    obj.setYLength(float(d["size"][1]))
+            except Exception as e:
+                self.warn(f"{name}: {e}")
+                continue
+            self.apply_fields(obj, inspector_schema.TYPES[tname], d.get("fields") or {}, f"{tname} '{name}'")
+            made[tname, name] = obj
+        self.apply_zone_daylighting(made)
+
+    def space_by_name(self, name: str):
+        """The existing Space called `name`, None if there is none."""
+        if sp := self.cache.get(("space", name)):
+            return sp
+        found = self.model.getSpaceByName(name)
+        return found.get() if found.is_initialized() else None
+
+    def apply_zone_daylighting(self, made: dict):
+        """Link the thermal zones of the Inspector store to their controls and map (with the control fractions)."""
+        used: set = set()
+        for o in self.store:
+            if o["type"] != "ThermalZone":
+                continue
+            fields = o.get("fields") or {}
+            if not any(k in fields for k in (*daylighting.ZONE_LINKS, *daylighting.ZONE_FRACTIONS)):
+                continue
+            tz = self.zone(o["name"])
+            if tz is None:
+                continue
+            label = f"ThermalZone '{o['name']}'"
+            for key, tname in daylighting.ZONE_LINKS.items():
+                name = str(fields.get(key) or "")
+                if not name:
+                    continue
+                obj = made.get((tname, name))
+                if obj is None:
+                    self.warn(f"{label}: {tname} '{name}' is not exported, not linked")
+                    continue
+                if (tname, name) in used:
+                    self.warn(f"{label}: {tname} '{name}' is already in use, linked again")
+                used.add((tname, name))
+                zone = obj.space().get().thermalZone()
+                if not zone.is_initialized() or zone.get().handle() != tz.handle():
+                    self.warn(f"{label}: {tname} '{name}' is in a space of another zone")
+                getattr(tz, f"set{key[0].upper()}{key[1:]}")(obj)
+            for key, setter in zip(
+                daylighting.ZONE_FRACTIONS,
+                (
+                    "setFractionofZoneControlledbyPrimaryDaylightingControl",
+                    "setFractionofZoneControlledbySecondaryDaylightingControl",
+                ),
+                strict=True,
+            ):
+                if key in fields and not getattr(tz, setter)(float(fields[key])):
+                    self.warn(f"{label}: could not set the daylighting fraction {fields[key]!r}")
+        for tname, name in made:
+            if tname != "GlareSensor" and (tname, name) not in used:
+                self.warn(f"{name}: not assigned to a thermal zone, EnergyPlus ignores it")
+
     def attach_air_loops(self, tz, tzn: str, names):
         """Air loops serve a thermal zone: add a branch for the zone to each named loop (once per loop + zone)."""
         for ln in names:
@@ -894,6 +972,7 @@ class _Builder:
         self.resolve_adjacency()
         self.apply_store_spaces()
         self.finalize_zones()
+        self.apply_daylighting()  # needs the space transformations and every zone
         if self.opts.match_surfaces:
             spaces = self.model.getSpaces()
             try:
