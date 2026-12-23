@@ -18,6 +18,7 @@ Die Felder des gewählten Objekts.
 | --- | --- | --- |
 | Geometrie | Surface, SubSurface, ShadingSurface, InteriorPartitionSurface | Den Zonal-Eigenschaften des Objekts |
 | Geometrie | Building, Space | Szene; Space an seiner Sammlung |
+| Tageslicht | Daylighting:Control, IlluminanceMap, Glare:Sensor | Eigenschaften des Empty |
 | Simulation | WeatherFile | Szene |
 | HLK | ThermalZone | Szene |
 | Ressourcen | BuildingStory, BuildingUnit, SpaceType, Standard-Konstruktions- / Zeitplansätze, Standardkonstruktionen für (Teil-)Oberflächen | Szene |
@@ -36,4 +37,4 @@ Ein Feld von *Gebäude*. Mit **+ Nordachse** fügen Sie es hinzu (benutzerdefini
 Eine `.epw`-Datei wählen: ihre Standortdaten füllen die Felder. Ein Feld, das von der Datei abweicht, erhält eine Schaltfläche zum Zurücksetzen.
 
 !!! note "Hinweis"
-    Noch nicht abgedeckt: Facility, Daylighting:Control, Glare:Sensor, IlluminanceMap, ShadingControl, FrameAndDivider.
+    Noch nicht abgedeckt: Facility, ShadingControl, FrameAndDivider.

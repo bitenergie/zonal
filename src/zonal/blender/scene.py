@@ -12,7 +12,7 @@ import numpy as np
 
 from ..core.geometry import faces_from_triangles
 from ..core.gltf_reader import Face, GltfScene
-from . import surface_data
+from . import daylighting, surface_data
 
 _SKIP_PREFIXES = ("_", "cycles")
 
@@ -121,6 +121,9 @@ def collect_scene(context, overrides: dict[str, dict], *, scale: float = 1.0, st
                 faces.extend(object_faces(ob, depsgraph, scale=scale, overrides=overrides))
     extras = custom_props(scene)
     extras.pop("zonalModel", None)  # only the live Inspector store counts, never a stale scene property
+    extras.pop("daylighting", None)  # likewise: read from the Empties
+    if items := daylighting.collect(scene, overrides, scale=scale):
+        extras["daylighting"] = items
     if store_json:
         extras["zonalModel"] = store_json
     return GltfScene(faces, extras, "Blender")

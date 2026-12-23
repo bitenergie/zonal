@@ -1,13 +1,17 @@
 """Field definitions of the OpenStudio Inspector (pure Python: no bpy, no openstudio).
 
-Two kinds of inspector types:
+Three kinds of inspector types:
 * ``backing == "object"``: the "object" is a Blender mesh object; its fields are the object custom properties the
   exporter already reads (shown through the `zonal_<key>` proxies of blender_props).
 * ``backing == "store"``: the object lives in ``Scene.zonal`` (one typed collection per type; spaces on ``Collection.zonal``); the items are
   serialised to the scene custom property ``zonalModel`` (JSON) on export and applied by `osm_builder`.
 
-Field kinds: string, float, int, bool, enum, ref (name of another object, see ``ref``), autocalc (float that may be
-"hard sized"; stored as ``<key>`` + ``<key>_hard``).
+* ``backing == "empty"``: the object is a Blender Empty (daylighting control, illuminance map, glare sensor); its fields
+  live on the object (`Object.zonal_daylight_*`) and travel as the scene extra ``daylighting`` (see `daylighting`).
+
+Field kinds: string, float, int, bool, enum, ref (name of another object, see ``ref``), object (pointer to a Blender
+object of the type ``ref``, exported by name), autocalc (float that may be "hard sized"; stored as ``<key>`` +
+``<key>_hard``).
 """
 
 from __future__ import annotations
@@ -19,6 +23,7 @@ STRING, FLOAT, INT, BOOL, ENUM, REF, AUTOCALC = "string", "float", "int", "bool"
 RULES = "rules"  # JSON rule list of a ScheduleRuleset (see schedule_rules; "" = plain constant schedule)
 DAYS = "days"  # JSON day schedules of a ScheduleRuleset (schedule_rules.dumps_days)
 COLOR = "color"  # "#RRGGBB" string ("" = not set); the Blender side edits it with a colour picker
+OBJECT = "object"  # pointer to the Blender object of an "empty" backed type named by ``ref``
 FILE = "file"  # string holding a file path (made absolute by the Blender side on export)
 
 # ref targets are library categories (see tools_core.LIBRARY_CATEGORIES / INSPECTOR_CATEGORIES)
@@ -62,6 +67,7 @@ class FieldDef:
             REF: "",
             ENUM: "",
             FILE: "",
+            OBJECT: "",
             COLOR: "",
             RULES: "",
             DAYS: "",
@@ -80,7 +86,8 @@ class TypeDef:
         name: OpenStudio class name without the `OS:` prefix.
         label: Text shown in the Inspector.
         group: Inspector section (Geometry, HVAC or Resources).
-        backing: "object" (custom properties on a Blender object) or "store" (`Scene.zonal` / `Collection.zonal`).
+        backing: "object" (custom properties on a Blender object), "empty" (a Blender Empty) or "store"
+            (`Scene.zonal` / `Collection.zonal`).
         category: Library category the names of this type belong to ("" = none).
         fields: The editable fields.
         surface_class: Search class of an object-backed type (see `search_core`).
@@ -89,7 +96,7 @@ class TypeDef:
     name: str  # OpenStudio class without the OS: prefix
     label: str
     group: str  # Geometry / HVAC / Resources
-    backing: str  # "object" | "store"
+    backing: str  # "object" | "empty" | "store"
     category: str = ""  # library category this type's names belong to ("" = none)
     fields: tuple = field(default_factory=tuple)
     surface_class: str = ""  # object-backed: search_core class
@@ -103,6 +110,14 @@ def _f(key, label, kind=STRING, **kw):
 def _ref(key, label, ref, setter):
     """Shorthand for a `FieldDef` referring to an object of library category `ref`."""
     return FieldDef(key, label, REF, ref=ref, setter=setter)
+
+
+def _zone_link(key, label, ref):
+    """Shorthand for a `FieldDef` linking a thermal zone to a daylighting object."""
+    return FieldDef(key, label, OBJECT, ref=ref)
+
+
+LIGHTING_CONTROL_TYPES = ("None", "Continuous", "Stepped", "Continuous/Off")
 
 
 def hex_to_rgb(text: str):
@@ -211,6 +226,103 @@ TYPES: dict[str, TypeDef] = {
                 _f("floorArea", "Floor Area", AUTOCALC, unit="m²", setter="setFloorArea"),
             ),
         ),
+        # --- daylighting, Blender Empties --------------------------------------------------
+        TypeDef(
+            "DaylightingControl",
+            "Daylighting:Control",
+            "Daylighting",
+            "empty",
+            fields=(
+                _f(
+                    "illuminanceSetpoint",
+                    "Illuminance Setpoint",
+                    FLOAT,
+                    unit="lux",
+                    default=500.0,
+                    setter="setIlluminanceSetpoint",
+                ),
+                _f(
+                    "lightingControlType",
+                    "Lighting Control Type",
+                    ENUM,
+                    choices=LIGHTING_CONTROL_TYPES,
+                    setter="setLightingControlType",
+                ),
+                _f(
+                    "minimumInputPowerFraction",
+                    "Minimum Input Power Fraction",
+                    FLOAT,
+                    default=0.3,
+                    setter="setMinimumInputPowerFractionforContinuousDimmingControl",
+                ),
+                _f(
+                    "minimumLightOutputFraction",
+                    "Minimum Light Output Fraction",
+                    FLOAT,
+                    default=0.2,
+                    setter="setMinimumLightOutputFractionforContinuousDimmingControl",
+                ),
+                _f(
+                    "numberofSteppedControlSteps",
+                    "Number of Stepped Control Steps",
+                    INT,
+                    default=1,
+                    setter="setNumberofSteppedControlSteps",
+                ),
+                _f(
+                    "manualResetProbability",
+                    "Probability Lighting is Reset in Manual Stepped Control",
+                    FLOAT,
+                    default=1.0,
+                    setter="setProbabilityLightingwillbeResetWhenNeededinManualSteppedControl",
+                ),
+                _f(
+                    "numberofDaylightingViews",
+                    "Number of Daylighting Views",
+                    INT,
+                    default=1,
+                    setter="setNumberofDaylightingViews",
+                ),
+                _f(
+                    "maximumGlareIndex",
+                    "Maximum Allowable Discomfort Glare Index",
+                    FLOAT,
+                    setter="setMaximumAllowableDiscomfortGlareIndex",
+                ),
+            ),
+        ),
+        TypeDef(
+            "IlluminanceMap",
+            "IlluminanceMap",
+            "Daylighting",
+            "empty",
+            fields=(
+                _f("numberofXGridPoints", "Number of X Grid Points", INT, default=10, setter="setNumberofXGridPoints"),
+                _f("numberofYGridPoints", "Number of Y Grid Points", INT, default=10, setter="setNumberofYGridPoints"),
+            ),
+        ),
+        TypeDef(
+            "GlareSensor",
+            "Glare:Sensor",
+            "Daylighting",
+            "empty",
+            fields=(
+                _f(
+                    "numberofGlareViewVectors",
+                    "Number of Glare View Vectors",
+                    INT,
+                    default=1,
+                    setter="setNumberofGlareViewVectors",
+                ),
+                _f(
+                    "maximumGlareProbability",
+                    "Maximum Allowable Daylight Glare Probability",
+                    FLOAT,
+                    default=0.6,
+                    setter="setMaximumAllowableDaylightGlareProbability",
+                ),
+            ),
+        ),
         # --- simulation --------------------------------------------------------------------
         TypeDef(
             "WeatherFile",
@@ -244,6 +356,12 @@ TYPES: dict[str, TypeDef] = {
                 _f("airLoops", "Air Loops (comma separated)"),
                 # ideal air loads + setpoint schedules: no generic setter, applied by osm_builder.apply_zone_hvac
                 _f("idealAirLoads", "Ideal Air Loads", BOOL),
+                # daylighting links and fractions: applied by osm_builder.apply_daylighting
+                _zone_link("primaryDaylightingControl", "Primary Daylighting Control", "DaylightingControl"),
+                _f("primaryDaylightingFraction", "Fraction Controlled by Primary", FLOAT, default=1.0),
+                _zone_link("secondaryDaylightingControl", "Secondary Daylighting Control", "DaylightingControl"),
+                _f("secondaryDaylightingFraction", "Fraction Controlled by Secondary", FLOAT),
+                _zone_link("illuminanceMap", "Illuminance Map", "IlluminanceMap"),
                 *ZONE_SETPOINT_FIELDS,
                 _f("zoneCeilingHeight", "Ceiling Height", AUTOCALC, unit="m", setter="setCeilingHeight"),
                 _f("zoneVolume", "Volume", AUTOCALC, unit="m³", setter="setVolume"),
@@ -602,7 +720,7 @@ TYPES: dict[str, TypeDef] = {
     )
 }
 
-GROUPS = ("Geometry", "Simulation", "HVAC", "Resources", "Constructions", "Schedules")
+GROUPS = ("Geometry", "Daylighting", "Simulation", "HVAC", "Resources", "Constructions", "Schedules")
 # Singletons have exactly one object (fixed name); spaces are Blender collections
 SINGLETONS = {"Building": "Building", "WeatherFile": "Weather File"}
 NOT_CREATABLE = (*SINGLETONS, "Space")

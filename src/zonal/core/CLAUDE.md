@@ -12,6 +12,9 @@ Schema keys (`surfaceType`, `spaceName`, `thermalZoneName`, `outsideBoundaryCond
 - After the store: `finalize_zones` (pref `new_zone_for_space`, zone colours), `sync_site` (WeatherFile -> Site).
 - `load_surfaces` (>= `BuildOptions.bulk_surfaces` = 1500): OpenStudio constructors / `setName` are quadratic (also `addObjects`, merges; `Model.swap` breaks relations), so spaces and surfaces are appended as IDF text, reloaded with `VersionTranslator`, and `model.this = loaded.this` (earlier fetched objects are stale). Other fields are then set by API. `sanitize` must reject < `MIN_AREA`. Test `tests/test_osm_bulk.py`; set the default to 0 to run the whole suite through it.
 
+## Daylighting (`daylighting.py`)
+Scene extra `daylighting` (world 4x4 matrices) and ThermalZone store fields carry the links; `apply_daylighting` runs after `finalize_zones`. OpenStudio angles are `Rz(phi) Ry(theta) Rx(psi)`, view = local +Y. Don't use `aimAt` (GlareSensor writes radians into degree fields).
+
 ## Templates
 `BuildOptions.template_osm` (+ `template_types`) clones the model minus spaces/zones/stories, keeping space types, construction sets, constructions, materials, schedules. `extra_templates=[(path, [types])]` merges categories (`SpaceType`, `DefaultConstructionSet`, `Construction`, `Schedule`) via `clone`; first file wins on name clashes. `BuildOptions.excluded` = removed library names (`drop_excluded`; `named` returns None for them, callers must handle it). `.idf` templates are translated on each use (cached by mtime). Default: `templates/MinimalTemplate.osm`.
 

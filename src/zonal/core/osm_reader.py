@@ -88,6 +88,40 @@ def shading_control_def(c) -> dict:
     return d
 
 
+def read_daylighting(model) -> tuple[list[dict], dict[str, dict]]:
+    """(daylighting objects, zone name -> daylighting links and fractions), see `daylighting`."""
+    from . import daylighting, inspector_import, inspector_schema
+
+    objects = []
+    for tname in daylighting.TYPES:
+        for obj in getattr(model, f"get{tname}s")():
+            space = _opt(obj.space())
+            if space is None:
+                continue
+            local = daylighting.pose_matrix(*daylighting.local_pose(obj, tname))
+            d = {
+                "type": tname,
+                "name": obj.nameString(),
+                "space": space.nameString(),
+                "matrix": (daylighting.transformation_matrix(space.transformation()) @ local).tolist(),
+                "fields": inspector_import.object_fields(obj, inspector_schema.TYPES[tname]),
+            }
+            if tname == daylighting.MAP:
+                d["size"] = [obj.xLength(), obj.yLength()]
+            objects.append(d)
+    zones: dict[str, dict] = {}
+    for tz in model.getThermalZones():
+        links = {}
+        for key in daylighting.ZONE_LINKS:
+            if name := _name(getattr(tz, key)()):
+                links[key] = name
+        if links:
+            links["primaryDaylightingFraction"] = tz.fractionofZoneControlledbyPrimaryDaylightingControl()
+            links["secondaryDaylightingFraction"] = tz.fractionofZoneControlledbySecondaryDaylightingControl()
+            zones[tz.nameString()] = links
+    return objects, zones
+
+
 def read_osm(path) -> dict:
     """Load an .osm file (upgrading older versions) and return the `read_model` dictionary.
 
@@ -165,10 +199,12 @@ def read_model(model) -> dict:
     """Convert a model into plain data for the Blender mesh builder.
     Returns:
         A dict with `objects` (one entry per surface, sub surface, shading surface and partition: name, kind, space,
-            world polygon, custom properties), `northAxis`, `shadingControls` and `warnings`.
+            world polygon, custom properties), `northAxis`, `shadingControls`, `daylighting`, `zoneDaylighting` and
+            `warnings`.
     """
     out: dict = {"northAxis": model.getBuilding().northAxis(), "warnings": [], "objects": [], "shadingControls": {}}
     objects = out["objects"]
+    out["daylighting"], out["zoneDaylighting"] = read_daylighting(model)
 
     for sp in model.getSpaces():
         tr = sp.transformation()

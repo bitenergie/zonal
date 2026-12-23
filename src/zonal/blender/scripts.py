@@ -218,10 +218,16 @@ def _scene_model(context):
     space_of = {n: _space_of(bpy.data.objects[n]) for n in overrides}
     scale = scene.unit_settings.scale_length
     opts = build_options(context, overrides, scale=scale)
-    model, report = build_model(scene_faces(context, overrides, scale), opts)
+    faces = scene_faces(context, overrides, scale)
+    model, report = build_model(faces, opts)
     handles = {h for h, ob in report.sources.items() if ob in selected}
     sel_spaces = sc.fully_selected_spaces(space_of, selected)
-    return Source(model=model, replace_objs=list(overrides), handles=handles, spaces=sel_spaces, space_of=space_of)
+    # the daylighting objects in the model come back with the re-import: replace them too
+    spaces = set(space_of.values())
+    daylight = [d["name"] for d in faces.scene_extras.get("daylighting") or [] if d["space"] in spaces]
+    return Source(
+        model=model, replace_objs=[*overrides, *daylight], handles=handles, spaces=sel_spaces, space_of=space_of
+    )
 
 
 def _load_model(path: str):
