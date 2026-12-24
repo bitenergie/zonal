@@ -8,8 +8,6 @@ hide:
 Ein Zwei-Raum-Modell in etwa 20 Minuten aufbauen, prüfen und exportieren. Diese Seite richtet sich an **Einsteiger mit wenig oder keiner Blender-Erfahrung**:
 Wenn Blender neu für Sie ist (oder Sie von SketchUp kommen), lesen Sie zuerst [Blender in fünf Minuten](#blender-in-five-minutes) und folgen Sie dann den zehn Schritten.
 
-<video class="zonal-video" autoplay loop muted playsinline controls preload="metadata" src="img/walkthrough.mp4"></video>
-
 !!! note "Namen in der Oberfläche"
     Die Bezeichnungen von Panels, Schaltflächen und Optionen entsprechen der **deutschen** Oberfläche (*Edit > Preferences > Interface > Language > Deutsch*).
     Bei englischer Oberfläche lauten sie wie im [englischen Handbuch](../../get-started/); wichtige Begriffe stehen beim ersten Auftreten zusätzlich in Klammern.
@@ -81,71 +79,71 @@ Weitere Tastenkürzel stehen im [Spickzettel](cheat-sheet.md).
 
 ## Schritt für Schritt
 
+Zu jedem Schritt gibt es ein kurzes Video (mit **englischer** Oberfläche). Unten links zeigt jedes Video die gedrückten Tasten und Maustasten;
+ein farbiger Kreis um den Mauszeiger markiert einen Klick: gelb für die linke Taste, blau für die rechte, grün für die mittlere.
+
 ### 1. Eine leere Szene starten und den Zonal-Tab öffnen
+
+<video class="zonal-video" muted loop playsinline controls preload="metadata" src="img/start/video/01.mp4"></video>
 
 1. Blender starten und auf dem Startbildschirm **General** wählen (oder *File > New > General*).
 2. Im Outliner mit der rechten Maustaste auf die Sammlung **Collection** klicken und **Delete Hierarchy** wählen. Das entfernt den Standardwürfel, das Licht und die Kamera.
-3. Den Mauszeiger über den Viewport bewegen und ++n++ drücken. Am rechten Rand der Seitenleiste auf den Tab **Zonal** klicken.
-
-![Die Zonal-Panels, noch eingeklappt](img/start/01-panels.webp){ width="350" }
+3. Den Mauszeiger über den Viewport bewegen, ++n++ drücken und am rechten Rand der Seitenleiste auf den Tab **Zonal** klicken.
 
 ### 2. Die Vorlage laden
 
-Öffnen Sie **Vorlage & Bibliothek** (Template & Library) und klicken Sie neben *Vorlage* auf **Standard** (Default). Das füllt die Namensbibliothek mit Raumtypen, Konstruktionssätzen und
-Konstruktionen, aus denen Sie später wählen. Stellen Sie **Art** (Kind) auf *Construction Sets*, um sie zu sehen.
+<video class="zonal-video" muted loop playsinline controls preload="metadata" src="img/start/video/02.mp4"></video>
 
-![Vorlage & Bibliothek nach dem Laden der Standardvorlage](img/start/02-template-panel.webp){ width="350" }
+1. **Vorlage & Bibliothek** (Template & Library) öffnen und neben *Vorlage* auf **Standard** (Default) klicken. Das füllt die Namensbibliothek
+   mit Raumtypen, Konstruktionssätzen und Konstruktionen, aus denen Sie später wählen.
+2. Zum Ansehen **Bibliothek** (Library) öffnen und **Art** (Kind) auf *Construction Sets* stellen.
 
 ### 3. Einen Raum erstellen
 
-Ein Raum ist eine **Sammlung**. Klicken Sie im Outliner mit der rechten Maustaste auf eine leere Stelle und wählen Sie **New Collection**, doppelklicken Sie darauf, benennen Sie sie `Office` um und
-klicken Sie sie einmal an, sodass sie hervorgehoben ist (die *aktive* Sammlung). Alles, was Sie jetzt hinzufügen, landet in `Office` und erhält `spaceName = Office`.
+<video class="zonal-video" muted loop playsinline controls preload="metadata" src="img/start/video/03.mp4"></video>
 
-![Der Outliner mit der neuen Sammlung Office](img/start/03-outliner.webp)
+Ein Raum ist eine **Sammlung**.
+
+1. Im Outliner mit der rechten Maustaste auf eine leere Stelle klicken und **New Collection** wählen.
+2. Die neue Sammlung doppelklicken, `Office` eintippen und ++enter++ drücken.
+3. Einmal anklicken, sodass sie hervorgehoben ist (die *aktive* Sammlung). Alles, was Sie jetzt hinzufügen, landet in `Office`.
 
 ### 4. Den Raum modellieren
 
-1. Den Mauszeiger über den Viewport bewegen, ++shift+a++ drücken und **Mesh > Cube** wählen, um einen Quader hinzuzufügen.
-2. Den Tab **Item** der Seitenleiste öffnen. Geben Sie unter **Dimensions** X, Y, Z `5`, `4`, `3` ein (++tab++ springt ins nächste Feld) und `1.5` bei **Location Z**.
-   Der Würfel ist um seinen Ursprung zentriert, dadurch liegt der Boden bei `Z = 0`.
+<video class="zonal-video" muted loop playsinline controls preload="metadata" src="img/start/video/04.mp4"></video>
 
-<div class="zonal-pair" markdown>
-![Der Quader im Viewport](img/start/04a-box.webp)
-![Der Tab Item mit Position und Abmessungen](img/start/04a-item-panel.webp){ width="350" }
-</div>
+1. Den Mauszeiger über den Viewport bewegen, ++shift+a++ drücken und **Mesh > Cube** wählen.
+2. Den Tab **Item** der Seitenleiste öffnen. Auf **Dimensions** X klicken und `5`, ++tab++, `4`, ++tab++, `3`, ++enter++ eingeben.
+3. **Location Z** auf `1.5` setzen. Der Würfel ist um seinen Ursprung zentriert, dadurch liegt der Boden bei `Z = 0`.
+4. ++home++ drücken, um das Modell ins Bild zu holen, und mit dem Mausrad herauszoomen.
+5. ++ctrl+a++ drücken und **Scale** wählen. Die Eingabe der Abmessungen ändert die *Scale* des Objekts; das Anwenden setzt sie auf 1 zurück
+   und behält die Größe, damit Einrasten und Toleranzen korrekt funktionieren.
 
 ### 5. Flächen trennen
 
-!!! note "Skalierung"
-    Die Eingabe unter **Dimensions** ändert die **Scale** des Objekts. Setzen Sie sie mit ++ctrl+a++ > **Scale** auf 1 zurück: die Größe bleibt, und Einrasten und Toleranzen funktionieren korrekt.
+<video class="zonal-video" muted loop playsinline controls preload="metadata" src="img/start/video/05.mp4"></video>
 
-OpenStudio braucht ein Objekt pro Oberfläche. Wählen Sie den Quader aus, öffnen Sie **Modellierung** (Modeling) und klicken Sie auf **Flächen trennen**. Jede Fläche wird zu einem eigenen
-Objekt (`Office`, `Office 1`, ...), wobei `surfaceType` (Wall, Floor, RoofCeiling) aus ihrer Richtung gesetzt wird.
+OpenStudio braucht ein Objekt pro Oberfläche.
 
-<div class="zonal-pair" markdown>
-![Das Panel Modellierung](img/start/05a-modeling-panel.webp){ width="350" }
-![Wände, Boden und Dach nach Flächen trennen, nach Oberflächentyp eingefärbt](img/start/05b-separated.webp)
-</div>
-
-Die Farben stammen aus dem Panel **Darstellung** (Rendering): Klicken Sie auf **Oberflächentyp** (Surface Type), um sie einzuschalten (siehe Schritt 8). Sie ändern nur, wie das Modell im Viewport aussieht.
+1. Zurück zum Tab **Zonal**, **Modellierung** (Modeling) öffnen und auf **Flächen trennen** (Separate Faces) klicken.
+2. Jede Fläche wird zu einem eigenen Objekt, benannt nach dem Quader (`Cube`, `Cube 1`, ...), wobei der Oberflächentyp (Wall, Floor,
+   RoofCeiling) aus der Richtung gesetzt wird. Zum Prüfen einzelne Flächen anklicken.
 
 ### 6. Ein Fenster hinzufügen
 
-Ein Fenster ist eine **Teiloberfläche** (Sub Surface): Sie zeichnen es als *lose Geometrie* und **projizieren** es auf die dahinterliegende Wand. Lose Geometrie liegt in der
-Sammlung `Zonal - Loose Geometry` und wird nie exportiert.
+<video class="zonal-video" muted loop playsinline controls preload="metadata" src="img/start/video/06.mp4"></video>
 
-1. Wählen Sie das **Werkzeug „Rechteck zeichnen“** und lassen Sie **In lose Geometrie klonen** und **Automatische Randbedingung** angehakt (die Standardwerte).
-2. Klicken Sie zwei Ecken **auf der Wand**. Das Rechteck wird als lose Geometrie gezeichnet und sofort projiziert: Ein Fenster erscheint auf der Wand
+1. Mit ++mmb++ ziehen, um die Ansicht zu einer Wand zu drehen, und heranzoomen.
+2. Die Schaltfläche **Add Cube** in der Werkzeugleiste gedrückt halten, bis ihr Menü erscheint, und **Rechteck zeichnen** wählen.
+   **In lose Geometrie klonen** und **Automatische Randbedingung** bleiben angehakt (die Standardwerte).
+3. Eine Ecke **auf der Wand** anklicken, die Maus bewegen und die gegenüberliegende Ecke anklicken. Ein Fenster erscheint auf der Wand
    (eine **Tür**, wenn das Rechteck die Unterkante der Wand berührt, ein **Dachfenster** auf einem Dach).
-3. Um es von Hand zu tun, entfernen Sie den Haken bei **Automatische Randbedingung**, zeichnen (oder wählen ein beliebiges Mesh und klicken in **Modellierung > Teiloberfläche** auf **In lose Geometrie verschieben**),
-   wählen das lose Rechteck aus und klicken auf **Auswahl projizieren**. **Alle projizieren** projiziert alles aus der Sammlung für lose Geometrie.
-4. Erneutes Projizieren ersetzt das frühere Ergebnis, Sie können das Rechteck also verschieben und erneut projizieren.
 
-![Ein loses Rechteck auf der Südwand](img/start/06a-loose-rectangle.webp)
-
-![Das Fenster nach Auswahl projizieren](img/start/06b-window.webp)
-
-![Das Panel Teiloberfläche](img/start/06a-subsurface-panel.webp){ width="350" }
+Ein Fenster ist eine **Teiloberfläche** (Sub Surface): Das Werkzeug zeichnet es als *lose Geometrie* und **projiziert** es auf die
+dahinterliegende Wand. Lose Geometrie liegt in der Sammlung `Zonal - Loose Geometry` und wird nie exportiert. Um von Hand zu projizieren,
+entfernen Sie den Haken bei **Automatische Randbedingung**, zeichnen (oder wählen ein beliebiges Mesh und klicken in
+**Modellierung > Teiloberfläche** auf **In lose Geometrie verschieben**) und klicken auf **Auswahl projizieren** oder **Alle projizieren**.
+Erneutes Projizieren ersetzt das frühere Ergebnis, Sie können das Rechteck also verschieben und erneut projizieren.
 
 !!! note "Warum das Fenster leicht vor der Wand sitzt"
     Ein Fenster liegt in derselben Ebene wie seine Wand. Zwei Flächen in einer Ebene lassen den Viewport zwischen ihnen flimmern
@@ -161,77 +159,60 @@ Sammlung `Zonal - Loose Geometry` und wird nie exportiert.
 
 ### 7. Eigenschaften zuweisen
 
-Klicken Sie eine Wand an. Das Panel **Eigenschaften** zeigt und bearbeitet das aktive Objekt.
+<video class="zonal-video" muted loop playsinline controls preload="metadata" src="img/start/video/07.mp4"></video>
 
-1. Unter **Raum** ist der Name `Office` die Sammlung. Die Werte darunter (**Thermische Zone**, **Raumtyp**, **Gebäudestockwerk**, ...) gehören zum
-   *gesamten Raum*, Sie setzen sie also nur einmal.
-2. Klicken Sie neben **Thermische Zone** auf die Schaltfläche **+**, tippen Sie `Office Zone` und bestätigen Sie. Mit der Auswahlliste im Feld wählen Sie später Namen aus der Bibliothek.
-3. Wählen Sie auf die gleiche Weise einen **Konstruktionssatz**. Leere Werte bedeuten „OpenStudio-Standard verwenden“.
-4. Unter **Randbedingung** ist die Wand `Outdoors`. Halten Sie ++alt++ gedrückt, während Sie einen Wert ändern, um ihn auf jede ausgewählte Oberfläche anzuwenden.
+1. Oben in der Werkzeugleiste das Werkzeug **Auswählen** wählen und eine Wand anklicken.
+2. **Modellierung** schließen und **Eigenschaften** öffnen. Das Panel zeigt und bearbeitet das aktive Objekt. Die Werte unter **Raum** gehören
+   zum *gesamten Raum* `Office`, Sie setzen sie also nur einmal.
+3. Neben **Thermische Zone** auf die Schaltfläche zum Hinzufügen klicken, `Office Zone` eintippen und ++enter++ drücken.
+4. Das Feld **Konstruktionssatz** anklicken und einen aus der Liste wählen. Leere Werte bedeuten „OpenStudio-Standard verwenden“.
 
-<div class="zonal-pair" markdown>
-![Das Panel Eigenschaften für eine Wand](img/start/07-properties-panel.webp){ width="350" }
-![Die ausgewählte Wand im Viewport](img/start/07-wall-selected.webp)
-</div>
+Die Werte unter **Randbedingung** können auf *Default* bleiben. Halten Sie ++alt++ gedrückt, während Sie einen Wert ändern, um ihn auf jede
+ausgewählte Oberfläche anzuwenden.
 
 ### 8. Das Modell mit Farben prüfen
 
-Öffnen Sie **Darstellung** und klicken Sie auf einen Modus: **Oberflächentyp**, **Randbedingung**, **Thermische Zone**, **Raumtyp**, **Gebäudestockwerk**,
-**Konstruktion**, **Normale**. **Aus** kehrt zu Blenders eigenen Farben zurück. Das Unterpanel **Farben** ist die Legende.
-Diese Modi ändern nie die exportierten Daten, sie helfen Ihnen, eine als Dach eingestufte Wand oder eine nicht gesetzte Randbedingung zu erkennen.
+<video class="zonal-video" muted loop playsinline controls preload="metadata" src="img/start/video/08.mp4"></video>
 
-![Das Panel Darstellung](img/start/08-rendering-panel.webp){ width="350" }
+1. Mit ++alt+a++ alles abwählen, dann **Darstellung** (Rendering) öffnen.
+2. Nacheinander **Oberflächentyp**, **Randbedingung** und **Thermische Zone** anklicken. Das Unterpanel **Farben** ist die Legende.
 
-<div class="zonal-triptych" markdown>
-<figure markdown>
-![Oberflächentyp](img/start/08-mode-surface-type.webp)
-<figcaption>Oberflächentyp</figcaption>
-</figure>
-<figure markdown>
-![Randbedingung](img/start/08-mode-boundary.webp)
-<figcaption>Randbedingung</figcaption>
-</figure>
-<figure markdown>
-![Thermische Zone](img/start/08-mode-zone.webp)
-<figcaption>Thermische Zone</figcaption>
-</figure>
-</div>
-
+Außerdem gibt es **Raumtyp**, **Gebäudestockwerk**, **Konstruktion** und **Normale**; **Aus** kehrt zu Blenders eigenen Farben zurück. Diese
+Modi ändern nie die exportierten Daten, sie helfen Ihnen, eine als Dach eingestufte Wand oder eine nicht gesetzte Randbedingung zu erkennen.
 Mit der **Oberflächensuche** wählen Sie zum Beispiel alle `Floor`-Oberflächen oder alle nach Norden zeigenden Wände aus.
 
 ### 9. Einen zweiten Raum hinzufügen und die Wände zuordnen
 
+<video class="zonal-video" muted loop playsinline controls preload="metadata" src="img/start/video/09.mp4"></video>
+
 Aneinandergrenzende Räume teilen sich Wände. EnergyPlus muss wissen, dass zwei Oberflächen dieselbe Wand aus beiden Räumen sind.
 
-1. Erstellen Sie eine neue Sammlung `Corridor` (Schritt 3) und klicken Sie sie an.
-2. Fügen Sie einen Quader hinzu (Schritt 4) mit **Dimensions** `5`, `2`, `3` und **Location** X `0`, Y `3`, Z `1.5`, sodass er die Wand des Büros bei `Y = 2` berührt. Klicken Sie auf **Flächen trennen**.
-3. Setzen Sie in **Modellierung > Oberfläche** den **Bereich** (Scope) auf *Gesamtes Modell* und klicken Sie auf **Zuordnen**.
+1. Wie in Schritt 3 eine Sammlung `Corridor` erstellen und anklicken.
+2. Wie in Schritt 4 einen Würfel hinzufügen, mit **Dimensions** `5`, `2`, `3` und **Location** Y `3`, Z `1.5`, sodass er die Wand des Büros
+   berührt. Die Skalierung anwenden und auf **Flächen trennen** klicken.
+3. In **Modellierung > Oberfläche** den **Bereich** (Scope) auf *Gesamtes Modell* setzen und auf **Zuordnen** klicken.
+4. **Darstellung** öffnen und **Randbedingung** anklicken. Um die gemeinsame Wand zu sehen, mit ++h++ den ausgewählten Flur ausblenden, die
+   Ansicht mit ++mmb++ drehen und ihn mit ++alt+h++ wieder einblenden.
 
-![Die beiden Räume vor der Zuordnung](img/start/09a-two-spaces.webp)
-
-![Nach Zuordnen, der Flur zur Seite geschoben: die gemeinsame Wand hat die Randbedingung Surface](img/start/09b-matched.webp)
-
-Die gemeinsame Wand hat jetzt in beiden Räumen die Randbedingung `Surface` und verweist auf ihren Partner. Wände, die sich nur teilweise überlappen, werden
-geteilt, sodass der gemeinsame Teil zugeordnet wird. **Zuordnung aufheben** macht es rückgängig. Oberflächen desselben Raums werden nie miteinander zugeordnet.
-
-<div class="zonal-pair" markdown>
-![Das Panel Oberfläche mit Zuordnen](img/start/09-matching-panel.webp){ width="350" }
-![Farben der Randbedingungen: Surface ist grün](img/start/09-legend-panel.webp){ width="350" }
-</div>
+Die gemeinsame Wand hat jetzt in beiden Räumen die Randbedingung `Surface` und verweist auf ihren Partner. Wände, die sich nur teilweise
+überlappen, werden geteilt, sodass der gemeinsame Teil zugeordnet wird. **Zuordnung aufheben** macht es rückgängig. Oberflächen desselben
+Raums werden nie miteinander zugeordnet.
 
 ### 10. Exportieren
 
-Öffnen Sie den Tab **Szene** im Eigenschaften-Editor (das Symbol mit Kegel und Kugel), klappen Sie **Zonal** auf und klicken Sie auf **.osm exportieren**,
-oder verwenden Sie *File > Export > OpenStudio-Modell exportieren (.osm)*. Der Pfeil neben der Schaltfläche bietet gbXML, IDF, SDD und glTF an.
+<video class="zonal-video" muted loop playsinline controls preload="metadata" src="img/start/video/10.mp4"></video>
 
-![Export und Import in den Szeneneigenschaften](img/start/10-export.webp){ width="340" }
+1. Im Eigenschaften-Editor den Tab **Szene** öffnen (das Symbol mit Kegel und Kugel), zu **Zonal** hinunterscrollen und auf **.osm exportieren**
+   klicken, oder *File > Export > OpenStudio-Modell exportieren (.osm)* verwenden. Der Pfeil neben der Schaltfläche bietet gbXML, IDF, SDD
+   und glTF an.
+2. Ordner und Dateinamen wählen und bestätigen. Die Statusleiste meldet, wie viele Oberflächen geschrieben wurden.
 
 Öffnen Sie die Datei in der OpenStudio Application (das Unterpanel **Werkzeuge** hat **In OpenStudioApplication öffnen**) oder führen Sie sie mit der OpenStudio-CLI aus.
 Wenn etwas nicht stimmt, listet **Werkzeuge > Fehler und Warnungen anzeigen** auf, was der Export repariert oder übersprungen hat.
 
 !!! tip "Wenn etwas nicht funktioniert"
     - **Kein Zonal-Tab**: den Mauszeiger über den Viewport bewegen und ++n++ drücken; prüfen, ob die Erweiterung unter *Preferences > Add-ons* aktiviert ist.
-    - **Eine Wand bleibt `Outdoors`, obwohl sie einen Raum berührt**: beide Räume müssen in verschiedenen Sammlungen liegen und dieselbe Ebene teilen. Führen Sie **Zuordnen** nach dem Verschieben eines Raums erneut aus.
+    - **Eine gemeinsame Wand wird nicht zu `Surface`**: beide Räume müssen in verschiedenen Sammlungen liegen und dieselbe Ebene teilen. Führen Sie **Zuordnen** nach dem Verschieben eines Raums erneut aus.
     - **Ein Fenster fehlt**: das lose Rechteck lag nicht auf der Wand (siehe die Warnung in Schritt 6).
     - **Ein Tastendruck bewirkt nichts**: der Mauszeiger steht über einem anderen Bereich (Outliner, Eigenschaften-Editor).
 

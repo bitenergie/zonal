@@ -8,8 +8,6 @@ hide:
 Build, check and export a two-room model in about 20 minutes. This page is written for **beginners with little or no Blender experience**:
 if Blender is new to you (or you come from SketchUp), read [Blender in five minutes](#blender-in-five-minutes) first, then follow the ten steps.
 
-<video class="zonal-video" autoplay loop muted playsinline controls preload="metadata" src="img/walkthrough.mp4"></video>
-
 ## Before you begin
 
 - **Blender 5.0 or newer** (free, [blender.org](https://www.blender.org/download/)). The extension bundles the OpenStudio bindings.
@@ -77,71 +75,70 @@ More shortcuts are in the [cheat sheet](cheat-sheet.md).
 
 ## Step by step
 
+Each step has a short video. In the videos, the box in the lower left shows the keys and mouse buttons being pressed, and a coloured
+circle around the pointer marks a click: yellow for the left button, blue for the right, green for the middle one.
+
 ### 1. Start a clean scene and open the Zonal tab
+
+<video class="zonal-video" muted loop playsinline controls preload="metadata" src="img/start/video/01.mp4"></video>
 
 1. Start Blender and pick **General** on the splash screen (or *File > New > General*).
 2. In the Outliner, right-click the collection **Collection** and choose **Delete Hierarchy**. This removes the default cube, light and camera.
-3. Move the pointer over the viewport and press ++n++. Click the **Zonal** tab on the right edge of the sidebar.
-
-![The Zonal panels, still collapsed](img/start/01-panels.webp){ width="350" }
+3. Move the pointer over the viewport, press ++n++ and click the **Zonal** tab on the right edge of the sidebar.
 
 ### 2. Load the template
 
-Open **Template & Library** and click **Default** next to *Template*. This fills the name library with space types, construction sets and
-constructions that you pick from later. Set **Kind** to *Construction Sets* to see them.
+<video class="zonal-video" muted loop playsinline controls preload="metadata" src="img/start/video/02.mp4"></video>
 
-![Template & Library after loading the default template](img/start/02-template-panel.webp){ width="350" }
+1. Open **Template & Library** and click **Default** next to *Template*. This fills the name library with space types, construction sets and
+   constructions that you pick from later.
+2. To look at them, open **Library** and set **Kind** to *Construction Sets*.
 
 ### 3. Create a space
 
-A space is a **collection**. In the Outliner right-click an empty spot and choose **New Collection**, double-click it, rename it to `Office`, and
-click it once so it is highlighted (the *active* collection). Everything you add now goes into `Office` and gets `spaceName = Office`.
+<video class="zonal-video" muted loop playsinline controls preload="metadata" src="img/start/video/03.mp4"></video>
 
-![The Outliner with the new collection Office](img/start/03-outliner.webp)
+A space is a **collection**.
+
+1. In the Outliner, right-click an empty spot and choose **New Collection**.
+2. Double-click the new collection, type `Office` and press ++enter++.
+3. Click it once so it is highlighted (the *active* collection). Everything you add now goes into `Office`.
 
 ### 4. Model the room
 
-1. Hover the viewport, press ++shift+a++ and choose **Mesh > Cube** to add a box.
-2. Open the **Item** tab of the sidebar. Type `5`, `4`, `3` in **Dimensions** X, Y, Z (++tab++ jumps to the next field) and `1.5` in **Location Z**.
-   The cube is centred on its origin, so this puts the floor at `Z = 0`.
+<video class="zonal-video" muted loop playsinline controls preload="metadata" src="img/start/video/04.mp4"></video>
 
-<div class="zonal-pair" markdown>
-![The box in the viewport](img/start/04a-box.webp)
-![The Item tab with location and dimensions](img/start/04a-item-panel.webp){ width="350" }
-</div>
+1. Hover the viewport, press ++shift+a++ and choose **Mesh > Cube**.
+2. Open the **Item** tab of the sidebar. Click **Dimensions** X and type `5`, ++tab++, `4`, ++tab++, `3`, ++enter++.
+3. Set **Location Z** to `1.5`. The cube is centred on its origin, so this puts the floor at `Z = 0`.
+4. Press ++home++ to bring the model into view, and turn the mouse wheel to zoom out.
+5. Press ++ctrl+a++ and choose **Scale**. Typing dimensions changes the object's *Scale*; applying it resets the scale to 1 and keeps the size,
+   so snapping and tolerances work correctly.
 
 ### 5. Separate Faces
 
-!!! note "Scale"
-    Typing **Dimensions** changes the object's **Scale**. Reset it to 1 with ++ctrl+a++ > **Scale**: the size stays, and snapping and tolerances work correctly.
+<video class="zonal-video" muted loop playsinline controls preload="metadata" src="img/start/video/05.mp4"></video>
 
-OpenStudio needs one object per surface. Select the box, open **Modeling** and click **Separate Faces**. Every face becomes its own
-object (`Office`, `Office 1`, ...) with `surfaceType` (Wall, Floor, RoofCeiling) set from its direction.
+OpenStudio needs one object per surface.
 
-<div class="zonal-pair" markdown>
-![The Modeling panel](img/start/05a-modeling-panel.webp){ width="350" }
-![Walls, floor and roof after Separate Faces, coloured by surface type](img/start/05b-separated.webp)
-</div>
-
-The colours come from the **Rendering** panel: click **Surface Type** to switch them on (see step 8). They only change how the model looks in the viewport.
+1. Go back to the **Zonal** tab, open **Modeling** and click **Separate Faces**.
+2. Every face becomes its own object, named after the box (`Cube`, `Cube 1`, ...), with its surface type (Wall, Floor, RoofCeiling) set from
+   its direction. Click single faces to check.
 
 ### 6. Add a window
 
-A window is a **sub surface**: you draw it as *loose geometry* and **project** it onto the wall behind. Loose geometry sits in the
-collection `Zonal - Loose Geometry` and is never exported.
+<video class="zonal-video" muted loop playsinline controls preload="metadata" src="img/start/video/06.mp4"></video>
 
-1. Pick the **Draw Rectangle Tool** and keep **Clone to Loose Geometry** and **Auto Boundary** ticked (the defaults).
-2. Click two corners **on the wall**. The rectangle is drawn as loose geometry and projected at once: a window appears on the wall
+1. Drag with ++mmb++ to turn the view towards a wall, and zoom in.
+2. Hold the **Add Cube** button in the toolbar until its menu opens, and choose **Draw Rectangle**. Keep **Clone to Loose Geometry** and
+   **Auto Boundary** ticked (the defaults).
+3. Click one corner **on the wall**, move, and click the opposite corner. A window appears on the wall
    (a **Door** when the rectangle touches the bottom edge of the wall, a **Skylight** on a roof).
-3. To do it by hand instead, untick **Auto Boundary**, draw (or select any mesh and click **Move to Loose Geometry** in **Modeling > Subsurface**),
-   select the loose rectangle and click **Project Selected**. **Project All** projects everything in the loose collection.
-4. Projecting again replaces the earlier result, so you can move the rectangle and project again.
 
-![A loose rectangle on the south wall](img/start/06a-loose-rectangle.webp)
-
-![The window after Project Selected](img/start/06b-window.webp)
-
-![The Subsurface panel](img/start/06a-subsurface-panel.webp){ width="350" }
+A window is a **sub surface**: the tool draws it as *loose geometry* and **projects** it onto the wall behind. Loose geometry sits in the
+collection `Zonal - Loose Geometry` and is never exported. To project by hand, untick **Auto Boundary**, draw (or select any mesh and click
+**Move to Loose Geometry** in **Modeling > Subsurface**) and click **Project Selected**, or **Project All**. Projecting again replaces the
+earlier result, so you can move the rectangle and project again.
 
 !!! note "Why the window sits slightly in front of the wall"
     A window lies in the same plane as its wall. Two faces in one plane make the viewport flicker between them (**z-fighting**), so Zonal
@@ -152,81 +149,61 @@ collection `Zonal - Loose Geometry` and is never exported.
 !!! warning "The rectangle must lie on the wall"
     The loose face is projected onto surfaces in the same plane, within the operator's **Tolerance** (1 mm by default).
     A rectangle floating 5 cm in front of the wall is ignored (the message says "loose faces ignored") unless you raise **Tolerance** in the
-    panel that opens at the bottom-left of the viewport after clicking **Project Selected**. The Draw Rectangle Tool snaps to the wall for you.
+    panel that opens at the bottom-left of the viewport after clicking **Project Selected**. The Draw Rectangle tool snaps to the wall for you.
 
 ### 7. Assign properties
 
-Click a wall. The **Properties** panel shows and edits the active object.
+<video class="zonal-video" muted loop playsinline controls preload="metadata" src="img/start/video/07.mp4"></video>
 
-1. Under **Space** the name `Office` is the collection. The values below it (**Thermal Zone**, **Space Type**, **Building Story**, ...) belong to
-   the *whole space*, so you set them once.
-2. Click the **+** button next to **Thermal Zone**, type `Office Zone` and confirm. Use the drop-down in the field to pick names from the library later.
-3. Pick a **Construction Set** the same way. Empty values mean "use the OpenStudio default".
-4. Under **Boundary** the wall is `Outdoors`. Hold ++alt++ while changing a value to apply it to every selected surface.
+1. Pick the **Select** tool at the top of the toolbar and click a wall.
+2. Close **Modeling** and open **Properties**. It shows and edits the active object. The values under **Space** belong to the *whole space*
+   `Office`, so you set them once.
+3. Click the **add** button next to **Thermal Zone**, type `Office Zone` and press ++enter++.
+4. Click the **Construction Set** field and pick one from the list. Empty values mean "use the OpenStudio default".
 
-<div class="zonal-pair" markdown>
-![The Properties panel for a wall](img/start/07-properties-panel.webp){ width="350" }
-![The selected wall in the viewport](img/start/07-wall-selected.webp)
-</div>
+The values under **Boundary** can stay on *Default*. Hold ++alt++ while changing a value to apply it to every selected surface.
 
 ### 8. Check the model with colours
 
-Open **Rendering** and click a mode: **Surface Type**, **Boundary Condition**, **Thermal Zone**, **Space Type**, **Building Story**,
-**Construction**, **Normal**. **Off** returns to Blender's own colours. The **Colors** sub-panel is the legend.
-These modes never change the exported data, they help you spot a wall typed as a roof or a boundary left unset.
+<video class="zonal-video" muted loop playsinline controls preload="metadata" src="img/start/video/08.mp4"></video>
 
-![The Rendering panel](img/start/08-rendering-panel.webp){ width="350" }
+1. Press ++alt+a++ to deselect everything, then open **Rendering**.
+2. Click **Surface Type**, **Boundary Condition** and **Thermal Zone** in turn. The **Colors** sub-panel is the legend.
 
-<div class="zonal-triptych" markdown>
-<figure markdown>
-![Surface type](img/start/08-mode-surface-type.webp)
-<figcaption>Surface Type</figcaption>
-</figure>
-<figure markdown>
-![Boundary condition](img/start/08-mode-boundary.webp)
-<figcaption>Boundary Condition</figcaption>
-</figure>
-<figure markdown>
-![Thermal zone](img/start/08-mode-zone.webp)
-<figcaption>Thermal Zone</figcaption>
-</figure>
-</div>
-
-Use **Surface Search** to select, for example, all `Floor` surfaces, or all walls that face north.
+There are also **Space Type**, **Building Story**, **Construction** and **Normal**; **Off** returns to Blender's own colours. These modes never
+change the exported data, they help you spot a wall typed as a roof or a boundary left unset. Use **Surface Search** to select, for example,
+all `Floor` surfaces, or all walls that face north.
 
 ### 9. Add a second space and match the walls
 
+<video class="zonal-video" muted loop playsinline controls preload="metadata" src="img/start/video/09.mp4"></video>
+
 Rooms that touch share walls. EnergyPlus must know that two surfaces are the same wall seen from both rooms.
 
-1. Create a new collection `Corridor` (step 3) and click it.
-2. Add a box (step 4) with **Dimensions** `5`, `2`, `3` and **Location** X `0`, Y `3`, Z `1.5`, so it touches the office wall at `Y = 2`. Click **Separate Faces**.
-3. In **Modeling > Surface** set **Scope** to *Entire Model* and click **Match**.
-
-![The two spaces before matching](img/start/09a-two-spaces.webp)
-
-![After Match, with the corridor moved aside: the shared wall has the boundary condition Surface](img/start/09b-matched.webp)
+1. Create a collection `Corridor`, as in step 3, and click it.
+2. Add a cube, as in step 4, with **Dimensions** `5`, `2`, `3` and **Location** Y `3`, Z `1.5`, so it touches the office wall. Apply the scale
+   and click **Separate Faces**.
+3. In **Modeling > Surface**, set **Scope** to *Entire Model* and click **Match**.
+4. Open **Rendering** and click **Boundary Condition**. To see the shared wall, press ++h++ to hide the selected corridor, turn the view with
+   ++mmb++, then press ++alt+h++ to bring it back.
 
 The shared wall now has the boundary condition `Surface` in both spaces and points to its partner. Walls that only partly overlap are
 split so that the shared part is matched. **Unmatch** undoes it. Surfaces of the *same* space are never matched with each other.
 
-<div class="zonal-pair" markdown>
-![The Surface panel with Match](img/start/09-matching-panel.webp){ width="350" }
-![Boundary condition colours: Surface is green](img/start/09-legend-panel.webp){ width="350" }
-</div>
-
 ### 10. Export
 
-Open the **Scene** tab in the Properties editor (the cone and sphere icon), unfold **Zonal** and click **Export .osm**,
-or use *File > Export > OpenStudio Model (.osm)*. The arrow next to the button offers gbXML, IDF, SDD and glTF.
+<video class="zonal-video" muted loop playsinline controls preload="metadata" src="img/start/video/10.mp4"></video>
 
-![Export and Import in the Scene properties](img/start/10-export.webp){ width="340" }
+1. Open the **Scene** tab in the Properties editor (the cone and sphere icon), scroll down to **Zonal** and click **Export .osm**,
+   or use *File > Export > OpenStudio Model (.osm)*. The arrow next to the button offers gbXML, IDF, SDD and glTF.
+2. Choose a folder and a file name and confirm. The status bar reports how many surfaces were written.
 
 Open the file in the OpenStudio Application (the **Tools** sub-panel has **Open in OpenStudioApplication**), or run it with the OpenStudio CLI.
 If anything looks wrong, **Tools > Show Errors and Warnings** lists what the export repaired or skipped.
 
 !!! tip "If something does not work"
     - **No Zonal tab**: hover the viewport and press ++n++; check that the extension is enabled in *Preferences > Add-ons*.
-    - **A wall stays `Outdoors` although it touches a room**: both rooms must be in different collections and share the same plane. Run **Match** again after moving a space.
+    - **A shared wall does not become `Surface`**: both rooms must be in different collections and share the same plane. Run **Match** again after moving a space.
     - **A window is missing**: the loose rectangle was not on the wall (see the warning in step 6).
     - **Pressing a key does nothing**: the pointer is over another area (Outliner, Properties editor).
 
