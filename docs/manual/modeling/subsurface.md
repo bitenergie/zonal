@@ -25,6 +25,16 @@ Project Selected, Project All
 :   Project loose faces onto the coplanar surfaces of the model and create sub surfaces (windows, doors, ...) in every
     space they touch.
 
+<figure markdown="span">
+  ![Three rectangles in the loose geometry, lying on the wall.](../../img/modeling/project-1.webp)
+  <figcaption>Three rectangles in the loose geometry, lying on the wall.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![After Project All with Create set to Auto: two windows, and a door where the rectangle touches the floor.](../../img/modeling/project-2.webp)
+  <figcaption>After Project All with Create set to Auto: two windows, and a door where the rectangle touches the floor.</figcaption>
+</figure>
+
 ## Adjust Last Operation
 
 Create

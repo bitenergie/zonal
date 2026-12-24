@@ -25,6 +25,16 @@ Auswahl projizieren, Alle projizieren
 :   Lose Flächen auf die koplanaren Oberflächen des Modells projizieren und in jedem berührten Raum Teiloberflächen
     (Fenster, Türen, ...) erstellen.
 
+<figure markdown="span">
+  ![Drei Rechtecke in der losen Geometrie, die auf der Wand liegen.](../../img/modeling/project-1.webp)
+  <figcaption>Drei Rechtecke in der losen Geometrie, die auf der Wand liegen.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Nach Alle projizieren mit Erstellen auf Auto: zwei Fenster und eine Tür, wo das Rechteck den Boden berührt.](../../img/modeling/project-2.webp)
+  <figcaption>Nach Alle projizieren mit Erstellen auf Auto: zwei Fenster und eine Tür, wo das Rechteck den Boden berührt.</figcaption>
+</figure>
+
 ## Letzte Operation anpassen
 
 Erstellen

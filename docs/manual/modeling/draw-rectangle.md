@@ -12,8 +12,13 @@
     :   Toolbar ‣ Draw Rectangle
 
 <figure markdown="span">
-  ![Drawing a rectangle on a wall](../../img/view-draw-rectangle-tool.png)
-  <figcaption>The Draw Rectangle tool.</figcaption>
+  ![First corner clicked: the rectangle follows the mouse on the wall.](../../img/modeling/draw-rectangle-1.webp)
+  <figcaption>First corner clicked: the rectangle follows the mouse on the wall.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Second click: with Auto Boundary ticked the rectangle becomes a window.](../../img/modeling/draw-rectangle-2.webp)
+  <figcaption>Second click: with Auto Boundary ticked the rectangle becomes a window.</figcaption>
 </figure>
 
 Click a corner, then drag or click the opposite corner. Points snap to vertices, edge midpoints and edges.

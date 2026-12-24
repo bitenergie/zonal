@@ -23,6 +23,16 @@ entfernt in ihrem Raum platziert. ++esc++ oder die rechte Maustaste bricht ab.
 :   Fügt das Objekt 30 Zoll über dem Boden jedes Raums mit einer ausgewählten Oberfläche hinzu. Eine
     Beleuchtungsstärkekarte bedeckt den Boden.
 
+<figure markdown="span">
+  ![Der Boden eines Raums ist ausgewählt (Dach ausgeblendet).](../../img/modeling/daylighting-1.webp)
+  <figcaption>Der Boden eines Raums ist ausgewählt (Dach ausgeblendet).</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Nach den +-Schaltflächen: eine Beleuchtungsstärkekarte, eine Tageslichtsteuerung und ein Blendungssensor (zur Seite verschoben).](../../img/modeling/daylighting-2.webp)
+  <figcaption>Nach den +-Schaltflächen: eine Beleuchtungsstärkekarte, eine Tageslichtsteuerung und ein Blendungssensor (zur Seite verschoben).</figcaption>
+</figure>
+
 ## Die Objekte
 
 Tageslichtsteuerung

@@ -12,8 +12,13 @@
     :   Werkzeugleiste ‣ Rechteck zeichnen
 
 <figure markdown="span">
-  ![Ein Rechteck auf einer Wand zeichnen](../../img/view-draw-rectangle-tool.png)
-  <figcaption>Das Werkzeug „Rechteck zeichnen“.</figcaption>
+  ![Erste Ecke angeklickt: Das Rechteck folgt der Maus auf der Wand.](../../img/modeling/draw-rectangle-1.webp)
+  <figcaption>Erste Ecke angeklickt: Das Rechteck folgt der Maus auf der Wand.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Zweiter Klick: Mit angehakter Automatischer Randbedingung wird aus dem Rechteck ein Fenster.](../../img/modeling/draw-rectangle-2.webp)
+  <figcaption>Zweiter Klick: Mit angehakter Automatischer Randbedingung wird aus dem Rechteck ein Fenster.</figcaption>
 </figure>
 
 Eine Ecke anklicken, dann die gegenüberliegende Ecke ziehen oder anklicken. Punkte rasten an Vertices, Kantenmittelpunkten und Kanten ein.

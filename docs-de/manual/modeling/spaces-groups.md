@@ -30,6 +30,16 @@ Thermische Zone pro Raum
 Planflächen entfernen
 :   Die Plan-Objekte anschließend löschen.
 
+<figure markdown="span">
+  ![Ein Grundriss aus drei horizontalen Flächen, alle ausgewählt.](../../img/modeling/spaces-diagram-1.webp)
+  <figcaption>Ein Grundriss aus drei horizontalen Flächen, alle ausgewählt.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Nach Räume aus Plan erstellen mit zwei Geschossen: sechs Räume (obere Dächer ausgeblendet).](../../img/modeling/spaces-diagram-2.webp)
+  <figcaption>Nach Räume aus Plan erstellen mit zwei Geschossen: sechs Räume (obere Dächer ausgeblendet).</figcaption>
+</figure>
+
 ## Räume aus Mesh erstellen
 
 Ein 3D-Mesh aus mehreren Volumen (geschlossene Hüllen, Räume mit gemeinsamen Wänden, teilweise überlappende Wände) in Räume umwandeln: eine
@@ -63,6 +73,16 @@ Thermische Zone pro Raum
 Quell-Mesh entfernen
 :   Die ausgewählten Mesh-Objekte anschließend löschen.
 
+<figure markdown="span">
+  ![Ein Mesh aus zwei aneinandergrenzenden Volumen.](../../img/modeling/spaces-mesh-1.webp)
+  <figcaption>Ein Mesh aus zwei aneinandergrenzenden Volumen.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Nach Räume aus Mesh erstellen: zwei Räume mit getrennten Oberflächen und einer zugeordneten Wand (Dächer ausgeblendet).](../../img/modeling/spaces-mesh-2.webp)
+  <figcaption>Nach Räume aus Mesh erstellen: zwei Räume mit getrennten Oberflächen und einer zugeordneten Wand (Dächer ausgeblendet).</figcaption>
+</figure>
+
 ## Attribute für ausgewählte Räume setzen
 
 Werte jedem Raum zuweisen, der eine ausgewählte Oberfläche hat. Leere Felder bleiben unverändert.
@@ -73,6 +93,26 @@ Raumtyp, Thermische Zone, Gebäudestockwerk, Gebäudeeinheit, Konstruktionssatz
 Neue Thermische Zone pro Raum
 :   Die Zone jedes Raums wie den Raum benennen.
 
+<figure markdown="span">
+  ![Zwei von drei Räumen über ihre Böden ausgewählt, nach Raumtyp eingefärbt.](../../img/modeling/attributes-1.webp)
+  <figcaption>Zwei von drei Räumen über ihre Böden ausgewählt, nach Raumtyp eingefärbt.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Nach dem Setzen eines Büro-Raumtyps für die ausgewählten Räume: Nur diese ändern sich.](../../img/modeling/attributes-2.webp)
+  <figcaption>Nach dem Setzen eines Büro-Raumtyps für die ausgewählten Räume: Nur diese ändern sich.</figcaption>
+</figure>
+
 ## Zone pro Raum
 
 Jedem Raum eine eigene Thermische Zone geben, benannt wie der Raum.
+
+<figure markdown="span">
+  ![Drei Räume ohne thermische Zone.](../../img/modeling/zone-per-space-1.webp)
+  <figcaption>Drei Räume ohne thermische Zone.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Nach Zone pro Raum: Jeder Raum hat eine eigene Zone und Farbe.](../../img/modeling/zone-per-space-2.webp)
+  <figcaption>Nach Zone pro Raum: Jeder Raum hat eine eigene Zone und Farbe.</figcaption>
+</figure>

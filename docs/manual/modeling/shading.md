@@ -29,9 +29,29 @@ Building
 Space
 :   Shading of one space, which moves with it. *Space* in *Adjust Last Operation* picks it (empty: each object's own).
 
+<figure markdown="span">
+  ![A plane above the south side and a box next to the room, not yet shading.](../../img/modeling/shading-1.webp)
+  <figcaption>A plane above the south side and a box next to the room, not yet shading.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![The plane set as Building shading and the box as Site shading.](../../img/modeling/shading-2.webp)
+  <figcaption>The plane set as Building shading and the box as Site shading.</figcaption>
+</figure>
+
 ## Set as Interior Partition
 
 Turn the selected objects into interior partition surfaces of their space.
 
 Space
 :   Space of the partitions (empty: each object's own).
+
+<figure markdown="span">
+  ![A screen standing inside the room (roof hidden).](../../img/modeling/partition-1.webp)
+  <figcaption>A screen standing inside the room (roof hidden).</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![After Set as Interior Partition: the screen is an interior partition, shown in grey.](../../img/modeling/partition-2.webp)
+  <figcaption>After Set as Interior Partition: the screen is an interior partition, shown in grey.</figcaption>
+</figure>

@@ -19,9 +19,19 @@ collection it is in: move it to another collection to move it to another space.
 Click the name of an object, then click a surface. The object is placed 30 inches (0.762 m) off that surface, inside
 its space. ++esc++ or the right mouse button cancels.
 
-**+**
+**➕**
 :   Adds the object 30 inches above the floor of every space that has a selected surface. An illuminance map covers the
     floor.
+
+<figure markdown="span">
+  ![The floor of a room selected (roof hidden).](../../img/modeling/daylighting-1.webp)
+  <figcaption>The floor of a room selected (roof hidden).</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![After the + buttons: an illuminance map, a daylighting control and a glare sensor (moved aside).](../../img/modeling/daylighting-2.webp)
+  <figcaption>After the + buttons: an illuminance map, a daylighting control and a glare sensor (moved aside).</figcaption>
+</figure>
 
 ## The Objects
 
