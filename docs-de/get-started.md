@@ -147,6 +147,13 @@ Sammlung `Zonal - Loose Geometry` und wird nie exportiert.
 
 ![Das Panel Teiloberfläche](img/start/06a-subsurface-panel.webp){ width="350" }
 
+!!! note "Warum das Fenster leicht vor der Wand sitzt"
+    Ein Fenster liegt in derselben Ebene wie seine Wand. Zwei Flächen in einer Ebene lassen den Viewport zwischen ihnen flimmern
+    (**Z-Fighting**). Deshalb gibt Zonal jeder Teiloberfläche einen **Displace**-Modifikator namens `Zonal Displace`, der sie 8 cm
+    weiter außen entlang ihrer Normale zeichnet. Das ändert nur die Darstellung: Das exportierte Fenster liegt auf der Wand.
+    **Wenden Sie den Modifikator nicht an** (*Apply*), sonst rückt das Fenster wirklich von der Wand ab. Mehr unter
+    [Teiloberfläche](manual/modeling/subsurface.md#viewport-offset-and-z-fighting).
+
 !!! warning "Das Rechteck muss auf der Wand liegen"
     Die lose Fläche wird auf Oberflächen in derselben Ebene projiziert, innerhalb der **Toleranz** des Operators (standardmäßig 1 mm).
     Ein Rechteck, das 5 cm vor der Wand schwebt, wird ignoriert (die Meldung lautet „loose faces ignored“), es sei denn, Sie erhöhen die **Toleranz** in dem

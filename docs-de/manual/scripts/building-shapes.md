@@ -17,6 +17,8 @@ Alle Formgeneratoren haben außerdem diese Variablen: **Anzahl Geschosse** (1), 
 in wenige einfache Zonen geteilt; bei einer Tiefe über 0 erhält jedes Geschoss Randzonen plus Kernzonen. Jedes Geschoss wird zu einem
 Gebäudestockwerk (`Story 1`, `Story 2`, ...), und die Räume heißen `Story 1 West Perimeter Space`, `Story 1 Core Space` usw.
 
+Die Bilder zeigen jede Form mit den Standardwerten im Darstellungsmodus [**Oberflächentyp**](../rendering.md).
+
 ## Set Courtyard Floor Plan
 
 Gebäude um einen zentralen Innenhof, mit optionaler Rand-/Kernzonierung, in Stockwerken gestapelt.
@@ -26,6 +28,11 @@ Variablen
     Gebäudebreite (m) (30)<br>
     Länge des Innenhofs (m) (15)<br>
     Breite des Innenhofs (m) (5)
+
+<figure markdown="span">
+  ![Innenhof-Grundriss mit den Standardwerten, nach Oberflächentyp eingefärbt](../../img/shapes/courtyard.webp){ width="600" }
+  <figcaption>Grundriss mit Innenhof.</figcaption>
+</figure>
 
 ## Set H-Shape Floor Plan
 
@@ -41,6 +48,11 @@ Variablen
     Versatz oberes linkes Ende (m) (15)<br>
     Versatz oberes rechtes Ende (m) (15)
 
+<figure markdown="span">
+  ![H-förmiger Grundriss mit den Standardwerten, nach Oberflächentyp eingefärbt](../../img/shapes/h-shape.webp){ width="600" }
+  <figcaption>H-förmiger Grundriss.</figcaption>
+</figure>
+
 ## Set L-Shape Floor Plan
 
 L-förmiges Gebäude mit optionaler Rand-/Kernzonierung, in Stockwerken gestapelt.
@@ -51,6 +63,11 @@ Variablen
     Breite unteres Ende (m) (20)<br>
     Länge oberes Ende (m) (20)
 
+<figure markdown="span">
+  ![L-förmiger Grundriss mit den Standardwerten, nach Oberflächentyp eingefärbt](../../img/shapes/l-shape.webp){ width="600" }
+  <figcaption>L-förmiger Grundriss.</figcaption>
+</figure>
+
 ## Set Rectangular Floor Plan
 
 Rechteckiges Gebäude mit optionaler Rand-/Kernzonierung, in Stockwerken gestapelt.
@@ -58,6 +75,11 @@ Rechteckiges Gebäude mit optionaler Rand-/Kernzonierung, in Stockwerken gestape
 Variablen
 :   Gebäudelänge (m) (40)<br>
     Gebäudebreite (m) (20)
+
+<figure markdown="span">
+  ![Rechteckiger Grundriss mit den Standardwerten, nach Oberflächentyp eingefärbt](../../img/shapes/rectangle.webp){ width="600" }
+  <figcaption>Rechteckiger Grundriss.</figcaption>
+</figure>
 
 ## Set T-Shape Floor Plan
 
@@ -70,6 +92,11 @@ Variablen
     Länge unteres Ende (m) (20)<br>
     Versatz linkes Ende (m) (10)
 
+<figure markdown="span">
+  ![T-förmiger Grundriss mit den Standardwerten, nach Oberflächentyp eingefärbt](../../img/shapes/t-shape.webp){ width="600" }
+  <figcaption>T-förmiger Grundriss.</figcaption>
+</figure>
+
 ## Set U-Shape Floor Plan
 
 U-förmiges Gebäude mit optionaler Rand-/Kernzonierung, in Stockwerken gestapelt.
@@ -81,3 +108,8 @@ Variablen
     Länge linkes Ende (m) (15)<br>
     Länge rechtes Ende (m) (15)<br>
     Versatz linkes Ende (m) (25)
+
+<figure markdown="span">
+  ![U-förmiger Grundriss mit den Standardwerten, nach Oberflächentyp eingefärbt](../../img/shapes/u-shape.webp){ width="600" }
+  <figcaption>U-förmiger Grundriss.</figcaption>
+</figure>

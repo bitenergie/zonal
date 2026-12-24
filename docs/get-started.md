@@ -143,6 +143,12 @@ collection `Zonal - Loose Geometry` and is never exported.
 
 ![The Subsurface panel](img/start/06a-subsurface-panel.webp){ width="350" }
 
+!!! note "Why the window sits slightly in front of the wall"
+    A window lies in the same plane as its wall. Two faces in one plane make the viewport flicker between them (**z-fighting**), so Zonal
+    gives every sub surface a **Displace** modifier called `Zonal Displace`, which draws it 8 cm further out along its normal.
+    This only changes what you see: the exported window lies on the wall. **Do not apply the modifier**, or the window really moves off
+    the wall. More under [Subsurface](manual/modeling/subsurface.md#viewport-offset-and-z-fighting).
+
 !!! warning "The rectangle must lie on the wall"
     The loose face is projected onto surfaces in the same plane, within the operator's **Tolerance** (1 mm by default).
     A rectangle floating 5 cm in front of the wall is ignored (the message says "loose faces ignored") unless you raise **Tolerance** in the
