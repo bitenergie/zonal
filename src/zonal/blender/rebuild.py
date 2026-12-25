@@ -193,8 +193,8 @@ class OBJECT_OT_zonal_rebuild_rooms(bpy.types.Operator):
     )
     scope: EnumProperty(
         name="Scope",
-        default="ALL",
-        items=[("ALL", "Entire Model", ""), ("SELECTED", "Selection", "Spaces with a selected surface")],
+        default="SELECTED",
+        items=[("SELECTED", "Selection", "Spaces with a selected surface"), ("ALL", "Entire Model", "")],
     )
     source: EnumProperty(
         name="Outlines From",
@@ -228,6 +228,10 @@ class OBJECT_OT_zonal_rebuild_rooms(bpy.types.Operator):
         """Rebuild, exchange the surfaces, match and report."""
         scale = context.scene.unit_settings.scale_length or 1.0  # metres per Blender unit
         spaces = _spaces(context, self.scope == "SELECTED")
+        if not spaces and self.scope == "SELECTED":
+            # finished, not cancelled: the redo panel then offers the entire model
+            self.report({"WARNING"}, "Select a surface of each room to rebuild")
+            return {"FINISHED"}
         shells, areas, volumes = {}, {}, {}
         for name, obs in spaces.items():
             col = bpy.data.collections[name]

@@ -588,6 +588,29 @@ def snap_walls(rooms, walls, reach: float, keep=frozenset()):
             room.loops = [lp for lp in loops if lp]
 
 
+def stitch(rooms, reach: float, keep=frozenset()):
+    """Move the sides of each room onto the neighbours within `reach`, largest room first: alignment alone
+    leaves walls apart that run at slightly different angles."""
+    placed = []
+    for room in sorted(rooms, key=lambda r: -area_of(r.loops)):
+        low, high = (tuple(f(p[i] for lp in room.loops for p in lp) for i in (0, 1)) for f in (min, max))
+        walls = [
+            [(*a, other.z0), (*b, other.z0), (*b, other.z1), (*a, other.z1)]
+            for other, olow, ohigh in placed
+            if min(other.z1, room.z1) - max(other.z0, room.z0) >= 0.5
+            and all(low[i] <= ohigh[i] + reach and high[i] >= olow[i] - reach for i in (0, 1))
+            for lp in other.loops
+            for a, b in zip(lp, lp[1:] + lp[:1])
+        ]
+        if walls and room.name not in keep:
+            index = _Walls(walls, reach)
+            loops = [lp for lp in (_snap_loop(lp, index, room.z0, room.z1) for lp in room.loops) if len(lp) > 2]
+            before = area_of(room.loops)
+            if loops and abs(area_of(loops) - before) <= 0.25 * before:
+                room.loops = loops
+        placed.append((room, low, high))
+
+
 # --- faces -----------------------------------------------------------------------------------------
 
 
@@ -895,6 +918,7 @@ def rebuild(
     for room in [r for r in rooms if not r.loops]:
         skipped[room.name] = "collapsed while aligning"
         rooms.remove(room)
+    stitch(rooms, gap + 0.05, keep)
     _node_loops(rooms, max(tol, _THIN))
     for room in rooms:
         faces = _roofed(room, tol) if room.roofs else _prism(room, tol)
@@ -902,7 +926,7 @@ def rebuild(
     for room in [r for r in rooms if r.roofs and not _is_closed(r.faces)]:
         skipped[room.name] = "roof too complex"
         rooms.remove(room)
-    if walls and (opened := {r.name for r in rooms if not _is_closed(r.faces)} - keep):
-        # moving onto the walls must not open a room
+    if opened := {r.name for r in rooms if not _is_closed(r.faces)} - keep:
+        # moving onto walls or neighbours must not open a room
         return rebuild(shells, gap, hole_area, segment, tol, areas, volumes, walls, keep | opened)
     return rooms, skipped

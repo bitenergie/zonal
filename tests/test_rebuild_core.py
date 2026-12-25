@@ -168,3 +168,12 @@ def test_original_walls_do_not_flatten_a_narrow_room():
 
 def test_interior_point_of_a_flat_sliver_does_not_fail():
     assert interior_point([(0, 0), (1, 0), (2, 0)]) == (1, 0)
+
+
+def test_walls_at_slightly_different_angles_are_stitched():
+    # 5 degrees apart: too much for one wall direction, so alignment leaves a gap
+    a = [(0, 0), (4, 0), (4, 3), (0, 3)]
+    b = [(4.1, 0), (8, 0), (8, 3), (4.36, 3)]
+    rooms, _ = rb.rebuild({"a": shell(a), "b": shell(b)})
+    first, second = ({(round(x, 2), round(y, 2)) for x, y in r.loops[0]} for r in rooms)
+    assert len(first & second) == 2, (first, second)

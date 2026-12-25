@@ -27,7 +27,8 @@ The *room outline* is the outline of the floor. In a flat floor plan every face 
 ceiling heights. Use it for imported models with gaps between rooms, holes, offset or triangulated faces.
 
 1. [Import](../file.md) the gbXML file.
-2. Press **Rebuild Rooms**.
+2. Select a surface of each room to rebuild and press **Rebuild Rooms**. For the whole model, select everything, or
+   set *Scope* to *Entire Model* in the redo panel; large models take a while.
 3. Check the rooms that stay selected, and *File ‣ Show Errors and Warnings*.
 
 Walls closer than the *Gap Distance* end up on one line, halfway between the two rooms, with shared corners. A ceiling
@@ -43,7 +44,8 @@ Gap Distance
 :   Walls, and ceilings below floors, closer than this are joined. About the thickness of the thickest wall.
 
 Scope
-:   The entire model, or the rooms with a selected surface.
+:   The rooms with a selected surface (default), or the entire model. Select neighbouring rooms together, so their
+    walls are joined.
 
 Outlines From
 :   *Shell Geometry* uses the room shells that a gbXML file carries besides its surfaces; they are usually much

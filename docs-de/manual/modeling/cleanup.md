@@ -29,7 +29,8 @@ Boden und Decke erzeugt werden. Für importierte Modelle mit Spalten zwischen R�
 triangulierten Flächen.
 
 1. Die gbXML-Datei [importieren](../file.md).
-2. **Räume neu aufbauen** drücken.
+2. Von jedem neu aufzubauenden Raum eine Oberfläche auswählen und **Räume neu aufbauen** drücken. Für das ganze Modell
+   alles auswählen oder im Redo-Panel den Bereich auf das gesamte Modell stellen; große Modelle brauchen eine Weile.
 3. Die ausgewählt bleibenden Räume und *Datei ‣ Fehler und Warnungen anzeigen* prüfen.
 
 Wände, die näher als die *Spaltweite* liegen, kommen auf eine Linie in der Mitte zwischen den beiden Räumen und
@@ -48,7 +49,8 @@ Spaltweite
     Wand.
 
 Scope
-:   Das ganze Modell oder die Räume mit einer ausgewählten Oberfläche.
+:   Die Räume mit einer ausgewählten Oberfläche (Standard) oder das gesamte Modell. Benachbarte Räume zusammen
+    auswählen, damit ihre Wände verbunden werden.
 
 Umrisse aus
 :   *Hüllgeometrie* nutzt die Raumhüllen, die eine gbXML-Datei neben ihren Oberflächen enthält; sie sind meist viel

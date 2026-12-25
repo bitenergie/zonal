@@ -23,7 +23,7 @@ def test_rebuild_closes_the_gap_and_matches(clean_scene):
     window = add_surface(bpy, a, [(4, 1, 1), (4, 2, 1), (4, 2, 2), (4, 1, 2)], "window")
     window.zonal.surfaceType = "FixedWindow"
     window.zonal.parentSurface = wall
-    assert bpy.ops.object.zonal_rebuild_rooms() == {"FINISHED"}
+    assert bpy.ops.object.zonal_rebuild_rooms(scope="ALL") == {"FINISHED"}
     for col in (a, b):
         walls = [o for o in col.objects if o.name != "window"]
         assert len(walls) == 6
@@ -41,6 +41,20 @@ def test_rebuild_from_shell_geometry(clean_scene):
     col["zonal_shell"] = json.dumps({"faces": shell, "area": 12.0})
     for ob in list(col.objects)[:2]:  # surfaces missing in the imported model
         bpy.data.objects.remove(ob)
-    assert bpy.ops.object.zonal_rebuild_rooms() == {"FINISHED"}
+    assert bpy.ops.object.zonal_rebuild_rooms(scope="ALL") == {"FINISHED"}
     assert len(col.objects) == 6
     assert_closed(col)
+
+
+def test_rebuild_takes_only_the_selected_rooms(clean_scene):
+    bpy = clean_scene
+    a, b = make_space(bpy, SQUARE, name="a"), make_space(bpy, NEXT, name="b")
+    for ob in bpy.context.scene.objects:
+        ob.select_set(False)
+    ids = lambda col: {o.session_uid for o in col.objects}
+    old_a, old_b = ids(a), ids(b)
+    assert bpy.ops.object.zonal_rebuild_rooms() == {"FINISHED"}  # nothing selected: nothing changes
+    assert ids(a) == old_a and ids(b) == old_b
+    a.objects[0].select_set(True)
+    assert bpy.ops.object.zonal_rebuild_rooms() == {"FINISHED"}
+    assert not ids(a) & old_a and ids(b) == old_b
