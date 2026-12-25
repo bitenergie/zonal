@@ -3,7 +3,8 @@
 The whole 3D viewport is captured as the user sees it (header, toolbar, overlays, Zonal sidebar) into
 docs/img/modeling/<name>.webp. Starts a *GUI* Blender, which quits when done. Draw Rectangle and Info Tool are
 driven with simulated mouse events. Set BLENDER_USER_RESOURCES to an empty scratch directory so the real profile
-is never touched (and TEMP too, to keep Blender's quit.blend):
+is never touched (and TEMP too, to keep Blender's quit.blend). rebuild_example needs ZONAL_GBXML, the
+`ARCH_ASHRAE Headquarters r16_detached.xml` of the gbXML sample files:
 
     BLENDER_USER_RESOURCES=<empty dir> blender --factory-startup --enable-event-simulate \
         --window-geometry 0 0 1700 1000 <any.blend> --python scripts/docs_modeling_shots.py [-- name ...]
@@ -482,6 +483,245 @@ def daylighting(ui):
     yield from ui.shot("daylighting-2")
 
 
+# ---- cleanup --------------------------------------------------------------------------
+
+CLEANUP = "VIEW3D_PT_zonal_modeling_cleanup"
+MESH = "VIEW3D_PT_zonal_mesh_tools"
+MESH_CLEANUP = "VIEW3D_PT_zonal_mesh_cleanup"
+
+
+def mesh(name, polygons):
+    """One mesh object from world polygons; equal points become one vertex."""
+    points: dict = {}
+    faces = [[points.setdefault(tuple(p), len(points)) for p in poly] for poly in polygons]
+    me = bpy.data.meshes.new(name)
+    me.from_pydata(list(points), [], faces)
+    me.update()
+    ob = bpy.data.objects.new(name, me)
+    bpy.context.scene.collection.objects.link(ob)
+    return ob
+
+
+def plan(outline, z=0.0):
+    """A floor polygon."""
+    return [(x, y, z) for x, y in outline]
+
+
+def walls(outline, height=3.0):
+    """The walls standing on a counter-clockwise outline."""
+    return [
+        [(*a, 0.0), (*b, 0.0), (*b, height), (*a, height)] for a, b in zip(outline, outline[1:] + outline[:1])
+    ]
+
+
+def room_mesh(outline):
+    """A room without ceiling (so the inside shows): floor and walls."""
+    return mesh("Room", [plan(outline)[::-1], *walls(outline)])
+
+
+def column_room(x0, y0, x1, y1):
+    """A 6 x 5 m room with a column from (x0, y0) to (x1, y1): floor around the hole, walls and column walls."""
+    out = [(0, 0), (6, 0), (6, 5), (0, 5)]
+    hole = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    floor = [plan([out[i], out[(i + 1) % 4], hole[(i + 1) % 4], hole[i]]) for i in range(4)]
+    return mesh("Room", [*floor, *walls(out), *walls(hole[::-1])])
+
+
+def cleanup_shots(ui, name, ob, operator, *, view, shading="SOLID", **options):
+    """Edit-mode before / after shots of one cleanup command on the whole mesh."""
+    select(ob)
+    ui.panels(MESH, MESH_CLEANUP)
+    ui.colors("OFF")
+    ui.space.shading.type = shading
+    ui.view(*view[:2], tilt=view[2], turn=view[3])
+    with ui.ov():
+        bpy.ops.object.mode_set(mode="EDIT")
+        bpy.ops.mesh.select_mode(type="VERT")
+        bpy.ops.mesh.select_all(action="DESELECT")
+    yield from ui.shot(f"{name}-1")
+    with ui.ov():
+        getattr(bpy.ops.object, operator)(**options)
+        bpy.ops.mesh.select_all(action="DESELECT")
+    yield from ui.shot(f"{name}-2")
+    with ui.ov():
+        bpy.ops.object.mode_set(mode="OBJECT")
+    ui.space.shading.type = "SOLID"
+    bpy.data.objects.remove(ob)
+    bpy.context.view_layer.update()
+
+
+ROOM_VIEW = ((3, 2.5, 0.5), 15, 40, 25)
+PLAN_VIEW = ((3, 2.5, 0), 13, 0, 0)
+
+
+def cleanup_holes(ui):
+    yield from cleanup_shots(
+        ui, "holes-column", column_room(2.7, 2.2, 3.3, 2.8), "zonal_remove_holes", view=ROOM_VIEW
+    )
+    out = [(0, 0), (6, 0), (6, 5), (0, 5)]
+    hole = [(4, 3.4), (5, 3.4), (5, 4.2), (4, 4.2)]
+    ring = [plan([out[i], out[(i + 1) % 4], hole[(i + 1) % 4], hole[i]]) for i in range(4)]
+    yield from cleanup_shots(ui, "holes-plan", mesh("Plan", ring), "zonal_remove_holes", view=PLAN_VIEW)
+
+
+def cleanup_join(ui):
+    tris = []
+    out = [(0, 0), (3, 0), (6, 0), (6, 5), (3, 5), (0, 5)]
+    for quad in (plan([out[0], out[1], out[4], out[5]])[::-1], plan([out[1], out[2], out[3], out[4]])[::-1]):
+        tris += [[quad[0], quad[1], quad[2]], [quad[0], quad[2], quad[3]]]
+    for a, b, c, d in walls(out):
+        tris += [[a, b, c], [a, c, d]]
+    yield from cleanup_shots(ui, "join-triangles", mesh("Room", tris), "zonal_join_coplanar", view=ROOM_VIEW)
+    outline = [(0, 0), (1.5, 0), (3, 0), (4.5, 0), (6, 0), (6, 2.5), (6, 5), (2, 5), (0, 5), (0, 1.5)]
+    yield from cleanup_shots(
+        ui, "join-vertices", mesh("Plan", [plan(outline)]), "zonal_join_coplanar", view=PLAN_VIEW
+    )
+
+
+def cleanup_intersections(ui):
+    # the outline crosses itself and leaves a small loop on the north side
+    crossed = [(0, 0), (6, 0), (6, 4), (3.6, 4), (2.4, 5.2), (3.6, 5.2), (2.4, 4), (0, 4)]
+    yield from cleanup_shots(
+        ui,
+        "intersections-plan",
+        mesh("Plan", [plan(crossed)]),
+        "zonal_remove_self_intersections",
+        view=((3, 2.6, 0), 13, 0, 0),
+        shading="WIREFRAME",  # Blender fills a crossed face with black triangles
+    )
+    yield from cleanup_shots(
+        ui,
+        "intersections-room",
+        room_mesh(crossed),
+        "zonal_remove_self_intersections",
+        view=((3, 2.6, 0.8), 17, 35, 15),
+    )
+
+
+def cleanup_segments(ui):
+    cases = {
+        # a notch around a column standing in a wall
+        "segments-notch": [(0, 0), (6, 0), (6, 5), (3.6, 5), (3.6, 4.82), (2.8, 4.82), (2.8, 5), (0, 5)],
+        # a small step between two parallel walls
+        "segments-step": [(0, 0), (6, 0), (6, 5), (3, 5), (3, 4.82), (0, 4.82)],
+        # a cut-off corner
+        "segments-corner": [(0, 0), (6, 0), (6, 4.87), (5.87, 5), (0, 5)],
+        # a narrow slot
+        "segments-slot": [(0, 0), (6, 0), (6, 5), (3.1, 5), (3.1, 3), (2.92, 3), (2.92, 5), (0, 5)],
+    }
+    for name, outline in cases.items():
+        view = (3, 2.5, 0.5), 15, 22, 0
+        if name == "segments-corner":  # close up: the segment is only 0.18 m long
+            view = (5.3, 4.5, 3), 6, 15, 0
+        yield from cleanup_shots(ui, name, room_mesh(outline), "zonal_remove_short_segments", view=view)
+
+
+def _surfaces():
+    """All surface objects of the scene."""
+    return [o for o in bpy.data.objects if o.type == "MESH"]
+
+
+def _hide_roofs():
+    for o in _surfaces():
+        if o.data.polygons[0].normal.z > 0.9 and _height(o) > 2:
+            o.hide_set(True)
+
+
+def _room_shots(ui, name, operator, mode, view, hide=True):
+    """Object-mode before / after shots of a command on all surfaces."""
+    ui.panels(MODELING, CLEANUP)
+    bpy.context.view_layer.update()
+    ui.view(*view[:2], tilt=view[2], turn=view[3])
+    if hide:
+        _hide_roofs()
+    ui.colors(mode)
+    select(*(o for o in _surfaces() if not o.hide_get()))
+    yield from ui.shot(f"{name}-1")
+    for o in _surfaces():
+        o.hide_set(False)
+    select(*_surfaces())
+    with ui.ov():
+        getattr(bpy.ops.object, operator)(scope="ALL", **({"source": "SURFACES"} if "rebuild" in operator else {}))
+    bpy.context.view_layer.update()
+    if hide:
+        _hide_roofs()
+    ui.colors(mode)
+    select(*(o for o in _surfaces() if not o.hide_get()))
+    yield from ui.shot(f"{name}-2")
+
+
+def rebuild_rooms(ui):
+    room("Office", (0, 0, 0), (5, 4, 3))
+    room("Corridor", (5.3, 0, 0), (9, 4, 3))
+    yield from _room_shots(ui, "rebuild-gap", "zonal_rebuild_rooms", "BOUNDARY", ((4.5, 2, 0.5), 16, 40, 20))
+
+
+def align_walls(ui):
+    room("Office", (0, 0, 0), (5, 4, 3))
+    room("Meeting", (5.3, 0.25, 0), (9, 4, 3))
+    yield from _room_shots(ui, "align-walls", "zonal_align_walls", "BOUNDARY", ((4.5, 2, 0.5), 16, 25, 0))
+
+
+def roof_gaps(ui):
+    r = room("Office", (0, 0, 0), (6, 5, 3))
+    for v in r["roof"].data.vertices:  # the roof stops short of two walls
+        p = r["roof"].matrix_world @ v.co
+        p.x, p.y = min(p.x, 5.6), min(p.y, 4.65)
+        v.co = r["roof"].matrix_world.inverted() @ p
+    yield from _room_shots(
+        ui, "roof-gaps", "zonal_close_roof_gaps", "SURFACE_TYPE", ((3, 2.5, 2), 14, 25, 15), hide=False
+    )
+
+
+def roof_strip(ui):
+    r = room("Office", (0, 0, 0), (6, 5, 3))
+    west = r["roof"]
+    east = west.copy()
+    east.data = west.data.copy()
+    bpy.data.collections["Office"].objects.link(east)
+    for ob, limit in ((west, lambda x: min(x, 2.8)), (east, lambda x: max(x, 3.2))):  # a 0.4 m strip stays open
+        to_local = ob.matrix_basis.inverted()
+        for v in ob.data.vertices:
+            p = ob.matrix_basis @ v.co
+            p.x = limit(p.x)
+            v.co = to_local @ p
+    yield from _room_shots(
+        ui, "roof-strip", "zonal_close_roof_gaps", "SURFACE_TYPE", ((3, 2.5, 2), 14, 25, 15), hide=False
+    )
+
+
+def rebuild_example(ui):
+    """Rebuild Rooms on a whole gbXML file (a sample file), ceilings and roofs hidden."""
+    path = os.environ.get("ZONAL_GBXML")
+    if not path:
+        print("rebuild_example skipped: set ZONAL_GBXML to a gbXML file")
+        return
+    name = os.environ.get("ZONAL_SHOT", "rebuild-example")
+    bpy.ops.import_scene.openstudio_gbxml(filepath=path)
+    bpy.context.view_layer.update()
+    points = [o.matrix_world @ v.co for o in _surfaces() for v in o.data.vertices]
+    low, high = (Vector([f(p[i] for p in points) for i in range(3)]) for f in (min, max))
+    ui.panels(MODELING, CLEANUP)
+    ui.view((low + high) / 2, (high - low).length * 0.85, tilt=38, turn=25)
+    for after in (False, True):
+        if after:
+            for o in _surfaces():
+                o.hide_set(False)
+            select(*_surfaces())
+            with ui.ov():
+                bpy.ops.object.zonal_rebuild_rooms(scope="ALL")
+            bpy.context.view_layer.update()
+        for o in _surfaces():
+            if (o.matrix_world.to_3x3() @ o.data.polygons[0].normal).z > 0.9 and _height(o) > low.z + 0.5:
+                o.hide_set(True)
+        ui.colors("SURFACE_TYPE")
+        select(next(o for o in _surfaces() if not o.hide_get()))  # keeps the panel's buttons enabled
+        for _ in range(8):  # sidebar icons load slowly after a large import
+            ui.area.tag_redraw()
+            yield 1.0
+        yield from ui.shot(f"{name}-{2 if after else 1}")
+
+
 GROUPS = (
     info_tool,
     separate_faces,
@@ -495,6 +735,15 @@ GROUPS = (
     shading,
     partition,
     daylighting,
+    cleanup_holes,
+    cleanup_join,
+    cleanup_intersections,
+    cleanup_segments,
+    rebuild_rooms,
+    align_walls,
+    roof_gaps,
+    roof_strip,
+    rebuild_example,
     draw_rectangle,  # last: its "Adjust Last Operation" box stays in the viewport
 )
 

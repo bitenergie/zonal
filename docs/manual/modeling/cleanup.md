@@ -19,6 +19,9 @@ four each fix one kind of problem, for example before you [match surfaces](surfa
   as they are.
 - In **Edit Mode** they work on the selected faces, or on all faces if none is selected.
 
+[Mesh Tools ‣ Cleanup](../mesh-tools/cleanup.md) shows what *Remove Holes*, *Join Coplanar Faces*, *Remove
+Self-Intersections* and *Remove Short Segments* do, in before and after pictures.
+
 The *room outline* is the outline of the floor. In a flat floor plan every face is a room.
 
 ## Rebuild Rooms
@@ -66,6 +69,31 @@ partner are set to *Adiabatic*.
     Walls move to the middle between two rooms, so floor areas change, typically by a few percent. Undo restores the
     imported surfaces.
 
+<figure markdown="span">
+  ![Two rooms with a gap between them.](../../img/modeling/rebuild-gap-1.webp)
+  <figcaption>Two rooms with a gap between them.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Rebuilt rooms share one line and the walls are matched.](../../img/modeling/rebuild-gap-2.webp)
+  <figcaption>Rebuilt rooms share one line and the walls are matched.</figcaption>
+</figure>
+
+### Example: a Whole Building
+
+A large sample gbXML file of an office headquarters, rebuilt with *Scope* on *Entire Model*: all 76 rooms are rebuilt.
+Wall panels with gaps between them become continuous walls.
+
+<figure markdown="span">
+  ![The imported file, roofs and ceilings hidden: the outer walls are separate panels.](../../img/modeling/rebuild-example-1.webp)
+  <figcaption>The imported file, roofs and ceilings hidden: the outer walls are separate panels.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![After Rebuild Rooms: the outer walls are closed.](../../img/modeling/rebuild-example-2.webp)
+  <figcaption>After Rebuild Rooms: the outer walls are closed.</figcaption>
+</figure>
+
 ## Align Walls
 
 *Object Mode only.* Moves the walls of neighbouring rooms onto common lines, so they can be matched. Unlike
@@ -81,6 +109,16 @@ A surface that collapses, such as a short step between two aligned walls, is rem
 stay flat, or whose floor area would change much, is left unchanged and listed in *File ‣ Show Errors and Warnings*.
 Gaps between a ceiling and the floor above are not closed, and no holes are filled.
 
+<figure markdown="span">
+  ![Two neighbouring rooms with offset walls and a gap.](../../img/modeling/align-walls-1.webp)
+  <figcaption>Two neighbouring rooms with offset walls and a gap.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![The facing walls lie on one line.](../../img/modeling/align-walls-2.webp)
+  <figcaption>The facing walls lie on one line.</figcaption>
+</figure>
+
 ## Close Roof Gaps
 
 *Object Mode only.* For floors, ceilings and roofs that stop short of correct walls, or leave a strip open between two
@@ -88,6 +126,26 @@ pieces. Their edges move onto the parallel wall of the space next to them, or me
 roof keeps its slope. Walls stay where they are. The surfaces are then [matched](surface.md#surface-matching).
 
 Gaps wider than the *Gap Distance*, missing surfaces and vertical gaps between walls and roof are not closed.
+
+<figure markdown="span">
+  ![A roof that stops short of two walls.](../../img/modeling/roof-gaps-1.webp)
+  <figcaption>A roof that stops short of two walls.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![The roof reaches the walls.](../../img/modeling/roof-gaps-2.webp)
+  <figcaption>The roof reaches the walls.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![A strip left open between two roof pieces.](../../img/modeling/roof-strip-1.webp)
+  <figcaption>A strip left open between two roof pieces.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![The two pieces meet halfway.](../../img/modeling/roof-strip-2.webp)
+  <figcaption>The two pieces meet halfway.</figcaption>
+</figure>
 
 ## Remove Holes
 

@@ -41,6 +41,7 @@ nav = [
       "manual/mesh-tools/index.md",
       { "2D Tools" = "manual/mesh-tools/2d-tools.md" },
       { "3D" = "manual/mesh-tools/3d-tools.md" },
+      { "Cleanup" = "manual/mesh-tools/cleanup.md" },
     ] },
     { "Properties" = [
       "manual/properties/index.md",

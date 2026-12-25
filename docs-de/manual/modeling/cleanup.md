@@ -20,6 +20,9 @@ auf einmal; die anderen vier beheben je eine Art von Problem, zum Beispiel bevor
   ein Grundriss, werden direkt bereinigt.
 - Im **Edit Mode** wirken sie auf die ausgewählten Flächen, ohne Auswahl auf alle Flächen.
 
+[Mesh-Werkzeuge ‣ Bereinigen](../mesh-tools/cleanup.md) zeigt in Vorher-Nachher-Bildern, was *Löcher entfernen*,
+*Koplanare Flächen verbinden*, *Selbstüberschneidungen entfernen* und *Kurze Segmente entfernen* bewirken.
+
 Der *Raumumriss* ist der Umriss des Bodens. In einem flachen Grundriss ist jede Fläche ein Raum.
 
 ## Räume neu aufbauen { #rebuild-rooms }
@@ -71,6 +74,31 @@ Innenflächen ohne Partner werden auf *Adiabatic* gesetzt.
     Wände wandern in die Mitte zwischen zwei Räumen, Bodenflächen ändern sich daher, meist um wenige Prozent.
     Rückgängig stellt die importierten Oberflächen wieder her.
 
+<figure markdown="span">
+  ![Zwei Räume mit einer Spalte dazwischen.](../../img/modeling/rebuild-gap-1.webp)
+  <figcaption>Zwei Räume mit einer Spalte dazwischen.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Die neu aufgebauten Räume teilen sich eine Linie, die Wände sind zugeordnet.](../../img/modeling/rebuild-gap-2.webp)
+  <figcaption>Die neu aufgebauten Räume teilen sich eine Linie, die Wände sind zugeordnet.</figcaption>
+</figure>
+
+### Beispiel: ein ganzes Gebäude
+
+Eine große Beispiel-gbXML-Datei einer Firmenzentrale, mit dem *Bereich* auf dem gesamten Modell neu aufgebaut: Alle
+76 Räume werden neu aufgebaut. Aus Wandstücken mit Spalten dazwischen werden durchgehende Wände.
+
+<figure markdown="span">
+  ![Die importierte Datei, Dächer und Decken ausgeblendet: Die Außenwände sind einzelne Stücke.](../../img/modeling/rebuild-example-1.webp)
+  <figcaption>Die importierte Datei, Dächer und Decken ausgeblendet: Die Außenwände sind einzelne Stücke.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Nach Räume neu aufbauen: Die Außenwände sind geschlossen.](../../img/modeling/rebuild-example-2.webp)
+  <figcaption>Nach Räume neu aufbauen: Die Außenwände sind geschlossen.</figcaption>
+</figure>
+
 ## Wände ausrichten { #align-walls }
 
 *Nur im Object Mode.* Verschiebt die Wände benachbarter Räume auf gemeinsame Linien, damit sie zugeordnet werden können.
@@ -88,6 +116,16 @@ dessen Oberflächen nicht eben blieben oder dessen Bodenfläche sich stark ände
 *Datei ‣ Fehler und Warnungen anzeigen* aufgeführt. Spalten zwischen einer Decke und dem Boden darüber werden nicht
 geschlossen, und es werden keine Löcher gefüllt.
 
+<figure markdown="span">
+  ![Zwei Nachbarräume mit versetzten Wänden und einer Spalte.](../../img/modeling/align-walls-1.webp)
+  <figcaption>Zwei Nachbarräume mit versetzten Wänden und einer Spalte.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Die gegenüberliegenden Wände liegen auf einer Linie.](../../img/modeling/align-walls-2.webp)
+  <figcaption>Die gegenüberliegenden Wände liegen auf einer Linie.</figcaption>
+</figure>
+
 ## Dachlücken schließen { #close-roof-gaps }
 
 *Nur im Object Mode.* Für Böden, Decken und Dächer, die vor richtigen Wänden enden oder zwischen zwei Teilen einen
@@ -97,6 +135,26 @@ Teil in der Mitte; ein geneigtes Dach behält seine Neigung. Die Wände bleiben 
 
 Lücken, die breiter als die *Spaltweite* sind, fehlende Oberflächen und senkrechte Spalten zwischen Wand und Dach werden
 nicht geschlossen.
+
+<figure markdown="span">
+  ![Ein Dach, das vor zwei Wänden endet.](../../img/modeling/roof-gaps-1.webp)
+  <figcaption>Ein Dach, das vor zwei Wänden endet.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Das Dach reicht bis an die Wände.](../../img/modeling/roof-gaps-2.webp)
+  <figcaption>Das Dach reicht bis an die Wände.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Ein offener Streifen zwischen zwei Dachteilen.](../../img/modeling/roof-strip-1.webp)
+  <figcaption>Ein offener Streifen zwischen zwei Dachteilen.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Die beiden Teile treffen sich in der Mitte.](../../img/modeling/roof-strip-2.webp)
+  <figcaption>Die beiden Teile treffen sich in der Mitte.</figcaption>
+</figure>
 
 ## Löcher entfernen
 
