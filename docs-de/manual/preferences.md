@@ -8,6 +8,11 @@
     Menü
     :   Edit ‣ Preferences ‣ Add-ons ‣ Zonal
 
+<figure markdown="span">
+  ![Die Zonal-Einstellungen im Tab Add-ons](../img/panel-settings.png){ width="700" }
+  <figcaption>Die Zonal-Einstellungen unter Add-ons.</figcaption>
+</figure>
+
 ## Allgemein
 
 OpenStudio-Installation
