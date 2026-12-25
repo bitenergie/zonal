@@ -109,11 +109,59 @@ def test_extend_open_edges(clean_scene):
     assert counts(ob) == (4, 2, 0)
 
 
-def test_flatten_xy(clean_scene):
+def _coords(ob, axis):
+    return [v.co[axis] for v in bmesh.from_edit_mesh(ob.data).verts]
+
+
+@pytest.mark.parametrize(
+    ("reference", "z"), [("CENTER", 3.5), ("AVERAGE", 10 / 3), ("FRONT", 5.0), ("BACK", 2.0), ("VALUE", 0.5)]
+)
+def test_flatten_reference(clean_scene, reference, z):
     bpy = clean_scene
     ob = edit_object(bpy, [(0, 0, 3), (1, 0, 2), (1, 1, 5)], [(0, 1), (1, 2)])
-    assert bpy.ops.mesh.zonal_flatten_xy(z=0.5) == {"FINISHED"}
-    assert all(abs(v.co.z - 0.5) < 1e-6 for v in bmesh.from_edit_mesh(ob.data).verts)
+    assert bpy.ops.mesh.zonal_flatten(plane="XY", reference=reference, position=0.5) == {"FINISHED"}
+    assert _coords(ob, 2) == pytest.approx([z] * 3)
+
+
+@pytest.mark.parametrize(
+    ("plane", "reference", "y"), [("XZ", "FRONT", 1.0), ("XZ", "BACK", 4.0), ("XZ", "VALUE", 7.0)]
+)
+def test_flatten_world_plane(clean_scene, plane, reference, y):
+    bpy = clean_scene
+    ob = edit_object(bpy, [(0, 1, 0), (1, 4, 0), (2, 2, 1)])
+    assert bpy.ops.mesh.zonal_flatten(plane=plane, reference=reference, position=7.0) == {"FINISHED"}
+    assert _coords(ob, 1) == pytest.approx([y] * 3)
+
+
+def test_flatten_to_the_selection_plane(clean_scene):
+    bpy = clean_scene
+    # a square tilted 45 degrees about X, one vertex pushed off along the normal
+    verts = [(0, 0, 0), (4, 0, 0), (4, 4, 4), (0, 4, 4), (2, 1.9, 2.1)]
+    ob = edit_object(bpy, verts)
+    assert bpy.ops.mesh.zonal_flatten() == {"FINISHED"}
+    bm = bmesh.from_edit_mesh(ob.data)
+    heights = [v.co.z - v.co.y for v in bm.verts]
+    assert max(heights) - min(heights) < 0.05  # one plane (slightly tilted by the outlier's fit)
+
+
+def test_flatten_to_the_active_edge(clean_scene):
+    bpy = clean_scene
+    ob = edit_object(bpy, [(0, 0, 0), (4, 4, 0), (3, 1, 2)], [(0, 1)])
+    bm = bmesh.from_edit_mesh(ob.data)
+    bm.edges.ensure_lookup_table()
+    bm.select_history.add(bm.edges[0])
+    assert bpy.ops.mesh.zonal_flatten(plane="EDGE", reference="ACTIVE") == {"FINISHED"}
+    bm = bmesh.from_edit_mesh(ob.data)
+    assert all(abs(v.co.x - v.co.y) < 1e-5 for v in bm.verts)
+    assert sorted(v.co.z for v in bm.verts) == pytest.approx([0, 0, 2])
+
+
+@pytest.mark.parametrize("options", [{"plane": "EDGE"}, {"reference": "ACTIVE"}])
+def test_flatten_needs_an_active_element(clean_scene, options):
+    bpy = clean_scene
+    edit_object(bpy, [(0, 0, 0), (1, 0, 1)], [(0, 1)])
+    with pytest.raises(RuntimeError, match="active selected"):
+        bpy.ops.mesh.zonal_flatten(**options)
 
 
 def test_extrude_walls_face_and_edges(clean_scene):

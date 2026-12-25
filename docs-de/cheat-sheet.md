@@ -40,6 +40,6 @@ Tasten wirken auf den Bereich unter dem Mauszeiger. Details: [Erste Schritte](ge
 | Fehler | Lösung |
 | --- | --- |
 | **Objektskalierung nicht angewendet.** Automatisches Verschmelzen, Einrasten, Toleranzen und die Mesh-Werkzeuge arbeiten dann mit falschen Abständen. | Zuerst anwenden: ++ctrl+a++ > *Scale* (oder *All Transforms*). |
-| **2D-Befehle auf einem nicht flachen Mesh.** Die 2D-Befehle funktionieren nur auf flachen (2D-)Meshes, alle Vertices auf gleichem Z. Blenders eigene Befehle (Messer, Bisect, ...) sind kein Ersatz. | Verwenden Sie die Zonal-Befehle unter **Mesh-Werkzeuge > 2D-Werkzeuge** und führen Sie zuerst *Auf XY abflachen* aus, wenn das Mesh nicht flach ist. |
+| **2D-Befehle auf einem nicht flachen Mesh.** Die 2D-Befehle funktionieren nur auf flachen (2D-)Meshes, alle Vertices auf gleichem Z. Blenders eigene Befehle (Messer, Bisect, ...) sind kein Ersatz. | Verwenden Sie die Zonal-Befehle unter **Mesh-Werkzeuge > 2D-Werkzeuge** und führen Sie zuerst *Abflachen* (Ebene *XY*) aus, wenn das Mesh nicht flach ist. |
 | **Vertices nicht verschmolzen.** Sich nur berührende Kanten bleiben offen, es entstehen keine Flächen, und Oberflächen verbinden sich nicht. | Alles auswählen, ++m++ > *By Distance* (Merge by Distance). |
 | **Kanten nicht geschnitten.** Sich kreuzende Kanten haben am Schnittpunkt keinen Vertex, daher findet *Flächen aus Kanten erstellen* keine Räume. | Mesh-Werkzeuge > 2D-Werkzeuge > *Alle Kanten schneiden*, dann Vertices verschmelzen. |

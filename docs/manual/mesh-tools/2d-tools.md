@@ -11,9 +11,9 @@
     Panel
     :   Sidebar ‣ Zonal ‣ Mesh Tools ‣ 2D Tools
 
-The tools work in the world XY plane. Run [Flatten to XY](#flatten-to-xy) first if the mesh is not flat.
+The tools work in the world XY plane. Run [Flatten](#flatten) with the plane *XY* first if the mesh is not flat.
 
-Every tool except *Flatten to XY* has a **Tolerance** in *Adjust Last Operation*.
+Every tool except *Flatten* has a **Tolerance** in *Adjust Last Operation*.
 
 ## Intersect All Edges
 
@@ -64,14 +64,21 @@ Max Length
 
 ![Short inner lines of an L-shaped floor plan, before and after they are extended to the neighbouring edges](../../img/reference/mesh_extend-open-edges.png)
 
-## Flatten to XY
+## Flatten
 
-Set the world Z of the selected vertices (all, if none are selected) to one value.
+Move the selected vertices (all, if none are selected) along a normal onto one plane.
 
-Z
-:   World height.
+Plane
+:   *Selection*: normal of the bounding rectangle (best fit plane) of the selected vertices. *Active Edge*: the
+    vertical plane along the active edge. *XY*, *XZ*, *YZ*: the world planes.
 
-Use Active Vertex
-:   Take Z from the active vertex.
+Reference
+:   Where the plane lies. *Center*: halfway between the outermost vertices. *Average*: average of all vertices.
+    *Active*: the active vertex, edge or face. *Front* / *Back*: the outermost vertex toward / away from the viewer
+    of the Top (XY), Front (XZ) or Right (YZ) view; other planes use the view closest to their normal. *Value*: a
+    given position.
+
+Position
+:   Distance of the plane from the world origin (*Value* only).
 
 ![A tilted mesh, before and after its vertices are set to the same height](../../img/reference/mesh_flatten_to-xy.png)

@@ -10,7 +10,7 @@ Linien zu Räumen zu schließen und diese zu extrudieren.
    *DXF* suchen), dann *File > Import > AutoCAD DXF* verwenden. Prüfen Sie die **Skalierungs**option, sodass eine Blender-Einheit einem Meter entspricht
    (eine bekannte Wand mit dem *Measure*-Werkzeug messen). Jedes Geschoss auf seine eigene Höhe setzen, mit ++g++ ++z++.
 3. **Die Linien bereinigen.** Das importierte Objekt auswählen und den Edit Mode öffnen (++tab++). Unter [**Mesh-Werkzeuge > 2D-Werkzeuge**](../manual/mesh-tools/2d-tools.md):
-    - [**Auf XY abflachen**](../manual/mesh-tools/2d-tools.md#flatten-to-xy) setzt alle Vertices auf eine Höhe (CAD-Zeichnungen enthalten oft verirrte Z-Werte).
+    - [**Abflachen**](../manual/mesh-tools/2d-tools.md#flatten) (Ebene *XY*) setzt alle Vertices auf eine Höhe (CAD-Zeichnungen enthalten oft verirrte Z-Werte).
     - **Alle Kanten schneiden** teilt Linien an Kreuzungen; **Kanten trimmen** und **Offene Kanten verlängern** korrigieren Ecken, die
       nicht zusammentreffen. [**Mittelkante**](../manual/mesh-tools/2d-tools.md#center-edge) führt die zwei Linien einer Doppelliniewand zu einer Mittellinie zusammen. Das funktioniert für
       die Außenwände und auch für die Grenzen zwischen Räumen im Gebäude: Innenwände, die als zwei

@@ -10,6 +10,7 @@ import math
 
 import bmesh
 import bpy
+import numpy as np
 from bpy.props import BoolProperty, EnumProperty, FloatProperty
 from mathutils import Vector
 
@@ -349,37 +350,132 @@ class MESH_OT_zonal_extend_open_edges(_TolOp, bpy.types.Operator):
         return {"FINISHED"}
 
 
-class MESH_OT_zonal_flatten_xy(_EditOp, bpy.types.Operator):
-    """Flatten the selected vertices to one height."""
+# normals of the world planes, pointing at the viewer of Blender's Top / Front / Right view
+_PLANES = {"XY": (0.0, 0.0, 1.0), "XZ": (0.0, -1.0, 0.0), "YZ": (1.0, 0.0, 0.0)}
 
-    bl_idname = "mesh.zonal_flatten_xy"
-    bl_label = "Flatten to XY"
-    bl_description = "Set the world Z of the selected vertices (all vertices if nothing is selected) to one value"
 
-    z: FloatProperty(name="Z", default=0.0, unit="LENGTH", description="World height")
-    use_active: BoolProperty(name="Use Active Vertex", default=False, description="Take Z from the active vertex")
+def _line_normal(direction) -> Vector:
+    """Horizontal normal of a line (the vertical plane through it); world X for a vertical line."""
+    n = Vector(direction).cross((0.0, 0.0, 1.0))
+    return n.normalized() if n.length > 1e-6 * Vector(direction).length else Vector((1.0, 0.0, 0.0))
+
+
+def _fit_normal(points) -> Vector:
+    """Normal of the best fit plane (bounding rectangle) of world points; points on a line give `_line_normal`."""
+    a = np.array(points, dtype=float)
+    _, size, axes = np.linalg.svd(a - a.mean(axis=0), full_matrices=False)
+    if size[0] <= 1e-6:
+        return Vector((0.0, 0.0, 1.0))
+    if len(size) < 3 or size[1] <= 1e-5 * size[0]:
+        return _line_normal(axes[0])
+    return Vector(axes[2])
+
+
+def _face_the_viewer(n: Vector) -> Vector:
+    """Flip `n` so its dominant axis points like the matching normal of `_PLANES`."""
+    axis = max(range(3), key=lambda i: abs(n[i]))
+    return -n if (n[axis] > 0) == (axis == 1) else n
+
+
+class MESH_OT_zonal_flatten(_EditOp, bpy.types.Operator):
+    """Flatten the selected vertices onto one plane."""
+
+    bl_idname = "mesh.zonal_flatten"
+    bl_label = "Flatten"
+    bl_description = (
+        "Move the selected vertices (all vertices if nothing is selected) along a normal onto one plane: "
+        "the best fit of the selection, the active edge or a world plane"
+    )
+
+    plane: EnumProperty(
+        name="Plane",
+        items=[
+            ("AUTO", "Selection", "Normal of the bounding rectangle (best fit plane) of the selected vertices"),
+            ("EDGE", "Active Edge", "Vertical plane along the active edge"),
+            ("XY", "XY", "World XY plane"),
+            ("XZ", "XZ", "World XZ plane"),
+            ("YZ", "YZ", "World YZ plane"),
+        ],
+        default="AUTO",
+    )
+    reference: EnumProperty(
+        name="Reference",
+        items=[
+            ("CENTER", "Center", "Halfway between the outermost vertices"),
+            ("AVERAGE", "Average", "Average of all vertices"),
+            ("ACTIVE", "Active", "Active vertex, or center of the active edge or face"),
+            ("FRONT", "Front", "Outermost vertex toward the viewer of the Top (XY), Front (XZ) or Right (YZ) view"),
+            ("BACK", "Back", "Outermost vertex away from that viewer"),
+            ("VALUE", "Value", "Given world position"),
+        ],
+        default="CENTER",
+    )
+    position: FloatProperty(
+        name="Position", default=0.0, unit="LENGTH", description="Distance of the plane from the world origin"
+    )
+
+    def draw(self, context):
+        """Show the position only when it is used."""
+        col = self.layout.column()
+        col.prop(self, "plane")
+        col.prop(self, "reference")
+        if self.reference == "VALUE":
+            col.prop(self, "position")
 
     def execute(self, context):
-        """Move the vertices."""
-        z = self.z
-        if self.use_active:
-            for ob in _objects(context):
-                act = bmesh.from_edit_mesh(ob.data).select_history.active
-                if isinstance(act, bmesh.types.BMVert):
-                    z = (ob.matrix_world @ act.co).z
-                    break
-        n = 0
-        for ob in _objects(context):
-            bm = bmesh.from_edit_mesh(ob.data)
+        """One plane for all edited objects."""
+        meshes = [(ob, bmesh.from_edit_mesh(ob.data)) for ob in _objects(context)]
+        picked = [(ob, [v for v in bm.verts if v.select]) for ob, bm in meshes]
+        if not any(verts for _, verts in picked):
+            picked = [(ob, list(bm.verts)) for ob, bm in meshes]
+        points = [ob.matrix_world @ v.co for ob, verts in picked for v in verts]
+        if not points:
+            self.report({"WARNING"}, "No vertices")
+            return {"CANCELLED"}
+        active = None  # (object, element)
+        for ob, bm in meshes:
+            act = bm.select_history.active
+            if act is not None and act.select:
+                active = ob, act
+                break
+
+        if self.plane == "EDGE":
+            if active is None or not isinstance(active[1], bmesh.types.BMEdge):
+                self.report({"ERROR"}, "Needs an active selected edge (click it last)")
+                return {"CANCELLED"}
+            a, b = (active[0].matrix_world @ v.co for v in active[1].verts)
+            normal = _face_the_viewer(_line_normal(b - a))
+        elif self.plane == "AUTO":
+            normal = _face_the_viewer(_fit_normal(points))
+        else:
+            normal = Vector(_PLANES[self.plane])
+
+        heights = [normal.dot(p) for p in points]
+        if self.reference == "ACTIVE":
+            if active is None:
+                self.report({"ERROR"}, "Needs an active selected element (click it last)")
+                return {"CANCELLED"}
+            ob, act = active
+            verts = [act] if isinstance(act, bmesh.types.BMVert) else act.verts
+            height = sum(normal.dot(ob.matrix_world @ v.co) for v in verts) / len(verts)
+        elif self.reference == "CENTER":
+            height = (min(heights) + max(heights)) / 2
+        elif self.reference == "AVERAGE":
+            height = sum(heights) / len(heights)
+        elif self.reference == "FRONT":
+            height = max(heights)
+        elif self.reference == "BACK":
+            height = min(heights)
+        else:  # the position is a world coordinate along the dominant axis, whichever way the normal points
+            height = self.position if normal[max(range(3), key=lambda i: abs(normal[i]))] > 0 else -self.position
+
+        for ob, verts in picked:
             mw, inv = ob.matrix_world, ob.matrix_world.inverted()
-            verts = [v for v in bm.verts if v.select] or list(bm.verts)
             for v in verts:
                 w = mw @ v.co
-                w.z = z
-                v.co = inv @ w
-            n += len(verts)
+                v.co = inv @ (w + normal * (height - normal.dot(w)))
             bmesh.update_edit_mesh(ob.data)
-        self.report({"INFO"}, f"{n} vertex(es) flattened to Z = {z:g}")
+        self.report({"INFO"}, f"{len(points)} vertex(es) flattened")
         return {"FINISHED"}
 
 
@@ -668,7 +764,7 @@ class VIEW3D_PT_zonal_mesh_2d(_MeshPanel, bpy.types.Panel):
         col.operator("mesh.zonal_center_edges", **ik("mesh_center_edge", "ALIGN_CENTER"))
         col.operator("mesh.zonal_faces_from_edges", **ik("mesh_faces_from_edges", "FACESEL"))
         col.operator("mesh.zonal_extend_open_edges", **ik("mesh_extend_edges", "EXPERIMENTAL"))
-        col.operator("mesh.zonal_flatten_xy", **ik("mesh_flatten_xy", "AXIS_TOP"))
+        col.operator("mesh.zonal_flatten", **ik("mesh_flatten_xy", "AXIS_TOP"))
 
 
 class VIEW3D_PT_zonal_mesh_3d(_MeshPanel, bpy.types.Panel):
@@ -692,7 +788,7 @@ CLASSES = (
     MESH_OT_zonal_center_edges,
     MESH_OT_zonal_faces_from_edges,
     MESH_OT_zonal_extend_open_edges,
-    MESH_OT_zonal_flatten_xy,
+    MESH_OT_zonal_flatten,
     MESH_OT_zonal_extrude_walls,
     MESH_OT_zonal_intersect_mesh,
     MESH_OT_zonal_roof_builder,

@@ -66,7 +66,7 @@ def test_flatten_to_the_active_vertex(clean_scene):
     bm = bmesh.from_edit_mesh(ob.data)
     bm.verts.ensure_lookup_table()
     bm.select_history.add(bm.verts[1])
-    assert bpy.ops.mesh.zonal_flatten_xy(z=99.0, use_active=True) == {"FINISHED"}
+    assert bpy.ops.mesh.zonal_flatten(plane="XY", reference="ACTIVE") == {"FINISHED"}
     assert {p[2] for p in _points(ob)} == {4}
 
 

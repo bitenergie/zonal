@@ -11,9 +11,9 @@
     Panel
     :   Seitenleiste ‣ Zonal ‣ Mesh-Werkzeuge ‣ 2D-Werkzeuge
 
-Die Werkzeuge arbeiten in der XY-Ebene der Welt. Führen Sie zuerst [Auf XY abflachen](#flatten-to-xy) aus, wenn das Mesh nicht flach ist.
+Die Werkzeuge arbeiten in der XY-Ebene der Welt. Führen Sie zuerst [Abflachen](#flatten) mit der Ebene *XY* aus, wenn das Mesh nicht flach ist.
 
-Jedes Werkzeug außer *Auf XY abflachen* hat unter *Letzte Operation anpassen* eine **Toleranz**.
+Jedes Werkzeug außer *Abflachen* hat unter *Letzte Operation anpassen* eine **Toleranz**.
 
 ## Alle Kanten schneiden
 
@@ -64,14 +64,21 @@ Max. Länge
 
 ![Kurze Innenlinien eines L-förmigen Grundrisses, vor und nach dem Verlängern bis zu den Nachbarkanten](../../img/reference/mesh_extend-open-edges.png)
 
-## Auf XY abflachen
+## Abflachen
 
-Das Welt-Z der ausgewählten Vertices (alle, wenn keine ausgewählt sind) auf einen Wert setzen.
+Die ausgewählten Vertices (alle, wenn keine ausgewählt sind) entlang einer Normalen in eine Ebene verschieben.
 
-Z
-:   Welthöhe.
+Ebene
+:   *Auswahl*: Normale des umschließenden Rechtecks (Ausgleichsebene) der ausgewählten Vertices. *Aktive Kante*: die
+    senkrechte Ebene entlang der aktiven Kante. *XY*, *XZ*, *YZ*: die Weltebenen.
 
-Aktiven Vertex verwenden
-:   Z vom aktiven Vertex übernehmen.
+Referenz
+:   Wo die Ebene liegt. *Mitte*: zwischen den äußersten Vertices. *Mittelwert*: Mittelwert aller Vertices. *Aktiv*:
+    der aktive Vertex, die aktive Kante oder Fläche. *Vorne* / *Hinten*: der äußerste Vertex zum Betrachter der
+    Ansicht Oben (XY), Vorne (XZ) oder Rechts (YZ) hin / von ihm weg; andere Ebenen verwenden die Ansicht, die ihrer
+    Normalen am nächsten liegt. *Wert*: eine vorgegebene Position.
+
+Position
+:   Abstand der Ebene vom Weltursprung (nur bei *Wert*).
 
 ![Ein geneigtes Mesh, vor und nach dem Setzen seiner Vertices auf dieselbe Höhe](../../img/reference/mesh_flatten_to-xy.png)

@@ -10,7 +10,7 @@ lines into rooms and extruding them.
    *DXF*), then use *File > Import > AutoCAD DXF*. Check the **scale** option so that one Blender unit is one metre
    (measure a known wall with the *Measure* tool). Put each storey at its own height, with ++g++ ++z++.
 3. **Clean the lines.** Select the imported object and enter edit mode (++tab++). In [**Mesh Tools > 2D Tools**](../manual/mesh-tools/2d-tools.md):
-    - [**Flatten to XY**](../manual/mesh-tools/2d-tools.md#flatten-to-xy) puts all vertices at one height (CAD drawings often carry stray Z values).
+    - [**Flatten**](../manual/mesh-tools/2d-tools.md#flatten) (plane *XY*) puts all vertices at one height (CAD drawings often carry stray Z values).
     - **Intersect All Edges** splits lines where they cross; **Trim Edges** and **Extend Open Edges** fix corners that
       do not meet. [**Center Edge**](../manual/mesh-tools/2d-tools.md#center-edge) merges the two lines of a double-line wall into one centre line. It works for
       the outer walls and also for the boundaries between spaces inside the building, so interior walls drawn as two

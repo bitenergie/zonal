@@ -27,8 +27,8 @@ carries.
       tick **Intersect Faces First**.
     - **One outer shell (a massing model)**: it is one space. Put the object in a collection named after the space,
       then [**Separate Faces**](../manual/modeling/surface.md#separate-faces) so each face becomes a surface with a type from its direction.
-    - **Footprints with a height (GeoJSON, site plans)**: keep the footprint faces, flatten them to one Z with [**Flatten
-      to XY**](../manual/mesh-tools/2d-tools.md#flatten-to-xy), and use **Create Spaces From Diagram** with the height (and storeys) from the file's attributes. The
+    - **Footprints with a height (GeoJSON, site plans)**: keep the footprint faces, flatten them to one Z with
+      [**Flatten**](../manual/mesh-tools/2d-tools.md#flatten) (plane *XY*), and use **Create Spaces From Diagram** with the height (and storeys) from the file's attributes. The
       footprints of *neighbouring* buildings are better set as **Site** shading.
     - **Terrain, trees, neighbours**: select the objects and use [**Set as Shading Surface**](../manual/modeling/shading.md#shading-surfaces) (Site or Building).
 3. **Clean the mesh.** Triangulated exports split a wall into many triangles. Zonal merges coplanar triangles back into

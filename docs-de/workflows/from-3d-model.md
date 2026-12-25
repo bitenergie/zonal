@@ -27,8 +27,7 @@ enthält.
       **Zuerst Flächen schneiden** anhaken.
     - **Eine einzelne Außenhülle (ein Massenmodell)**: Das ist ein Raum. Das Objekt in eine nach dem Raum benannte Sammlung legen,
       dann [**Flächen trennen**](../manual/modeling/surface.md#separate-faces), damit jede Fläche zu einer Oberfläche mit einem Typ aus ihrer Richtung wird.
-    - **Grundrisse mit Höhe (GeoJSON, Lagepläne)**: die Grundrissflächen behalten, mit [**Auf XY
-      abflachen**](../manual/mesh-tools/2d-tools.md#flatten-to-xy) auf ein Z bringen und **Räume aus Plan erstellen** mit der Höhe (und den Geschossen) aus den Attributen der Datei verwenden. Die
+    - **Grundrisse mit Höhe (GeoJSON, Lagepläne)**: die Grundrissflächen behalten, mit [**Abflachen**](../manual/mesh-tools/2d-tools.md#flatten) (Ebene *XY*) auf ein Z bringen und **Räume aus Plan erstellen** mit der Höhe (und den Geschossen) aus den Attributen der Datei verwenden. Die
       Grundrisse *benachbarter* Gebäude setzen Sie besser als **Grundstücks**verschattung.
     - **Gelände, Bäume, Nachbarn**: die Objekte auswählen und [**Als Verschattungsfläche setzen**](../manual/modeling/shading.md#shading-surfaces) verwenden (Grundstück oder Gebäude).
 3. **Das Mesh bereinigen.** Triangulierte Exporte teilen eine Wand in viele Dreiecke. Zonal fasst koplanare Dreiecke beim Export wieder zu
