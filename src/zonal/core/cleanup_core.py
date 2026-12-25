@@ -132,7 +132,8 @@ def remove_short(loop, distance: float, tol: float = 1e-3):
     """Remove the wall segments shorter than `distance`: ``(new vertex positions, number of segments removed)``.
 
     A U-shaped notch or bump not deeper than `distance` is projected onto the walls beside it, a narrower slot is
-    closed. A step between two parallel walls disappears by moving the inner wall out to the line of the outer one.
+    closed. If the walls beside a slot or fin are not in line, its shorter side goes and the longer one is trimmed.
+    A step between two parallel walls disappears by moving the inner wall out to the line of the outer one.
     Other neighbours of a short segment are lengthened until they meet in a corner. Collinear vertices do not end a
     segment. Outlines with fewer than 3 long segments are unchanged.
     """
@@ -154,16 +155,24 @@ def remove_short(loop, distance: float, tol: float = 1e-3):
         a, b = ends[i], ends[j]
         return _parallel(a, b) and abs(_offset(a, b[0])) <= tol and _heading(a, b) > 0
 
-    # narrow slots: the two long sides of a U with a short bottom are removed as well
+    # narrow slots and fins (the two long sides of a U with a short bottom): both sides are removed when the walls
+    # beside them are in line, else only the shorter one and the longer one is trimmed
     k = 0
-    while k < len(long) and len(long) >= 5:
+    while k < len(long) and len(long) >= 4:
         a, i, j, b = (long[(k + d) % len(long)] for d in range(4))
-        slot = not adjacent(i, j) and _parallel(ends[i], ends[j]) and _heading(ends[i], ends[j]) < 0
-        if slot and collinear(a, b):
-            long = [s for s in long if s not in (i, j)]
-            k = 0
-            continue
         k += 1
+        if adjacent(i, j) or not _parallel(ends[i], ends[j]) or _heading(ends[i], ends[j]) > 0:
+            continue
+        if collinear(a, b):
+            drop = (i, j) if len(long) >= 5 else ()
+        elif abs(_offset(ends[i], ends[j][0])) < distance:
+            short, keep, beside = (i, j, a) if math.dist(*ends[i]) < math.dist(*ends[j]) else (j, i, b)
+            drop = () if _parallel(ends[keep], ends[beside]) else (short,)
+        else:
+            continue
+        if drop:
+            long = [s for s in long if s not in drop]
+            k = 0
 
     lines = {k: ends[k] for k in long}  # the line each long segment ends up on
     pairs = list(zip(long, long[1:] + long[:1]))

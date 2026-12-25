@@ -65,6 +65,31 @@ def test_narrow_slot_is_closed():
     assert all(y in (0, 3) for _x, y in new)
 
 
+@pytest.mark.parametrize("reverse", [False, True])
+@pytest.mark.parametrize(
+    "loop, expected",
+    [
+        (  # slot
+            [(0, 0), (2, 0), (2, 1), (2.1, 1), (2.1, 0.6), (4, 0.6), (4, 3), (0, 3)],
+            [(0, 0), (2, 0), (2, 0.6), (4, 0.6), (4, 3), (0, 3)],
+        ),
+        (  # fin
+            [(0, 0), (4, 0), (4, 3), (2.1, 3), (2.1, 4), (2, 4), (2, 3.5), (0, 3.5)],
+            [(0, 0), (4, 0), (4, 3), (2.1, 3), (2.1, 3.5), (0, 3.5)],
+        ),
+        (  # sliver at a corner
+            [(0, 0), (4, 0), (4, 3), (3.9, 3), (3.9, 1), (0, 1)],
+            [(0, 0), (4, 0), (4, 1), (0, 1)],
+        ),
+    ],
+)
+def test_u_turn_with_unequal_sides_keeps_the_longer_one(loop, expected, reverse):
+    new, n = cc.remove_short(loop[::-1] if reverse else loop, 0.2)
+    assert n == 2
+    points = dedupe([(round(x, 6), round(y, 6)) for x, y in new])
+    assert sorted(set(points)) == sorted(expected)
+
+
 def test_collinear_pieces_count_as_one_segment():
     loop = [(i * 0.1, 0) for i in range(20)] + [(2, 0), (2, 2), (0, 2)]
     assert cc.remove_short(loop, 0.5) == (loop, 0)
