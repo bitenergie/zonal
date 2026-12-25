@@ -34,6 +34,25 @@ def test_rebuild_closes_the_gap_and_matches(clean_scene):
     assert {round(window.data.vertices[i].co.x, 3) for i in range(4)} == {4.15}
 
 
+def test_rebuild_keeps_boundary_conditions(clean_scene):
+    bpy = clean_scene
+    a = make_space(bpy, SQUARE, name="a")
+    make_space(bpy, NEXT, name="b")
+    floor = next(o for o in a.objects if all(v.co.z == 0 for v in o.data.vertices))
+    south = next(o for o in a.objects if all(v.co.y == 0 for v in o.data.vertices))
+    west = next(o for o in a.objects if all(v.co.x == 0 for v in o.data.vertices))
+    floor.name, south.name, west.name = "floor", "south", "west"
+    floor.zonal.outsideBoundaryCondition = "Ground"
+    south.zonal.outsideBoundaryCondition = "Adiabatic"
+    west.zonal.outsideBoundaryCondition = "Outdoors"
+    west.zonal.sunExposure = "NoSun"
+    assert bpy.ops.object.zonal_rebuild_rooms(scope="ALL") == {"FINISHED"}
+    floor, south, west = (bpy.data.objects[n] for n in ("floor", "south", "west"))
+    assert floor.zonal.outsideBoundaryCondition == "Ground"
+    assert south.zonal.outsideBoundaryCondition == "Adiabatic"
+    assert west.zonal.outsideBoundaryCondition == "Outdoors" and west.zonal.sunExposure == "NoSun"
+
+
 def test_rebuild_from_shell_geometry(clean_scene):
     bpy = clean_scene
     col = make_space(bpy, SQUARE, name="a")

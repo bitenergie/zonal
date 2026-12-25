@@ -107,10 +107,11 @@ def _replace(context, col, originals, faces, reach: float):
             names.add(name)
             ob = bpy.data.objects.new(name, _new_mesh(originals[0].data, name, poly))
             col.objects.link(ob)
-        if near and source.zonal.outsideBoundaryCondition == "Surface":
-            interior.append(ob)
-        clear_adjacency(ob)
-        ob.zonal.sunExposure = ob.zonal.windExposure = "DEFAULT"  # follow from the new boundary condition
+        if source is not None and source.zonal.outsideBoundaryCondition == "Surface":
+            if near:
+                interior.append(ob)
+            clear_adjacency(ob)  # the old partner is replaced too: matching sets the new one
+            ob.zonal.sunExposure = ob.zonal.windExposure = "DEFAULT"  # follow from the new boundary condition
         new.append((ob, poly))
 
     for ob in originals:
