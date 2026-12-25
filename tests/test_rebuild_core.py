@@ -3,6 +3,7 @@
 import itertools
 
 from zonal.core import rebuild_core as rb
+from zonal.core.roof_gaps import close_roof_gaps
 from zonal.core.tools_geometry import interior_point
 from zonal.core.wall_align import move_walls
 
@@ -206,3 +207,29 @@ def test_move_walls_keeps_a_surface_that_was_thin_before():
     thin = [(0, 0, 1), (4, 0, 1), (4, 0, 1.005), (0, 0, 1.005)]
     faces, _, _ = move_walls({"a": [*outward(box(0, 0, 4, 3)), thin], "b": outward(box(4.3, 0, 8, 3))})
     assert faces["a"][-1] is not None
+
+
+def test_roof_pieces_reach_the_walls_and_each_other():
+    walls = shell(box(0, 0, 8, 4))[2:]
+    left = [(0.2, 0.2, 3), (3.9, 0.2, 3), (3.9, 3.8, 3), (0.2, 3.8, 3)]
+    right = [(4.1, 0.2, 3), (7.8, 0.2, 3), (7.8, 3.8, 3), (4.1, 3.8, 3)]
+    found = close_roof_gaps({"a": [*walls, left, right]})["a"]
+    spans = [sorted({(round(x, 3), round(y, 3)) for x, y, _ in found[len(walls) + i]}) for i in (0, 1)]
+    assert spans[0] == [(0, 0), (0, 4), (4, 0), (4, 4)]
+    assert spans[1] == [(4, 0), (4, 4), (8, 0), (8, 4)]
+
+
+def test_sloped_roof_keeps_its_plane_and_a_full_floor_stays():
+    walls = shell(box(0, 0, 4, 4))[2:]
+    floor = shell(box(0, 0, 4, 4))[0]
+    roof = [(0.3, 0.3, 3.3), (3.7, 0.3, 3.3), (3.7, 3.7, 6.7), (0.3, 3.7, 6.7)]
+    found = close_roof_gaps({"a": [*walls, floor, roof]})["a"]
+    assert list(found) == [len(walls) + 1]
+    assert all(abs(z - (3 + y)) < 1e-9 for _, y, z in found[len(walls) + 1])
+
+
+def test_roof_with_a_repeated_point_does_not_fail():
+    walls = shell(box(0, 0, 4, 4))[2:]
+    roof = [(0.2, 0.2, 3), (3.8, 0.2, 3), (3.8, 0.2, 3), (3.8, 3.8, 3), (0.2, 3.8, 3)]
+    found = close_roof_gaps({"a": [*walls, roof]})["a"]
+    assert {(round(x, 3), round(y, 3)) for x, y, _ in found[len(walls)]} == set(box(0, 0, 4, 4))

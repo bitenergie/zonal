@@ -88,6 +88,16 @@ dessen Oberflächen nicht eben blieben oder dessen Bodenfläche sich stark ände
 *Datei ‣ Fehler und Warnungen anzeigen* aufgeführt. Spalten zwischen einer Decke und dem Boden darüber werden nicht
 geschlossen, und es werden keine Löcher gefüllt.
 
+## Dachlücken schließen { #close-roof-gaps }
+
+*Nur im Object Mode.* Für Böden, Decken und Dächer, die vor richtigen Wänden enden oder zwischen zwei Teilen einen
+Streifen offen lassen. Ihre Kanten rücken auf die parallele Wand des Raums daneben oder treffen das gegenüberliegende
+Teil in der Mitte; ein geneigtes Dach behält seine Neigung. Die Wände bleiben stehen. Danach werden die Oberflächen
+[zugeordnet](surface.md#surface-matching).
+
+Lücken, die breiter als die *Spaltweite* sind, fehlende Oberflächen und senkrechte Spalten zwischen Wand und Dach werden
+nicht geschlossen.
+
 ## Löcher entfernen
 
 Entfernt Löcher in einem Raum, die kleiner als eine bestimmte Fläche sind, samt den Wänden darin. Damit entfernen Sie

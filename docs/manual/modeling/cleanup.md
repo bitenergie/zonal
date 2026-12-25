@@ -81,6 +81,14 @@ A surface that collapses, such as a short step between two aligned walls, is rem
 stay flat, or whose floor area would change much, is left unchanged and listed in *File ‣ Show Errors and Warnings*.
 Gaps between a ceiling and the floor above are not closed, and no holes are filled.
 
+## Close Roof Gaps
+
+*Object Mode only.* For floors, ceilings and roofs that stop short of correct walls, or leave a strip open between two
+pieces. Their edges move onto the parallel wall of the space next to them, or meet the facing piece halfway; a sloped
+roof keeps its slope. Walls stay where they are. The surfaces are then [matched](surface.md#surface-matching).
+
+Gaps wider than the *Gap Distance*, missing surfaces and vertical gaps between walls and roof are not closed.
+
 ## Remove Holes
 
 Removes holes in a room that are smaller than a certain area, together with the walls inside them. Use it to remove

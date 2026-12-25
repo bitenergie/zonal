@@ -1,4 +1,4 @@
-"""Rebuild Rooms and Align Walls (imports bpy), see `core/rebuild_core.py` and `core/wall_align.py`.
+"""Rebuild Rooms, Align Walls and Close Roof Gaps (imports bpy), see the modules of the same names in `core/`.
 
 The outlines come from the gbXML shell geometry that the import stores on the space collections (`SHELL_KEY`,
 face polygons and floor area in Blender units), else from the surfaces of the space.
@@ -16,6 +16,7 @@ from mathutils import Vector
 from ..core import rebuild_core as rb
 from ..core import schema
 from ..core.geometry import polygon_area, polygon_centroid, polygon_normal_unit
+from ..core.roof_gaps import close_roof_gaps
 from ..core.tools_core import unique_name
 from ..core.tools_geometry import project_polygon
 from ..core.wall_align import move_walls
@@ -431,4 +432,69 @@ class OBJECT_OT_zonal_align_walls(_RoomTool, bpy.types.Operator):
         return {"FINISHED"}
 
 
-CLASSES = (OBJECT_OT_zonal_rebuild_rooms, OBJECT_OT_zonal_align_walls)
+class OBJECT_OT_zonal_close_roof_gaps(_RoomTool, bpy.types.Operator):
+    """Widen floors, ceilings and roofs to the walls."""
+
+    bl_idname = "object.zonal_close_roof_gaps"
+    bl_label = "Close Roof Gaps"
+    bl_description = (
+        "Move the edges of floors, ceilings and roofs onto the walls of their space where they stop short of them, "
+        "then match the surfaces. Walls stay where they are"
+    )
+
+    gap: FloatProperty(
+        name="Gap Distance",
+        default=0.45,
+        min=0.001,
+        max=2.0,
+        unit="LENGTH",
+        description="Gaps up to this width are closed. About the thickest wall",
+    )
+
+    def execute(self, context):
+        """Move the edges, match and report."""
+        picked = self.picked_spaces(context)
+        if not picked:
+            return {"FINISHED"}
+        scale = context.scene.unit_settings.scale_length or 1.0  # metres per Blender unit
+        faces = {
+            name: [[tuple(c * scale for c in p) for p in _world_polygon(o, o.data.polygons[0])] for o in obs]
+            for name, obs in picked.items()
+        }
+        found = close_roof_gaps(faces, self.gap * scale)
+        changed, interior = [], set()
+        for name, polys in found.items():
+            for i, poly in polys.items():
+                ob = picked[name][i]
+                if ob.zonal.outsideBoundaryCondition == "Surface":
+                    interior.add(ob)
+                    if (other := ob.zonal.adjacentSurface) is not None:
+                        interior.add(other)
+                _set_world_polygon(ob, [tuple(c / scale for c in p) for p in poly])
+                changed.append(ob)
+        for ob in interior:
+            clear_adjacency(ob)
+
+        if changed:
+            context.view_layer.update()
+            selected = list(context.selected_objects)
+            for ob in selected:
+                ob.select_set(False)
+            visible = set(context.view_layer.objects)
+            for ob in [o for obs in picked.values() for o in obs]:
+                if ob in visible:
+                    ob.select_set(True)
+            context.view_layer.update()
+            bpy.ops.object.zonal_match_surfaces(
+                mode="MATCH", scope="ALL" if self.scope == "ALL" else "SELECTED", tolerance=max(1e-3 / scale, 1e-3)
+            )
+            context.view_layer.update()
+        alone = _unmatched_to_adiabatic(interior & set(context.scene.objects))
+        msg = f"Widened {len(changed)} floor, ceiling and roof surface(s)"
+        if alone:
+            msg += f"; {alone} interior surface(s) without partner set to Adiabatic"
+        self.report({"INFO"}, msg)
+        return {"FINISHED"}
+
+
+CLASSES = (OBJECT_OT_zonal_rebuild_rooms, OBJECT_OT_zonal_align_walls, OBJECT_OT_zonal_close_roof_gaps)
