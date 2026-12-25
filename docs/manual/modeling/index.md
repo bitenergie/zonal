@@ -24,6 +24,7 @@ The panel itself holds the [Info Tool](info-tool.md). The other tools are in its
 - [Draw Rectangle](draw-rectangle.md)
 - [Info Tool](info-tool.md)
 - [Surface](surface.md)
+- [Cleanup](cleanup.md)
 - [Subsurface](subsurface.md)
 - [Spaces & Groups](spaces-groups.md)
 - [Shading](shading.md)

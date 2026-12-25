@@ -16,6 +16,7 @@ No tree view in Blender: Hierarchy is a `UIList` over `WindowManager.zonal.tree`
 ## Panels
 - `tools.py` (draw, separate faces, sidebar, render modes with editable legend `Scene.zonal_legend` / `zonal_color_overrides`, pie Ctrl+Shift+O), `props.py` (object props, library `UIList` with Kind dropdown, templates), `surface_ops.py` (match / intersect = `object.zonal_match_surfaces(mode=...)`, loose geometry; collection `Zonal - Loose Geometry` is never exported).
 - `mesh_tools.py` (edit mode): maths in `core/mesh2d_core.py` in world XY, write back to local. `remove_doubles` after `edge_split` replaces edges: re-read the selection. `extrude_face_region(use_keep_orig=True)` already flips the floor.
+- `cleanup.py` (holes, join coplanar, self-intersections, short segments; maths in `core/cleanup_core.py`): one bmesh function per command; object mode welds a space's surface objects, runs it and writes back (`_write_back`).
 - `modeling.py`: spaces from diagram / mesh, selected space attributes, shading / partition, Info Tool.
 - `search.py` (`Scene.zonal_search`, over `core/search_core.py`).
 - `results.py`: keyframes float prop `zonal_result`; labels = Geometry Nodes group `Zonal_ValueLabel` (no handler). Modifier inputs `mod.properties.inputs.<id>.value` (`_set_input`); channelbag actions (`_fcurves`). Tests need `ZONAL_SAMPLE_SQL`.

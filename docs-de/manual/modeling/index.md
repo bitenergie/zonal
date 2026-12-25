@@ -24,6 +24,7 @@ Das Panel selbst enthält das [Info-Werkzeug](info-tool.md). Die anderen Werkzeu
 - [Rechteck zeichnen](draw-rectangle.md)
 - [Info-Werkzeug](info-tool.md)
 - [Oberfläche](surface.md)
+- [Bereinigen](cleanup.md)
 - [Teiloberfläche](subsurface.md)
 - [Räume & Gruppen](spaces-groups.md)
 - [Verschattung](shading.md)

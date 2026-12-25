@@ -31,6 +31,7 @@ nav = [
       { "Draw Rectangle" = "manual/modeling/draw-rectangle.md" },
       { "Info Tool" = "manual/modeling/info-tool.md" },
       { "Surface" = "manual/modeling/surface.md" },
+      { "Cleanup" = "manual/modeling/cleanup.md" },
       { "Subsurface" = "manual/modeling/subsurface.md" },
       { "Spaces & Groups" = "manual/modeling/spaces-groups.md" },
       { "Shading" = "manual/modeling/shading.md" },
