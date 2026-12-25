@@ -66,6 +66,21 @@ partner are set to *Adiabatic*.
     Walls move to the middle between two rooms, so floor areas change, typically by a few percent. Undo restores the
     imported surfaces.
 
+## Align Walls
+
+*Object Mode only.* Moves the walls of neighbouring rooms onto common lines, so they can be matched. Unlike
+[Rebuild Rooms](#rebuild-rooms) it keeps the existing surfaces with their names, properties and windows and only moves
+their corners.
+
+Walls of different rooms that face each other closer than the *Gap Distance* end up on one line; walls that already
+match stay where they are. A wall always moves as a whole, so walls up to 15° askew are joined, but none is left
+slightly tilted against its neighbour. With *Scope* on *Selection* (default), the rooms with a selected
+surface move and all other rooms stay. The surfaces are then [matched](surface.md#surface-matching).
+
+A surface that collapses, such as a short step between two aligned walls, is removed. A room whose surfaces would not
+stay flat, or whose floor area would change much, is left unchanged and listed in *File ‣ Show Errors and Warnings*.
+Gaps between a ceiling and the floor above are not closed, and no holes are filled.
+
 ## Remove Holes
 
 Removes holes in a room that are smaller than a certain area, together with the walls inside them. Use it to remove

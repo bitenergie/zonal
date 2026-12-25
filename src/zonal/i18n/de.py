@@ -800,6 +800,8 @@ TRANSLATIONS: dict[str, str] = {
     'Rebuild Rooms': "Räume neu aufbauen",
     'Replace the surfaces of spaces by new ones built from their floor outlines: walls, floors and ceilings closer than the gap distance are joined, then the surfaces are matched': "Oberflächen von Räumen durch neue ersetzen, die aus ihren Bodenumrissen erzeugt werden: Wände, Böden und Decken, die näher als die Spaltweite liegen, werden verbunden und die Oberflächen danach zugeordnet",
     'Room shells of the imported gbXML file, else the surfaces': "Raumhüllen der importierten gbXML-Datei, sonst die Oberflächen",
+    'Align Walls': "Wände ausrichten",
+    'Move the walls of spaces onto common lines where they are closer than the gap distance, keeping the surfaces and their windows, then match the surfaces. With a selection, the other spaces stay': "Wände von Räumen, die näher als die Spaltweite liegen, auf gemeinsame Linien verschieben, Oberflächen und Fenster behalten und die Oberflächen danach zuordnen. Bei einer Auswahl bleiben die übrigen Räume stehen",
     'Shell Geometry': "Hüllgeometrie",
     'Spaces with a selected surface': "Räume mit einer ausgewählten Oberfläche",
     'Surfaces': "Oberflächen",

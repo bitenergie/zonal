@@ -687,6 +687,7 @@ class _CleanupPanel:
         """Draw the buttons."""
         if context.mode == "OBJECT":
             self.layout.operator(rebuild.OBJECT_OT_zonal_rebuild_rooms.bl_idname, **ik("cleanup_rebuild", "HOME"))
+            self.layout.operator(rebuild.OBJECT_OT_zonal_align_walls.bl_idname, **ik("cleanup_align", "SNAP_EDGE"))
         _draw_buttons(self.layout)
 
 

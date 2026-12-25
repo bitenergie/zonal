@@ -1,16 +1,18 @@
 """Wall alignment (pure python): put the walls of neighbouring rooms onto common lines.
 
-Used by Rebuild Rooms on room outlines: `align`, `snap_walls`, `stitch`.
+Used by Rebuild Rooms on room outlines (`align`, `snap_walls`, `stitch`) and by Align Walls on the existing
+surfaces (`move_walls`).
 """
 
 from __future__ import annotations
 
 import heapq
+import itertools
 import math
 
 from .geometry import polygon_normal
 from .geometry import unit as unit_vector
-from .tools_geometry import area2d
+from .tools_geometry import _seg_dist, area2d
 
 _ANGLE = math.radians(3.0)  # walls within this angle share a direction
 _WALL = 0.2  # faces with a smaller normal z are walls, also when they lean a little
@@ -327,3 +329,283 @@ def stitch(rooms, reach: float, keep=frozenset()):
             if loops and abs(area_of(loops) - before) <= 0.25 * before:
                 room.loops = loops
         placed.append((room, low, high))
+
+
+# --- existing surfaces ---------------------------------------------------------------------------------
+
+_ON = 0.005  # m: a point this close to a wall in plan belongs to it
+_FACING = math.cos(math.radians(15))  # walls more askew than this are not joined
+
+
+def _normal(poly):
+    return unit_vector(polygon_normal(poly))
+
+
+def _wall_edge(poly, normal):
+    """Plan segment of a wall with the room on its left."""
+    ordered = sorted(poly, key=lambda p: p[1] * normal[0] - p[0] * normal[1])
+    return ordered[0][:2], ordered[-1][:2]
+
+
+def _key(p) -> tuple:
+    return round(p[0], 3), round(p[1], 3)
+
+
+def _line_of(a, b):
+    """``(normal, offset)`` of the line through two plan points; both directions of a wall give the same."""
+    length = math.dist(a, b)
+    x, y = (b[0] - a[0]) / length, (b[1] - a[1]) / length
+    if x < -1e-9 or (abs(x) <= 1e-9 and y < 0):
+        x, y = -x, -y
+    return (-y, x), x * a[1] - y * a[0]
+
+
+def _away(p, line) -> float:
+    """Distance of a point from a line."""
+    return abs(p[0] * line[0][0] + p[1] * line[0][1] - line[1])
+
+
+class _Groups:
+    """Walls that move together, and the one line they are on."""
+
+    def __init__(self, edges, gap: float):
+        self.edges, self.gap = edges, gap
+        self.parent = list(range(len(edges)))
+        self.members = {i: [i] for i in self.parent}
+
+    def find(self, i: int) -> int:
+        while self.parent[i] != i:
+            self.parent[i] = self.parent[self.parent[i]]
+            i = self.parent[i]
+        return i
+
+    def line(self, members) -> tuple:
+        """The line of a group: on its fixed walls, else between its two sides, else on the longest wall."""
+        walls = [self.edges[i] for i in members]
+        fixed = [e for e in walls if e["fixed"]]
+        longest = max(fixed or walls, key=lambda e: e["length"])
+        normal, offset = longest["line"]
+        if fixed:
+            return normal, offset
+        sides = []
+        for side in (1, -1):
+            mine = [e for e in walls if (e["out"][0] * normal[0] + e["out"][1] * normal[1]) * side > 0]
+            if mine:
+                middles = [(e, (e["a"][0] + e["b"][0]) / 2, (e["a"][1] + e["b"][1]) / 2) for e in mine]
+                total = sum(e["length"] for e in mine)
+                sides.append(sum((x * normal[0] + y * normal[1]) * e["length"] for e, x, y in middles) / total)
+        return normal, sum(sides) / 2 if len(sides) == 2 else offset
+
+    def join(self, i: int, j: int, limit: float) -> bool:
+        """Put two groups on one line if every wall end is within `limit` of it."""
+        a, b = self.find(i), self.find(j)
+        if a == b:
+            return True
+        members = self.members[a] + self.members[b]
+        line = self.line(members)
+        if any(_away(p, line) > limit for m in members for p in (self.edges[m]["a"], self.edges[m]["b"])):
+            return False
+        self.parent[b] = a
+        self.members[a] = members
+        del self.members[b]
+        return True
+
+
+def _neighbours(edges, reach: float):
+    """Pairs of walls whose surroundings touch."""
+    cells: dict = {}
+    for i, e in enumerate(edges):
+        for cell in _Walls._cells(e["a"], e["b"], reach / 2):
+            cells.setdefault(cell, []).append(i)
+    return {pair for found in cells.values() for pair in itertools.combinations(found, 2)}
+
+
+def _gap_between(e, f):
+    """``(distance, common length)`` of two roughly parallel walls, or None."""
+    (ux, uy), length = e["dir"], e["length"]
+    if abs(ux * f["dir"][0] + uy * f["dir"][1]) < _FACING or min(e["z1"], f["z1"]) - max(e["z0"], f["z0"]) < 0.3:
+        return None
+    a = e["a"]
+    ends = [
+        ((p[0] - a[0]) * ux + (p[1] - a[1]) * uy, (p[1] - a[1]) * ux - (p[0] - a[0]) * uy) for p in (f["a"], f["b"])
+    ]
+    low, high = sorted(ends)
+    run = min(length, high[0]) - max(0.0, low[0])
+    if run <= 0.1:
+        return None
+    # distance in the middle of the common part
+    middle = (max(0.0, low[0]) + min(length, high[0])) / 2
+    t = (middle - low[0]) / (high[0] - low[0])
+    return abs(low[1] + t * (high[1] - low[1])), run
+
+
+def _corner(p, lines):
+    """Where a wall end goes: the crossing of the lines meeting there, else the foot on the line."""
+    pairs = [(abs(a[0][0] * b[0][1] - a[0][1] * b[0][0]), a, b) for a, b in itertools.combinations(lines, 2)]
+    det, a, b = max(pairs, key=lambda x: x[0], default=(0.0, None, None))
+    if det > 0.05:
+        (n1, c1), (n2, c2) = a, b
+        d = n1[0] * n2[1] - n1[1] * n2[0]
+        return (c1 * n2[1] - c2 * n1[1]) / d, (n1[0] * c2 - n2[0] * c1) / d
+    n, c = lines[0]
+    away = p[0] * n[0] + p[1] * n[1] - c
+    return p[0] - away * n[0], p[1] - away * n[1]
+
+
+def _plan(edges, gap: float, banned: set):
+    """The new line of every wall: walls of different rooms facing each other within `gap` share one."""
+    groups = _Groups(edges, gap)
+    near = sorted(_neighbours(edges, gap + _ON))
+    facing = []
+    for i, j in near:
+        e, f = edges[i], edges[j]
+        if (found := _gap_between(e, f)) is None:
+            continue
+        away, run = found
+        if e["room"] != f["room"] and away <= _ON and abs(e["dir"][0] * f["dir"][1] - e["dir"][1] * f["dir"][0]) < 0.01:
+            groups.join(i, j, 2 * _ON)  # already one wall: they can only move together
+        elif e["room"] != f["room"] and away <= gap and e["out"][0] * f["out"][0] + e["out"][1] * f["out"][1] < 0:
+            facing.append((away, -run, i, j))
+    base = [groups.find(i) for i in range(len(edges))]
+    for _, _, i, j in sorted(facing):
+        if i not in banned and j not in banned:
+            groups.join(i, j, gap)
+    lines = {root: groups.line(members) for root, members in groups.members.items()}
+    return [lines[groups.find(i)] for i in range(len(edges))], base
+
+
+def _carried(p, edges, new, reach: float = _ON):
+    """`p` moved along with the wall it lies on: between the new positions of the two wall ends."""
+    best = None
+    for a, b in edges:
+        length = math.dist(a, b)
+        t = max(0.0, min(1.0, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / length**2))
+        away = math.dist(p[:2], (a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])))
+        if away <= reach and (best is None or away < best[0]):
+            best = (away, a, b, t)
+    if best is None:
+        return p[0], p[1]
+    _, a, b, t = best
+    u, v = new[_key(a)], new[_key(b)]
+    return p[0] + (1 - t) * (u[0] - a[0]) + t * (v[0] - b[0]), p[1] + (1 - t) * (u[1] - a[1]) + t * (v[1] - b[1])
+
+
+def _moved_face(poly, edges, new) -> list:
+    """The face with its points carried along with the walls; sloped roofs keep their plane."""
+    n = _normal(poly)
+    sloped = _WALL < abs(n[2]) < 0.999
+    out = []
+    for p in poly:
+        x, y = _carried(p, edges, new)
+        z = p[2] - (n[0] * (x - p[0]) + n[1] * (y - p[1])) / n[2] if sloped else p[2]
+        if not out or math.dist(out[-1], (x, y, z)) > 1e-4:
+            out.append((x, y, z))
+    if len(out) > 1 and math.dist(out[0], out[-1]) <= 1e-4:
+        out.pop()
+    return out
+
+
+def move_walls(rooms: dict, gap: float = 0.45, fixed=frozenset(), tol: float = 1e-3):
+    """Move the walls of existing room surfaces so that walls of neighbouring rooms coincide.
+
+    Args:
+        rooms: Room name -> its surface polygons, normals pointing out of the room.
+        gap: Walls closer than this are joined.
+        fixed: Rooms that stay; the others move onto their walls.
+        tol: Points closer than this are the same.
+
+    Returns:
+        ``(faces, moves, skipped)``: for the rooms that changed, the new polygons (None for a surface that
+        collapsed) and a function that carries any other point of the room's walls, e.g. a window corner, along;
+        `skipped` are the rooms left as they are because their surfaces would not stay flat or their floor area
+        would change much.
+    """
+    walls, edges = {name: [] for name in rooms}, []
+    for name, faces in rooms.items():
+        for f in faces:
+            n = _normal(f)
+            if abs(n[2]) > _WALL:
+                continue
+            a, b = _wall_edge(f, n)
+            length = math.dist(a, b)
+            if length <= tol:
+                continue
+            walls[name].append((a, b))
+            edges.append(
+                {
+                    "room": name,
+                    "a": a,
+                    "b": b,
+                    "length": length,
+                    "dir": ((b[0] - a[0]) / length, (b[1] - a[1]) / length),
+                    "out": (n[0], n[1]),
+                    "line": _line_of(a, b),
+                    "fixed": name in fixed,
+                    "z0": min(p[2] for p in f),
+                    "z1": max(p[2] for p in f),
+                }
+            )
+    if not edges:
+        return {}, {}, set()
+
+    # move whole lines; where a wall could not stay straight, give up the joins around it and try again
+    banned: set = set()
+    while True:
+        targets, base = _plan(edges, gap, banned)
+        at: dict = {}  # (room, wall end) -> walls meeting there
+        for i, e in enumerate(edges):
+            for end in (e["a"], e["b"]):
+                at.setdefault((e["room"], _key(end)), (end, []))[1].append(i)
+        for (name, _), (point, found) in at.items():  # a wall end next to the middle of another wall
+            for i, e in enumerate(edges):
+                if i not in found and e["room"] == name and _seg_dist(point, e["a"], e["b"]) <= _ON:
+                    found.append(i)
+        new: dict = {name: {} for name in rooms}
+        bad: set = set()
+        for (name, key), (point, found) in at.items():
+            moved = [i for i in found if targets[i] != edges[i]["line"]]
+            fixed_here = edges[found[0]]["fixed"]
+            q = (
+                point
+                if fixed_here or not moved
+                else _corner(point, [targets[i] for i in sorted(found, key=lambda i: i not in moved)])
+            )
+            if math.dist(q, point) > 2 * gap or any(_away(q, targets[i]) > 0.002 for i in found if not fixed_here):
+                bad.update(i for i in range(len(edges)) if base[i] in {base[k] for k in moved})
+            new[name][key] = q
+        if not bad - banned:
+            break
+        banned |= bad
+
+    def area(name):
+        return sum(abs(area2d([p[:2] for p in f])) for f in rooms[name] if _normal(f)[2] < -0.9)
+
+    faces_out, moves, skipped = {}, {}, set()
+    for name in sorted((n for n in rooms if n not in fixed), key=lambda n: -area(n)):
+        faces = [_moved_face(f, walls[name], new[name]) for f in rooms[name]]
+        good = True
+        floor = 0.0
+        for i, f in enumerate(faces):
+            n = _normal(f) if len(f) >= 3 else (0.0, 0.0, 0.0)
+            if n == (0.0, 0.0, 0.0) or _is_sliver(f):
+                # only what the move collapsed goes; a surface that was thin before stays as it is
+                old = rooms[name][i]
+                faces[i] = old if _normal(old) == (0.0, 0.0, 0.0) or _is_sliver(old) else None
+                continue
+            if max(abs(sum(n[k] * (p[k] - f[0][k]) for k in range(3))) for p in f) > 0.01:
+                good = False
+            if n[2] < -0.9:
+                floor += abs(area2d([p[:2] for p in f]))
+        if not good or abs(floor - area(name)) > 0.25 * area(name):
+            skipped.add(name)
+            continue
+        if any(
+            f is None or any(math.dist(p, q) > 1e-4 for p, q in zip(f, o)) or len(f) != len(o)
+            for f, o in zip(faces, rooms[name])
+        ):
+            faces_out[name] = faces
+            moves[name] = lambda p, w=walls[name], m=new[name]: (*_carried(p, w, m, 0.05), p[2])
+    if skipped:
+        faces_out, moves, more = move_walls(rooms, gap, frozenset(fixed) | skipped, tol)
+        return faces_out, moves, skipped | more
+    return faces_out, moves, skipped

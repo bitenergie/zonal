@@ -4,6 +4,7 @@ import itertools
 
 from zonal.core import rebuild_core as rb
 from zonal.core.tools_geometry import interior_point
+from zonal.core.wall_align import move_walls
 
 
 def shell(outline, z0=0.0, z1=3.0):
@@ -177,3 +178,31 @@ def test_walls_at_slightly_different_angles_are_stitched():
     rooms, _ = rb.rebuild({"a": shell(a), "b": shell(b)})
     first, second = ({(round(x, 2), round(y, 2)) for x, y in r.loops[0]} for r in rooms)
     assert len(first & second) == 2, (first, second)
+
+
+def outward(outline):
+    """A room as surfaces with their normals pointing out."""
+    return shell(outline)
+
+
+def test_move_walls_leaves_matching_rooms_alone():
+    # a curved shared wall of two facets: nothing is open, so nothing moves
+    a = [(0, 0), (4, 0), (4.3, 1.5), (4, 3), (0, 3)]
+    b = [(4, 0), (8, 0), (8, 3), (4, 3), (4.3, 1.5)]
+    faces, moves, skipped = move_walls({"a": outward(a), "b": outward(b)})
+    assert not faces and not moves and not skipped
+
+
+def test_move_walls_joins_an_askew_wall_as_a_whole():
+    b = [(4.1, 0), (8, 0), (8, 3), (4.36, 3)]
+    faces, _, skipped = move_walls({"a": outward(box(0, 0, 4, 3)), "b": outward(b)})
+    assert not skipped
+    points = {name: [(x, y) for f in faces.get(name, outward(box(0, 0, 4, 3))) for x, y, _ in f] for name in ("a", "b")}
+    walls = [sorted({(round(x, 3), round(y, 3)) for x, y in points[n] if 3.5 < x < 5}) for n in ("a", "b")]
+    assert walls[0] == walls[1] and len(walls[0]) == 2, walls
+
+
+def test_move_walls_keeps_a_surface_that_was_thin_before():
+    thin = [(0, 0, 1), (4, 0, 1), (4, 0, 1.005), (0, 0, 1.005)]
+    faces, _, _ = move_walls({"a": [*outward(box(0, 0, 4, 3)), thin], "b": outward(box(4.3, 0, 8, 3))})
+    assert faces["a"][-1] is not None

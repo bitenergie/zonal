@@ -1,4 +1,4 @@
-"""Rebuild Rooms (imports bpy): new surfaces from the room outlines of all spaces, see `core/rebuild_core.py`.
+"""Rebuild Rooms and Align Walls (imports bpy), see `core/rebuild_core.py` and `core/wall_align.py`.
 
 The outlines come from the gbXML shell geometry that the import stores on the space collections (`SHELL_KEY`,
 face polygons and floor area in Blender units), else from the surfaces of the space.
@@ -7,6 +7,7 @@ face polygons and floor area in Blender units), else from the surfaces of the sp
 from __future__ import annotations
 
 import json
+import math
 
 import bpy
 from bpy.props import EnumProperty, FloatProperty
@@ -17,6 +18,7 @@ from ..core import schema
 from ..core.geometry import polygon_area, polygon_centroid, polygon_normal_unit
 from ..core.tools_core import unique_name
 from ..core.tools_geometry import project_polygon
+from ..core.wall_align import move_walls
 from .surface_data import clear_adjacency
 from .surface_ops import (
     _clone_surface,
@@ -172,15 +174,17 @@ def _rehost(sub, poly, hosts, names, reach: float, tol: float) -> bool:
     return True
 
 
-class OBJECT_OT_zonal_rebuild_rooms(bpy.types.Operator):
-    """Rebuild all rooms with shared walls."""
+def _unmatched_to_adiabatic(interior) -> int:
+    """Former interior surfaces left without a partner would be exposed to the outdoors."""
+    alone = [o for o in interior if o.zonal.outsideBoundaryCondition != "Surface"]
+    for o in alone:
+        o.zonal.outsideBoundaryCondition = "Adiabatic"
+    return len(alone)
 
-    bl_idname = "object.zonal_rebuild_rooms"
-    bl_label = "Rebuild Rooms"
-    bl_description = (
-        "Replace the surfaces of spaces by new ones built from their floor outlines: walls, floors and ceilings "
-        "closer than the gap distance are joined, then the surfaces are matched"
-    )
+
+class _RoomTool:
+    """Properties and checks shared by the commands that work on rooms."""
+
     bl_options = {"REGISTER", "UNDO"}
 
     gap: FloatProperty(
@@ -195,6 +199,29 @@ class OBJECT_OT_zonal_rebuild_rooms(bpy.types.Operator):
         name="Scope",
         default="SELECTED",
         items=[("SELECTED", "Selection", "Spaces with a selected surface"), ("ALL", "Entire Model", "")],
+    )
+
+    @classmethod
+    def poll(cls, context):
+        """Object mode with surfaces in a space."""
+        return context.mode == "OBJECT" and any(o.type == "MESH" for o in context.scene.objects)
+
+    def picked_spaces(self, context) -> dict:
+        """The spaces to work on; warns when the selection has none."""
+        spaces = _spaces(context, self.scope == "SELECTED")
+        if not spaces and self.scope == "SELECTED":
+            self.report({"WARNING"}, "Select a surface of each room first")
+        return spaces
+
+
+class OBJECT_OT_zonal_rebuild_rooms(_RoomTool, bpy.types.Operator):
+    """Rebuild all rooms with shared walls."""
+
+    bl_idname = "object.zonal_rebuild_rooms"
+    bl_label = "Rebuild Rooms"
+    bl_description = (
+        "Replace the surfaces of spaces by new ones built from their floor outlines: walls, floors and ceilings "
+        "closer than the gap distance are joined, then the surfaces are matched"
     )
     source: EnumProperty(
         name="Outlines From",
@@ -219,19 +246,12 @@ class OBJECT_OT_zonal_rebuild_rooms(bpy.types.Operator):
         description="The maximum length of a segment below which it will be removed",
     )
 
-    @classmethod
-    def poll(cls, context):
-        """Object mode with surfaces in a space."""
-        return context.mode == "OBJECT" and any(o.type == "MESH" for o in context.scene.objects)
-
     def execute(self, context):
         """Rebuild, exchange the surfaces, match and report."""
         scale = context.scene.unit_settings.scale_length or 1.0  # metres per Blender unit
-        spaces = _spaces(context, self.scope == "SELECTED")
+        spaces = self.picked_spaces(context)
         if not spaces and self.scope == "SELECTED":
-            # finished, not cancelled: the redo panel then offers the entire model
-            self.report({"WARNING"}, "Select a surface of each room to rebuild")
-            return {"FINISHED"}
+            return {"FINISHED"}  # not cancelled: the redo panel then offers the entire model
         shells, areas, volumes = {}, {}, {}
         for name, obs in spaces.items():
             col = bpy.data.collections[name]
@@ -307,9 +327,7 @@ class OBJECT_OT_zonal_rebuild_rooms(bpy.types.Operator):
         bpy.ops.object.zonal_match_surfaces(
             mode="MATCH", scope="ALL" if self.scope == "ALL" else "SELECTED", tolerance=max(tol, 1e-3)
         )
-        alone = [o for o in interior if o.zonal.outsideBoundaryCondition != "Surface"]
-        for o in alone:  # without a partner they would be exposed to the outdoors
-            o.zonal.outsideBoundaryCondition = "Adiabatic"
+        alone = _unmatched_to_adiabatic(interior)
         for ob in visible & set(context.view_layer.objects):  # leave the rooms to check selected
             ob.select_set(space_collection(ob) in skipped)
 
@@ -318,11 +336,99 @@ class OBJECT_OT_zonal_rebuild_rooms(bpy.types.Operator):
         if skipped:
             msg += f"; {len(skipped)} left unchanged (selected)"
         if alone:
-            msg += f"; {len(alone)} interior surface(s) without partner set to Adiabatic"
+            msg += f"; {alone} interior surface(s) without partner set to Adiabatic"
         if lost:
             msg += f"; {lost} sub surface(s) moved to Loose Geometry"
         self.report({"WARNING" if skipped or lost else "INFO"}, msg)
         return {"FINISHED"}
 
 
-CLASSES = (OBJECT_OT_zonal_rebuild_rooms,)
+class OBJECT_OT_zonal_align_walls(_RoomTool, bpy.types.Operator):
+    """Move the walls of neighbouring rooms onto common lines."""
+
+    bl_idname = "object.zonal_align_walls"
+    bl_label = "Align Walls"
+    bl_description = (
+        "Move the walls of spaces onto common lines where they are closer than the gap distance, keeping the "
+        "surfaces and their windows, then match the surfaces. With a selection, the other spaces stay"
+    )
+
+    def execute(self, context):
+        """Move the vertices, match and report."""
+        picked = self.picked_spaces(context)
+        if not picked:
+            return {"FINISHED"}
+        scale = context.scene.unit_settings.scale_length or 1.0  # metres per Blender unit
+        spaces = _spaces(context, False)
+        faces = {
+            name: [[tuple(c * scale for c in p) for p in _world_polygon(o, o.data.polygons[0])] for o in obs]
+            for name, obs in spaces.items()
+        }
+        moved, moves, skipped = move_walls(faces, self.gap * scale, frozenset(spaces) - frozenset(picked))
+        subs: dict = {}
+        for ob in context.scene.objects:
+            if ob.type == "MESH" and not is_loose(ob) and ob.zonal.parentSurface is not None:
+                subs.setdefault(ob.zonal.parentSurface, []).append(ob)
+
+        changed, interior, gone = [], set(), []
+        for name, polys in moved.items():
+            for ob, poly, old in zip(spaces[name], polys, faces[name]):
+                if (
+                    poly is not None
+                    and len(poly) == len(old)
+                    and all(math.dist(p, q) < 1e-4 for p, q in zip(poly, old))
+                ):
+                    continue
+                if poly is None and ob in subs:
+                    continue  # keep a surface that still carries windows
+                if ob.zonal.outsideBoundaryCondition == "Surface":
+                    interior.add(ob)
+                    if (other := ob.zonal.adjacentSurface) is not None:
+                        interior.add(other)
+                if poly is None:
+                    gone.append(ob)
+                    continue
+                _set_world_polygon(ob, [tuple(c / scale for c in p) for p in poly])
+                changed.append(ob)
+                for sub in subs.get(ob, []):
+                    points = [
+                        moves[name](tuple(c * scale for c in p)) for p in _world_polygon(sub, sub.data.polygons[0])
+                    ]
+                    _set_world_polygon(sub, [tuple(c / scale for c in p) for p in points])
+        for ob in interior:
+            clear_adjacency(ob)
+        interior -= set(gone)
+        for ob in gone:
+            bpy.data.objects.remove(ob)
+
+        context.view_layer.update()
+        if changed:
+            selected = list(context.selected_objects)
+            for ob in selected:
+                ob.select_set(False)
+            visible = set(context.view_layer.objects)
+            for ob in [o for name in picked for o in _spaces(context, False).get(name, [])]:
+                if ob in visible:
+                    ob.select_set(True)
+            context.view_layer.update()
+            bpy.ops.object.zonal_match_surfaces(
+                mode="MATCH", scope="ALL" if self.scope == "ALL" else "SELECTED", tolerance=max(1e-3 / scale, 1e-3)
+            )
+            context.view_layer.update()
+        alone = _unmatched_to_adiabatic(interior & set(context.scene.objects))
+
+        msg = f"Moved {len(changed)} surface(s)"
+        if gone:
+            msg += f"; removed {len(gone)} collapsed surface(s)"
+        if skipped:
+            msg += f"; {len(skipped)} room(s) left unchanged"
+            report_messages(
+                self, [f"{name}: walls not aligned, the room would not stay intact" for name in sorted(skipped)]
+            )
+        if alone:
+            msg += f"; {alone} interior surface(s) without partner set to Adiabatic"
+        self.report({"WARNING" if skipped else "INFO"}, msg)
+        return {"FINISHED"}
+
+
+CLASSES = (OBJECT_OT_zonal_rebuild_rooms, OBJECT_OT_zonal_align_walls)

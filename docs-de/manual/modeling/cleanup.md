@@ -71,6 +71,23 @@ Innenflächen ohne Partner werden auf *Adiabatic* gesetzt.
     Wände wandern in die Mitte zwischen zwei Räumen, Bodenflächen ändern sich daher, meist um wenige Prozent.
     Rückgängig stellt die importierten Oberflächen wieder her.
 
+## Wände ausrichten { #align-walls }
+
+*Nur im Object Mode.* Verschiebt die Wände benachbarter Räume auf gemeinsame Linien, damit sie zugeordnet werden können.
+Anders als [Räume neu aufbauen](#rebuild-rooms) bleiben die vorhandenen Oberflächen mit Namen, Eigenschaften und Fenstern
+erhalten; nur ihre Eckpunkte werden verschoben.
+
+Wände verschiedener Räume, die sich näher als die *Spaltweite* gegenüberstehen, kommen auf eine Linie; bereits passende
+Wände bleiben, wo sie sind. Eine Wand wird immer als Ganzes verschoben: Bis zu 15° schräge Wände werden verbunden, ohne
+dass eine leicht verkantet zu ihrer Nachbarwand zurückbleibt. Steht der *Bereich* auf *Auswahl* (Standard),
+bewegen sich die Räume mit einer ausgewählten Oberfläche, alle anderen bleiben stehen. Danach werden die Oberflächen
+[zugeordnet](surface.md#surface-matching).
+
+Eine Oberfläche, die zusammenfällt, etwa eine kurze Stufe zwischen zwei ausgerichteten Wänden, wird entfernt. Ein Raum,
+dessen Oberflächen nicht eben blieben oder dessen Bodenfläche sich stark änderte, bleibt unverändert und wird unter
+*Datei ‣ Fehler und Warnungen anzeigen* aufgeführt. Spalten zwischen einer Decke und dem Boden darüber werden nicht
+geschlossen, und es werden keine Löcher gefüllt.
+
 ## Löcher entfernen
 
 Entfernt Löcher in einem Raum, die kleiner als eine bestimmte Fläche sind, samt den Wänden darin. Damit entfernen Sie

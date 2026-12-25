@@ -58,3 +58,33 @@ def test_rebuild_takes_only_the_selected_rooms(clean_scene):
     a.objects[0].select_set(True)
     assert bpy.ops.object.zonal_rebuild_rooms() == {"FINISHED"}
     assert not ids(a) & old_a and ids(b) == old_b
+
+
+def test_align_walls_moves_the_surfaces_and_windows(clean_scene):
+    bpy = clean_scene
+    a, b = make_space(bpy, SQUARE, name="a"), make_space(bpy, NEXT, name="b")
+    wall = next(o for o in a.objects if all(v.co.x == 4 for v in o.data.vertices))
+    wall.name = "east"
+    window = add_surface(bpy, a, [(4, 1, 1), (4, 2, 1), (4, 2, 2), (4, 1, 2)], "window")
+    window.zonal.surfaceType = "FixedWindow"
+    window.zonal.parentSurface = wall
+    before = {o.session_uid for o in bpy.context.scene.objects}
+    assert bpy.ops.object.zonal_align_walls(scope="ALL") == {"FINISHED"}
+    assert {o.session_uid for o in bpy.context.scene.objects} == before  # nothing replaced
+    assert window.zonal.parentSurface == wall
+    assert {round(window.data.vertices[i].co.x, 3) for i in range(4)} == {4.15}
+    assert wall.zonal.outsideBoundaryCondition == "Surface"
+    bpy.data.objects.remove(window)
+    assert xs(a)[-1] == xs(b)[0] == 4.15
+    assert_closed(a)
+
+
+def test_align_walls_leaves_unselected_rooms(clean_scene):
+    bpy = clean_scene
+    a, b = make_space(bpy, SQUARE, name="a"), make_space(bpy, NEXT, name="b")
+    for ob in bpy.context.scene.objects:
+        ob.select_set(ob.users_collection[0] == a)
+    other = xs(b)
+    assert bpy.ops.object.zonal_align_walls() == {"FINISHED"}
+    assert xs(b) == other
+    assert xs(a)[-1] == other[0]
