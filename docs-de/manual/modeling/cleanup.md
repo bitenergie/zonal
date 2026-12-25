@@ -11,7 +11,8 @@
     Panel
     :   Seitenleiste ‣ Zonal ‣ Modellierung ‣ Bereinigen, im Edit Mode Seitenleiste ‣ Zonal ‣ Mesh-Werkzeuge ‣ Bereinigen
 
-Vier Befehle, die Geometrie reparieren und vereinfachen, zum Beispiel bevor Sie
+Befehle, die Geometrie reparieren und vereinfachen. [Räume neu aufbauen](#rebuild-rooms) repariert ein ganzes Modell
+auf einmal; die anderen vier beheben je eine Art von Problem, zum Beispiel bevor Sie
 [Oberflächen zuordnen](surface.md#surface-matching).
 
 - Im **Object Mode** wirken sie auf ganze Räume: Wählen Sie eine beliebige Oberfläche eines Raums, und Boden, Wände
@@ -20,6 +21,53 @@ Vier Befehle, die Geometrie reparieren und vereinfachen, zum Beispiel bevor Sie
 - Im **Edit Mode** wirken sie auf die ausgewählten Flächen, ohne Auswahl auf alle Flächen.
 
 Der *Raumumriss* ist der Umriss des Bodens. In einem flachen Grundriss ist jede Fläche ein Raum.
+
+## Räume neu aufbauen { #rebuild-rooms }
+
+*Nur im Object Mode.* Ersetzt die Oberflächen jedes Raums durch neue, die aus seinem Bodenumriss und den Höhen von
+Boden und Decke erzeugt werden. Für importierte Modelle mit Spalten zwischen Räumen, Löchern, versetzten oder
+triangulierten Flächen.
+
+1. Die gbXML-Datei [importieren](../file.md).
+2. **Räume neu aufbauen** drücken.
+3. Die ausgewählt bleibenden Räume und *Datei ‣ Fehler und Warnungen anzeigen* prüfen.
+
+Wände, die näher als die *Spaltweite* liegen, kommen auf eine Linie in der Mitte zwischen den beiden Räumen und
+erhalten gemeinsame Ecken. Eine Decke knapp unter dem nächsten Geschoss wird bis dorthin angehoben. Danach werden die
+neuen Oberflächen [zugeordnet](surface.md#surface-matching). Konstruktion und Randbedingung stammen von der nächsten
+alten Oberfläche mit gleicher Ausrichtung; Fenster und Türen werden auf die neuen Wände gesetzt, auch auf die eines
+anderen Raums, wenn der eigene dort keine hat. Sie dürfen dabei bis zur *Spaltweite*, mindestens aber 1 m, von dieser
+Wand entfernt liegen.
+
+Mit den Raumhüllen einer gbXML-Datei rücken die Wände zuerst auf die ursprünglichen Wände daneben, die sich zwei Räume
+teilen; so treffen sich auch gebogene Wände benachbarter Räume. Die Bodenflächen reichen dann bis zu diesen Wänden und
+sind größer als in den Hüllen.
+
+Spaltweite
+:   Wände sowie Decken unter Böden, die näher als dieser Wert liegen, werden verbunden. Etwa die Dicke der dicksten
+    Wand.
+
+Scope
+:   Das ganze Modell oder die Räume mit einer ausgewählten Oberfläche.
+
+Umrisse aus
+:   *Hüllgeometrie* nutzt die Raumhüllen, die eine gbXML-Datei neben ihren Oberflächen enthält; sie sind meist viel
+    sauberer. *Oberflächen* geht von den Oberflächen in der Szene aus, etwa nach eigenen Änderungen oder bei Modellen
+    aus anderen Formaten.
+
+Flächenschwellwert, Segmentlänge
+:   Wie bei Löcher entfernen und Kurze Segmente entfernen.
+
+Geneigte Dächer bleiben erhalten: Die Wände folgen ihnen. Leicht geneigte Wände werden senkrecht gestellt.
+
+Ein Raum bleibt unverändert, wenn er keine Bodenfläche hat (etwa ein Wandhohlraum), sein Boden geneigt ist, sein Dach zu
+komplex zum Schließen ist oder der in seiner Hülle gefundene Umriss weder zur angegebenen Bodenfläche noch zum angegebenen Volumen der Datei passt.
+Innenflächen ohne Partner werden auf *Adiabatic* gesetzt.
+
+!!! note "Hinweis"
+
+    Wände wandern in die Mitte zwischen zwei Räumen, Bodenflächen ändern sich daher, meist um wenige Prozent.
+    Rückgängig stellt die importierten Oberflächen wieder her.
 
 ## Löcher entfernen
 

@@ -1,0 +1,170 @@
+"""Tests for core/rebuild_core.py (pure python)."""
+
+import itertools
+
+from zonal.core import rebuild_core as rb
+from zonal.core.tools_geometry import interior_point
+
+
+def shell(outline, z0=0.0, z1=3.0):
+    """Faces of a prism over a counter-clockwise outline."""
+    faces = [[(*p, z0) for p in reversed(outline)], [(*p, z1) for p in outline]]
+    for a, b in zip(outline, outline[1:] + outline[:1]):
+        faces.append([(*a, z0), (*b, z0), (*b, z1), (*a, z1)])
+    return faces
+
+
+def box(x0, y0, x1, y1):
+    return [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+
+
+def xs(room):
+    return sorted({round(p[0], 3) for loop in room.loops for p in loop})
+
+
+def test_gap_between_rooms_closes_at_midline():
+    rooms, skipped = rb.rebuild({"a": shell(box(0, 0, 4, 3)), "b": shell(box(4.3, 0, 8, 3))})
+    assert not skipped
+    a, b = rooms
+    assert xs(a) == [0, 4.15] and xs(b) == [4.15, 8]
+
+
+def test_wide_gap_stays():
+    rooms, _ = rb.rebuild({"a": shell(box(0, 0, 4, 3)), "b": shell(box(5, 0, 8, 3))})
+    assert xs(rooms[0]) == [0, 4] and xs(rooms[1]) == [5, 8]
+
+
+def test_rotated_rooms_share_corners():
+    def turn(points):
+        return [(0.8 * x - 0.6 * y, 0.6 * x + 0.8 * y) for x, y in points]
+
+    rooms, _ = rb.rebuild({"a": shell(turn(box(0, 0, 4, 3))), "b": shell(turn(box(4.2, 0.1, 8, 3)))})
+    corners = [{(round(x, 4), round(y, 4)) for x, y in r.loops[0]} for r in rooms]
+    assert len(corners[0] & corners[1]) == 2
+
+
+def test_narrow_room_is_not_flattened():
+    rooms, skipped = rb.rebuild({"shaft": shell(box(0, 0, 0.3, 3))})
+    assert not skipped and xs(rooms[0]) == [0, 0.3]
+
+
+def test_column_notch_does_not_block_the_wall():
+    notched = [(0, 0), (4, 0), (4, 1), (3.7, 1), (3.7, 1.3), (4, 1.3), (4, 3), (0, 3)]
+    rooms, _ = rb.rebuild({"a": shell(notched), "b": shell(box(4.3, 0, 8, 3))})
+    assert xs(rooms[0]) == [0, 4.15] and len(rooms[0].loops[0]) <= 5
+
+
+def test_slab_gap_closes():
+    rooms, _ = rb.rebuild({"low": shell(box(0, 0, 4, 3), 0, 2.7), "high": shell(box(0, 0, 4, 3), 3, 5.7)})
+    assert rooms[0].z1 == 3
+
+
+def test_outline_without_floor_comes_from_the_ceiling():
+    faces = shell(box(0, 0, 4, 3))[1:]
+    loops, z0, z1, roofs = rb.footprint(faces)
+    assert abs(rb.area_of(loops) - 12) < 1e-9 and (z0, z1, roofs) == (0, 3, [])
+
+
+def volume_of(faces):
+    """Volume enclosed by outward facing polygons; wrong if the solid has a gap."""
+    total = 0.0
+    for _, f in faces:
+        for b, c in itertools.pairwise(f[1:]):
+            a = f[0]
+            total += (
+                a[0] * (b[1] * c[2] - b[2] * c[1])
+                + a[1] * (b[2] * c[0] - b[0] * c[2])
+                + a[2] * (b[0] * c[1] - b[1] * c[0])
+            )
+    return total / 6
+
+
+def gable():
+    """A 4 x 3 room, walls 3 m high, ridge at 4 m along x = 2."""
+    faces = [[(0, 0, 0), (0, 3, 0), (4, 3, 0), (4, 0, 0)]]
+    faces.append([(0, 0, 3), (2, 0, 4), (2, 3, 4), (0, 3, 3)])
+    faces.append([(2, 0, 4), (4, 0, 3), (4, 3, 3), (2, 3, 4)])
+    faces.append([(0, 0, 0), (4, 0, 0), (4, 0, 3), (2, 0, 4), (0, 0, 3)])
+    faces.append([(4, 3, 0), (0, 3, 0), (0, 3, 3), (2, 3, 4), (4, 3, 3)])
+    faces.append([(4, 0, 0), (4, 3, 0), (4, 3, 3), (4, 0, 3)])
+    faces.append([(0, 3, 0), (0, 0, 0), (0, 0, 3), (0, 3, 3)])
+    return faces
+
+
+def test_sloped_roof_is_kept():
+    rooms, skipped = rb.rebuild({"a": gable()})
+    assert not skipped
+    assert abs(volume_of(rooms[0].faces) - 42) < 1e-6
+    assert max(p[2] for _, f in rooms[0].faces for p in f) == 4
+
+
+def test_roof_follows_a_moved_wall():
+    rooms, _ = rb.rebuild({"a": gable(), "b": shell(box(4.3, 0, 8, 3))})
+    roofed = rooms[0]
+    assert xs(roofed) == [0, 4.15]
+    east = [p for kind, f in roofed.faces if kind == "wall" for p in f if abs(p[0] - 4.15) < 1e-6]
+    assert abs(max(p[2] for p in east) - 2.925) < 1e-6  # the roof goes on down
+
+
+def test_leaning_wall_is_made_vertical():
+    faces = shell(box(0, 0, 4, 3))
+    faces[2] = [(0, 0, 0), (4, 0, 0), (4, 0.05, 3), (0, 0.05, 3)]
+    assert not rb.rebuild({"a": faces})[1]
+
+
+def test_floor_with_hole_and_second_part():
+    loops = [box(0, 0, 6, 6), box(2, 2, 4, 4)[::-1], box(10, 0, 12, 2)]
+    pieces = rb.flat_pieces(loops)
+    assert len(pieces) == 3
+    assert abs(sum(rb.area2d(p) for p in pieces) - 36) < 1e-6
+
+
+def test_gbxml_shells_in_metres(tmp_path):
+    point = "<CartesianPoint><Coordinate>{}</Coordinate><Coordinate>0</Coordinate><Coordinate>0</Coordinate></CartesianPoint>"
+    path = tmp_path / "a.xml"
+    path.write_text(
+        '<gbXML xmlns="http://www.gbxml.org/schema" lengthUnit="Feet"><Campus><Building><Space id="s1">'
+        f"<ShellGeometry><ClosedShell><PolyLoop>{point.format(10)}</PolyLoop></ClosedShell></ShellGeometry>"
+        "</Space></Building></Campus></gbXML>"
+    )
+    assert rb.gbxml_shells(path) == {"s1": {"faces": [[(3.048, 0.0, 0.0)]], "area": 0, "volume": 0}}
+
+
+def test_tiny_jog_is_removed():
+    """OpenStudio refuses surfaces thinner than a centimetre."""
+    step = [(0, 0), (4, 0), (4, 3), (2, 3), (2, 3.008), (0, 3.008)]
+    rooms, _ = rb.rebuild({"a": shell(step)}, gap=0.001, segment=0.0)
+    assert not any(rb._is_sliver(f) for _, f in rooms[0].faces)
+    assert len([f for kind, f in rooms[0].faces if kind == "wall"]) == 4
+    assert rb._is_closed(rooms[0].faces)
+
+
+def test_stated_volume_accepts_a_room_with_a_doubled_area():
+    areas = {"a": 24.0}
+    assert not rb.rebuild({"a": shell(box(0, 0, 4, 3))}, areas=areas, volumes={"a": 36.0})[1]
+
+
+def test_incomplete_shell_is_not_rebuilt():
+    assert rb.rebuild({"a": shell(box(0, 0, 4, 3))}, areas={"a": 30.0})[1] == {"a": "incomplete floor and ceiling"}
+
+
+def test_shells_move_onto_the_shared_original_wall():
+    # two rooms draw their shared slanted wall differently; the original surface is one
+    a = [(0, 0), (4, 0), (4.6, 3), (0, 3)]
+    b = [(4.3, 0), (8, 0), (8, 3), (4.5, 3)]
+    wall = [(4.1, 0, 0), (4.7, 3, 0), (4.7, 3, 3), (4.1, 0, 3)]
+    rooms, _ = rb.rebuild({"a": shell(a), "b": shell(b)}, walls=[wall])
+    for room in rooms:
+        on_wall = [p for p in room.loops[0] if abs((p[0] - 4.1) * 3 - p[1] * 0.6) < 0.03]
+        assert len(on_wall) == 2, room.loops
+        assert volume_of(room.faces) > 0
+
+
+def test_original_walls_do_not_flatten_a_narrow_room():
+    wall = [(0.15, 0, 0), (0.15, 3, 0), (0.15, 3, 3), (0.15, 0, 3)]
+    rooms, _ = rb.rebuild({"shaft": shell(box(0, 0, 0.3, 3))}, walls=[wall])
+    assert xs(rooms[0]) == [0, 0.3]
+
+
+def test_interior_point_of_a_flat_sliver_does_not_fail():
+    assert interior_point([(0, 0), (1, 0), (2, 0)]) == (1, 0)

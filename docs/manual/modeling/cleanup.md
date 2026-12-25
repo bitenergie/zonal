@@ -11,7 +11,8 @@
     Panel
     :   Sidebar ‣ Zonal ‣ Modeling ‣ Cleanup, in Edit Mode Sidebar ‣ Zonal ‣ Mesh Tools ‣ Cleanup
 
-Four commands that repair and simplify geometry, for example before you [match surfaces](surface.md#surface-matching).
+Commands that repair and simplify geometry. [Rebuild Rooms](#rebuild-rooms) repairs a whole model at once; the other
+four each fix one kind of problem, for example before you [match surfaces](surface.md#surface-matching).
 
 - In **Object Mode** they work on whole spaces: select any surface of a space, and its floor, walls and roof are
   cleaned together. Selected meshes with several faces that are not surfaces yet, such as a floor plan, are cleaned
@@ -19,6 +20,49 @@ Four commands that repair and simplify geometry, for example before you [match s
 - In **Edit Mode** they work on the selected faces, or on all faces if none is selected.
 
 The *room outline* is the outline of the floor. In a flat floor plan every face is a room.
+
+## Rebuild Rooms
+
+*Object Mode only.* Replaces the surfaces of every room by new ones, built from its floor outline and its floor and
+ceiling heights. Use it for imported models with gaps between rooms, holes, offset or triangulated faces.
+
+1. [Import](../file.md) the gbXML file.
+2. Press **Rebuild Rooms**.
+3. Check the rooms that stay selected, and *File ‣ Show Errors and Warnings*.
+
+Walls closer than the *Gap Distance* end up on one line, halfway between the two rooms, with shared corners. A ceiling
+just below the next storey is raised to it. The new surfaces are then [matched](surface.md#surface-matching).
+Construction and boundary condition come from the nearest old surface facing the same way; windows and doors are put
+on the new walls, also on those of another room if their own has none there. They may lie up to the *Gap Distance*,
+and at least 1 m, away from that wall.
+
+With the room shells of a gbXML file, walls first move onto the original walls next to them, which two rooms share, so
+curved walls of neighbouring rooms meet. Floor areas then reach to those walls and are larger than in the shells.
+
+Gap Distance
+:   Walls, and ceilings below floors, closer than this are joined. About the thickness of the thickest wall.
+
+Scope
+:   The entire model, or the rooms with a selected surface.
+
+Outlines From
+:   *Shell Geometry* uses the room shells that a gbXML file carries besides its surfaces; they are usually much
+    cleaner. Choose *Surfaces* to start from the surfaces in the scene, for example after editing them, or for models
+    from other formats.
+
+Area Threshold, Segment Distance
+:   As in [Remove Holes](#remove-holes) and [Remove Short Segments](#remove-short-segments).
+
+Sloped roofs are kept: the walls follow them. Walls that lean slightly are made vertical.
+
+A room is left unchanged if it has no floor area (such as a wall cavity), if its floor is sloped, if its roof is too
+complex to close, or if the outline found in its shell fits neither the floor area nor the volume stated in the file. Interior surfaces that find no
+partner are set to *Adiabatic*.
+
+!!! note
+
+    Walls move to the middle between two rooms, so floor areas change, typically by a few percent. Undo restores the
+    imported surfaces.
 
 ## Remove Holes
 

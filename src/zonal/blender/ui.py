@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 import bpy
@@ -781,6 +782,12 @@ def build_scene(
 
         for zone, loops in zone_loops.items():
             ensure_item(context.scene, "ThermalZone", zone).airLoops = loops
+    for space, shell in data.get("shells", {}).items():  # "Rebuild Rooms" (rebuild.SHELL_KEY)
+        if space in cols:
+            faces = [[[c * scale for c in p] for p in f] for f in shell["faces"]]
+            cols[space]["zonal_shell"] = json.dumps(
+                {"faces": faces, "area": shell["area"] * scale**2, "volume": shell["volume"] * scale**3}
+            )
     for space, fields in space_values.items():
         # the collection itself (its name may have got a ".001" suffix); a space's values live on it
         col = cols.get(space)

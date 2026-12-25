@@ -369,6 +369,8 @@ def _interior_point(poly):
         if (a[1] > y) != (b[1] > y)
     )
     pairs = [(xs[i + 1] - xs[i], (xs[i] + xs[i + 1]) / 2) for i in range(0, len(xs) - 1, 2)]
+    if not pairs:  # a sliver too flat to cross the scanline
+        return (sum(p[0] for p in poly) / len(poly), y)
     return (max(pairs)[1], y)
 
 

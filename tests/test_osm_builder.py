@@ -203,3 +203,17 @@ def test_missing_constructions_are_filled_from_default_set(tmp_path):
     model, report = build_model(read_gltf(g), opts)
     assert all(s.construction().is_initialized() for s in model.getSurfaces())
     assert not any("no construction and no default" in w for w in report.warnings)
+
+
+def test_sliver_refused_by_openstudio_is_skipped(tmp_path):
+    a = box_quads(0, 0, 0, 5, 5, 3)
+    sliver = [(5.0, 1.0, 1.0), (5.0, 1.014, 1.0), (5.0, 1.014, 1.0024), (5.0, 1.0, 1.0024)]
+    objs = [
+        ("A east", [a["east"]], {"spaceName": "A", "surfaceType": "Wall"}),
+        ("sliver", [sliver], {"spaceName": "A", "surfaceType": "Wall"}),
+    ]
+    g = write_gltf(tmp_path / "sliver.gltf", objs)
+    rep = gltf_to_osm(g, tmp_path / "sliver.osm")
+    m = load(tmp_path / "sliver.osm")
+    assert [s.nameString() for s in m.getSurfaces()] == ["A east"]
+    assert any(w.startswith("sliver:") for w in rep.warnings), rep.warnings

@@ -1,0 +1,324 @@
+"""Rebuild Rooms (imports bpy): new surfaces from the room outlines of all spaces, see `core/rebuild_core.py`.
+
+The outlines come from the gbXML shell geometry that the import stores on the space collections (`SHELL_KEY`,
+face polygons and floor area in Blender units), else from the surfaces of the space.
+"""
+
+from __future__ import annotations
+
+import json
+
+import bpy
+from bpy.props import EnumProperty, FloatProperty
+from mathutils import Vector
+
+from ..core import rebuild_core as rb
+from ..core import schema
+from ..core.geometry import polygon_area, polygon_centroid, polygon_normal_unit
+from ..core.tools_core import unique_name
+from ..core.tools_geometry import project_polygon
+from .surface_data import clear_adjacency
+from .surface_ops import (
+    _clone_surface,
+    _new_mesh,
+    _set_world_polygon,
+    _surface_type,
+    _world_polygon,
+    is_loose,
+    loose_collection,
+    space_collection,
+)
+from .ui import report_messages
+
+SHELL_KEY = "zonal_shell"  # collection property: JSON: faces, stated area and volume
+
+
+def _spaces(context, selected: bool) -> dict:
+    """Space name -> its base surface objects (single faces)."""
+    spaces: dict = {}
+    for ob in context.scene.objects:
+        if (
+            ob.type == "MESH"
+            and not is_loose(ob)
+            and len(ob.data.polygons) == 1
+            and ob.zonal.parentSurface is None
+            and _surface_type(ob, ob.data.polygons[0]) in schema.BASE_SURFACE_TYPES
+            and (name := space_collection(ob))
+        ):
+            spaces.setdefault(name, []).append(ob)
+    if selected:
+        picked = {space_collection(o.zonal.parentSurface or o) for o in context.selected_objects if o.type == "MESH"}
+        spaces = {k: v for k, v in spaces.items() if k in picked}
+    return spaces
+
+
+def _kind(normal) -> str:
+    """Floor, ceiling or wall by the outward normal."""
+    return "ceiling" if normal[2] > 0.25 else "floor" if normal[2] < -0.25 else "wall"
+
+
+def _template(face, kind, originals, reach: float):
+    """``(original surface a new face takes its data from, whether it lies within reach)``; same orientation.
+
+    `originals` are ``(object, polygon, normal, centroid)``; nearby planes are preferred to near centres. Without a
+    surface of that orientation the result is ``(None, False)``.
+    """
+    normal, centre = Vector(polygon_normal_unit(face)), Vector(polygon_centroid(face))
+    best = None
+    for ob, poly, n, c in originals:
+        if _kind(n) != kind or (kind == "wall" and normal.dot(Vector(n)) < 0.9):
+            continue
+        away = abs(Vector(n).dot(centre - Vector(poly[0])))
+        key = (max(away - reach, 0.0), (centre - Vector(c)).length)
+        if best is None or key < best[0]:
+            best = key, ob
+    return (best[1], best[0][0] == 0.0) if best else (None, False)
+
+
+def _replace(context, col, originals, faces, reach: float):
+    """Exchange the surfaces of a space by `faces` = ``[(kind, world polygon)]``.
+
+    Returns ``(new (object, polygon) pairs, new interior surfaces, (sub surface, polygon) pairs still to be put on a
+    new surface)``.
+    """
+    info = [
+        (ob, poly, polygon_normal_unit(poly), polygon_centroid(poly))
+        for ob in originals
+        if (poly := _world_polygon(ob, ob.data.polygons[0]))
+    ]
+    old = {ob.name for ob in originals}
+    subs = [
+        (o, _world_polygon(o, o.data.polygons[0]))
+        for o in context.scene.objects
+        if o.type == "MESH" and (p := o.zonal.parentSurface) is not None and p.name in old
+    ]
+    names = {o.name for o in bpy.data.objects}
+    new, interior, wanted = [], [], {}
+    for kind, poly in faces:
+        source, near = _template(poly, kind, info, reach)
+        if source is not None:
+            ob = _clone_surface(source, poly, names)
+            wanted.setdefault(source.name, ob)
+        else:
+            name = unique_name(f"{col.name} {kind}", names)
+            names.add(name)
+            ob = bpy.data.objects.new(name, _new_mesh(originals[0].data, name, poly))
+            col.objects.link(ob)
+        if near and source.zonal.outsideBoundaryCondition == "Surface":
+            interior.append(ob)
+        clear_adjacency(ob)
+        ob.zonal.sunExposure = ob.zonal.windExposure = "DEFAULT"  # follow from the new boundary condition
+        new.append((ob, poly))
+
+    for ob in originals:
+        me = ob.data
+        bpy.data.objects.remove(ob, do_unlink=True)
+        if not me.users:
+            bpy.data.meshes.remove(me)
+    for name, ob in wanted.items():  # the first successor keeps the name
+        ob.name = name
+        ob.data.name = name
+    return new, interior, subs
+
+
+def _host_index(hosts) -> list:
+    """``(object, polygon, normal, low corner, high corner, space)`` of every surface that can take sub surfaces."""
+    return [
+        (ob, face, Vector(polygon_normal_unit(face)), *(tuple(map(f, zip(*face))) for f in (min, max)), space)
+        for space, ob, face in hosts
+    ]
+
+
+def _rehost(sub, poly, hosts, names, reach: float, tol: float) -> bool:
+    """Project a sub surface onto the new walls (roof, floor) facing the same way; False if none takes it.
+
+    `hosts` come from `_host_index`; the space of the sub surface is preferred, but another one may take it.
+    """
+    normal, centre = Vector(polygon_normal_unit(poly)), Vector(polygon_centroid(poly))
+    own = space_collection(sub)
+    low, high = (tuple(map(f, zip(*poly))) for f in (min, max))
+    # Blender stores 32 bit coordinates: far from the origin (georeferenced models) faces are less flat
+    tol = max(tol, 2.4e-7 * max(abs(c) for p in poly for c in p))
+    found = []
+    for ob, face, n, lo, hi, space in hosts:
+        if normal.dot(n) < 0.95 or any(low[i] > hi[i] + reach or high[i] < lo[i] - reach for i in range(3)):
+            continue
+        away = n.dot(centre - Vector(face[0]))
+        if abs(away) > reach:
+            continue
+        flat = [tuple(Vector(p) - n * n.dot(Vector(p) - Vector(face[0]))) for p in poly]
+        part = project_polygon(flat, face, tol)
+        if part is not None and polygon_area(part) > 0.01 * polygon_area(poly):
+            found.append((space != own, abs(away), ob, space, part))
+    if not found:
+        sub.zonal.parentSurface = None
+        target = loose_collection(create=True)
+        for c in list(sub.users_collection):
+            c.objects.unlink(sub)
+        target.objects.link(sub)
+        return False
+    other, nearest, _, space, _ = min(found, key=lambda f: f[:2])
+    if other:  # the sub surface goes to the space of its new wall
+        for c in list(sub.users_collection):
+            c.objects.unlink(sub)
+        bpy.data.collections[space].objects.link(sub)
+    mine = [f for f in found if f[3] == space and f[1] <= nearest + 10 * tol]  # one wall, possibly split in pieces
+    for k, (_, _, host, _, part) in enumerate(mine):
+        ob = sub if k == 0 else _clone_surface(sub, part, names)
+        if k == 0:
+            _set_world_polygon(ob, part)
+        clear_adjacency(ob)
+        ob.zonal.parentSurface = host
+    return True
+
+
+class OBJECT_OT_zonal_rebuild_rooms(bpy.types.Operator):
+    """Rebuild all rooms with shared walls."""
+
+    bl_idname = "object.zonal_rebuild_rooms"
+    bl_label = "Rebuild Rooms"
+    bl_description = (
+        "Replace the surfaces of spaces by new ones built from their floor outlines: walls, floors and ceilings "
+        "closer than the gap distance are joined, then the surfaces are matched"
+    )
+    bl_options = {"REGISTER", "UNDO"}
+
+    gap: FloatProperty(
+        name="Gap Distance",
+        default=0.45,
+        min=0.001,
+        max=2.0,
+        unit="LENGTH",
+        description="Walls, and ceilings below floors, closer than this are joined. About the thickest wall",
+    )
+    scope: EnumProperty(
+        name="Scope",
+        default="ALL",
+        items=[("ALL", "Entire Model", ""), ("SELECTED", "Selection", "Spaces with a selected surface")],
+    )
+    source: EnumProperty(
+        name="Outlines From",
+        default="SHELL",
+        items=[
+            ("SHELL", "Shell Geometry", "Room shells of the imported gbXML file, else the surfaces"),
+            ("SURFACES", "Surfaces", "Floor faces of the surfaces in the scene, keeping your own edits"),
+        ],
+    )
+    hole_area: FloatProperty(
+        name="Area Threshold",
+        default=1.0,
+        min=0.0,
+        unit="AREA",
+        description="The maximum area for a hole below which it will be removed",
+    )
+    segment: FloatProperty(
+        name="Segment Distance",
+        default=0.2,
+        min=0.0,
+        unit="LENGTH",
+        description="The maximum length of a segment below which it will be removed",
+    )
+
+    @classmethod
+    def poll(cls, context):
+        """Object mode with surfaces in a space."""
+        return context.mode == "OBJECT" and any(o.type == "MESH" for o in context.scene.objects)
+
+    def execute(self, context):
+        """Rebuild, exchange the surfaces, match and report."""
+        scale = context.scene.unit_settings.scale_length or 1.0  # metres per Blender unit
+        spaces = _spaces(context, self.scope == "SELECTED")
+        shells, areas, volumes = {}, {}, {}
+        for name, obs in spaces.items():
+            col = bpy.data.collections[name]
+            if self.source == "SHELL" and SHELL_KEY in col:
+                stored = json.loads(col[SHELL_KEY])
+                faces, areas[name] = stored["faces"], stored["area"] * scale**2
+                volumes[name] = stored.get("volume", 0.0) * scale**3
+            else:
+                faces = [_world_polygon(o, o.data.polygons[0]) for o in obs]
+            shells[name] = [[tuple(c * scale for c in p) for p in f] for f in faces]
+        walls = None
+        if self.source == "SHELL" and areas:  # the shells of two rooms can differ, their shared surface cannot
+            walls = [
+                [tuple(c * scale for c in p) for p in _world_polygon(o, o.data.polygons[0])]
+                for obs in _spaces(context, False).values()
+                for o in obs
+            ]
+        rooms, skipped = rb.rebuild(
+            shells,
+            self.gap * scale,
+            self.hole_area * scale**2,
+            self.segment * scale,
+            areas=areas,
+            volumes=volumes,
+            walls=walls,
+        )
+        if not rooms:
+            report_messages(self, [f"{n}: not rebuilt, {why}" for n, why in sorted(skipped.items())])
+            self.report({"WARNING"}, "No room could be rebuilt")
+            return {"CANCELLED"}
+
+        tol, reach = 1e-3 / scale, self.gap + 0.05 / scale
+        # openings often sit on the outer face of a thick wall, the rooms end at its inner face
+        opening_reach = max(self.gap, 1.0 / scale) + 0.05 / scale
+        new, subs, hosts, lines, interior = [], [], [], [], []
+        # surfaces of rooms left unchanged whose partner is about to be replaced
+        replaced = {o.name for room in rooms for o in spaces[room.name]}
+        interior += [
+            o
+            for name, obs in _spaces(context, False).items()
+            for o in obs
+            if o.name not in replaced and (other := o.zonal.adjacentSurface) is not None and other.name in replaced
+        ]
+        for o in interior:
+            clear_adjacency(o)
+        for room in rooms:
+            col = bpy.data.collections[room.name]
+            faces = [(kind, [tuple(c / scale for c in p) for p in f]) for kind, f in room.faces]
+            made, inner, openings = _replace(context, col, spaces[room.name], faces, reach)
+            interior += inner
+            new += [ob for ob, _ in made]
+            hosts += [(room.name, ob, poly) for ob, poly in made]
+            subs += openings
+            area = rb.area_of(room.loops)
+            if room.area and abs(area - room.area) > 0.1 * room.area:
+                lines.append(f"{room.name}: floor area {room.area:.1f} m² -> {area:.1f} m²")
+        lines += [f"{n}: not rebuilt, {why}" for n, why in sorted(skipped.items())]
+        # rooms left unchanged can take openings of their neighbours too
+        hosts += [
+            (name, o, _world_polygon(o, o.data.polygons[0])) for name in skipped if name in spaces for o in spaces[name]
+        ]
+        index, names = _host_index(hosts), {o.name for o in bpy.data.objects}
+        lost = sum(not _rehost(sub, poly, index, names, opening_reach, tol) for sub, poly in subs)
+
+        context.view_layer.update()  # forget the removed objects
+        for ob in context.view_layer.objects:
+            ob.select_set(False)
+        visible = set(context.view_layer.objects)
+        for ob in new:
+            if ob in visible:
+                ob.select_set(True)
+        context.view_layer.update()
+        bpy.ops.object.zonal_match_surfaces(
+            mode="MATCH", scope="ALL" if self.scope == "ALL" else "SELECTED", tolerance=max(tol, 1e-3)
+        )
+        alone = [o for o in interior if o.zonal.outsideBoundaryCondition != "Surface"]
+        for o in alone:  # without a partner they would be exposed to the outdoors
+            o.zonal.outsideBoundaryCondition = "Adiabatic"
+        for ob in visible & set(context.view_layer.objects):  # leave the rooms to check selected
+            ob.select_set(space_collection(ob) in skipped)
+
+        report_messages(self, lines)
+        msg = f"Rebuilt {len(rooms)} of {len(shells)} rooms"
+        if skipped:
+            msg += f"; {len(skipped)} left unchanged (selected)"
+        if alone:
+            msg += f"; {len(alone)} interior surface(s) without partner set to Adiabatic"
+        if lost:
+            msg += f"; {lost} sub surface(s) moved to Loose Geometry"
+        self.report({"WARNING" if skipped or lost else "INFO"}, msg)
+        return {"FINISHED"}
+
+
+CLASSES = (OBJECT_OT_zonal_rebuild_rooms,)

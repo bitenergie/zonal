@@ -1132,7 +1132,11 @@ class _Builder:
             poly = self.orient(poly, t, f.name)
             spname = _s(ex, "spaceName") or self.opts.default_space_name
             space = self.space(spname, ex)
-            s = self.osm.Surface(self.pts(poly), self.model)
+            try:
+                s = self.osm.Surface(self.pts(poly), self.model)
+            except Exception:  # OpenStudio refuses slivers about 1 cm wide, e.g. left over by surface matching
+                self.warn(f"{f.name}: too thin for OpenStudio, skipped")
+                return
             s.setName(f.name)
             s.setSpace(space)
             s.setSurfaceType(t)

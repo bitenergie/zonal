@@ -12,6 +12,8 @@ coordinates (space origin / relative north applied), in metres.
 
 from __future__ import annotations
 
+from .rebuild_core import gbxml_shells
+
 
 def _opt(o):
     """OpenStudio Optional* -> value or None."""
@@ -147,6 +149,7 @@ def read_gbxml(path) -> dict:
         raise RuntimeError(f"could not load '{path}' as gbXML" + (f": {errs}" if errs else ""))
     out = read_model(loaded.get())
     out["warnings"] = [w.logMessage() for w in rt.warnings()] + out["warnings"]
+    out["shells"] = gbxml_shells(path)  # not part of the model: for "Rebuild Rooms"
     return out
 
 

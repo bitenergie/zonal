@@ -18,6 +18,7 @@ from ..core import schema
 from ..core.geometry import point_in_polygon, polygon_area, polygon_centroid, polygon_normal_unit, weld
 from ..core.mesh2d_core import inside_xy, polygon_area_xy
 from ..core.tools_geometry import _seg_dist
+from . import rebuild
 from .icons import ik
 from .mesh_tools import _boundary_loops
 from .surface_data import clear_adjacency, value
@@ -670,7 +671,7 @@ OPERATORS = (
 
 
 def _draw_buttons(layout):
-    """The four commands."""
+    """The commands on single problems."""
     col = layout.column(align=True)
     for op, icon, fallback in OPERATORS:
         col.operator(op.bl_idname, **ik(icon, fallback))
@@ -684,6 +685,8 @@ class _CleanupPanel:
 
     def draw(self, context):
         """Draw the buttons."""
+        if context.mode == "OBJECT":
+            self.layout.operator(rebuild.OBJECT_OT_zonal_rebuild_rooms.bl_idname, **ik("cleanup_rebuild", "HOME"))
         _draw_buttons(self.layout)
 
 
@@ -711,7 +714,12 @@ class VIEW3D_PT_zonal_mesh_cleanup(_CleanupPanel, bpy.types.Panel):
         return context.mode == "EDIT_MESH"
 
 
-CLASSES = (*(op for op, _, _ in OPERATORS), VIEW3D_PT_zonal_modeling_cleanup, VIEW3D_PT_zonal_mesh_cleanup)
+CLASSES = (
+    *rebuild.CLASSES,
+    *(op for op, _, _ in OPERATORS),
+    VIEW3D_PT_zonal_modeling_cleanup,
+    VIEW3D_PT_zonal_mesh_cleanup,
+)
 
 
 def register():
