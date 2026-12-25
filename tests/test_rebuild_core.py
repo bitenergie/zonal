@@ -2,9 +2,11 @@
 
 import itertools
 
+import pytest
+
 from zonal.core import rebuild_core as rb
 from zonal.core.roof_gaps import close_roof_gaps
-from zonal.core.tools_geometry import interior_point
+from zonal.core.tools_geometry import area2d, boolean_split_2d, interior_point
 from zonal.core.wall_align import move_walls
 
 
@@ -233,3 +235,66 @@ def test_roof_with_a_repeated_point_does_not_fail():
     roof = [(0.2, 0.2, 3), (3.8, 0.2, 3), (3.8, 0.2, 3), (3.8, 3.8, 3), (0.2, 3.8, 3)]
     found = close_roof_gaps({"a": [*walls, roof]})["a"]
     assert {(round(x, 3), round(y, 3)) for x, y, _ in found[len(walls)]} == set(box(0, 0, 4, 4))
+
+
+def test_split_keeps_the_area_of_both_polygons():
+    # from a real gbXML model: Blender's triangulation joins two parts by a corridor or misjudges what is shared
+    pytest.importorskip("bpy")
+    cases = [
+        (
+            [
+                (5.4264, -2.8102),
+                (5.1220, -3.3373),
+                (5.4022, -3.2571),
+                (5.5004, -3.0872),
+                (3.0911, 5.9307),
+                (-1.7109, -2.3867),
+                (-1.6998, -2.3901),
+                (-3.5998, -5.6811),
+                (-3.4244, -5.7824),
+                (3.1693, 5.6381),
+            ],
+            [
+                (5.5706, -6.8760),
+                (7.3038, -3.8741),
+                (7.1895, -3.8081),
+                (7.2822, -3.6474),
+                (5.5891, -2.9334),
+                (5.4623, -3.1531),
+                (5.5643, -6.8724),
+            ],
+        ),
+        (
+            [
+                (4.4506, -3.6131),
+                (-0.2099, 4.4592),
+                (-4.9339, 1.7318),
+                (-4.5448, 1.0578),
+                (-4.6017, 1.0249),
+                (-3.7901, -0.3807),
+                (-3.3665, -0.1361),
+                (-3.0417, -0.6986),
+                (-1.2076, 0.3603),
+                (1.9276, -5.0698),
+            ],
+            [
+                (2.8817, -4.5190),
+                (2.9215, -4.5880),
+                (4.4905, -3.6821),
+                (-0.1758, 4.4001),
+                (-4.8998, 1.6727),
+                (-4.5448, 1.0578),
+                (-4.6017, 1.0249),
+                (-3.7901, -0.3807),
+                (-3.3665, -0.1361),
+                (-3.0417, -0.6986),
+                (-1.2076, 0.3603),
+                (1.9276, -5.0698),
+            ],
+        ),
+    ]
+    for a, b in cases:
+        res = boolean_split_2d(a, b)
+        if res:
+            for ring, only in ((a, res[1]), (b, res[2])):
+                assert abs(sum(abs(area2d(f)) for f in res[0] + only) - area2d(ring)) < 0.05

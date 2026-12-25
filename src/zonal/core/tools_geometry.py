@@ -424,13 +424,34 @@ def _pinched(face, tol) -> bool:
     return False
 
 
+def _touches_itself(face, tol) -> bool:
+    """True when a vertex lies on an edge it does not belong to, e.g. two parts joined by a zero width corridor."""
+    n = len(face)
+    return any(
+        _seg_dist(face[i], face[j], face[(j + 1) % n]) <= tol
+        for i in range(n)
+        for j in range(n)
+        if j not in (i, i - 1) and (i or j != n - 1)
+    )
+
+
+def _conserves(res, a, b, tol) -> bool:
+    """Whether the shared parts and the remainders add up to each of the two polygons."""
+    for ring, only in ((a, res[1]), (b, res[2])):
+        slack = tol * sum(math.dist(p, q) for p, q in zip(ring, ring[1:] + ring[:1]))
+        if abs(sum(abs(area2d(f)) for f in res[0] + only) - abs(area2d(ring))) > slack:
+            return False
+    return True
+
+
 _FALLBACK = object()
 
 
 def _boolean_split_cdt(a, b, tol, min_area):
     """Overlay via Blender's constrained Delaunay triangulation (C++): it nodes the outlines and reports which
     input polygons contain each output region (``[0, 1]`` = A and B, ``[0]`` = A not B, ``[1]`` = B not A).
-    Returns ``_FALLBACK`` when a region has a hole or pinches itself, which the slit based fallback handles."""
+    Returns ``_FALLBACK`` when a region has a hole or touches itself, or the regions do not add up to the input
+    polygons: the slit based fallback handles those."""
     from mathutils import Vector
     from mathutils.geometry import delaunay_2d_cdt
 
@@ -447,13 +468,15 @@ def _boolean_split_cdt(a, b, tol, min_area):
         if not own or area2d(pts) < min_area:
             continue
         pts = _drop_collinear(pts, tol)
-        if len(pts) < 3 or _pinched(pts, tol):
+        if len(pts) < 3 or _pinched(pts, tol) or _touches_itself(pts, tol):
             return _FALLBACK
         regions.append(pts)
         res[0 if len(own) == 2 else 1 if own[0] == 0 else 2].append(pts)
     # a region lying inside another one leaves a hole that this output cannot express
     inner = [_interior_point(r) for r in regions]
     if any(i != j and _pip2d(inner[j], regions[i]) for i in range(len(regions)) for j in range(len(regions))):
+        return _FALLBACK
+    if not _conserves(res, a, b, tol):
         return _FALLBACK
     return res if res[0] else None
 
