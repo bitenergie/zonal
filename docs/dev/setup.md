@@ -20,20 +20,20 @@ uv run python scripts/build.py --install  # ...and installs into Blender
 ```
 uv sync --group docs
 uv run zensical serve    # live preview
-uv run python scripts/build_docs.py    # static site in ./site, German in ./site/de
+uv run python scripts/docs/build_docs.py    # static site in ./site, German in ./site/de
 ```
 
 !!! note "Screenshots are generated"
-    Run `uv run python scripts/docs_screenshots.py` to regenerate every image of the
+    Run `uv run python scripts/docs/docs_screenshots.py` to regenerate every image of the
     [reference manual](../manual/index.md).
 
 ### Regenerating the screenshots and the hero animation
 
-`scripts/docs_screenshots.py` starts a real (GUI) Blender, builds the demo model, shows one panel at a time and saves cropped PNGs to `docs/img/`.
+`scripts/docs/docs_screenshots.py` starts a real (GUI) Blender, builds the demo model, shows one panel at a time and saves cropped PNGs to `docs/img/`.
 
 ```
-uv run python scripts/docs_screenshots.py                       # newest Blender 5.x in Program Files
-uv run python scripts/docs_screenshots.py --blender "C:\Path\blender.exe" --out documentation\img
+uv run python scripts/docs/docs_screenshots.py                       # newest Blender 5.x in Program Files
+uv run python scripts/docs/docs_screenshots.py --blender "C:\Path\blender.exe" --out documentation\img
 ```
 
 A Blender 5.x is needed because the development `.venv` provides the `openstudio` bindings for CPython 3.13.

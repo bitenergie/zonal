@@ -22,7 +22,7 @@ jobs:
       - run: uv python install 3.13
       # docs group only: zensical + mkdocstrings + autoapi (griffe is static, bpy/openstudio are not needed)
       - run: uv sync --only-group docs --no-install-project --python 3.13 --frozen
-      - run: uv run --no-sync python scripts/build_docs.py  # English at the root, German in site/de
+      - run: uv run --no-sync python scripts/docs/build_docs.py  # English at the root, German in site/de
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

@@ -11,6 +11,12 @@ check the model with the [Rendering](../manual/rendering.md) modes, **Match** th
 | A 3D model (gbXML, glTF, GeoJSON, OBJ, STL) | [From a 3D model](from-3d-model.md) |
 | An IFC project open in Bonsai | [From IFC](from-ifc.md) |
 
+Imported geometry often needs repair. The **Cleanup** commands are shown in the subpages of
+[From a 3D model](from-3d-model.md#cleanup-workflows).
+
+Each task has a short video. The box in the lower left shows the keys and mouse buttons being pressed, and a coloured
+circle around the pointer marks a click: yellow for the left button, blue for the right, green for the middle one.
+
 !!! tip
     Zonal reads **one thing**: Blender meshes. A space is a collection, a surface is a mesh face with a *Surface Type*.
     Anything Blender can import is a possible source; the work is turning its geometry into collections of surfaces.

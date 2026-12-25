@@ -20,7 +20,13 @@ nav = [
     "workflows/index.md",
     { "From zero or a picture" = "workflows/from-zero-or-picture.md" },
     { "From a 2D drawing" = "workflows/from-2d-drawing.md" },
-    { "From a 3D model" = "workflows/from-3d-model.md" },
+    { "From a 3D model" = [
+      "workflows/from-3d-model.md",
+      { "Triangulated meshes" = "workflows/from-3d-model/triangulated-meshes.md" },
+      { "Gaps between rooms" = "workflows/from-3d-model/gaps-between-rooms.md" },
+      { "Open roofs" = "workflows/from-3d-model/open-roofs.md" },
+      { "Columns and small details" = "workflows/from-3d-model/columns-and-details.md" },
+    ] },
     { "From IFC (Bonsai)" = "workflows/from-ifc.md" },
   ] },
   { "Reference Manual" = [
@@ -133,7 +139,7 @@ toggle.name = "Switch to light mode"
 
 [project.extra]
 generator = false
-# Language switcher. English is built at the site root, German by scripts/build_docs.py into site/de/.
+# Language switcher. English is built at the site root, German by scripts/docs/build_docs.py into site/de/.
 # Full URLs: Zensical does not prefix the project path (/zonal/) to these links, so "/de/" would point to the domain root.
 # Consequence: `zensical serve` links to the published site, not to the local one.
 alternate = [

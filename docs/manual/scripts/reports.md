@@ -10,6 +10,8 @@
 
 Write files, or list problems, without changing the scene.
 
+The pictures show each script before and after it runs, on a small example model.
+
 ## Export RPX File
 
 Write the geometry of one thermal zone as an RPX file.
@@ -28,6 +30,16 @@ Look for invalid objects, degenerate or tiny surfaces, duplicate geometry and du
 Variables
 :   Remove Objects with Errors? (on)<br>
     Remove Objects with Warnings? (off)
+
+<figure markdown="span">
+  ![A second surface lies on the far wall (drawn in front for this picture).](../../img/scripts/diagnostic-1.webp)
+  <figcaption>A second surface lies on the far wall (drawn in front for this picture).</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![The duplicate is removed.](../../img/scripts/diagnostic-2.webp)
+  <figcaption>The duplicate is removed.</figcaption>
+</figure>
 
 ## Space Type Report
 

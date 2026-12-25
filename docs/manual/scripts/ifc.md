@@ -68,6 +68,94 @@ Geometry** to fix openings by hand; remove the sub surface the script made first
 *Core centre* is the middle of the load-bearing layer (by layer category or priority, else the thickest layer that is
 neither insulation nor ventilated).
 
+## Examples
+
+The pictures show the scripts before and after they run, on a small IFC house with two rooms.
+
+### Space Boundaries
+
+<figure markdown="span">
+  ![The IFC walls, slabs, window and door.](../../img/scripts/ifc-boundaries-1.webp)
+  <figcaption>The IFC walls, slabs, window and door.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Surfaces, window and doors from the space boundaries.](../../img/scripts/ifc-boundaries-2.webp)
+  <figcaption>Surfaces, window and doors from the space boundaries.</figcaption>
+</figure>
+
+### Spaces
+
+<figure markdown="span">
+  ![The IFC elements.](../../img/scripts/ifc-spaces-1.webp)
+  <figcaption>The IFC elements.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![One space per IfcSpace, the roofs hidden.](../../img/scripts/ifc-spaces-2.webp)
+  <figcaption>One space per <code>IfcSpace</code>, the roofs hidden.</figcaption>
+</figure>
+
+### Spaces from Building Elements
+
+<figure markdown="span">
+  ![The IFC elements.](../../img/scripts/ifc-elements-1.webp)
+  <figcaption>The IFC elements.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![The rooms found between the elements, with window and doors.](../../img/scripts/ifc-elements-2.webp)
+  <figcaption>The rooms found between the elements, with window and doors.</figcaption>
+</figure>
+
+### Wall Centre Lines
+
+<figure markdown="span">
+  ![The IFC elements, seen from above.](../../img/scripts/ifc-centre-lines-1.webp)
+  <figcaption>The IFC elements, seen from above.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![The plan lines of the walls (selected).](../../img/scripts/ifc-centre-lines-2.webp)
+  <figcaption>The plan lines of the walls (selected).</figcaption>
+</figure>
+
+### Storeys, Zones and Site
+
+<figure markdown="span">
+  ![Spaces without a building story, coloured by building story.](../../img/scripts/ifc-storeys-1.webp)
+  <figcaption>Spaces without a building story, coloured by building story.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![The spaces belong to the IFC storey.](../../img/scripts/ifc-storeys-2.webp)
+  <figcaption>The spaces belong to the IFC storey.</figcaption>
+</figure>
+
+### Windows and Doors
+
+<figure markdown="span">
+  ![The model made by Spaces.](../../img/scripts/ifc-windows-1.webp)
+  <figcaption>The model made by <strong>Spaces</strong>.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![The window and the doors are added.](../../img/scripts/ifc-windows-2.webp)
+  <figcaption>The window and the doors are added.</figcaption>
+</figure>
+
+### Shading
+
+<figure markdown="span">
+  ![The model made by Spaces, from an IFC file with a canopy.](../../img/scripts/ifc-shading-1.webp)
+  <figcaption>The model made by <strong>Spaces</strong>, from an IFC file with a canopy.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![The canopy is added as a shading surface.](../../img/scripts/ifc-shading-2.webp)
+  <figcaption>The canopy is added as a shading surface.</figcaption>
+</figure>
+
 ## Check the result
 
 IFC files differ a lot in quality. Read the script messages (*Show Warnings*): they name the elements that were

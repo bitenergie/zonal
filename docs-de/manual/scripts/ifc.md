@@ -68,6 +68,94 @@ um Öffnungen von Hand festzulegen; entfernen Sie vorher die vom Skript erstellt
 *Kernmitte* ist die Mitte der tragenden Schicht (nach Schichtkategorie oder Priorität, sonst die dickste Schicht, die weder
 Dämmung noch hinterlüftet ist).
 
+## Beispiele
+
+Die Bilder zeigen die Skripte vor und nach dem Ausführen an einem kleinen IFC-Haus mit zwei Räumen.
+
+### Space Boundaries
+
+<figure markdown="span">
+  ![Die IFC-Wände, -Decken, das Fenster und die Tür.](../../img/scripts/ifc-boundaries-1.webp)
+  <figcaption>Die IFC-Wände, -Decken, das Fenster und die Tür.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Oberflächen, Fenster und Türen aus den Raumbegrenzungen.](../../img/scripts/ifc-boundaries-2.webp)
+  <figcaption>Oberflächen, Fenster und Türen aus den Raumbegrenzungen.</figcaption>
+</figure>
+
+### Spaces
+
+<figure markdown="span">
+  ![Die IFC-Bauteile.](../../img/scripts/ifc-spaces-1.webp)
+  <figcaption>Die IFC-Bauteile.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Ein Raum pro IfcSpace, die Dächer ausgeblendet.](../../img/scripts/ifc-spaces-2.webp)
+  <figcaption>Ein Raum pro <code>IfcSpace</code>, die Dächer ausgeblendet.</figcaption>
+</figure>
+
+### Spaces from Building Elements
+
+<figure markdown="span">
+  ![Die IFC-Bauteile.](../../img/scripts/ifc-elements-1.webp)
+  <figcaption>Die IFC-Bauteile.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Die zwischen den Bauteilen gefundenen Räume mit Fenster und Türen.](../../img/scripts/ifc-elements-2.webp)
+  <figcaption>Die zwischen den Bauteilen gefundenen Räume mit Fenster und Türen.</figcaption>
+</figure>
+
+### Wall Centre Lines
+
+<figure markdown="span">
+  ![Die IFC-Bauteile von oben.](../../img/scripts/ifc-centre-lines-1.webp)
+  <figcaption>Die IFC-Bauteile von oben.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Die Planlinien der Wände (ausgewählt).](../../img/scripts/ifc-centre-lines-2.webp)
+  <figcaption>Die Planlinien der Wände (ausgewählt).</figcaption>
+</figure>
+
+### Storeys, Zones and Site
+
+<figure markdown="span">
+  ![Räume ohne Gebäudestockwerk, nach Stockwerk gefärbt.](../../img/scripts/ifc-storeys-1.webp)
+  <figcaption>Räume ohne Gebäudestockwerk, nach Stockwerk gefärbt.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Die Räume gehören zum IFC-Geschoss.](../../img/scripts/ifc-storeys-2.webp)
+  <figcaption>Die Räume gehören zum IFC-Geschoss.</figcaption>
+</figure>
+
+### Windows and Doors
+
+<figure markdown="span">
+  ![Das mit Spaces erzeugte Modell.](../../img/scripts/ifc-windows-1.webp)
+  <figcaption>Das mit <strong>Spaces</strong> erzeugte Modell.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Fenster und Türen sind hinzugefügt.](../../img/scripts/ifc-windows-2.webp)
+  <figcaption>Fenster und Türen sind hinzugefügt.</figcaption>
+</figure>
+
+### Shading
+
+<figure markdown="span">
+  ![Das mit Spaces erzeugte Modell aus einer IFC-Datei mit Vordach.](../../img/scripts/ifc-shading-1.webp)
+  <figcaption>Das mit <strong>Spaces</strong> erzeugte Modell aus einer IFC-Datei mit Vordach.</figcaption>
+</figure>
+
+<figure markdown="span">
+  ![Das Vordach ist als Verschattungsfläche hinzugefügt.](../../img/scripts/ifc-shading-2.webp)
+  <figcaption>Das Vordach ist als Verschattungsfläche hinzugefügt.</figcaption>
+</figure>
+
 ## Das Ergebnis prüfen
 
 IFC-Dateien unterscheiden sich stark in ihrer Qualität. Lesen Sie die Skriptmeldungen (*Warnungen anzeigen*): Sie nennen die Elemente, die

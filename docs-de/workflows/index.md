@@ -11,6 +11,13 @@ das Modell mit den [Darstellungs](../manual/rendering.md)modi prüfen, die gemei
 | Einem 3D-Modell (gbXML, glTF, GeoJSON, OBJ, STL) | [Aus einem 3D-Modell](from-3d-model.md) |
 | Einem in Bonsai geöffneten IFC-Projekt | [Aus IFC](from-ifc.md) |
 
+Importierte Geometrie muss oft repariert werden. Die Befehle unter **Bereinigen** zeigen die Unterseiten von
+[Aus einem 3D-Modell](from-3d-model.md#cleanup-workflows).
+
+Zu jeder Aufgabe gibt es ein kurzes Video (mit **englischer** Oberfläche). Unten links zeigt jedes Video die gedrückten
+Tasten und Maustasten; ein farbiger Kreis um den Mauszeiger markiert einen Klick: gelb für die linke Taste, blau für
+die rechte, grün für die mittlere.
+
 !!! tip "Tipp"
     Zonal liest **eine einzige Sache**: Blender-Meshes. Ein Raum ist eine Sammlung, eine Oberfläche ist eine Mesh-Fläche mit einem *Oberflächentyp*.
     Alles, was Blender importieren kann, ist eine mögliche Quelle; die Arbeit besteht darin, seine Geometrie in Sammlungen von Oberflächen zu überführen.

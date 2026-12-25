@@ -4,7 +4,7 @@ Blender 5.x extension for building energy modeling: model in Blender, export / i
 
 `GltfScene` / `Face` in `core/gltf_reader.py` are the builder's input types for every source (the name is historical). `reference/` is local-only: never compile or edit it.
 
-i18n: add-on UI strings are English literals in the source; `src/zonal/i18n/<lang>.py` maps them to translations (registered with `bpy.app.translations`), `scripts/i18n_extract.py` lists missing / stale msgids and `tests/test_i18n.py` fails on either. Docs: translated pages in `docs-<lang>/` overlay `docs/`; `scripts/build_docs.py` builds English at the site root and each language in `site/<lang>/`.
+i18n: add-on UI strings are English literals in the source; `src/zonal/i18n/<lang>.py` maps them to translations (registered with `bpy.app.translations`), `scripts/i18n_extract.py` lists missing / stale msgids and `tests/test_i18n.py` fails on either. Docs: translated pages in `docs-<lang>/` overlay `docs/`; `scripts/docs/build_docs.py` builds English at the site root and each language in `site/<lang>/`.
 
 Subsystem notes load from nested files; read the one for the area you touch before changing it:
 - `src/zonal/core/CLAUDE.md`: geometry, model builder, gbXML / SDD / IDF, templates, bulk load
