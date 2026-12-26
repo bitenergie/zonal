@@ -63,7 +63,12 @@ Architecture and conventions are described in [docs/dev/architecture.md](docs/de
 
 ### Releasing
 
-Bump the version in `pyproject.toml`, `blender_manifest.toml` and `__init__.py` together (`tests/test_manifest.py` checks that they match),
+```bash
+uv run python scripts/release.py --dry-run   # show the steps
+uv run python scripts/release.py             # next version; asks before it pushes
+```
+
+By hand: bump the version in `pyproject.toml`, `blender_manifest.toml` and `__init__.py` together (`tests/test_manifest.py` checks that they match),
 then push a `vX.Y.Z` tag. [.github/workflows/release.yml](.github/workflows/release.yml) runs the tests, builds one zip per platform and attaches
 the zips and `index.json` to the GitHub Release. GitHub Pages is used only for the documentation. To build the repository locally:
 
