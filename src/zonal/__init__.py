@@ -16,7 +16,7 @@ bl_info = {
     "category": "Import-Export",
 }
 
-__version__ = "0.1.0-beta.4"
+__version__ = "0.1.0-beta.5"
 
 
 def register():
