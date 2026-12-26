@@ -103,7 +103,7 @@ def test_prefs_draw(clean_scene):
         layout = L()
 
     ui.ZonalPreferences.draw(Fake, None)
-    assert len(Fake.layout.calls) == 19
+    assert len(Fake.layout.calls) == 20
     ui._status = (False, "bad")
     Fake.layout = L()
     ui.ZonalPreferences.draw(Fake, None)
@@ -312,6 +312,44 @@ def test_import_errors_and_warnings(clean_scene, monkeypatch, tmp_path):
     # nothing imported
     monkeypatch.setattr(ui, "run_read", lambda p, fmt: {"objects": []})
     assert bpy.ops.import_scene.openstudio_osm(filepath=str(tmp_path / "x.osm")) == {"FINISHED"}
+
+
+def test_far_away_import_is_centered_unless_disabled(clean_scene, monkeypatch, tmp_path):
+    bpy = clean_scene
+    from types import SimpleNamespace
+
+    from zonal.blender import ui
+
+    def read(*_args):
+        polygon = [[5000.0, 2000.0, 300.0], [5010.0, 2000.0, 300.0], [5010.0, 2010.0, 300.0]]
+        item = {"name": "F", "kind": "surface", "space": "Room", "polygon": polygon, "props": {}}
+        return {"objects": [item], "northAxis": 0.0, "warnings": []}
+
+    def first_vertex():
+        ob = next(o for o in bpy.data.objects if o.name.startswith("F"))
+        co = tuple(ob.data.vertices[0].co)
+        bpy.data.objects.remove(ob)
+        return co
+
+    monkeypatch.setattr(ui, "run_read", read)
+    path = str(tmp_path / "x.osm")
+    assert bpy.ops.import_scene.openstudio_osm(filepath=path) == {"FINISHED"}
+    assert first_vertex() == (-5.0, -5.0, 300.0)
+    assert ui.LAST_MESSAGES == ["Model is far from the origin: moved by (-5005, -2005) m"]
+
+    off = SimpleNamespace(center_far_imports=False, show_warnings=True, warning_banner_max=10)
+    monkeypatch.setattr(ui, "prefs", lambda: off)
+    assert bpy.ops.import_scene.openstudio_osm(filepath=path) == {"FINISHED"}
+    assert first_vertex() == (5000.0, 2000.0, 300.0)
+    assert ui.LAST_MESSAGES == []
+
+    # the glTF importer has its own code path
+    monkeypatch.setattr(ui, "prefs", lambda: None)
+    monkeypatch.setattr("zonal.core.gltf_reader.read_gltf", lambda _p: None)
+    monkeypatch.setattr(ui, "gltf_items", read)
+    assert bpy.ops.import_scene.openstudio_gltf(filepath=str(tmp_path / "x.glb")) == {"FINISHED"}
+    assert first_vertex() == (-5.0, -5.0, 300.0)
+    assert len(ui.LAST_MESSAGES) == 1
 
 
 def test_set_prop_init_props_and_menus(clean_scene):

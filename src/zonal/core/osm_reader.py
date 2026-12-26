@@ -12,7 +12,11 @@ coordinates (space origin / relative north applied), in metres.
 
 from __future__ import annotations
 
+import numpy as np
+
 from .rebuild_core import gbxml_shells
+
+FAR_DISTANCE = 1000.0  # m from the origin in plan: Blender's 32 bit coordinates get inaccurate far away
 
 
 def _opt(o):
@@ -122,6 +126,38 @@ def read_daylighting(model) -> tuple[list[dict], dict[str, dict]]:
             links["secondaryDaylightingFraction"] = tz.fractionofZoneControlledbySecondaryDaylightingControl()
             zones[tz.nameString()] = links
     return objects, zones
+
+
+def center_far_model(data: dict, limit: float = FAR_DISTANCE) -> tuple[float, float] | None:
+    """Move a `read_model` dictionary to the origin in plan if its centre is more than `limit` metres away.
+
+    The centre is that of the bounding box of the spaces (of everything without spaces). Heights are kept and the
+    move is in whole metres. Changes `data` in place.
+
+    Returns:
+        The (x, y) that was subtracted, None if the model was not moved.
+    """
+    objects = data["objects"]
+    points = [p for o in objects if o["space"] for p in o["polygon"]] or [p for o in objects for p in o["polygon"]]
+    if not points:
+        return None
+    xy = np.asarray(points, dtype=np.float64)[:, :2]
+    cx, cy = (xy.min(axis=0) + xy.max(axis=0)) / 2
+    if np.hypot(cx, cy) <= limit:
+        return None
+    dx, dy = float(round(cx)), float(round(cy))
+
+    def moved(polygon):
+        return [[x - dx, y - dy, z] for x, y, z in polygon]
+
+    for o in objects:
+        o["polygon"] = moved(o["polygon"])
+    for shell in data.get("shells", {}).values():
+        shell["faces"] = [moved(f) for f in shell["faces"]]
+    for d in data.get("daylighting", []):
+        d["matrix"][0][3] -= dx
+        d["matrix"][1][3] -= dy
+    return dx, dy
 
 
 def read_osm(path) -> dict:

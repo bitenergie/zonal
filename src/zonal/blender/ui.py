@@ -121,6 +121,12 @@ class ZonalPreferences(bpy.types.AddonPreferences):
         description="Every space gets a thermal zone named like it: default of 'Create Spaces From Diagram', "
         "and on export for spaces that have none",
     )
+    center_far_imports: BoolProperty(
+        name="Center Far Away Imports",
+        default=True,
+        description="Import: move a model whose center is more than 1000 m from the origin to the origin (in plan, "
+        "heights are kept). Turn off to keep the coordinates of the file, e.g. to import several files of one site",
+    )
     auto_refresh_render: BoolProperty(
         name="Auto-Update Render Mode",
         default=True,
@@ -210,6 +216,7 @@ class ZonalPreferences(bpy.types.AddonPreferences):
         self.layout.prop(self, "unit_system")
         self.layout.prop(self, "show_warnings")
         self.layout.prop(self, "new_zone_for_space")
+        self.layout.prop(self, "center_far_imports")
         self.layout.prop(self, "auto_refresh_render")
         self.layout.prop(self, "warning_banner_max")
         self.layout.prop(self, "disable_user_scripts")
@@ -695,6 +702,18 @@ def run_read(osm_path: str, fmt: str = "osm") -> dict:
     return {"gbxml": read_gbxml, "idf": read_idf, "sdd": read_sdd}.get(fmt, read_osm)(osm_path)
 
 
+def center_import(data: dict) -> None:
+    """Move an imported model that is far away to the origin (see the preferences), noted as a warning in `data`."""
+    from ..core.osm_reader import center_far_model
+
+    p = prefs()
+    if p is not None and not p.center_far_imports:
+        return
+    if offset := center_far_model(data):
+        x, y = offset
+        data["warnings"].insert(0, f"Model is far from the origin: moved by ({-x:.0f}, {-y:.0f}) m")
+
+
 def _scene_collections(scene) -> dict:
     """Collection -> parent collection, for every collection of the scene."""
     parents, todo = {}, [scene.collection]
@@ -821,6 +840,7 @@ class _ImportOptions:
         src = Path(self.filepath)
         try:
             data = run_read(str(src), self.fmt)
+            center_import(data)
             scale = 1.0 / (context.scene.unit_settings.scale_length or 1.0) if self.apply_unit_scale else 1.0
             counts = build_scene(context, data, scale, src.stem)
         except Exception as e:
@@ -945,11 +965,13 @@ class IMPORT_SCENE_OT_openstudio_gltf(bpy.types.Operator, ImportHelper):
         src = Path(self.filepath)
         try:
             data = gltf_items(read_gltf(src))
+            center_import(data)
             scale = 1.0 / (context.scene.unit_settings.scale_length or 1.0) if self.apply_unit_scale else 1.0
             counts = build_scene(context, data, scale, src.stem)
         except Exception as e:
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
+        report_messages(self, data["warnings"])
         self.report(
             {"INFO"}, f"Imported {src.name}: " + (", ".join(f"{n} {k}" for k, n in counts.items()) or "nothing")
         )

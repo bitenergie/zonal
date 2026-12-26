@@ -35,6 +35,11 @@ New Thermal Zone for Each New Space
 :   Every space gets a thermal zone of its name: default of *Create Spaces From Diagram*, and applied on export to
     spaces without a zone.
 
+Center Far Away Imports
+:   Move an imported model to the origin when its center is more than 1000 m away in plan, because Blender loses
+    precision far from the origin. Heights are kept, and the offset is reported as a warning. Turn off to keep the
+    coordinates of the file, for example to import several files of one site.
+
 Auto-Update Render Mode
 :   Re-colour the viewport after every change while a [render mode](rendering.md) is on. Turn off for very large scenes.
 

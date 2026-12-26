@@ -35,6 +35,11 @@ Neue Thermische Zone für jeden neuen Raum
 :   Jeder Raum erhält eine gleichnamige Thermische Zone: Standard von *Räume aus Plan erstellen*, beim Export angewendet auf
     Räume ohne Zone.
 
+Weit entfernte Importe zentrieren
+:   Ein importiertes Modell zum Ursprung verschieben, wenn sein Mittelpunkt im Grundriss mehr als 1000 m entfernt ist, da
+    Blender weit vom Ursprung an Genauigkeit verliert. Höhen bleiben erhalten, der Versatz wird als Warnung gemeldet.
+    Ausschalten, um die Koordinaten der Datei zu behalten, etwa beim Import mehrerer Dateien eines Standorts.
+
 Darstellungsmodus automatisch aktualisieren
 :   Den Viewport nach jeder Änderung neu einfärben, solange ein [Darstellungsmodus](rendering.md) aktiv ist. Bei sehr großen Szenen ausschalten.
 

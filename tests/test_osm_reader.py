@@ -4,7 +4,7 @@ import pytest
 
 openstudio = pytest.importorskip("openstudio")
 
-from zonal.core.osm_reader import read_osm
+from zonal.core.osm_reader import center_far_model, read_osm
 
 
 def make_model():
@@ -72,3 +72,30 @@ def test_read_osm(tmp_path):
     assert by[parent]["kind"] == "surface"
     assert by[parent]["props"]["outsideBoundaryCondition"] == "Outdoors"
     assert min(p[0] for o in data["objects"] if o["kind"] == "surface" for p in o["polygon"]) == pytest.approx(10.0)
+
+
+def _far_data(x, y):
+    square = [[x - 5, y - 5, 2.0], [x + 5, y - 5, 2.0], [x + 5, y + 5, 2.0], [x - 5, y + 5, 2.0]]
+    tree = [[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0]]
+    return {
+        "objects": [{"space": "Room", "polygon": square}, {"space": "", "polygon": tree}],
+        "shells": {"Room": {"faces": [square], "area": 100.0, "volume": 0.0}},
+        "daylighting": [{"matrix": [[1, 0, 0, x], [0, 1, 0, y], [0, 0, 1, 2.8], [0, 0, 0, 1]]}],
+    }
+
+
+def test_center_far_model_moves_everything_in_plan():
+    data = _far_data(3000.0, -4000.0)
+    assert center_far_model(data) == (3000.0, -4000.0)  # the shading far from the spaces does not count
+    room, tree = data["objects"]
+    assert room["polygon"][0] == [-5.0, -5.0, 2.0]
+    assert tree["polygon"][0] == [-3000.0, 4000.0, 0.0]
+    assert data["shells"]["Room"]["faces"][0] == room["polygon"]
+    assert [row[3] for row in data["daylighting"][0]["matrix"]] == [0.0, 0.0, 2.8, 1]
+
+
+def test_center_far_model_keeps_near_and_empty_models():
+    data = _far_data(600.0, 800.0)  # exactly 1000 m
+    assert center_far_model(data) is None
+    assert data == _far_data(600.0, 800.0)
+    assert center_far_model({"objects": []}) is None
