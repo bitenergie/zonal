@@ -63,6 +63,20 @@ Umrisse aus
 Flächenschwellwert, Segmentlänge
 :   Wie bei Löcher entfernen und Kurze Segmente entfernen.
 
+Leere Bereiche füllen
+:   Legt für jeden Bereich, den die Räume eines Geschosses umschließen, der aber zu keinem Raum gehört, einen Raum mit
+    dem Namen *Empty Area 1*, *2*, … an, etwa für einen Schacht oder einen Flur, der in der Datei fehlt. Standardmäßig
+    eingeschaltet.
+
+    - Bereiche, die schmaler als die *Spaltweite* oder kleiner als der *Flächenschwellwert* sind, kommen zu einem Raum
+      daneben.
+    - Ein Bereich, an dem Fenster liegen und über dem keine Räume sind, gilt als Innenhof und bleibt offen.
+    - Bereiche am Gebäuderand und unter geneigten Dächern werden nicht gefüllt.
+
+    Die neuen Räume bleiben ausgewählt: Jeden prüfen und ihm Raumtyp und thermische Zone geben oder ihn löschen.
+    *Datei ‣ Fehler und Warnungen anzeigen* listet sie auf, ebenso offen gelassene Bereiche und Räume, die sich
+    überlappen.
+
 Geneigte Dächer bleiben erhalten: Die Wände folgen ihnen. Leicht geneigte Wände werden senkrecht gestellt.
 
 Ein Raum bleibt unverändert, wenn er keine Bodenfläche hat (etwa ein Wandhohlraum), sein Boden geneigt ist, sein Dach zu

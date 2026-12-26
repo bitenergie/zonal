@@ -798,6 +798,8 @@ TRANSLATIONS: dict[str, str] = {
     'Gap Distance': "Spaltweite",
     'Outlines From': "Umrisse aus",
     'Rebuild Rooms': "Räume neu aufbauen",
+    'Fill Empty Areas': "Leere Bereiche füllen",
+    'Create a space for every area enclosed by the rooms of a storey that belongs to no room. Narrow and small areas are added to a room beside them; courtyards stay open': "Für jeden von den Räumen eines Geschosses umschlossenen Bereich, der zu keinem Raum gehört, einen Raum anlegen. Schmale und kleine Bereiche kommen zu einem Raum daneben; Innenhöfe bleiben offen",
     'Replace the surfaces of spaces by new ones built from their floor outlines: walls, floors and ceilings closer than the gap distance are joined, then the surfaces are matched': "Oberflächen von Räumen durch neue ersetzen, die aus ihren Bodenumrissen erzeugt werden: Wände, Böden und Decken, die näher als die Spaltweite liegen, werden verbunden und die Oberflächen danach zugeordnet",
     'Room shells of the imported gbXML file, else the surfaces': "Raumhüllen der importierten gbXML-Datei, sonst die Oberflächen",
     'Align Walls': "Wände ausrichten",

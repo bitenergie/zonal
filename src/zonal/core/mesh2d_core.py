@@ -175,6 +175,8 @@ def faces_from_graph(xy, edges):
     faces, skipped = [], 0
     for cell in [part for whole in cells for part in split_pinched(whole)]:
         poly = [xy[i] for i in cell]
+        if area2d(poly) <= 0:
+            continue  # the back of a loop hanging on a single edge; the loop itself is a cell of its own
         mine = comp[cell[0]]
         if any(comp[v] != mine and inside_xy(xy[v], poly) for v in comp):
             skipped += 1

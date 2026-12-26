@@ -14,7 +14,10 @@ import xml.etree.ElementTree as ET
 from collections import Counter
 from dataclasses import dataclass, field
 
+import numpy as np
+
 from . import cleanup_core as cc
+from .empty_areas import Filling, fill_empty_areas
 from .mesh2d_core import (
     _VertexIndex,
     faces_from_segments,
@@ -73,6 +76,31 @@ def gbxml_shells(path) -> dict:
             volume = float(space.findtext(f"{_NS}Volume") or 0) * volume_unit
             shells[space.get("id")] = {"faces": faces, "area": area, "volume": volume}
     return shells
+
+
+def find_move(pairs, tol: float):
+    """How a model was moved since its import: ``(3x3 rotation, shift)`` or None if the points do not tell.
+
+    `pairs` are ``(point then, point now)``; edited surfaces are outvoted as long as most of them moved together.
+    """
+    if not pairs:
+        return None
+    then, now = (np.asarray([p[i] for p in pairs], dtype=np.float64) for i in (0, 1))
+    shift = np.median(now - then, axis=0)
+    if np.mean(np.linalg.norm(now - then - shift, axis=1) <= tol) >= 0.5:
+        return np.eye(3), shift
+    if len(pairs) < 4:
+        return None
+    use = np.ones(len(pairs), dtype=bool)
+    for _ in range(3):  # rigid fit, again without the points that fit badly
+        a, b = then[use].mean(axis=0), now[use].mean(axis=0)
+        u, _, vt = np.linalg.svd((then[use] - a).T @ (now[use] - b))
+        turn = vt.T @ np.diag([1.0, 1.0, np.sign(np.linalg.det(vt.T @ u.T))]) @ u.T
+        away = np.linalg.norm((then - a) @ turn.T + b - now, axis=1)
+        if np.mean(away <= tol) >= 0.8:
+            return turn, b - turn @ a
+        use = away <= np.median(away)
+    return None
 
 
 # --- one room --------------------------------------------------------------------------------------
@@ -510,29 +538,31 @@ def _wall(at, a, b, plane, other, z0: float, tol: float) -> list:
 
 def _is_closed(faces, tol: float = 0.01) -> bool:
     """Whether every edge of the faces meets another one (edges may be split differently on the two sides)."""
-    points: list = []
-    rings = []
-    for _, face in faces:
-        ring = []
-        for p in face:
-            k = next((k for k, q in enumerate(points) if math.dist(p, q) <= tol), len(points))
-            if k == len(points):
-                points.append(p)
-            ring.append(k)
-        rings.append(ring)
+    corners = np.asarray([p for _, face in faces for p in face], dtype=np.float64)
+    if not len(corners):
+        return True
+    index = np.full(len(corners), -1)  # corner -> the first one at the same place
+    for k in range(len(corners)):
+        if index[k] < 0:
+            index[(index < 0) & (((corners - corners[k]) ** 2).sum(axis=1) <= tol * tol)] = k
+    own = np.unique(index)
+    points = corners[own]
+    ids = np.searchsorted(own, index).tolist()
     uses: Counter = Counter()
-    for ring in rings:
+    start = 0
+    for _, face in faces:
+        ring = ids[start : start + len(face)]
+        start += len(face)
         for a, b in zip(ring, ring[1:] + ring[:1]):
             if a == b:
                 continue
-            u = [points[b][i] - points[a][i] for i in range(3)]
-            length = sum(x * x for x in u)
-            on = []
-            for k, p in enumerate(points):
-                t = sum((p[i] - points[a][i]) * u[i] for i in range(3)) / length
-                if 0 < t < 1 and k not in (a, b) and math.dist(p, [points[a][i] + t * u[i] for i in range(3)]) <= tol:
-                    on.append((t, k))
-            chain = [a, *[k for _, k in sorted(on)], b]
+            u = points[b] - points[a]
+            away = points - points[a]
+            t = away @ u / (u @ u)
+            on = (t > 0) & (t < 1) & (((away - t[:, None] * u) ** 2).sum(axis=1) <= tol * tol)
+            on[[a, b]] = False
+            between = np.nonzero(on)[0]
+            chain = [a, *between[np.argsort(t[between])].tolist(), b]
             for x, y in itertools.pairwise(chain):
                 uses[min(x, y), max(x, y)] += 1
     return sum(math.dist(points[a], points[b]) for (a, b), n in uses.items() if n % 2) <= 0.05
@@ -557,6 +587,7 @@ def rebuild(
     volumes: dict | None = None,
     walls: list | None = None,
     keep: frozenset = frozenset(),
+    filling: Filling | None = None,
 ):
     """Rebuild room shells: ``(rooms with faces, {name: why not rebuilt})``.
 
@@ -570,6 +601,7 @@ def rebuild(
         volumes: Room name -> stated volume, accepted instead of the area.
         walls: Wall polygons of the original surfaces; outlines next to one move onto it.
         keep: Rooms whose outline stays where it is, despite `walls`.
+        filling: Also make rooms for the enclosed areas of a storey without one; takes the results.
     """
     rooms, skipped = [], {}
     for name, faces in shells.items():
@@ -609,6 +641,11 @@ def rebuild(
         skipped[room.name] = "collapsed while aligning"
         rooms.remove(room)
     stitch(rooms, gap + 0.05, keep)
+    if filling is not None:
+        others = filling.others
+        filling.others = {**others, **{n: shells[n] for n in skipped}}
+        fill_empty_areas(rooms, filling, gap, hole_area)
+        filling.others = others
     _node_loops(rooms, max(tol, _THIN))
     for room in rooms:
         faces = _roofed(room, tol) if room.roofs else _prism(room, tol)
@@ -618,5 +655,5 @@ def rebuild(
         rooms.remove(room)
     if opened := {r.name for r in rooms if not _is_closed(r.faces)} - keep:
         # moving onto walls or neighbours must not open a room
-        return rebuild(shells, gap, hole_area, segment, tol, areas, volumes, walls, keep | opened)
+        return rebuild(shells, gap, hole_area, segment, tol, areas, volumes, walls, keep | opened, filling)
     return rooms, skipped

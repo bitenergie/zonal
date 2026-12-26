@@ -58,6 +58,17 @@ Outlines From
 Area Threshold, Segment Distance
 :   As in [Remove Holes](#remove-holes) and [Remove Short Segments](#remove-short-segments).
 
+Fill Empty Areas
+:   Creates a space, named *Empty Area 1*, *2*, …, for every area that is enclosed by the rooms of a storey but belongs
+    to no room, such as a shaft or a corridor missing in the file. On by default.
+
+    - Areas narrower than the *Gap Distance* or smaller than the *Area Threshold* are added to a room beside them.
+    - An area with windows facing it and no rooms above is taken for a courtyard and stays open.
+    - Areas at the edge of the building and areas under sloped roofs are not filled.
+
+    The new spaces stay selected: check each one, and give it a space type and a thermal zone, or delete it. *File ‣
+    Show Errors and Warnings* lists them, the areas left open, and rooms that overlap each other.
+
 Sloped roofs are kept: the walls follow them. Walls that lean slightly are made vertical.
 
 A room is left unchanged if it has no floor area (such as a wall cavity), if its floor is sloped, if its roof is too
