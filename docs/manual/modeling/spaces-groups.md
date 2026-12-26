@@ -83,6 +83,73 @@ Remove Source Mesh
   <figcaption>After Create Spaces From Mesh: two spaces with separate surfaces and a matched wall (roofs hidden).</figcaption>
 </figure>
 
+## Cut by Storey Height
+
+Cut the selected objects, or the entire model, at every storey level. Use it for spaces, or a massing model, that are
+several storeys high.
+
+- A **space** becomes one space per storey, with a matched floor and ceiling between them. The lowest storey keeps the
+  name; the others are numbered (`Hall`, `Hall 1`, ...). Selecting one surface is enough: the whole space is split.
+- A **mesh** that has no surfaces yet gets a face across it at every level. Use
+  [Create Spaces From Mesh](#create-spaces-from-mesh) afterwards to turn every storey into spaces.
+
+Windows are cut with their wall. So is the matched surface of a neighbouring space, even if that space is not selected.
+
+Storey Height
+:   Distance between two levels.
+
+Ground Floor Height
+:   Height of the storey at the base level, if it differs from the others. 0 uses the storey height.
+
+Base Level
+:   Height of the floor of the lowest storey, preset to the lowest point of the objects. Levels below it are cut too.
+
+Minimum Height
+:   Nothing is cut where the part below or above the level would be lower than this, such as a parapet.
+
+Split Spaces
+:   Switch it off to only cut the faces: no floors are added and the pieces stay in their space. Only the selected
+    surfaces are cut then, not their whole space.
+
+Scope
+:   The selected objects, or the entire model without shading surfaces.
+
+The new spaces keep the space type, construction set and **thermal zone** of the original one; run
+[Zone per Space](#zone-per-space) to give each storey its own zone. New spaces, and the ones cut that have no building
+story yet, get the story used by other spaces on the same level, else `Story 1`, `Story 2`, ... Daylighting objects move
+to the storey they are in.
+
+A space whose surfaces do not close at a level is only cut, not split. *File ‣ Show Errors and Warnings* lists these.
+
+## Join to New Collection
+
+Copy the surfaces of the model and join them into one mesh per space, per storey or for the whole model, for example to
+export the shape to other programs. The surfaces themselves stay as they are.
+
+The copies are placed in the collection `Zonal - Joined Spaces`, `Zonal - Joined Storeys` or `Zonal - Joined Model`.
+They are not part of the energy model and are never exported to OpenStudio. Running the command again replaces the
+copies of the same name; rename a copy to keep it.
+
+One Mesh per
+:   *Space*, *Storey* or *Model*. A storey is made of the spaces with the same **building story**; spaces without one
+    are left out.
+
+Scope
+:   The entire model, or the spaces with a selected surface.
+
+Windows and Doors
+:   Copy the sub surfaces too. They lie on their walls, so switch this off for a closed volume.
+
+Interior Surfaces
+:   Copy the matched surfaces between spaces of the same mesh; both sides become one face. Switch it off to keep only the
+    outer shell.
+
+Shading Surfaces
+:   Copy the shading surfaces too.
+
+Merge Distance
+:   Vertices closer than this are merged, so the faces are connected. 0 keeps them separate.
+
 ## Set Attributes for Selected Spaces
 
 Assign values to every space that has a selected surface. Empty fields are left unchanged.

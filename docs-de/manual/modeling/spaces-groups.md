@@ -83,6 +83,77 @@ Quell-Mesh entfernen
   <figcaption>Nach Räume aus Mesh erstellen: zwei Räume mit getrennten Oberflächen und einer zugeordneten Wand (Dächer ausgeblendet).</figcaption>
 </figure>
 
+## Nach Geschosshöhe schneiden
+
+Die ausgewählten Objekte oder das gesamte Modell auf jeder Geschossebene schneiden. Gedacht für Räume oder ein
+Volumenmodell, die mehrere Geschosse hoch sind.
+
+- Aus einem **Raum** wird ein Raum pro Geschoss, mit einander zugeordnetem Boden und Decke dazwischen. Das unterste
+  Geschoss behält den Namen, die anderen werden nummeriert (`Halle`, `Halle 1`, ...). Eine ausgewählte Oberfläche
+  genügt: Der ganze Raum wird geteilt.
+- Ein **Mesh** ohne Oberflächen erhält auf jeder Ebene eine Fläche quer hindurch. Danach macht
+  [Räume aus Mesh erstellen](#create-spaces-from-mesh) aus jedem Geschoss Räume.
+
+Fenster werden mit ihrer Wand geschnitten, ebenso die zugeordnete Oberfläche eines Nachbarraums, auch wenn dieser nicht
+ausgewählt ist.
+
+Geschosshöhe
+:   Abstand zwischen zwei Ebenen.
+
+Höhe des Erdgeschosses
+:   Höhe des Geschosses auf der Basishöhe, falls sie von den anderen abweicht. 0 verwendet die Geschosshöhe.
+
+Basishöhe
+:   Höhe des Bodens des untersten Geschosses, voreingestellt auf den tiefsten Punkt der Objekte. Auch darunter wird
+    geschnitten.
+
+Mindesthöhe
+:   Nicht schneiden, wo der Teil unter oder über der Ebene niedriger als dieser Wert wäre, etwa eine Attika.
+
+Räume teilen
+:   Ausschalten, um die Flächen nur zu schneiden: Es kommen keine Böden hinzu und die Teile bleiben in ihrem Raum. Dann
+    werden nur die ausgewählten Oberflächen geschnitten, nicht der ganze Raum.
+
+Bereich
+:   Die ausgewählten Objekte oder das gesamte Modell ohne Verschattungsflächen.
+
+Die neuen Räume behalten Raumtyp, Konstruktionssatz und **Thermische Zone** des ursprünglichen Raums; mit
+[Zone pro Raum](#zone-per-space) bekommt jedes Geschoss eine eigene Zone. Neue Räume, und die bearbeiteten ohne
+Gebäudestockwerk, erhalten das Stockwerk anderer Räume auf derselben Ebene, sonst `Story 1`, `Story 2`, ...
+Tageslichtobjekte kommen in das Geschoss, in dem sie liegen.
+
+Ein Raum, dessen Oberflächen auf einer Ebene nicht geschlossen sind, wird nur geschnitten, nicht geteilt. *Datei ‣ Fehler
+und Warnungen anzeigen* listet diese Räume auf.
+
+## In neue Sammlung verbinden
+
+Die Oberflächen des Modells kopieren und zu einem Mesh pro Raum, pro Geschoss oder für das ganze Modell verbinden, zum
+Beispiel um die Form an andere Programme zu übergeben. Die Oberflächen selbst bleiben unverändert.
+
+Die Kopien liegen in der Sammlung `Zonal - Joined Spaces`, `Zonal - Joined Storeys` oder `Zonal - Joined Model`. Sie
+gehören nicht zum Energiemodell und werden nie nach OpenStudio exportiert. Ein erneuter Aufruf ersetzt die Kopien
+gleichen Namens; eine umbenannte Kopie bleibt erhalten.
+
+Ein Mesh pro
+:   *Raum*, *Geschoss* oder *Modell*. Ein Geschoss besteht aus den Räumen mit demselben **Gebäudestockwerk**; Räume ohne
+    Stockwerk werden ausgelassen.
+
+Bereich
+:   Das gesamte Modell oder die Räume mit einer ausgewählten Oberfläche.
+
+Fenster und Türen
+:   Auch die Teiloberflächen kopieren. Sie liegen auf ihren Wänden: für ein geschlossenes Volumen ausschalten.
+
+Innere Oberflächen
+:   Die zugeordneten Oberflächen zwischen Räumen desselben Meshs kopieren; aus beiden Seiten wird eine Fläche.
+    Ausschalten, um nur die Außenhülle zu behalten.
+
+Verschattungsflächen
+:   Auch die Verschattungsflächen kopieren.
+
+Verschmelzungsabstand
+:   Vertices, die näher beieinander liegen, werden verschmolzen, sodass die Flächen verbunden sind. 0 lässt sie getrennt.
+
 ## Attribute für ausgewählte Räume setzen
 
 Werte jedem Raum zuweisen, der eine ausgewählte Oberfläche hat. Leere Felder bleiben unverändert.

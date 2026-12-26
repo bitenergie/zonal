@@ -279,7 +279,7 @@ def default_space_overrides(objects) -> dict[str, dict]:
     thermal zone's store item: per-surface values of an object that belongs to a space are dropped (forced to None).
     Only objects without any space keep their own values.
     """
-    from ..core.tools_core import LOOSE_COLLECTION
+    from ..core.tools_core import AUX_COLLECTIONS
     from .inspector import get_item, get_space_attr
     from .surface_ops import _space_of
 
@@ -290,7 +290,7 @@ def default_space_overrides(objects) -> dict[str, dict]:
         if ob.type != "MESH":
             continue
         users = ob.users_collection
-        if any(c.name == LOOSE_COLLECTION for c in users):
+        if any(c.name in AUX_COLLECTIONS for c in users):
             continue
         cols = [c for c in users if c != root]
         forced: dict = {}

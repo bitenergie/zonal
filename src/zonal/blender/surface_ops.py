@@ -8,7 +8,13 @@ from mathutils import Vector
 
 from ..core import schema
 from ..core.geometry import polygon_area, polygon_normal_unit
-from ..core.tools_core import LOOSE_COLLECTION, surface_type_from_normal, unique_name
+from ..core.tools_core import (
+    AUX_COLLECTIONS,
+    JOINED_COLLECTIONS,
+    LOOSE_COLLECTION,
+    surface_type_from_normal,
+    unique_name,
+)
 from ..core.tools_geometry import (
     OverlapIndex,
     auto_subsurface_type,
@@ -31,10 +37,15 @@ def loose_collection(create: bool = False):
 
 
 def is_loose(ob) -> bool:
-    """Whether the object is in the Loose Geometry collection."""
-    # ob.users_collection scans every collection (~0.14 ms per object with 2500 objects); the loose collection is small
-    col = bpy.data.collections.get(LOOSE_COLLECTION)
-    return col is not None and ob.name in col.objects
+    """Whether the object is loose geometry or a joined copy, not a part of the model."""
+    # ob.users_collection scans every collection (~0.14 ms per object with 2500 objects); these few are small
+    return any((col := bpy.data.collections.get(n)) is not None and ob.name in col.objects for n in AUX_COLLECTIONS)
+
+
+def is_joined(ob) -> bool:
+    """Whether the object is a copy made by "Join to New Collection"."""
+    cols = (bpy.data.collections.get(n) for n in JOINED_COLLECTIONS.values())
+    return any(col is not None and ob.name in col.objects for col in cols)
 
 
 def _world_polygon(ob, poly):
@@ -54,7 +65,7 @@ def _surface_type(ob, poly) -> str:
 def space_collection(ob) -> str:
     """Name of the space a surface belongs to = its (original) collection; "" outside any space collection."""
     root = bpy.context.scene.collection
-    cols = [c.name for c in ob.users_collection if c != root and c.name != LOOSE_COLLECTION]
+    cols = [c.name for c in ob.users_collection if c != root and c.name not in AUX_COLLECTIONS]
     return cols[0] if cols else ""
 
 

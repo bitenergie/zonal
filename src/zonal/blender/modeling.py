@@ -13,7 +13,7 @@ from ..core.volume_core import order_cells, split_into_cells
 from .icons import ik
 from .props import library_names
 from .surface_data import extras, surface_type
-from .surface_ops import _space_of, _world_polygon, is_loose
+from .surface_ops import _space_of, _world_polygon, is_joined, is_loose
 from .ui import sync_subsurface_displace
 
 
@@ -110,8 +110,12 @@ class OBJECT_OT_zonal_spaces_from_diagram(bpy.types.Operator):
 
 
 def _source_meshes(context):
-    """Selected mesh objects that are not loose geometry and not yet OpenStudio surfaces."""
-    return [o for o in context.selected_objects if o.type == "MESH" and not is_loose(o) and not surface_type(o)]
+    """Selected mesh objects that are not loose geometry (joined copies are fine) and not yet OpenStudio surfaces."""
+    return [
+        o
+        for o in context.selected_objects
+        if o.type == "MESH" and (is_joined(o) or not is_loose(o)) and not surface_type(o)
+    ]
 
 
 def _world_mesh(context, objs, apply_modifiers=True):
@@ -592,6 +596,8 @@ class VIEW3D_PT_zonal_modeling_spaces(bpy.types.Panel):
         col = self.layout.column(align=True)
         col.operator("object.zonal_spaces_from_diagram", **ik("model_diagram", "MOD_BUILD"))
         col.operator("object.zonal_spaces_from_mesh", **ik("model_mesh_spaces", "MESH_CUBE"))
+        col.operator("object.zonal_cut_storeys", icon="MOD_BOOLEAN")
+        col.operator("object.zonal_join_geometry", icon="OUTLINER_OB_GROUP_INSTANCE")
         col.operator("object.zonal_set_space_attributes", **ik("model_attributes", "PROPERTIES"))
         col.operator("scene.zonal_zone_per_space", **ik("model_render_zone", "GROUP"))
 

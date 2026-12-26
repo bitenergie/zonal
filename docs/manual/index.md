@@ -19,6 +19,7 @@ Most panels are in the 3D viewport **Sidebar** (++n++), in the **Zonal** tab.
 | Space type, thermal zone, story, building unit, construction set | Stored once per **space** (on its collection), never per surface |
 | Named objects (zones, stories, constructions, ...) | The [name library](library/library.md) and the [Inspector](inspector/index.md) store |
 | Drawing aids | Meshes in the collection `Zonal - Loose Geometry` (never exported) |
+| Joined copies of the model | Meshes in the collections `Zonal - Joined …` (never exported) |
 
 ## Contents
 

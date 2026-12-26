@@ -28,7 +28,7 @@ from bpy.props import (
 from ..core import epw
 from ..core import inspector_schema as S
 from ..core.search_core import class_of
-from ..core.tools_core import LIBRARY_CATEGORIES, LOOSE_COLLECTION, unique_name
+from ..core.tools_core import AUX_COLLECTIONS, LIBRARY_CATEGORIES, unique_name
 from . import schedule_ui, session
 from .icons import PanelIcon, icon_id, ik
 from .props import (
@@ -58,7 +58,7 @@ def space_names(scene) -> list[str]:
     names = []
     for col in scene.collection.children_recursive:
         # an object linked into several collections only counts for its original (first) one
-        if col.name != LOOSE_COLLECTION and any(o.type == "MESH" and o.users_collection[0] is col for o in col.objects):
+        if col.name not in AUX_COLLECTIONS and any(o.type == "MESH" and o.users_collection[0] is col for o in col.objects):
             names.append(col.name)
     return sorted(names)
 
@@ -66,7 +66,7 @@ def space_names(scene) -> list[str]:
 def space_collection_of(scene, name: str):
     """The collection of the space `name`, None if there is none (`scene` kept for symmetry with the store API)."""
     col = bpy.data.collections.get(name) if name else None
-    return None if col is None or col.name == LOOSE_COLLECTION else col
+    return None if col is None or col.name in AUX_COLLECTIONS else col
 
 
 def store_collection(scene, tname: str):
