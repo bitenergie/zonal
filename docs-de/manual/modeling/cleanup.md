@@ -44,7 +44,7 @@ eine Abhilfe. Das Filterfeld der Liste sucht in Problemen und Raumnamen.
 | Falsch ausgerichtet | Böden, die nach oben zeigen, oder Dächer und Decken, die nach unten zeigen. |
 | Oberflächen übereinander | Der Raum hat zwei Oberflächen am selben Ort, ihre Fläche zählt also doppelt. |
 | Räume überschneiden sich | Zwei Räume liegen am selben Ort. |
-| Bodenfläche weicht ab | Die gbXML-Datei nennt eine andere Bodenfläche, mehr als 10 % Abweichung. |
+| Bodenfläche weicht ab | Der Raum und seine Hülle in der gbXML-Datei bedecken im Grundriss verschiedene Flächen, mehr als 10 % Abweichung. Streifen entlang der Wände bis zur *Spaltweite* plus 10 cm zählen nicht. |
 | Nachbarn nicht zugeordnet | Oberflächen zweier Räume liegen aneinander, sind aber nicht [zugeordnet](surface.md#surface-matching). |
 | Zugeordnete Oberflächen passen nicht | Sie sind verschieden groß, oder nur eine verweist auf die andere. |
 | Öffnung ohne Gegenstück | Ein Fenster oder eine Tür in einer inneren Oberfläche hat keines auf der anderen Seite. |

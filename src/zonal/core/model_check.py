@@ -248,6 +248,20 @@ def _spans(flat, points, bottom: float, top: float):
     return low, high
 
 
+def _apart(own, shell, reach: float) -> float:
+    """Plan area that only the room or only its shell covers, without strips up to `reach` wide along the walls."""
+    plan, unit = _grid([*own, *shell])
+    ways = [(math.cos(k * math.pi / 4), math.sin(k * math.pi / 4)) for k in range(8)]
+    size = 0.0
+    for these, others in ((own, shell), (shell, own)):
+        left = plan[np.any([s.covers(plan) for s in these], axis=0)]
+        for way in ((0.0, 0.0), *(np.multiply(w, d) for d in (reach / 2, reach) for w in ways)):
+            if len(left):
+                left = left[~np.any([s.covers(left + way) for s in others], axis=0)]
+        size += unit * len(left)
+    return size
+
+
 def _overlaps(plans, rooms) -> list:
     """Rooms that take up the same place."""
     found, names = [], list(plans)
@@ -327,7 +341,8 @@ def check(surfaces, openings=(), shells: dict | None = None, gap: float = 0.45) 
     Args:
         surfaces: Floors, walls, ceilings and roofs (`Surface`, metres).
         openings: Windows and doors.
-        shells: ``{space: {"faces": polygons, "area": stated floor area}}`` of an imported gbXML file.
+        shells: ``{space: {"faces": polygons, "area": stated floor area}}`` of an imported gbXML file; the area
+            is only used without level faces.
         gap: Distances up to this are wall thickness, not a missing surface.
     """
     surfaces = [s for s in surfaces if s.area > 1e-6]
@@ -341,16 +356,19 @@ def check(surfaces, openings=(), shells: dict | None = None, gap: float = 0.45) 
         shell = shells.get(space)
         faces = [Surface("", space, f) for f in shell["faces"] if len(f) > 2] if shell else []
         others = [s for s in flat if s.space != space]
-        problems, plan, bottom, top = _check_room(
-            space, own, others, [f for f in faces if f.flat and f.area > 1e-6], gap
-        )
+        faces = [f for f in faces if f.flat and f.area > 1e-6]
+        problems, plan, bottom, top = _check_room(space, own, others, faces, gap)
         found += problems + _doubled(space, own)
         if plan is None or not len(plan[0]):
             continue
         plans[space] = plan, bottom, top
         stated, area = (shell or {}).get("area") or 0.0, plan[1] * len(plan[0])
-        if stated and abs(area - stated) > max(1.0, 0.1 * stated):
-            found.append(Finding("FLOOR_AREA", space, abs(area - stated), [s.name for s in own if s.flat]))
+        if faces:  # the stated area may count several floors one above the other, or next to nothing for a shaft
+            apart, stated = _apart([s for s in own if s.flat], faces, gap + 0.1), area
+        else:
+            apart = abs(area - stated) if stated else 0.0
+        if apart > max(1.0, 0.1 * stated):
+            found.append(Finding("FLOOR_AREA", space, apart, [s.name for s in own if s.flat]))
         if same := [s for s in own if s.same_room]:
             found.append(Finding("SAME_ROOM", space, sum(s.area for s in same), [s.name for s in same]))
     by_name = {s.name: s for s in surfaces}

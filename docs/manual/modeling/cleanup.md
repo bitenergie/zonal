@@ -42,7 +42,7 @@ filter field of the list looks in problems and room names.
 | Facing the Wrong Way | Floors that face up, or roofs and ceilings that face down. |
 | Surfaces on Top of Each Other | The room has two surfaces in the same place, so their area counts twice. |
 | Rooms Overlap | Two rooms take up the same place. |
-| Floor Area Differs | The gbXML file states another floor area for the room, more than 10 % apart. |
+| Floor Area Differs | The room and its shell in the gbXML file cover different areas in plan, by more than 10 %. Strips along the walls, up to the *Gap Distance* plus 10 cm, do not count. |
 | Neighbors Not Matched | Surfaces of two rooms face each other without being [matched](surface.md#surface-matching). |
 | Matched Surfaces Do Not Fit | The two surfaces differ in size, or only one refers to the other. |
 | Opening Without Partner | A window or door in an interior surface has none on the other side. |

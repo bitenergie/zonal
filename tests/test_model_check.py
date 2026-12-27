@@ -77,6 +77,18 @@ def test_overlap_and_stated_area():
     assert kinds(room(), shells={"r": {"faces": [], "area": 30.0}})["FLOOR_AREA"].size == pytest.approx(10.0, abs=0.7)
 
 
+def test_room_is_compared_with_its_shell():
+    def size(outline, shell_outline, stated):
+        found = kinds(room(outline=outline), shells={"r": {"faces": shell(shell_outline), "area": stated}})
+        return found["FLOOR_AREA"].size if "FLOOR_AREA" in found else 0.0
+
+    small = box(0, 0, 5, 4)
+    assert size(small, small, 60.0) == size(small, small, 1.1) == 0.0  # odd values in the file do not count
+    assert size(box(-0.4, -0.4, 5.4, 4.4), small, 20.0) == 0.0  # closed gaps to the neighbours
+    assert size(small, box(0, 0, 8, 4), 32.0) == pytest.approx(10.0, abs=1.0)  # 3 m missing, less the strip
+    assert size(box(0, 0, 8, 4), small, 20.0) == pytest.approx(10.0, abs=1.0)
+
+
 def test_neighbours():
     a, b = room("a"), room("b", box(5.2, 0, 9, 4))
     found = kinds([*a, *b])

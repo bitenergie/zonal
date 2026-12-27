@@ -333,15 +333,26 @@ def footprint(faces, tol: float = 1e-3, area: float = 0.0, volume: float = 0.0):
 
 def _clean_loops(loops, tol: float, hole_area: float, segment: float) -> list:
     """Small holes, short segments and self-intersections of one outline."""
+
+    def cleaned(loop):
+        """The outline without short segments and with only its largest part."""
+        if loop and segment:
+            loop = _simplify(cc.remove_short(loop, segment, tol)[0], tol)
+        return _simplify(cc.largest_part(loop, tol), tol) if loop else loop
+
     out = []
     for i, loop in enumerate(loops):
         if i and abs(area2d(loop)) < hole_area:
             continue
-        loop = _simplify(loop, tol)
-        if loop and segment:
-            loop = _simplify(cc.remove_short(loop, segment, tol)[0], tol)
-        if loop:
-            loop = _simplify(cc.largest_part(loop, tol), tol)
+        whole = _simplify(loop, tol)
+        size, loop = abs(area2d(whole)) if whole else 0.0, cleaned(whole)
+        away = abs(abs(area2d(loop)) - size) if loop else size
+        short = sum(math.dist(a, b) < segment for a, b in zip(whole, whole[1:] + whole[:1]))
+        if away > 0.05 * size and len(whole) > 12 and short > len(whole) / 2:
+            # a round wall drawn as small steps: without the steps little is left of it, so make it smooth first
+            smooth = cleaned(_straighten(whole, 0.75 * segment))
+            if smooth and abs(abs(area2d(smooth)) - size) < away:
+                loop = smooth
         if loop and abs(area2d(loop)) >= _MIN_AREA:
             out.append(loop)
         elif not i:

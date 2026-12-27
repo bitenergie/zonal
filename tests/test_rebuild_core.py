@@ -184,6 +184,17 @@ def test_walls_at_slightly_different_angles_are_stitched():
     assert len(first & second) == 2, (first, second)
 
 
+def test_round_room_drawn_in_small_steps_keeps_its_area():
+    cells = [int((25 - (0.15 * i + 0.075) ** 2) ** 0.5 / 0.15) * 0.15 for i in range(33)]  # quarter circle
+    outline = [(0.0, 0.0), (0.0, cells[0])]
+    for i, y in enumerate(cells):  # clockwise steps from the top to the right
+        outline += [(0.15 * i, y), (0.15 * (i + 1), y)]
+    outline = [p for i, p in enumerate(outline) if p != outline[i - 1]] + [(0.15 * len(cells), 0.0)]
+    size = abs(area2d(outline))
+    loops = rb._clean_loops([outline[::-1]], 1e-3, 1.0, 0.2)
+    assert area2d(loops[0]) == pytest.approx(size, rel=0.03) and len(loops[0]) < 40
+
+
 def ys(room):
     return sorted({round(p[1], 3) for loop in room.loops for p in loop})
 

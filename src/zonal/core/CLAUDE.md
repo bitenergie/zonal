@@ -15,6 +15,9 @@ Under a sloped roof only the floor is divided (`floor_steps`; the parts have `Ro
 
 `stitch` limits shrinking to 25 %, not growing: a 1.5 m corridor closed on both sides grows by half. Its last pass lets a room follow neighbours that closed up to another room above or below it, only if more of its outline then lies on walls (`_touching`); without that condition it coarsens zigzag facades and loses windows.
 
+Some shells draw round walls as 15 cm steps; `remove_short` eats such outlines up, so `_clean_loops` smooths them first (`_straighten`), only if more than half of the sides are short: other outlines lose floor by it.
+`FLOOR_AREA` in `model_check` compares with the shell, not with the stated area: files add up floors one above the other (4686 instead of 1501 m2) or state 1 m2 for a shaft.
+
 ## Rebuild Rooms, leaning walls and windows without a wall
 Revit floors lie a little above the lowest point of the shell and need not follow a zigzag facade. With leaning walls the floor outline counts (`_level_outline`) and a wall's line is taken at its foot (`wall_align._foot_line`). `near_wall.nearest_place` puts leftover exterior openings on another wall of their room; it runs after matching, since only then exterior walls are known.
 `ground_level.split_at_ground` cuts new walls where the old Ground walls end: EnergyPlus stops at a window on a Ground wall. `rebuild._trim_overlaps` runs after matching and looks at both sides of a wall together, else the sides keep different windows.
