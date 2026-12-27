@@ -20,6 +20,9 @@ Revit floors lie a little above the lowest point of the shell and need not follo
 EnergyPlus joins corners closer than 1 cm and then reports degenerate surfaces. `_join_ceilings` gives ceilings under a roof one height (floors and storeys have `levels`), else matching cuts strips of some mm off the walls. Strips beside rooms that cannot be rebuilt are left out by the builder (`collapses`).
 `osm_reader._by_name`: OpenStudio returns objects by random handle; matching and alignment depend on the order.
 
+## Rebuild Rooms, doubled walls
+Three causes: `stitch` pulls a wall onto another wall of the same room (`_unfold` takes both out; a part standing in a courtyard of its room must stay); the strip between old roof edge and moved wall took one roof plane all round (`_strip_cuts` cuts it at the roof corners); `snap_walls` folds round outlines. The latter cuts small twists off (`_untwist`) and refuses outlines that still cross themselves (`_crossings`); trying a shorter reach instead lost windows.
+
 ## Check Model (`model_check.py`)
 Read-only checks per room by plan samples (floor under roof, wall on floor edge), neighbours and openings; kinds and units in `KINDS`, texts in `blender/session.ZonalFinding`. Run it before and after a repair to judge the repair.
 

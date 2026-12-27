@@ -10,6 +10,8 @@ import heapq
 import itertools
 import math
 
+import numpy as np
+
 from .geometry import polygon_normal
 from .geometry import unit as unit_vector
 from .tools_geometry import _seg_dist, area2d
@@ -308,18 +310,63 @@ def _snap_loop(loop, walls: _Walls, z0: float, z1: float) -> list:
     return _simplify(out, 0.02)
 
 
+def _crossings(loops) -> int:
+    """How often sides of the outline cross each other (touching does not count)."""
+    a = np.asarray([p for lp in loops for p in lp], dtype=float).reshape(-1, 2)
+    b = np.asarray([p for lp in loops for p in lp[1:] + lp[:1]], dtype=float).reshape(-1, 2)
+    d = b - a
+    lengths = np.maximum(np.hypot(*d.T), 1e-9)
+
+    def beside(p):
+        """Distance of every point from the line of every side (rows: sides)."""
+        return (d[:, None, 0] * (p[None, :, 1] - a[:, None, 1]) - d[:, None, 1] * (p[None, :, 0] - a[:, None, 0])) / (
+            lengths[:, None]
+        )
+
+    s, e = beside(a), beside(b)
+    apart = (np.minimum(s, e) < -0.02) & (np.maximum(s, e) > 0.02)
+    return int((apart & apart.T).sum()) // 2
+
+
+def _untwist(loop, area: float = 0.25):
+    """The outline without small twists at its corners, where two sides cross and swap their order."""
+    loop = list(loop)
+    i = 0
+    while i < len(loop) > 3:
+        turned = loop[i:] + loop[:i]
+        for steps in (2, 3):  # the side two or three further on
+            if len(turned) < steps + 3:
+                break
+            (ax, ay), (bx, by), (cx, cy), (dx, dy) = *turned[:2], *turned[steps : steps + 2]
+            ux, uy, vx, vy = bx - ax, by - ay, dx - cx, dy - cy
+            det = ux * vy - uy * vx
+            if abs(det) < 1e-9:
+                continue
+            s = ((cx - ax) * vy - (cy - ay) * vx) / det
+            t = ((cx - ax) * uy - (cy - ay) * ux) / det
+            if not (1e-6 < s < 1 - 1e-6 and 1e-6 < t < 1 - 1e-6):
+                continue
+            at = (ax + s * ux, ay + s * uy)
+            if abs(area2d([at, *turned[1 : steps + 1]])) <= area:
+                loop, i = [turned[0], at, *turned[steps + 1 :]], -1
+                break
+        i += 1
+    return loop
+
+
 def snap_walls(rooms, walls, reach: float, keep=frozenset()):
     """Move the outlines of `rooms` onto the original `walls` (polygons) within `reach`, which both rooms
-    of a wall share; a room that would change its area much keeps its outline."""
+    of a wall share; a room that would change its area much, or whose outline would cross itself (round walls,
+    a courtyard close to a facade), keeps its outline."""
     index = _Walls(walls, reach)
     if not index.segments:
         return
     for room in rooms:
         if room.name in keep:
             continue
-        loops = [_snap_loop(lp, index, room.z0, room.z1) for lp in room.loops]
+        loops = [_untwist(_snap_loop(lp, index, room.z0, room.z1)) for lp in room.loops]
         before, after = area_of(room.loops), area_of([lp for lp in loops if lp]) if loops[0] else 0.0
-        if abs(after - before) <= 0.25 * before:
+        if abs(after - before) <= 0.25 * before and _crossings(loops) <= _crossings(room.loops):
             room.loops = [lp for lp in loops if lp]
 
 

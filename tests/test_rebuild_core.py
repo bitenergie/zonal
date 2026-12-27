@@ -357,3 +357,49 @@ def test_ceilings_a_few_millimetres_apart_get_the_most_common_height():
     assert not skipped
     assert {r.name: r.z1 for r in rooms} == {"a": 3.004, "b": 3.004, "c": 3.004, "d": 3.1}
     assert max(p[2] for r in rooms if r.name == "a" for _, f in r.faces for p in f) == 3.004
+
+
+def test_unfold_closed_bridge_and_parts_that_met():
+    bridge = [(0, 0), (9, 0), (9, 3), (6, 3), (6, 0), (3, 0), (3, 3), (0, 3)]  # the part from x = 3 to 6 has closed
+    assert sorted(rb.area_of([lp]) for lp in rb._unfold([bridge], 1e-3)) == [9, 9]
+    met = [box(0, 0, 4, 3), box(4, 0, 6, 3)]
+    assert [rb.area_of([lp]) for lp in rb._unfold(met, 1e-3)] == [18]
+    inside = [box(0, 0, 4, 3), box(3, 0, 4, 2)]
+    assert [rb.area_of([lp]) for lp in rb._unfold(inside, 1e-3)] == [12]
+    courtyard = [box(0, 0, 9, 9), box(3, 3, 6, 6)[::-1]]
+    assert rb._unfold(courtyard, 1e-3) is courtyard
+    island = [*courtyard, box(4, 4, 5, 5)]
+    assert rb._unfold(island, 1e-3) is island
+
+
+def test_strip_around_a_gable_roof_follows_each_side():
+    # ridge at y = 2, eaves at y = 0 and 4; the walls have moved out by 5 cm all around
+    west, east = (0.0, 1.0, 3.0), (0.0, -1.0, 7.0)
+    roofs = [(box(0, 0, 8, 2), west), (box(0, 2, 8, 4), east)]
+    faces = rb._roofed(rb.Room("r", [box(-0.05, -0.05, 8.05, 4.05)], 0.0, 5.0, roofs=roofs), 1e-3)
+    assert rb._is_closed(faces)
+    assert max(p[2] for _, f in faces for p in f) < 5.01
+    for _, f in faces:
+        for x, y, z in f:
+            assert z < 1e-6 or abs(z - min(3 + y, 7 - y)) < 0.02
+
+
+def test_crossings_of_an_outline():
+    from zonal.core.wall_align import _crossings
+
+    assert _crossings([box(0, 0, 4, 3)]) == 0
+    assert _crossings([box(0, 0, 9, 9), box(3, 3, 6, 6)[::-1], box(9, 0, 12, 9)]) == 0
+    assert _crossings([[(0, 0), (4, 3), (4, 0), (0, 3)]]) == 1
+
+
+def test_untwist_cuts_off_small_twists_only():
+    from zonal.core.wall_align import _crossings, _untwist
+
+    square = box(0, 0, 4, 3)
+    assert _untwist(square) == square
+    twisted = [(0, 0), (4, 0), (4, 3.3), (4.3, 3), (0, 3)]  # the corner at (4, 3) is a small loop
+    assert _crossings([twisted]) == 1
+    cut = _untwist(twisted)
+    assert _crossings([cut]) == 0 and abs(area2d(cut) - 12.0) < 0.05
+    bow = [(0, 0), (4, 3), (4, 0), (0, 3)]
+    assert _untwist(bow) == bow

@@ -457,6 +457,22 @@ def _links(segments, tol: float) -> list:
     return out
 
 
+def _strip_cuts(room, strips) -> list:
+    """Cuts from the roof corners through the strips between the old roofs and the outline.
+
+    A strip can run along several roofs; cut at their corners, each part goes on with its own one.
+    """
+    touched = {(round(x, 2), round(y, 2)) for poly in strips for x, y in poly}
+    sides = [(a, b) for lp in room.loops for a, b in zip(lp, lp[1:] + lp[:1])]
+    out = []
+    for p in sorted({p for roof, _ in room.roofs for p in roof if (round(p[0], 2), round(p[1], 2)) in touched}):
+        a, b = min(sides, key=lambda e: _seg_dist(p, *e))
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        t = min(max(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy), 0.0), 1.0)
+        out.append(((p[0], p[1], 0.0), (a[0] + t * dx, a[1] + t * dy, 0.0)))
+    return out
+
+
 def _cells(room, tol: float) -> list:
     """``[(plan polygon, roof plane)]``: the floor divided at the roof edges."""
     segments = [((*a, 0.0), (*b, 0.0)) for lp in room.loops for a, b in zip(lp, lp[1:] + lp[:1])]
@@ -467,6 +483,12 @@ def _cells(room, tol: float) -> list:
             break
         segments += links
         verts, cells, skipped = faces_from_segments(segments, max(tol, 0.005))
+    if len({plane for _, plane in room.roofs}) > 1:
+        strips = [[verts[i][:2] for i in cell] for cell in cells]
+        strips = [q for q in strips if not any(inside_xy(_interior_point(q), roof) for roof, _ in room.roofs)]
+        if strips:
+            segments += _strip_cuts(room, strips)
+            verts, cells, skipped = faces_from_segments(segments, max(tol, 0.005))
     out, planes = [], []
     for cell in cells:
         poly = [(verts[i][0], verts[i][1]) for i in cell]
@@ -621,6 +643,27 @@ def _levels(values, tol: float) -> list:
     return out
 
 
+def _unfold(loops, tol: float) -> list:
+    """Outline without walls lying on each other: a narrow niche or bridge has closed, or two parts have met."""
+    kept = [lp for lp in loops if area2d(lp) < 0 or not _on_floor(lp, loops)]
+    edges = [((*a, 0.0), (*b, 0.0)) for lp in kept for a, b in zip(lp, lp[1:] + lp[:1])]
+    found = _oriented(_odd_loops(edges, max(tol, 0.005)))
+    if not found or (len(kept) == len(loops) and _perimeter(loops) - _perimeter(found) <= 0.05):
+        return loops
+    return [lp for lp in (_simplify(m, max(tol, _THIN)) for m in found) if lp] or loops
+
+
+def _on_floor(loop, loops) -> bool:
+    """Whether a loop lies on the floor of larger ones, not in one of their holes."""
+    point, size = _interior_point(loop), abs(area2d(loop))
+    around = [o for o in loops if o is not loop and abs(area2d(o)) > size and inside_xy(point, o)]
+    return sum(1 if area2d(o) > 0 else -1 for o in around) > 0
+
+
+def _perimeter(loops) -> float:
+    return sum(math.dist(a, b) for lp in loops for a, b in zip(lp, lp[1:] + lp[:1]))
+
+
 def _join_ceilings(rooms, levels) -> None:
     """Give ceilings closer than `_FLAT` one height, the most common one or that of a storey.
 
@@ -725,6 +768,8 @@ def rebuild(
     skipped.update((r.name, "collapsed while aligning") for r in rooms if r.name not in left)
     rooms = [r for r in rooms if r.loops]
     stitch(rooms, gap + 0.05, keep)
+    for room in rooms:
+        room.loops = _unfold(room.loops, tol)
     if filling is not None:
         others = filling.others
         filling.others = {**others, **{n: shells[n] for n in skipped}}
