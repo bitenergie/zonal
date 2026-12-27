@@ -62,6 +62,7 @@ class BuildOptions:
         bulk_surfaces: From this many base surfaces on, create them (and their spaces) by loading OSM text:
             OpenStudio's per-object creation and naming get slower with every object (quadratic).
         new_zone_for_space: Give spaces left without a thermal zone one of their own.
+        pixel_shadows: Let EnergyPlus calculate shadows by PixelCounting, see `set_shadow_method`.
         overrides: Node name -> default extras.
         template_osm: Main .osm template whose resources (space types, constructions, ...) seed the model.
         excluded: (library category, name) pairs that are removed from the templates and never created.
@@ -74,6 +75,7 @@ class BuildOptions:
     match_surfaces: bool = False  # run Space.matchSurfaces on coincident surfaces
     bulk_surfaces: int = 1500  # this many base surfaces or more are loaded from OSM text (0: always)
     new_zone_for_space: bool = False  # the plugin's "New Zone for Space": spaces left without a thermal zone get one
+    pixel_shadows: bool = True  # shadows by PixelCounting instead of PolygonClipping
     overrides: dict = field(default_factory=dict)  # node name -> default extras
     template_osm: str = ""  # .osm whose templates (space types, constructions...) seed the model
     template_types: list[str] = field(default_factory=lambda: list(TEMPLATE_TYPES))
@@ -711,6 +713,18 @@ class _Builder:
             except Exception as e:
                 self.warn(f"{getter}: {e}")
 
+    def set_shadow_method(self):
+        """Switch EnergyPlus to PixelCounting: PolygonClipping misses many shadows of concave surfaces.
+
+        PixelCounting takes shading surfaces as opaque, so models with a transmittance schedule keep the default, like
+        models whose template sets another method. Without a graphics card EnergyPlus itself falls back to the default.
+        """
+        if any(s.transmittanceSchedule().is_initialized() for s in self.model.getShadingSurfaces()):
+            return
+        shadows = self.model.getShadowCalculation()
+        if shadows.shadingCalculationMethod() == "PolygonClipping":
+            shadows.setShadingCalculationMethod("PixelCounting")
+
     def apply_weather_file(self, f: dict, label: str):
         """The .epw (if any) sets location and data; explicit fields then override single values."""
         epw = f.get("epwPath")
@@ -1039,6 +1053,8 @@ class _Builder:
             except Exception as e:
                 self.warn(f"matchSurfaces: {e}")
         self.fill_missing_constructions()
+        if self.opts.pixel_shadows:
+            self.set_shadow_method()
         self.prune_schedules()
         return self.report
 

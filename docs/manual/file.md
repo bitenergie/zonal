@@ -93,6 +93,13 @@ Placeholder Constructions
 Match Surfaces
 :   Link coincident surfaces of different spaces.
 
+Accurate Shadows
+:   Set the shadow method of EnergyPlus to *PixelCounting*, on by default. The usual method (*PolygonClipping*) misses many
+    shadows of concave surfaces such as L-shaped roofs, so too much sun gets in: up to 26 % too much in our
+    test buildings. *PixelCounting* needs a graphics card with OpenGL; without one, EnergyPlus warns and uses the usual
+    method. It takes shading surfaces as opaque, so models in which one has a transmittance schedule keep the usual method.
+    *Open in OpenStudioApplication* always uses the default.
+
 Untranslated
 :   IDF only. Write the OpenStudio (`OS:`) objects as IDF text, without the EnergyPlus translation.
 

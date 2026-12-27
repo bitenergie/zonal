@@ -331,3 +331,35 @@ def test_keep_off():
     notched = [(0, 0, 0), (1, 0, 0), (1, 0, 2), (2, 0, 2), (2, 0, 0), (4, 0, 0), (4, 0, 3), (0, 0, 3)]
     door = [(1, 0, 0), (2, 0, 0), (2, 0, 2), (1, 0, 2)]
     assert polygon_area(keep_off(door, notched, 0.01)) >= 1.97
+
+
+def test_shadow_method():
+    def method(shade=None, **options):
+        faces = [_face("W", WALL)]
+        if shade is not None:
+            roof = [(0, -2, 3), (10, -2, 3), (10, -1, 3), (0, -1, 3)]
+            faces.append(_face("O", roof, surfaceType="SiteShading", **shade))
+        m, report = build_model(GltfScene(faces, {}, "t"), BuildOptions(**options))
+        return m.getShadowCalculation().shadingCalculationMethod()
+
+    assert method() == method({}) == "PixelCounting"
+    assert method(pixel_shadows=False) == "PolygonClipping"
+
+
+def test_shadow_method_stays_with_a_transmittance_schedule_or_another_choice():
+    import openstudio
+
+    model = openstudio.model.Model()
+    schedule = openstudio.model.ScheduleConstant(model)
+    schedule.setName("Tree")
+    group = openstudio.model.ShadingSurfaceGroup(model)
+    shade = openstudio.model.ShadingSurface([openstudio.Point3d(*p) for p in WALL], model)
+    shade.setShadingSurfaceGroup(group)
+    shade.setTransmittanceSchedule(schedule)
+    m, _ = build_model(GltfScene([_face("W", WALL)], {}, "t"), BuildOptions(base_model=model))
+    assert m.getShadowCalculation().shadingCalculationMethod() == "PolygonClipping"
+
+    model = openstudio.model.Model()
+    model.getShadowCalculation().setShadingCalculationMethod("Imported")
+    m, _ = build_model(GltfScene([_face("W", WALL)], {}, "t"), BuildOptions(base_model=model))
+    assert m.getShadowCalculation().shadingCalculationMethod() == "Imported"

@@ -385,6 +385,7 @@ def build_options(
     scale: float,
     create_constructions: bool = True,
     match_surfaces: bool = False,
+    pixel_shadows: bool = True,
 ) -> BuildOptions:
     """`BuildOptions` from the scene's template settings, the preferences and the operator options.
 
@@ -394,6 +395,7 @@ def build_options(
         scale: Blender units to metres.
         create_constructions: Create placeholder constructions.
         match_surfaces: Match coincident surfaces after the build.
+        pixel_shadows: Let EnergyPlus calculate shadows by PixelCounting.
     """
     from .props import excluded_pairs, extra_template_paths, template_osm_path  # lazy: props imports this module
 
@@ -413,6 +415,7 @@ def build_options(
         scale=scale,
         create_constructions=create_constructions,
         match_surfaces=match_surfaces,
+        pixel_shadows=pixel_shadows,
         overrides=overrides,
         excluded=excluded_pairs(sc),
         template_osm=template,
@@ -471,6 +474,12 @@ class _ExportOptions:
     match_surfaces: BoolProperty(
         name="Match Surfaces", default=False, description="Link coincident surfaces of different spaces"
     )
+    pixel_shadows: BoolProperty(
+        name="Accurate Shadows",
+        default=True,
+        description="Let EnergyPlus calculate shadows on the graphics card (PixelCounting). The default method "
+        "misses many shadows of L-shaped roofs and walls. Not used if a shading surface has a transmittance schedule",
+    )
 
     def writer_format(self) -> str:
         """Output format passed to the build; subclasses may derive it from their options."""
@@ -491,6 +500,7 @@ class _ExportOptions:
                 scale=scale,
                 create_constructions=self.create_constructions,
                 match_surfaces=self.match_surfaces,
+                pixel_shadows=self.pixel_shadows,
             )
             report = run_build(context, str(out), overrides, opts, self.writer_format())
         except Exception as e:

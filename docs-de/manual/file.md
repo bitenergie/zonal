@@ -96,6 +96,14 @@ Platzhalter-Konstruktionen
 Oberflächen zuordnen
 :   Deckungsgleiche Oberflächen verschiedener Räume verknüpfen.
 
+Genaue Schatten
+:   Stellt das Schattenverfahren von EnergyPlus auf *PixelCounting*, standardmäßig an. Das übliche Verfahren
+    (*PolygonClipping*) übersieht viele Schatten von Oberflächen mit einspringenden Ecken, etwa L-förmigen Dächern. Dadurch
+    kommt zu viel Sonne herein, in unseren Testgebäuden bis zu 26 %. *PixelCounting* braucht eine Grafikkarte mit
+    OpenGL; ohne sie warnt EnergyPlus und nimmt das übliche Verfahren. Es behandelt Verschattungsflächen als undurchsichtig.
+    Hat eine davon einen Transmissionsgrad-Zeitplan, bleibt es deshalb beim üblichen Verfahren.
+    *In OpenStudioApplication öffnen* verwendet immer die Voreinstellung.
+
 Unübersetzt
 :   Nur IDF. Die OpenStudio-Objekte (`OS:`) ohne EnergyPlus-Übersetzung als IDF-Text schreiben.
 
