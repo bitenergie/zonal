@@ -351,6 +351,32 @@ def inset(poly, distance: float):
     return out
 
 
+def keep_off(poly, ring, gap: float):
+    """`poly` with the corners closer than `gap` to an edge of the surrounding `ring` moved inwards to that distance.
+
+    Both lie in one plane. Edges `poly` lies outside of (it fills a notch of the ring) are left alone.
+    """
+    n = polygon_normal_unit(ring)
+    centre = tuple(sum(c) / len(poly) for c in zip(*poly))
+    edges = []
+    for a, b in zip(ring, [*ring[1:], ring[0]]):
+        along = unit(sub(b, a))
+        inward = cross(n, along)
+        if dot(sub(centre, a), inward) > gap:
+            edges.append((a, along, inward, dot(sub(b, a), along)))
+    out = list(poly)
+    for _ in range(20):  # in a pointed corner, leaving one edge leads back to the other
+        before = list(out)
+        for a, along, inward, length in edges:
+            for k, p in enumerate(out):
+                d = sub(p, a)
+                if abs(depth := dot(d, inward)) < gap - 1e-6 and -gap <= dot(d, along) <= length + gap:
+                    out[k] = tuple(c + (gap - depth) * i for c, i in zip(p, inward))
+        if out == before:
+            break
+    return out
+
+
 def fill_notches(outer, subs, tol=1e-4):
     """Union `outer` with sub polygons that share edges with it.
 

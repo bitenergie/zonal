@@ -18,6 +18,7 @@ from .geometry import (
     dot,
     fill_notches,
     inset,
+    keep_off,
     max_plane_distance,
     point_in_polygon,
     polygon_area,
@@ -32,6 +33,7 @@ from .room_volume import closed_volume
 
 MIN_AREA = 1e-6  # m2: smaller polygons are degenerate
 FULL_MARGIN = 0.01  # share of its area an opening loses when it fills its whole surface
+EDGE_GAP = 0.001  # m: distance of exterior openings to the edge of their surface
 JOIN_DIST = 0.01  # m: EnergyPlus joins corners this close
 PAIR_TOL = 0.01  # m: corners this close to the outline of the matched surface are left out if it lacks them
 
@@ -1396,6 +1398,19 @@ class _Builder:
                 f"{len(made)} window(s) or door(s) filled their whole surface and were made {FULL_MARGIN:.0%} "
                 f"smaller: {', '.join(made[:5])}{', ...' if len(made) > 5 else ''}"
             )
+
+        # EnergyPlus rounds when it checks whether a wall surrounds its window: one on the edge may count as outside
+        paired = {_s(f.extras, "outsideBoundaryConditionObjectName") for f in faces}
+        for f in faces:
+            if (prepared := self.sub_prep[id(f)]) is None or f.name in paired:
+                continue
+            if _s(f.extras, "outsideBoundaryConditionObjectName"):
+                continue
+            parent, poly = prepared
+            less = keep_off(poly, self.surface_polys[parent][0], EDGE_GAP)
+            if less != poly and self.contained(less, parent):
+                self.sub_outlines.setdefault(id(f), poly)
+                self.sub_prep[id(f)] = (parent, less)
 
     def add_sub_surface(self, f: Face, t: str):
         """Create a sub surface (window, door, ...) of type `t` on its base surface (see `prepare_sub_surfaces`)."""

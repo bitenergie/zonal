@@ -65,6 +65,9 @@ Some Revit versions give every window in a gbXML file its own piece of wall of e
 wall around a window, so the export makes windows and doors that fill their whole surface about 1 % smaller, alone or
 together, and does the same with their partners in the next room. The objects in Blender stay as they are.
 
+Exterior windows and doors that touch the edge of their wall are exported with a gap of 1 mm. Without it, EnergyPlus often
+warns that the wall does not surround the window.
+
 ### Volume of the rooms { #zone-volume }
 
 EnergyPlus finds the volume of a room only if neighboring surfaces share all their corners, and otherwise may calculate

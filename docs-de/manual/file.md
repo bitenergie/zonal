@@ -68,6 +68,9 @@ braucht rund um ein Fenster etwas Wand. Fenster und Türen, die ihre Oberfläche
 werden deshalb beim Export um etwa 1 % verkleinert, ebenso ihre Gegenstücke im Nachbarraum. Die Objekte in Blender bleiben
 unverändert.
 
+Fenster und Türen in Außenwänden, die den Rand ihrer Wand berühren, werden mit 1 mm Abstand exportiert. Sonst warnt
+EnergyPlus oft, dass die Wand das Fenster nicht umschließt.
+
 ### Volumen der Räume { #zone-volume }
 
 EnergyPlus erkennt das Volumen eines Raums nur, wenn benachbarte Oberflächen alle Eckpunkte gemeinsam haben, und rechnet

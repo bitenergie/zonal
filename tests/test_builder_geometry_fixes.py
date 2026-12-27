@@ -303,3 +303,31 @@ def test_reading_a_model_keeps_the_order_of_the_names():
             surface.setName(f"s{7 - i} {k}")
             surface.setSpace(space)
     assert [o["name"] for o in read_model(model)["objects"]] == [f"s{i} {k}" for i in range(8) for k in range(4)]
+
+
+def test_exterior_window_on_the_edge_of_its_wall_gets_a_gap():
+    window = [(1.0, 0.0, 0.0), (2.0, 0.0, 0.0), (2.0, 0.0, 2.0), (1.0, 0.0, 2.0)]
+    faces = [_face("W", WALL), _face("D", window, surfaceType="Door", surfaceName="W")]
+    m, report = build_model(GltfScene(faces, {}, "t"), BuildOptions())
+    door = m.getSubSurfaceByName("D").get()
+    zs = sorted(round(v.z(), 5) for v in door.vertices())
+    assert zs == [0.001, 0.001, 2.0, 2.0] and not report.warnings
+    assert sorted({round(v.x(), 5) for v in door.vertices()}) == [1.0, 2.0]
+
+
+def test_keep_off():
+    from zonal.core.geometry import keep_off, polygon_area
+
+    wall = [(0, 0, 0), (4, 0, 0), (4, 0, 3), (0, 0, 3)]
+    corner = [(3, 0, 1), (4, 0, 1), (4, 0, 3), (3, 0, 3)]
+    moved = keep_off(corner, wall, 0.01)
+    assert [tuple(round(c, 6) for c in p) for p in moved] == [(3, 0, 1), (3.99, 0, 1), (3.99, 0, 2.99), (3, 0, 2.99)]
+    assert keep_off(moved, wall, 0.01) == moved
+    gable = [(0, 0, 0), (3, 0, 0), (3, 0, 6), (0, 0, 2)]  # pointed corner at the top right
+    tip = keep_off([(2, 0, 1), (3, 0, 1), (3, 0, 6), (2, 0, 2)], gable, 0.01)[2]
+    assert tip[0] <= 2.99 + 1e-5 and (3 * (tip[2] - 2) - 4 * tip[0]) / 5 <= -0.01 + 1e-5
+    middle = [(1, 0, 1), (2, 0, 1), (2, 0, 2), (1, 0, 2)]
+    assert keep_off(middle, wall, 0.01) == middle
+    notched = [(0, 0, 0), (1, 0, 0), (1, 0, 2), (2, 0, 2), (2, 0, 0), (4, 0, 0), (4, 0, 3), (0, 0, 3)]
+    door = [(1, 0, 0), (2, 0, 0), (2, 0, 2), (1, 0, 2)]
+    assert polygon_area(keep_off(door, notched, 0.01)) >= 1.97
