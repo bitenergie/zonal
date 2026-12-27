@@ -117,8 +117,10 @@ Fill Empty Areas
     - Windows and doors facing a new space become interior ones, with a matching one on its side.
     - Areas at the edge of the building and areas under sloped roofs are not filled.
 
-    The new spaces stay selected: check each one, and give it a space type and a thermal zone, or delete it. *File ‣
-    Show Errors and Warnings* lists them, the areas left open, and rooms that overlap each other.
+    If the rooms around it have thermal zones, each new space gets one of its own, without heating or cooling.
+
+    The new spaces stay selected: check each one, and give it a space type, or delete it. *File ‣ Show Errors and
+    Warnings* lists them, the areas left open, and rooms that overlap each other.
 
 Smallest Courtyard
 :   Empty areas smaller than this, 15 m² by default, are filled even if windows face them.

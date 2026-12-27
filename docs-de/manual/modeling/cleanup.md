@@ -126,7 +126,9 @@ Leere Bereiche füllen
     - Fenster und Türen zu einem neuen Raum werden zu inneren, mit einem zugeordneten Gegenstück auf dessen Seite.
     - Bereiche am Gebäuderand und unter geneigten Dächern werden nicht gefüllt.
 
-    Die neuen Räume bleiben ausgewählt: Jeden prüfen und ihm Raumtyp und thermische Zone geben oder ihn löschen.
+    Haben die Räume daneben thermische Zonen, bekommt jeder neue Raum eine eigene, ohne Heizung und Kühlung.
+
+    Die neuen Räume bleiben ausgewählt: Jeden prüfen und ihm einen Raumtyp geben oder ihn löschen.
     *Datei ‣ Fehler und Warnungen anzeigen* listet sie auf, ebenso offen gelassene Bereiche und Räume, die sich
     überlappen.
 

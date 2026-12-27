@@ -143,6 +143,34 @@ def test_rebuild_fills_an_empty_area(clean_scene):
     assert "Empty Area 2" not in bpy.data.collections
 
 
+def test_filled_area_gets_its_own_zone(clean_scene):
+    bpy = clean_scene
+    cols = ring_spaces(bpy)
+    cols["south"].zonal.thermalZone = "Office"
+    cols["north"].zonal.thermalZone = "Empty Area 1"  # taken: a room never joins it by chance
+    assert bpy.ops.object.zonal_rebuild_rooms(scope="ALL") == {"FINISHED"}
+    assert bpy.data.collections["Empty Area 1"].zonal.thermalZone == "Empty Area 1 1"
+    assert [cols[n].zonal.thermalZone for n in ("south", "north", "west")] == ["Office", "Empty Area 1", ""]
+
+
+def test_filled_area_gets_no_zone_in_a_model_without_zones(clean_scene):
+    bpy = clean_scene
+    ring_spaces(bpy)
+    assert bpy.ops.object.zonal_rebuild_rooms(scope="ALL") == {"FINISHED"}
+    assert not bpy.data.collections["Empty Area 1"].zonal.thermalZone
+
+
+def test_rebuild_corrects_the_type_of_floors_and_ceilings(clean_scene):
+    bpy = clean_scene
+    col = make_space(bpy, SQUARE, name="a")
+    level = {o.data.vertices[0].co.z: o for o in col.objects if len({v.co.z for v in o.data.vertices}) == 1}
+    floor, ceiling = (level[z].name for z in sorted(level))
+    level[min(level)].zonal.surfaceType, level[max(level)].zonal.surfaceType = "RoofCeiling", "Floor"
+    assert bpy.ops.object.zonal_rebuild_rooms(scope="ALL") == {"FINISHED"}
+    assert bpy.data.objects[floor].zonal.surfaceType == "Floor"
+    assert bpy.data.objects[ceiling].zonal.surfaceType == "RoofCeiling"
+
+
 def window_to_the_middle(bpy):
     south = bpy.data.collections["south"]
     wall = next(o for o in south.objects if all(v.co.y == 4 for v in o.data.vertices))

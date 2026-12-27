@@ -169,6 +169,9 @@ def _replace(context, col, originals, faces, reach: float, scale: float = 1.0):
         if source is not None:
             ob = _clone_surface(source, poly, names)
             wanted.setdefault(source.name, ob)
+            wrong, right = {"ceiling": ("Floor", "RoofCeiling"), "floor": ("RoofCeiling", "Floor")}.get(kind, ("", ""))
+            if ob.zonal.surfaceType == wrong:  # common in gbXML; the export would turn the surface over
+                ob.zonal.surfaceType = right
         else:
             name = unique_name(f"{col.name} {kind}", names)
             names.add(name)
@@ -206,13 +209,17 @@ def _new_space(context, room, around, scale: float):
     """A space for an area that had none: ``(its (object, world polygon) pairs, the interior surfaces)``.
 
     `around` = ``[(space name, its surfaces)]`` of the neighbours, the nearest first: the new space joins the story
-    of the first; floor and ceiling take the boundary condition of the nearest one on the same level.
+    of the first; floor and ceiling take the boundary condition of the nearest one on the same level. If a neighbour
+    has a thermal zone, the space gets one of its own: EnergyPlus leaves out spaces without a zone and makes the
+    surfaces around them adiabatic.
     """
     beside = bpy.data.collections[around[0][0]]
     col = bpy.data.collections.new(room.name)
     parent = next((c for c in bpy.data.collections if beside.name in c.children), context.scene.collection)
     parent.children.link(col)
     col.zonal.buildingStory = beside.zonal.buildingStory
+    if any(bpy.data.collections[name].zonal.thermalZone for name, _ in around):
+        col.zonal.thermalZone = unique_name(col.name, {c.zonal.thermalZone for c in bpy.data.collections})
     level = []
     for _, obs in around:
         for ob in obs:
