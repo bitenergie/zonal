@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ...core.gltf_reader import Face
+from ...core.osm.gltf_reader import Face
 from ...core.scripts_core import ArgDef, register
 from . import element_spaces_cells as cells
 from . import element_spaces_core as core

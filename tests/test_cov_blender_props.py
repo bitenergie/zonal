@@ -1,4 +1,4 @@
-"""Surface eyedropper, library panel, zone setpoints and template files of blender/props.py; script templates."""
+"""Surface eyedropper, library panel, zone setpoints and template files of blender/panels/props.py; script templates."""
 
 from pathlib import Path
 from types import SimpleNamespace
@@ -38,7 +38,7 @@ def _click(x=10, y=10, kind="LEFTMOUSE"):
 
 def test_pick_target(clean_scene, monkeypatch):
     bpy = clean_scene
-    from zonal.blender.props import pick_target
+    from zonal.blender.panels.props import pick_target
 
     floor = quad(bpy, "floor", PLAN, space="Office", stype="Floor")
     quad(bpy, "loose", [(20, 0, 0), (25, 0, 0), (25, 5, 0)], loose=True)
@@ -55,8 +55,8 @@ def test_pick_target(clean_scene, monkeypatch):
 
 def test_eyedropper_operator(clean_scene, monkeypatch):
     bpy = clean_scene
-    from zonal.blender import surface_data as sd
-    from zonal.blender.props import OBJECT_OT_zonal_pick_object as Pick
+    from zonal.blender.data import surface_data as sd
+    from zonal.blender.panels.props import OBJECT_OT_zonal_pick_object as Pick
 
     floor = quad(bpy, "floor", PLAN, space="A", stype="Floor")
     roof = quad(bpy, "roof", [(20, 0, 0), (30, 0, 0), (30, 5, 0)], space="B", stype="RoofCeiling")
@@ -84,9 +84,9 @@ def test_eyedropper_operator(clean_scene, monkeypatch):
 
 def test_zone_setpoint_operators(clean_scene):
     bpy = clean_scene
-    from zonal.blender import inspector as bi
-    from zonal.blender import props as bp
-    from zonal.core import inspector_schema as S
+    from zonal.blender.panels import inspector as bi
+    from zonal.blender.panels import props as bp
+    from zonal.core.inspector import inspector_schema as S
 
     floor = quad(bpy, "floor", PLAN, space="Office", stype="Floor")
     select(bpy, floor)
@@ -114,7 +114,7 @@ def test_template_files_panel_and_operators(clean_scene, tmp_path, monkeypatch):
     bpy = clean_scene
     import openstudio
 
-    from zonal.blender import props as bp
+    from zonal.blender.panels import props as bp
 
     model = openstudio.model.Model()
     openstudio.model.Construction(model).setName("Wall A")
@@ -155,7 +155,7 @@ def test_template_files_panel_and_operators(clean_scene, tmp_path, monkeypatch):
 
 def test_library_list_and_panel(clean_scene):
     bpy = clean_scene
-    from zonal.blender import props as bp
+    from zonal.blender.panels import props as bp
 
     scene = bpy.context.scene
     for name in ("Brick", "Concrete", "Timber"):
@@ -191,7 +191,7 @@ def test_inspect_needs_a_type_and_a_name(clean_scene):
 
 def test_script_templates_menu_and_operator(clean_scene):
     bpy = clean_scene
-    from zonal.blender import text_templates as tt
+    from zonal.blender.panels import text_templates as tt
 
     key, (_label, filename, source) = next(iter(tt.TEMPLATES.items()))
     assert bpy.ops.text.zonal_insert_template(template=key) == {"FINISHED"}

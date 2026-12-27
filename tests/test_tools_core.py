@@ -1,8 +1,8 @@
 from pathlib import Path
 
-from zonal.core.geometry import polygon_area, polygon_normal_unit
+from zonal.core.geom.geometry import polygon_area, polygon_normal_unit
+from zonal.core.geom.tools_geometry import match_surfaces, project_polygon
 from zonal.core.tools_core import scan_osm_names, surface_type_from_normal, unique_name
-from zonal.core.tools_geometry import match_surfaces, project_polygon
 
 
 def quad(x0, y0, x1, y1, z=0.0):
@@ -73,13 +73,13 @@ def test_scan_minimal_template():
 
 
 def _area(p):
-    from zonal.core.geometry import polygon_area
+    from zonal.core.geom.geometry import polygon_area
 
     return polygon_area(p)
 
 
 def test_split_overlap_partial():
-    from zonal.core.tools_geometry import split_overlap
+    from zonal.core.geom.tools_geometry import split_overlap
 
     a = [(0, 0, 0), (2, 0, 0), (2, 2, 0), (0, 2, 0)]
     b = [(1, 0, 0), (1, 2, 0), (3, 2, 0), (3, 0, 0)]  # [1,3]x[0,2], facing down
@@ -92,7 +92,7 @@ def test_split_overlap_partial():
 
 
 def test_split_overlap_identical_nested_disjoint():
-    from zonal.core.tools_geometry import split_overlap
+    from zonal.core.geom.tools_geometry import split_overlap
 
     a = [(0, 0, 0), (2, 0, 0), (2, 2, 0), (0, 2, 0)]
     assert split_overlap(a, a[::-1])["a_only"] == []
@@ -105,7 +105,7 @@ def test_split_overlap_identical_nested_disjoint():
 
 
 def test_split_overlap_concave():
-    from zonal.core.tools_geometry import split_overlap
+    from zonal.core.geom.tools_geometry import split_overlap
 
     ell = [(0, 0, 0), (2, 0, 0), (2, 1, 0), (1, 1, 0), (1, 2, 0), (0, 2, 0)]  # area 3
     sq = [(0, 0, 0), (0, 2, 0), (2, 2, 0), (2, 0, 0)]  # facing down, area 4
@@ -115,7 +115,7 @@ def test_split_overlap_concave():
 
 
 def test_split_overlap_vertex_on_edge():
-    from zonal.core.tools_geometry import split_overlap
+    from zonal.core.geom.tools_geometry import split_overlap
 
     a = [(0, 0, 3), (4, 0, 3), (4, 4, 3), (0, 4, 3)]
     # apex of B on A's bottom edge, B otherwise inside A (facing down)
@@ -134,7 +134,7 @@ def test_split_overlap_vertex_on_edge():
 
 
 def test_point_in_polygon_border_and_validity():
-    from zonal.core.geometry import point_in_polygon, polygon_is_valid, simplify
+    from zonal.core.geom.geometry import point_in_polygon, polygon_is_valid, simplify
 
     sq = [(0, 0, 0), (4, 0, 0), (4, 4, 0), (0, 4, 0)]
     assert point_in_polygon((2, 0, 0), sq, (0, 0, 1))  # on an edge
@@ -153,7 +153,7 @@ def test_match_surfaces_extra_collinear_vertex():
 
 
 def test_axis_constraint_and_grid_snap():
-    from zonal.core.tools_geometry import axis_in_plane, constrain_to_direction, snap_to_grid
+    from zonal.core.geom.tools_geometry import axis_in_plane, constrain_to_direction, snap_to_grid
 
     up = (0.0, 0.0, 1.0)
     assert axis_in_plane("Z", up) is None  # vertical axis is perpendicular to a horizontal plane

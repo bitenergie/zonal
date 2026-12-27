@@ -4,7 +4,7 @@ import pytest
 
 openstudio = pytest.importorskip("openstudio")
 
-from zonal.core.osm_reader import center_far_model, read_osm
+from zonal.core.osm.osm_reader import center_far_model, read_osm
 
 
 def make_model():

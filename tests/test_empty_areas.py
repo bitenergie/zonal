@@ -1,12 +1,12 @@
-"""Tests for core/empty_areas.py (pure python)."""
+"""Tests for core/rooms/empty_areas.py (pure python)."""
 
 import pytest
 
 from test_rebuild_core import box, shell
-from zonal.core import rebuild_core as rb
-from zonal.core.empty_areas import Filling
-from zonal.core.mesh2d_core import faces_from_segments
-from zonal.core.tools_geometry import area2d
+from zonal.core.geom.mesh2d_core import faces_from_segments
+from zonal.core.geom.tools_geometry import area2d
+from zonal.core.rooms import rebuild_core as rb
+from zonal.core.rooms.empty_areas import Filling
 
 
 def ring(z0=0.0, z1=3.0, x=(4, 6), y=(4, 6), prefix=""):

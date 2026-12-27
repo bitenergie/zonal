@@ -1,7 +1,7 @@
 import os
 
-from zonal.core import epw
-from zonal.core import inspector_schema as S
+from zonal.core.inspector import inspector_schema as S
+from zonal.core.osm import epw
 
 LINE = "LOCATION,Denver Intl Ap,CO,USA,TMY3,725650,39.83,-104.65,-7.0,1650.0\n"
 

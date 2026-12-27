@@ -4,11 +4,11 @@ import numpy as np
 import openstudio
 import pytest
 
-from zonal.core import daylighting as dl
-from zonal.core import inspector_schema as S
-from zonal.core import osm_reader
-from zonal.core.gltf_reader import Face, GltfScene
-from zonal.core.osm_builder import BuildOptions, build_model
+from zonal.core.inspector import inspector_schema as S
+from zonal.core.osm import daylighting as dl
+from zonal.core.osm import osm_reader
+from zonal.core.osm.gltf_reader import Face, GltfScene
+from zonal.core.osm.osm_builder import BuildOptions, build_model
 
 FLOOR = [(0, 0, 0), (0, 4, 0), (6, 4, 0), (6, 0, 0)]
 WALL = [(0, 0, 0), (6, 0, 0), (6, 0, 3), (0, 0, 3)]

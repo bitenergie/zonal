@@ -23,7 +23,7 @@ def _mesh(bpy, name="Obj", collection=None):
 
 def test_pure_helpers(clean_scene):
     bpy = clean_scene
-    from zonal.blender import props as bp
+    from zonal.blender.panels import props as bp
 
     scene = bpy.context.scene
     assert bp.library_add(scene, "zone", "Z1") is True
@@ -42,7 +42,7 @@ def test_pure_helpers(clean_scene):
 
 def test_assign_space(clean_scene):
     bpy = clean_scene
-    from zonal.blender import props as bp
+    from zonal.blender.panels import props as bp
 
     ob = _mesh(bpy)
     bp.assign_space(ob, "Room")
@@ -93,7 +93,7 @@ def test_enum_fields(clean_scene):
 
 def test_lib_add_operator(clean_scene):
     bpy = clean_scene
-    from zonal.blender import props as bp
+    from zonal.blender.panels import props as bp
 
     scene = bpy.context.scene
     ob = _mesh(bpy)
@@ -122,7 +122,7 @@ def test_lib_add_operator(clean_scene):
 
 def test_clear_remove_targets(clean_scene):
     bpy = clean_scene
-    from zonal.blender import props as bp
+    from zonal.blender.panels import props as bp
 
     scene = bpy.context.scene
     ob = _mesh(bpy)
@@ -144,7 +144,7 @@ def test_clear_remove_targets(clean_scene):
 
 def test_templates(clean_scene, tmp_path):
     bpy = clean_scene
-    from zonal.blender import props as bp
+    from zonal.blender.panels import props as bp
 
     scene = bpy.context.scene
     assert bpy.ops.scene.zonal_load_template(use_default=True) == {"FINISHED"}
@@ -168,7 +168,7 @@ def test_templates(clean_scene, tmp_path):
 
 def test_panels(clean_scene):
     bpy = clean_scene
-    from zonal.blender import props as bp
+    from zonal.blender.panels import props as bp
 
     scene = bpy.context.scene
     ob = _mesh(bpy)

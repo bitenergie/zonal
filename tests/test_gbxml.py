@@ -5,8 +5,8 @@ import pytest
 pytest.importorskip("openstudio")
 
 from gltf_factory import box_quads, write_gltf
-from zonal.core.osm_builder import gltf_to_gbxml
-from zonal.core.osm_reader import read_gbxml
+from zonal.core.osm.osm_builder import gltf_to_gbxml
+from zonal.core.osm.osm_reader import read_gbxml
 
 
 def _box_gltf(tmp_path):

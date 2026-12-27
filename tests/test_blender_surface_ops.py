@@ -6,8 +6,8 @@ pytestmark = requires_bpy
 
 
 def quad(bpy, name, pts, space=None, stype=None, loose=False, extra=None):
-    from zonal.blender import surface_data as sd
-    from zonal.blender import surface_ops as so
+    from zonal.blender.data import surface_data as sd
+    from zonal.blender.edit import surface_ops as so
 
     me = bpy.data.meshes.new(name)
     me.from_pydata(pts, [], [list(range(len(pts)))])
@@ -31,7 +31,7 @@ def quad(bpy, name, pts, space=None, stype=None, loose=False, extra=None):
 
 def bc(ob):
     """The boundary condition ("" = not set)."""
-    from zonal.blender import surface_data as sd
+    from zonal.blender.data import surface_data as sd
 
     return sd.value(ob, "outsideBoundaryCondition")
 
@@ -46,7 +46,7 @@ def select(bpy, *obs):
 
 def test_loose_collection_and_is_loose(clean_scene):
     bpy = clean_scene
-    from zonal.blender import surface_ops as so
+    from zonal.blender.edit import surface_ops as so
 
     assert so.loose_collection() is None
     ob = bpy.data.objects.new("x", bpy.data.meshes.new("x"))
@@ -60,7 +60,7 @@ def test_loose_collection_and_is_loose(clean_scene):
 
 def test_surface_type_and_space_of(clean_scene):
     bpy = clean_scene
-    from zonal.blender import surface_ops as so
+    from zonal.blender.edit import surface_ops as so
 
     a = quad(bpy, "a", [(0, 0, 0), (1, 0, 0), (1, 1, 0), (0, 1, 0)], stype="Wall")
     assert so._surface_type(a, a.data.polygons[0]) == "Wall"
@@ -75,7 +75,7 @@ def test_surface_type_and_space_of(clean_scene):
 
 
 def test_plain_conversions(clean_scene):
-    from zonal.blender import surface_ops as so
+    from zonal.blender.edit import surface_ops as so
 
     class D:
         def to_dict(self):
@@ -91,7 +91,7 @@ def test_plain_conversions(clean_scene):
 
 def test_set_world_polygon_and_clone(clean_scene):
     bpy = clean_scene
-    from zonal.blender import surface_ops as so
+    from zonal.blender.edit import surface_ops as so
 
     mat = bpy.data.materials.new("m")
     ob = quad(
@@ -184,7 +184,7 @@ def test_match_unselected_clone_and_same_space(clean_scene):
 
 def test_to_loose_and_project(clean_scene):
     bpy = clean_scene
-    from zonal.blender import surface_ops as so
+    from zonal.blender.edit import surface_ops as so
 
     quad(bpy, "Wall", [(0, 0, 0), (4, 0, 0), (4, 0, 3), (0, 0, 3)], "R", "Wall")
     multi = bpy.data.objects.new("multi", bpy.data.meshes.new("multi"))
@@ -217,7 +217,7 @@ def test_to_loose_and_project(clean_scene):
 
 def test_project_loose_cancel_paths(clean_scene):
     bpy = clean_scene
-    from zonal.blender import surface_ops as so
+    from zonal.blender.edit import surface_ops as so
 
     # nothing: poll false
     assert not bpy.ops.object.zonal_project_loose.poll()
@@ -246,7 +246,7 @@ def test_to_loose_poll(clean_scene):
 
 
 def test_register_unregister_cycle(clean_scene):
-    from zonal.blender import surface_ops as so
+    from zonal.blender.edit import surface_ops as so
 
     so.unregister()
     so.register()
@@ -286,7 +286,7 @@ def test_intersect_skips_surfaces_with_sub_surfaces(clean_scene):
 
 def test_assign_space_moves_sub_surfaces(clean_scene):
     bpy = clean_scene
-    from zonal.blender.props import assign_space
+    from zonal.blender.panels.props import assign_space
 
     wall = quad(bpy, "Wall", [(0, 0, 0), (4, 0, 0), (4, 0, 3), (0, 0, 3)], "R", "Wall")
     win = quad(

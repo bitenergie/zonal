@@ -1,4 +1,4 @@
-"""In-process tests of blender/schedule_ui (rule list operators, calendar <-> pattern sync, export, drawing)."""
+"""In-process tests of blender/panels/schedule_ui (rule list operators, calendar <-> pattern sync, export, drawing)."""
 
 import datetime
 import json
@@ -10,7 +10,7 @@ pytestmark = requires_bpy
 
 
 def _schedule(bpy):
-    from zonal.blender import inspector as bi
+    from zonal.blender.panels import inspector as bi
 
     scene = bpy.context.scene
     item = bi.ensure_item(scene, "ScheduleConstant", "Occ")
@@ -25,7 +25,7 @@ def _cal(rule, month):
 
 
 def test_calendar_follows_the_pattern(clean_scene):
-    from zonal.blender import schedule_ui as su
+    from zonal.blender.panels import schedule_ui as su
 
     bpy = clean_scene
     _scene, item, rule = _schedule(bpy)
@@ -47,7 +47,7 @@ def test_calendar_follows_the_pattern(clean_scene):
 
 
 def test_calendar_edits_become_overrides(clean_scene):
-    from zonal.blender import schedule_ui as su
+    from zonal.blender.panels import schedule_ui as su
 
     bpy = clean_scene
     _scene, item, rule = _schedule(bpy)
@@ -66,7 +66,7 @@ def test_calendar_edits_become_overrides(clean_scene):
 
 
 def test_navigation_and_bulk_operators(clean_scene):
-    from zonal.blender import schedule_ui as su
+    from zonal.blender.panels import schedule_ui as su
 
     bpy = clean_scene
     _scene, item, rule = _schedule(bpy)
@@ -95,8 +95,8 @@ def test_navigation_and_bulk_operators(clean_scene):
 
 
 def test_overrides_are_exported_and_summarised(clean_scene):
-    from zonal.blender import inspector as bi
-    from zonal.blender import schedule_ui as su
+    from zonal.blender.panels import inspector as bi
+    from zonal.blender.panels import schedule_ui as su
 
     bpy = clean_scene
     scene, item, rule = _schedule(bpy)
@@ -110,7 +110,7 @@ def test_overrides_are_exported_and_summarised(clean_scene):
 
 
 def test_draw_rules_with_calendar(clean_scene):
-    from zonal.blender import schedule_ui as su
+    from zonal.blender.panels import schedule_ui as su
 
     bpy = clean_scene
     _scene, item, rule = _schedule(bpy)
@@ -125,7 +125,7 @@ def test_draw_rules_with_calendar(clean_scene):
 
 
 def test_template_schedules_in_library_and_inspector(clean_scene):
-    from zonal.blender import inspector as bi
+    from zonal.blender.panels import inspector as bi
 
     bpy = clean_scene
     scene = bpy.context.scene
@@ -150,7 +150,7 @@ def test_template_schedules_in_library_and_inspector(clean_scene):
 
 
 def test_rename_schedule_updates_references(clean_scene):
-    from zonal.blender import inspector as bi
+    from zonal.blender.panels import inspector as bi
 
     scene = clean_scene.context.scene
     bi.ensure_item(scene, "ScheduleConstant", "Heat")
@@ -162,7 +162,7 @@ def test_rename_schedule_updates_references(clean_scene):
 
 
 def test_duplicate_and_edit_template_schedule(clean_scene):
-    from zonal.blender import inspector as bi
+    from zonal.blender.panels import inspector as bi
 
     bpy = clean_scene
     scene = bpy.context.scene

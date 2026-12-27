@@ -1,9 +1,9 @@
-"""Walls partly below ground (core/ground_level.py)."""
+"""Walls partly below ground (core/rooms/ground_level.py)."""
 
 import pytest
 
-from zonal.core.geometry import polygon_area, polygon_normal_unit
-from zonal.core.ground_level import split_at_ground
+from zonal.core.geom.geometry import polygon_area, polygon_normal_unit
+from zonal.core.rooms.ground_level import split_at_ground
 
 
 def wall(z0, z1, x0=0.0, x1=6.0, y=0.0):

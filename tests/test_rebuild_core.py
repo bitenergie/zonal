@@ -1,14 +1,14 @@
-"""Tests for core/rebuild_core.py (pure python)."""
+"""Tests for core/rooms/rebuild_core.py (pure python)."""
 
 import itertools
 
 import pytest
 
-from zonal.core import rebuild_core as rb
-from zonal.core.geometry import polygon_normal_unit
-from zonal.core.roof_gaps import close_roof_gaps
-from zonal.core.tools_geometry import area2d, boolean_split_2d, interior_point
-from zonal.core.wall_align import _foot_line, _touching, move_walls, stitch
+from zonal.core.geom.geometry import polygon_normal_unit
+from zonal.core.geom.tools_geometry import area2d, boolean_split_2d, interior_point
+from zonal.core.rooms import rebuild_core as rb
+from zonal.core.rooms.roof_gaps import close_roof_gaps
+from zonal.core.rooms.wall_align import _foot_line, _touching, move_walls, stitch
 
 
 def shell(outline, z0=0.0, z1=3.0):
@@ -422,7 +422,7 @@ def test_strip_around_a_gable_roof_follows_each_side():
 
 
 def test_crossings_of_an_outline():
-    from zonal.core.wall_align import _crossings
+    from zonal.core.rooms.wall_align import _crossings
 
     assert _crossings([box(0, 0, 4, 3)]) == 0
     assert _crossings([box(0, 0, 9, 9), box(3, 3, 6, 6)[::-1], box(9, 0, 12, 9)]) == 0
@@ -430,7 +430,7 @@ def test_crossings_of_an_outline():
 
 
 def test_untwist_cuts_off_small_twists_only():
-    from zonal.core.wall_align import _crossings, _untwist
+    from zonal.core.rooms.wall_align import _crossings, _untwist
 
     square = box(0, 0, 4, 3)
     assert _untwist(square) == square
@@ -443,7 +443,7 @@ def test_untwist_cuts_off_small_twists_only():
 
 
 def test_pairs_across_a_gap_have_the_same_number_of_corners():
-    from zonal.core.gbxml_same_room import pair_across
+    from zonal.core.osm.gbxml_same_room import pair_across
 
     wall = [(0, 0, 0), (0, 4, 0), (0, 4, 3), (0, 0, 3)]
     notched = [(0.2, 0, 0), (0.2, 0, 3), (0.2, 3.7, 3), (0.2, 3.7, 2.8), (0.2, 4, 2.8), (0.2, 4, 0)]

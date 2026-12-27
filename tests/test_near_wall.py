@@ -1,11 +1,11 @@
-"""Places for windows without a wall (core/near_wall.py)."""
+"""Places for windows without a wall (core/rooms/near_wall.py)."""
 
 import math
 
 import pytest
 
-from zonal.core.geometry import polygon_area, polygon_normal_unit
-from zonal.core.near_wall import nearest_place
+from zonal.core.geom.geometry import polygon_area, polygon_normal_unit
+from zonal.core.rooms.near_wall import nearest_place
 
 WALL = [(0, 0, 0), (6, 0, 0), (6, 0, 3), (0, 0, 3)]  # faces -y
 

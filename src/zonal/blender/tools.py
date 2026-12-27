@@ -11,11 +11,11 @@ from bpy_extras import view3d_utils
 from gpu_extras.batch import batch_for_shader
 from mathutils import Vector, geometry
 
-from ..core import tools_geometry
-from ..core.snap_core import SnapGeometry
+from ..core.geom import tools_geometry
+from ..core.geom.snap_core import SnapGeometry
 from ..core.tools_core import surface_type_from_normal, unique_name
+from .data.surface_data import apply_extras, extras, surface_type
 from .icons import PanelIcon, ik, tool_icon
-from .surface_data import apply_extras, extras, surface_type
 from .ui import DISPLACE_NAME, sync_subsurface_displace
 from .widgets import field_row
 
@@ -622,7 +622,7 @@ class _DrawBase:
         ob = bpy.data.objects.new(name, me)
         auto_boundary = bool(getattr(self, "auto_boundary", False))
         if auto_boundary or getattr(self, "clone_to_loose", False):  # drawing aid: no surface type, never exported
-            from .surface_ops import loose_collection
+            from .edit.surface_ops import loose_collection
 
             loose_collection(create=True).objects.link(ob)
         else:
@@ -1002,7 +1002,7 @@ def _live_depsgraph_handler(scene, depsgraph=None):
 
 def _subscribe_msgbus():
     """Watch the properties that affect render mode colours."""
-    from .surface_data import ZonalSurface
+    from .data.surface_data import ZonalSurface
 
     for key in (
         "surfaceType",
@@ -1083,9 +1083,9 @@ class SCENE_OT_zonal_zone_per_space(bpy.types.Operator):
 
     def execute(self, context):
         """Name each space's zone after the space, on the objects and in the Inspector store."""
-        from .inspector import get_item
-        from .results import _space_of
-        from .surface_ops import is_loose
+        from .edit.surface_ops import is_loose
+        from .panels.inspector import get_item
+        from .panels.results import _space_of
 
         scene = context.scene
         spaces = {sp for ob in scene.objects if ob.type == "MESH" and not is_loose(ob) and (sp := _space_of(ob))}
@@ -1294,9 +1294,10 @@ CLASSES = (
 
 def register():
     """Register the tools, their sub modules, scene properties and handlers."""
-    from . import mesh_tools, session
-    from . import props as blender_props
-    from . import surface_ops as blender_surface_ops
+    from .data import session
+    from .edit import mesh_tools
+    from .edit import surface_ops as blender_surface_ops
+    from .panels import props as blender_props
 
     ZONAL_WT_draw_rectangle.bl_icon = tool_icon("tool_draw_rectangle")
     session.register()
@@ -1312,13 +1313,14 @@ def register():
     )
     bpy.types.Scene.zonal_legend = CollectionProperty(type=ZonalLegendItem)
     bpy.types.Scene.zonal_color_overrides = CollectionProperty(type=ZonalColorOverride)
-    from . import cleanup as blender_cleanup
-    from . import daylighting, model_check, storeys
-    from . import inspector as blender_inspector
-    from . import modeling as blender_modeling
-    from . import results as blender_results
-    from . import scripts as blender_scripts
-    from . import search as blender_search
+    from .edit import cleanup as blender_cleanup
+    from .edit import model_check, storeys
+    from .edit import modeling as blender_modeling
+    from .panels import daylighting
+    from .panels import inspector as blender_inspector
+    from .panels import results as blender_results
+    from .panels import scripts as blender_scripts
+    from .panels import search as blender_search
 
     blender_modeling.register()
     storeys.register()
@@ -1329,7 +1331,7 @@ def register():
     blender_inspector.register()
     blender_results.register()
     blender_scripts.register()
-    from . import text_templates as blender_text_templates
+    from .panels import text_templates as blender_text_templates
 
     blender_text_templates.register()
     try:
@@ -1359,20 +1361,21 @@ def unregister():
     if _live_depsgraph_handler in bpy.app.handlers.depsgraph_update_post:
         bpy.app.handlers.depsgraph_update_post.remove(_live_depsgraph_handler)
     bpy.utils.unregister_tool(ZONAL_WT_draw_rectangle)
-    from . import inspector as blender_inspector
-    from . import results as blender_results
-    from . import scripts as blender_scripts
-    from . import search as blender_search
-    from . import text_templates as blender_text_templates
+    from .panels import inspector as blender_inspector
+    from .panels import results as blender_results
+    from .panels import scripts as blender_scripts
+    from .panels import search as blender_search
+    from .panels import text_templates as blender_text_templates
 
     blender_text_templates.unregister()
     blender_scripts.unregister()
     blender_results.unregister()
     blender_inspector.unregister()
     blender_search.unregister()
-    from . import cleanup as blender_cleanup
-    from . import daylighting, model_check, storeys
-    from . import modeling as blender_modeling
+    from .edit import cleanup as blender_cleanup
+    from .edit import model_check, storeys
+    from .edit import modeling as blender_modeling
+    from .panels import daylighting
 
     blender_cleanup.unregister()
     model_check.unregister()
@@ -1384,13 +1387,13 @@ def unregister():
     del bpy.types.Scene.zonal_legend
     for c in reversed(CLASSES):
         bpy.utils.unregister_class(c)
-    from . import mesh_tools
-    from . import props as blender_props
-    from . import surface_ops as blender_surface_ops
+    from .edit import mesh_tools
+    from .edit import surface_ops as blender_surface_ops
+    from .panels import props as blender_props
 
     mesh_tools.unregister()
     blender_surface_ops.unregister()
     blender_props.unregister()
-    from . import session
+    from .data import session
 
     session.unregister()

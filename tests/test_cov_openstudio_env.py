@@ -2,7 +2,7 @@ import sys
 
 import pytest
 
-from zonal.core import openstudio_env as env
+from zonal.core.osm import openstudio_env as env
 
 
 def test_load_ok_and_mismatch(tmp_path, monkeypatch):

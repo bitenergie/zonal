@@ -5,8 +5,8 @@ import openstudio
 import pytest
 
 from conftest import requires_bpy
-from zonal.core import daylighting as core
-from zonal.core import osm_reader
+from zonal.core.osm import daylighting as core
+from zonal.core.osm import osm_reader
 
 pytestmark = requires_bpy
 
@@ -156,7 +156,7 @@ def test_add_to_selected_spaces_assigns_zones(clean_scene, tmp_path):
 
 def test_placement_off_a_clicked_surface(clean_scene, tmp_path):
     bpy = clean_scene
-    from zonal.blender import daylighting
+    from zonal.blender.panels import daylighting
 
     _import(bpy, _source_model(), tmp_path)
     floor = bpy.data.objects["Floor B"]
@@ -175,8 +175,8 @@ def test_placement_off_a_clicked_surface(clean_scene, tmp_path):
 def test_concave_floor_point(addon):
     from mathutils import Vector
 
-    from zonal.blender.daylighting import floor_point
-    from zonal.core.geometry import point_in_polygon
+    from zonal.blender.panels.daylighting import floor_point
+    from zonal.core.geom.geometry import point_in_polygon
 
     # a U shape: the centroid lies in the notch
     poly = [Vector((x, y, 0)) for x, y in ((0, 0), (6, 0), (6, 6), (5, 6), (5, 1), (1, 1), (1, 6), (0, 6))]
@@ -186,7 +186,7 @@ def test_concave_floor_point(addon):
 
 def test_overlay_geometry(clean_scene, tmp_path):
     bpy = clean_scene
-    from zonal.blender import daylighting
+    from zonal.blender.panels import daylighting
 
     _import(bpy, _source_model(), tmp_path)
     bpy.context.view_layer.update()
@@ -198,7 +198,7 @@ def test_overlay_geometry(clean_scene, tmp_path):
 def test_script_input_model_replaces_the_empties(clean_scene, tmp_path):
     """Scripts re-import the edited model: the daylighting objects must be replaced, not duplicated."""
     bpy = clean_scene
-    from zonal.blender import scripts as bs
+    from zonal.blender.panels import scripts as bs
     from zonal.blender.ui import build_scene
 
     _import(bpy, _source_model(), tmp_path)
@@ -216,7 +216,7 @@ def test_script_input_model_replaces_the_empties(clean_scene, tmp_path):
 
 def test_inspector_lists_and_draws(clean_scene, tmp_path):
     bpy = clean_scene
-    from zonal.blender import inspector
+    from zonal.blender.panels import inspector
 
     _import(bpy, _source_model(), tmp_path)
     scene = bpy.context.scene

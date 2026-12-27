@@ -14,10 +14,10 @@ def test_idf_template_keeps_its_path_and_follows_edits(clean_scene, tmp_path):
     bpy = clean_scene
     import openstudio
 
-    from zonal.blender import inspector as bi
-    from zonal.blender import props as bp
     from zonal.blender import ui
-    from zonal.blender.props import extra_template_paths
+    from zonal.blender.panels import inspector as bi
+    from zonal.blender.panels import props as bp
+    from zonal.blender.panels.props import extra_template_paths
 
     def names(path):
         m = openstudio.osversion.VersionTranslator().loadModel(openstudio.path(path)).get()

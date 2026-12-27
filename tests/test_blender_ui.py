@@ -72,7 +72,7 @@ def test_prefs_and_status(clean_scene, monkeypatch):
     monkeypatch.setattr(ui, "prefs", lambda: fp)
 
     # load_openstudio with a path set
-    from zonal.core import openstudio_env
+    from zonal.core.osm import openstudio_env
 
     seen = []
     monkeypatch.setattr(openstudio_env, "load", lambda path: seen.append(path) or "mod")
@@ -155,8 +155,8 @@ def test_sync_displace_and_overrides(clean_scene):
 
 def test_per_surface_space_values_are_ignored(clean_scene):
     bpy = clean_scene
-    from zonal.blender import inspector as bi
     from zonal.blender import ui
+    from zonal.blender.panels import inspector as bi
 
     a = _room(bpy, "A", "Office")
     a["thermalZoneName"] = "Z1"  # per-surface leftovers: only the Space store counts
@@ -170,8 +170,8 @@ def test_per_surface_space_values_are_ignored(clean_scene):
 
 def test_air_loops_come_from_the_thermal_zone(clean_scene):
     bpy = clean_scene
-    from zonal.blender import inspector as bi
     from zonal.blender import ui
+    from zonal.blender.panels import inspector as bi
 
     _room(bpy, "A", "Office")
     b = _room(bpy, "B", "Lab")
@@ -227,7 +227,7 @@ def test_export_with_store_and_template(clean_scene, tmp_path):
     from zonal.blender import ui
 
     ui_mod = ui
-    import zonal.blender.inspector as insp
+    import zonal.blender.panels.inspector as insp
 
     orig = insp.export_json
     insp.export_json = lambda scene: '{"Building": {}}'
@@ -262,7 +262,7 @@ def test_export_gltf_tolerates_unknown_props(clean_scene, monkeypatch, tmp_path)
 
 def test_run_build_run_read_paths(monkeypatch):
     from zonal.blender import ui
-    from zonal.core import osm_builder, osm_reader
+    from zonal.core.osm import osm_builder, osm_reader
 
     monkeypatch.setattr(ui, "load_openstudio", lambda: None)
     monkeypatch.setattr(ui, "scene_faces", lambda *a: "faces")
@@ -345,7 +345,7 @@ def test_far_away_import_is_centered_unless_disabled(clean_scene, monkeypatch, t
 
     # the glTF importer has its own code path
     monkeypatch.setattr(ui, "prefs", lambda: None)
-    monkeypatch.setattr("zonal.core.gltf_reader.read_gltf", lambda _p: None)
+    monkeypatch.setattr("zonal.core.osm.gltf_reader.read_gltf", lambda _p: None)
     monkeypatch.setattr(ui, "gltf_items", read)
     assert bpy.ops.import_scene.openstudio_gltf(filepath=str(tmp_path / "x.glb")) == {"FINISHED"}
     assert first_vertex() == (-5.0, -5.0, 300.0)
@@ -402,7 +402,7 @@ def test_panels(clean_scene):
     assert ui.OBJECT_PT_zonal.poll(Ctx)
 
     drawn = []
-    from zonal.blender import props
+    from zonal.blender.panels import props
 
     orig = props.draw_object_fields
     props.draw_object_fields = lambda *a: drawn.append(a)

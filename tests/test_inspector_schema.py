@@ -1,6 +1,6 @@
 import pytest
 
-from zonal.core import inspector_schema as S
+from zonal.core.inspector import inspector_schema as S
 
 
 def test_keys_are_unique_across_types():
@@ -94,7 +94,7 @@ def test_convection_choices_are_valid():
 
 
 def test_color_hex_roundtrip():
-    from zonal.core import inspector_schema as S
+    from zonal.core.inspector import inspector_schema as S
 
     assert S.rgb_to_hex((1, 0.5, 0)) == "#FF8000"
     assert S.hex_to_rgb("#FF8000") == (1.0, 128 / 255, 0.0)
@@ -103,7 +103,7 @@ def test_color_hex_roundtrip():
 
 
 def test_color_field_only_exported_when_set():
-    from zonal.core import inspector_schema as S
+    from zonal.core.inspector import inspector_schema as S
 
     assert "renderingColor" not in S.export_fields("BuildingStory", {"renderingColor": ""})
     assert S.export_fields("BuildingStory", {"renderingColor": "#FF0000"})["renderingColor"] == "#FF0000"

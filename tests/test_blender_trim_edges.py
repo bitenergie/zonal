@@ -1,4 +1,4 @@
-"""T-Trim and L-Trim of blender/mesh_tools.py on edges that do not touch and on several objects."""
+"""T-Trim and L-Trim of blender/edit/mesh_tools.py on edges that do not touch and on several objects."""
 
 import bmesh
 import pytest

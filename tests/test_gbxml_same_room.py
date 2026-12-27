@@ -1,10 +1,10 @@
-"""Tests for core/gbxml_same_room.py (no openstudio)."""
+"""Tests for core/osm/gbxml_same_room.py (no openstudio)."""
 
 import pytest
 
 from test_rebuild_core import box, shell
-from zonal.core.gbxml_same_room import SAME_ROOM_KEY, match_neighbours, same_room_surfaces
-from zonal.core.geometry import polygon_area, polygon_normal_unit
+from zonal.core.geom.geometry import polygon_area, polygon_normal_unit
+from zonal.core.osm.gbxml_same_room import SAME_ROOM_KEY, match_neighbours, same_room_surfaces
 
 LEVEL = lambda outline, z: [(*p, z) for p in outline]
 ROOM = shell(box(0, 0, 5, 4))

@@ -919,7 +919,7 @@ def test_name_color_and_surface_type(clean_scene):
 def test_apply_render_mode(clean_scene):
     bpy = clean_scene
     t = tools()
-    from zonal.blender import inspector as blender_inspector
+    from zonal.blender.panels import inspector as blender_inspector
 
     sc = bpy.context.scene
     col = bpy.data.collections.new("Sp")
@@ -1001,8 +1001,8 @@ def test_render_mode_operator_and_msgbus(clean_scene):
 
 def test_zone_per_space(clean_scene):
     bpy = clean_scene
-    from zonal.blender import inspector as blender_inspector
-    from zonal.blender import surface_ops as so
+    from zonal.blender.edit import surface_ops as so
+    from zonal.blender.panels import inspector as blender_inspector
 
     sc = bpy.context.scene
     col = bpy.data.collections.new("Office")

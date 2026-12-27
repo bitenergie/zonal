@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import re
 
-from ...core import geometry as G
+from ...core.geom import geometry as G
 from ...core.scripts_core import ArgDef, register
 from . import geom
 from .source import IfcData, IfcScript, clean_name, unique_names

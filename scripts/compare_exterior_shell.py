@@ -67,10 +67,10 @@ class Inside:
 
 def compare(path: str) -> dict:
     """The figures of one file."""
-    from zonal.core.empty_areas import Filling
-    from zonal.core.exterior_shell import envelope, extract, measure
-    from zonal.core.osm_reader import read_gbxml
-    from zonal.core.rebuild_core import rebuild
+    from zonal.core.osm.osm_reader import read_gbxml
+    from zonal.core.rooms.empty_areas import Filling
+    from zonal.core.rooms.exterior_shell import envelope, extract, measure
+    from zonal.core.rooms.rebuild_core import rebuild
 
     out = {"file": Path(path).name}
     start = time.perf_counter()

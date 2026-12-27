@@ -1,4 +1,4 @@
-"""Interactive parts of blender/modeling.py (Info Tool, dialogs, panels, pie) driven with stand-in events."""
+"""Interactive parts of blender/edit/modeling.py (Info Tool, dialogs, panels, pie) driven with stand-in events."""
 
 import sys
 from types import SimpleNamespace
@@ -28,7 +28,7 @@ def test_info_tool_hover_select_and_leave(clean_scene, monkeypatch):
     bpy = clean_scene
     from bpy_extras import view3d_utils
 
-    from zonal.blender.modeling import VIEW3D_OT_zonal_info_tool as Tool
+    from zonal.blender.edit.modeling import VIEW3D_OT_zonal_info_tool as Tool
 
     floor = quad(bpy, "floor", PLAN, space="Office", stype="Floor")
     other = quad(bpy, "other", [(20, 0, 0), (21, 0, 0), (21, 1, 0)], space="Office", stype="Floor")
@@ -66,7 +66,7 @@ def test_info_tool_hover_select_and_leave(clean_scene, monkeypatch):
 
 def test_info_tool_invoke_poll_and_draw(clean_scene, monkeypatch):
     bpy = clean_scene
-    from zonal.blender import modeling
+    from zonal.blender.edit import modeling
 
     Tool = modeling.VIEW3D_OT_zonal_info_tool
     view = SimpleNamespace(area=SimpleNamespace(type="VIEW_3D"), region_data=object())
@@ -90,7 +90,8 @@ def test_info_tool_invoke_poll_and_draw(clean_scene, monkeypatch):
 
 
 def test_dialogs_take_the_zone_default_from_the_preferences(clean_scene, monkeypatch):
-    from zonal.blender import modeling, ui
+    from zonal.blender import ui
+    from zonal.blender.edit import modeling
 
     monkeypatch.setattr(ui, "prefs", lambda: SimpleNamespace(new_zone_for_space=False))
     for cls in (modeling.OBJECT_OT_zonal_spaces_from_diagram, modeling.OBJECT_OT_zonal_spaces_from_mesh):
@@ -104,7 +105,7 @@ def test_dialogs_take_the_zone_default_from_the_preferences(clean_scene, monkeyp
 
 
 def test_panels_and_pie_list_the_tools(clean_scene):
-    from zonal.blender import modeling
+    from zonal.blender.edit import modeling
 
     layout = MagicMock()
     modeling.VIEW3D_PT_zonal_modeling_spaces.draw(SimpleNamespace(layout=layout), None)

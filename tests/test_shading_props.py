@@ -3,8 +3,8 @@
 from unittest.mock import MagicMock
 
 from conftest import requires_bpy
-from zonal.core import osm_builder, osm_reader
-from zonal.core.gltf_reader import Face, GltfScene
+from zonal.core.osm import osm_builder, osm_reader
+from zonal.core.osm.gltf_reader import Face, GltfScene
 
 POLYGON = [(0, 0, 0), (1, 0, 0), (1, 0, 1), (0, 0, 1)]
 
@@ -31,7 +31,7 @@ def test_missing_transmittance_schedule_warns():
 @requires_bpy
 def test_shading_ui(clean_scene):
     bpy = clean_scene
-    from zonal.blender import props as bp
+    from zonal.blender.panels import props as bp
 
     bpy.ops.mesh.primitive_plane_add()
     ob = bpy.context.object

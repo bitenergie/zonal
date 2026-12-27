@@ -35,7 +35,7 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ...core import tools_geometry as TG
+from ...core.geom import tools_geometry as TG
 from . import geom
 
 POSITIONS = (

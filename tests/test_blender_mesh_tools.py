@@ -1,4 +1,4 @@
-"""In-process Blender tests for blender/mesh_tools.py (edit mode operators of the Mesh Tools panel)."""
+"""In-process Blender tests for blender/edit/mesh_tools.py (edit mode operators of the Mesh Tools panel)."""
 
 import bmesh
 import pytest
@@ -35,7 +35,7 @@ def counts(ob):
 
 def test_panel_only_in_edit_mode(clean_scene):
     bpy = clean_scene
-    from zonal.blender import mesh_tools as mt
+    from zonal.blender.edit import mesh_tools as mt
 
     assert not mt.VIEW3D_PT_zonal_mesh_tools.poll(bpy.context)  # object mode
     edit_object(bpy, [(0, 0, 0), (1, 0, 0)], [(0, 1)])
@@ -270,7 +270,7 @@ def test_extruded_rooms_become_matched_spaces(clean_scene):
 def test_join_vertices_sharing_a_face_does_not_raise(clean_scene):
     """vert_splice raises (and can crash Blender) for vertices of one face: _join welds them instead."""
     bpy = clean_scene
-    from zonal.blender import mesh_tools as mt
+    from zonal.blender.edit import mesh_tools as mt
 
     ob = edit_object(bpy, [(0, 0, 0), (4, 0, 0), (4, 3, 0), (0, 3, 0), (9, 9, 0), (9, 5, 0)], [(4, 5)], [(0, 1, 2, 3)])
     bm = bmesh.from_edit_mesh(ob.data)

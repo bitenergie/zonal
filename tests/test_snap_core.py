@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from zonal.core.snap_core import SnapGeometry, closest_on_segment_to_ray, project
+from zonal.core.geom.snap_core import SnapGeometry, closest_on_segment_to_ray, project
 
 W = H = 200.0
 EYE = np.eye(4)  # x, y in [-1, 1] map to pixels 0..200, w = 1

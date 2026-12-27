@@ -1,4 +1,4 @@
-"""In-process Blender tests for blender/storeys.py (cut by storey height, joined copies)."""
+"""In-process Blender tests for blender/edit/storeys.py (cut by storey height, joined copies)."""
 
 import pytest
 
@@ -99,7 +99,7 @@ def test_cut_mesh_then_create_spaces(clean_scene):
 @pytest.mark.parametrize("by, names", [("SPACE", 4), ("STOREY", 2), ("MODEL", 1)])
 def test_join(clean_scene, by, names):
     bpy = clean_scene
-    from zonal.blender.inspector import space_names
+    from zonal.blender.panels.inspector import space_names
     from zonal.blender.ui import default_space_overrides
 
     make_space(bpy, SQUARE, name="a", height=6.0)

@@ -2,7 +2,7 @@
 
 Blender 5.x extension for building energy modeling: model in Blender, export / import OpenStudio `.osm` (also gbXML, SDD, IDF, glTF).
 
-`GltfScene` / `Face` in `core/gltf_reader.py` are the builder's input types for every source (the name is historical). `reference/` is local-only: never compile or edit it.
+`GltfScene` / `Face` in `core/osm/gltf_reader.py` are the builder's input types for every source (the name is historical). `reference/` is local-only: never compile or edit it.
 
 i18n: add-on UI strings are English literals in the source; `src/zonal/i18n/<lang>.py` maps them to translations (registered with `bpy.app.translations`), `scripts/i18n_extract.py` lists missing / stale msgids and `tests/test_i18n.py` fails on either. Docs: translated pages in `docs-<lang>/` overlay `docs/`; `scripts/docs/build_docs.py` builds English at the site root and each language in `site/<lang>/`.
 
@@ -26,7 +26,8 @@ Every process that loads Blender needs `BLENDER_USER_RESOURCES` set to an empty 
 
 ## Architecture
 
-- Pipeline (`blender/ui.py` `EXPORT_SCENE_OT_openstudio_osm`): `blender/scene.collect_scene` (evaluated meshes + props -> `Face`s, no glTF file) -> `core/osm_builder.build_model` -> `scene_to_osm`.
+- Folders: `core/geom` (polygon maths), `core/rooms` (Rebuild Rooms, shell, checks), `core/osm` (builder, readers, gbXML), `core/inspector` (schema, schedules); `blender/data`, `blender/edit` (geometry commands), `blender/panels`. Only modules shared by several folders sit at the top of `core/` and `blender/`. `core/geom` imports nothing from the other folders. Notes name modules without their folder.
+- Pipeline (`blender/ui.py` `EXPORT_SCENE_OT_openstudio_osm`): `blender/data/scene.collect_scene` (evaluated meshes + props -> `Face`s, no glTF file) -> `core/osm/osm_builder.build_model` -> `scene_to_osm`.
 - `blender/*` imports `bpy`; `__init__` imports the UI lazily so the package stays importable in pytest. `core/` never imports openstudio at module level (`openstudio_env.load`, always in-process).
 - Performance beats bpy-freedom, also in `core/`: numpy, `foreach_get`, mathutils; vectorise hot loops.
 - Data: `Object.zonal` = surface values named by schema key; `Collection.zonal` = the Space; `Scene.zonal` = typed store per OpenStudio type. An object's space is its collection; space attributes live on the Space, never per surface.

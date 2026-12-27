@@ -115,7 +115,15 @@ def blender_main():
             blender_tools,
         ) = (
             importlib.import_module(f"{pkg}.blender.{m}")
-            for m in ("inspector", "props", "results", "scripts", "search", "surface_ops", "tools")
+            for m in (
+                "panels.inspector",
+                "panels.props",
+                "panels.results",
+                "panels.scripts",
+                "panels.search",
+                "edit.surface_ops",
+                "tools",
+            )
         )
         user_args = list(globals()["ZONAL_ARGS"])
         # panel helpers (ORIGINAL list, clones with fresh collapsed state): see docs_screencast.py
@@ -138,13 +146,13 @@ def blender_main():
 
     if not LIVE:
         import zonal
-        from zonal.blender import inspector as blender_inspector
-        from zonal.blender import props as blender_props
-        from zonal.blender import results as blender_results
-        from zonal.blender import scripts as blender_scripts
-        from zonal.blender import search as blender_search
-        from zonal.blender import surface_ops as blender_surface_ops
         from zonal.blender import tools as blender_tools
+        from zonal.blender.edit import surface_ops as blender_surface_ops
+        from zonal.blender.panels import inspector as blender_inspector
+        from zonal.blender.panels import props as blender_props
+        from zonal.blender.panels import results as blender_results
+        from zonal.blender.panels import scripts as blender_scripts
+        from zonal.blender.panels import search as blender_search
 
     if not LIVE:
         zonal.register()

@@ -1,10 +1,10 @@
-"""Pure tests for core/mesh2d_core.py and core/skeleton_core.py (the skeleton needs mathutils from the bpy wheel)."""
+"""Pure tests for core/geom/mesh2d_core.py and core/geom/skeleton_core.py (the skeleton needs mathutils from the bpy wheel)."""
 
 import math
 
 import pytest
 
-from zonal.core import mesh2d_core as m
+from zonal.core.geom import mesh2d_core as m
 
 
 def seg(a, b):
@@ -106,7 +106,7 @@ def test_ray_hit_and_open_ends():
 
 def test_hip_roof_rectangle():
     pytest.importorskip("mathutils")
-    from zonal.core.skeleton_core import offset_polygon, roof_faces
+    from zonal.core.geom.skeleton_core import offset_polygon, roof_faces
 
     rect = [(0, 0, 3.0), (10, 0, 3.0), (10, 6, 3.0), (0, 6, 3.0)]
     verts, faces = roof_faces(rect, pitch_deg=45)
@@ -122,7 +122,7 @@ def test_hip_roof_rectangle():
 
 def test_hip_roof_l_shape_and_hole():
     pytest.importorskip("mathutils")
-    from zonal.core.skeleton_core import roof_faces
+    from zonal.core.geom.skeleton_core import roof_faces
 
     ell = [(0, 0, 0), (10, 0, 0), (10, 4, 0), (4, 4, 0), (4, 10, 0), (0, 10, 0)]
     _, faces = roof_faces(ell, pitch_deg=30)
@@ -136,7 +136,7 @@ def test_hip_roof_l_shape_and_hole():
 def test_hip_roof_rounded_apse_has_no_degenerate_faces():
     """All arcs of the apse meet in one point: the skeleton returns it several times."""
     pytest.importorskip("mathutils")
-    from zonal.core.skeleton_core import roof_faces
+    from zonal.core.geom.skeleton_core import roof_faces
 
     apse = [(62, -2.5), (62, -1), (55, -1), (55, 12.6667), (44, 12.6667), (44, 26.3333), (55, 26.3333), (55, 40)]
     apse += [(99, 40), (99, 32), (103, 32), (103, 24), (76, 24), (76, -1), (69, -1), (69, -2.5), (68.8807, -3.4059)]
@@ -149,7 +149,7 @@ def test_hip_roof_rounded_apse_has_no_degenerate_faces():
 
 
 def test_positive_boundary_cuts_crossed_offset():
-    from zonal.core.skeleton_core import eaves_outline
+    from zonal.core.geom.skeleton_core import eaves_outline
 
     u = [(0, 0, 2.0), (10, 0, 2.0), (10, 8, 2.0), (6, 8, 2.0), (6, 3, 2.0), (5, 3, 2.0), (5, 8, 2.0), (0, 8, 2.0)]
     outline, pockets = eaves_outline(u, 1.0)  # the 1 m notch closes
@@ -165,7 +165,7 @@ def test_positive_boundary_cuts_crossed_offset():
 
 def test_hip_roof_overhang_closes_notch_and_reuses_skeleton():
     pytest.importorskip("mathutils")
-    from zonal.core import skeleton_core as sk
+    from zonal.core.geom import skeleton_core as sk
 
     u = [(0, 0, 0), (10, 0, 0), (10, 8, 0), (6, 8, 0), (6, 3, 0), (5, 3, 0), (5, 8, 0), (0, 8, 0)]
     sk._skeleton.cache_clear()

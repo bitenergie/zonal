@@ -18,8 +18,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ...core import geometry as G
-from ...core import tools_geometry as TG
+from ...core.geom import geometry as G
+from ...core.geom import tools_geometry as TG
 
 PARALLEL = math.cos(math.radians(0.5))  # normals closer than this belong to the same plane
 DIRECTION_SNAP = math.cos(math.radians(2.0))  # small faces this close in direction are turned parallel

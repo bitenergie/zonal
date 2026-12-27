@@ -33,7 +33,7 @@ Three causes: `stitch` pulls a wall onto another wall of the same room (`_unfold
 Their neighbours move, matching accepts 1 mm: `rebuild._match_across` matches them again across the gap (`gbxml_same_room.pair_across`, shared with the import), former neighbours only. Both sides of a pair need the same number of corners, else EnergyPlus stops. Pieces cut off a surface are interior only for rooms left unchanged (`_INSIDE`); those of rebuilt rooms can be exterior.
 
 ## Check Model (`model_check.py`)
-Read-only checks per room by plan samples (floor under roof, wall on floor edge), neighbours and openings; kinds and units in `KINDS`, texts in `blender/session.ZonalFinding`. Run it before and after a repair to judge the repair.
+Read-only checks per room by plan samples (floor under roof, wall on floor edge), neighbours and openings; kinds and units in `KINDS`, texts in `blender/data/session.ZonalFinding`. Run it before and after a repair to judge the repair.
 
 ## gbXML, ground and outdoors (`gbxml_ground.py`)
 OpenStudio reads `exposedToSun` and the direction, not `surfaceType`; `correct_ground` goes by the type and runs before `correct_facing`. Ground walls with openings stay Outdoors.

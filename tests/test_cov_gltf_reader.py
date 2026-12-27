@@ -4,7 +4,7 @@ import struct
 
 import pytest
 
-from zonal.core import gltf_reader as r
+from zonal.core.osm import gltf_reader as r
 
 
 def _doc(mode, idx=None, uri="data"):

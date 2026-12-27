@@ -1,8 +1,8 @@
-"""Outline maths of the cleanup commands (core/cleanup_core.py)."""
+"""Outline maths of the cleanup commands (core/geom/cleanup_core.py)."""
 
 import pytest
 
-from zonal.core import cleanup_core as cc
+from zonal.core.geom import cleanup_core as cc
 
 
 def dedupe(loop):

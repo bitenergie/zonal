@@ -10,8 +10,8 @@ pytest.importorskip("ifcopenshell")
 
 from ifc_factory import IfcFactory
 from zonal.core import scripts_core as sc
-from zonal.core.gltf_reader import Face, GltfScene
-from zonal.core.osm_builder import BuildOptions, build_model
+from zonal.core.osm.gltf_reader import Face, GltfScene
+from zonal.core.osm.osm_builder import BuildOptions, build_model
 from zonal.user_scripts.ifc import constructions as C
 from zonal.user_scripts.ifc import materials as M
 from zonal.user_scripts.ifc.layers import Materials

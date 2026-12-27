@@ -1,7 +1,7 @@
 import pytest
 
-from zonal.core.geometry import polygon_normal, unit
-from zonal.core.volume_core import order_cells, split_into_cells
+from zonal.core.geom.geometry import polygon_normal, unit
+from zonal.core.geom.volume_core import order_cells, split_into_cells
 
 
 def box(x0, y0, z0, x1, y1, z1, flip=False):

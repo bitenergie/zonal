@@ -12,7 +12,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ...core.gltf_reader import Face
+from ...core.osm.gltf_reader import Face
 from ...core.scripts_core import ArgDef, register
 from . import boundary_core as core
 from . import geom

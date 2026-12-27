@@ -83,7 +83,7 @@ def test_open_in_openstudio_application(clean_scene, monkeypatch, tmp_path):
 
 def test_results_panels(clean_scene):
     bpy = clean_scene
-    from zonal.blender import results as r
+    from zonal.blender.panels import results as r
 
     scene = bpy.context.scene
     s = scene.zonal_results
@@ -124,7 +124,7 @@ def test_results_panels(clean_scene):
 
 def test_search_hits_and_view_layer(clean_scene):
     bpy = clean_scene
-    from zonal.blender import search
+    from zonal.blender.panels import search
 
     a = quad(bpy, "a", PLAN, space="Office", stype="Floor")
     b = quad(bpy, "b", PLAN, space="Office", stype="RoofCeiling")
@@ -151,7 +151,7 @@ def test_search_hits_and_view_layer(clean_scene):
 
 
 def test_mesh_tool_panels(clean_scene):
-    from zonal.blender import mesh_tools as mt
+    from zonal.blender.edit import mesh_tools as mt
 
     for cls, name in ((mt.VIEW3D_PT_zonal_mesh_2d, "2d"), (mt.VIEW3D_PT_zonal_mesh_3d, "3d")):
         layout = MagicMock()

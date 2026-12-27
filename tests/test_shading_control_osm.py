@@ -179,8 +179,8 @@ def test_unreferenced_or_undefined_controls(clean_scene, tmp_path):
 
 def test_builder_control_edge_cases(tmp_path):
     """Builder level: bad definitions are reported, not fatal."""
-    from zonal.core.gltf_reader import Face, GltfScene
-    from zonal.core.osm_builder import BuildOptions, build_model
+    from zonal.core.osm.gltf_reader import Face, GltfScene
+    from zonal.core.osm.osm_builder import BuildOptions, build_model
 
     wall = [(0, 0, 0), (4, 0, 0), (4, 0, 3), (0, 0, 3)]
     win = [(1, 0, 1), (2, 0, 1), (2, 0, 2), (1, 0, 2)]
@@ -208,7 +208,7 @@ def test_builder_control_edge_cases(tmp_path):
 
 
 def test_reader_multiple_controls_warning():
-    from zonal.core import osm_reader
+    from zonal.core.osm import osm_reader
 
     m, _ = _model_with_shading_control()
     ss = m.getSubSurfaces()[0]
@@ -223,7 +223,7 @@ def test_reader_multiple_controls_warning():
 def test_script_edit_keeps_shading_controls_through_scene(clean_scene, tmp_path):
     """Scripts re-import the edited model into the scene; assigned controls must still export."""
     bpy = clean_scene
-    from zonal.blender import scripts as bs
+    from zonal.blender.panels import scripts as bs
 
     m, _name = _model_with_shading_control()
     src = tmp_path / "in.osm"

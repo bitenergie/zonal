@@ -1,8 +1,8 @@
-"""In-process Blender tests for blender/model_check.py."""
+"""In-process Blender tests for blender/edit/model_check.py."""
 
 from conftest import requires_bpy
 from test_blender_cleanup import SQUARE, add_surface, make_space
-from zonal.core.gbxml_same_room import SAME_ROOM_KEY
+from zonal.core.osm.gbxml_same_room import SAME_ROOM_KEY
 
 pytestmark = requires_bpy
 

@@ -1,4 +1,4 @@
-"""In-process Blender tests for blender/rebuild.py."""
+"""In-process Blender tests for blender/edit/rebuild.py."""
 
 import json
 
@@ -209,7 +209,7 @@ def test_rebuild_fills_small_areas_with_windows(clean_scene, tmp_path):
 
 def test_openings_are_divided_where_matching_split_the_wall(clean_scene):
     bpy = clean_scene
-    from zonal.blender.rebuild import _pair_openings
+    from zonal.blender.edit.rebuild import _pair_openings
 
     a = make_space(bpy, [(0, 0), (4, 0), (4, 3), (0, 3)], name="a")
     make_space(bpy, [(4, 0), (8, 0), (8, 2), (4, 2)], name="new")  # covers 2 of the 3 m of the shared wall
@@ -229,7 +229,7 @@ def test_openings_are_divided_where_matching_split_the_wall(clean_scene):
 def test_openings_follow_the_pieces_of_a_split_wall(clean_scene):
     """A stair over two storeys: each door goes to its storey, one across the slab is divided."""
     bpy = clean_scene
-    from zonal.blender.surface_ops import _world_polygon
+    from zonal.blender.edit.surface_ops import _world_polygon
 
     stair = make_space(bpy, SQUARE, name="stair", height=6.0)
     make_space(bpy, NEXT, name="low", height=3.0)
@@ -363,7 +363,7 @@ def test_rebuild_sees_the_unselected_room_in_the_middle(clean_scene):
 
 def shell_space(bpy):
     """A 4 x 3 m room whose stored shell is complete while one of its surfaces is missing."""
-    from zonal.blender.rebuild import store_shell
+    from zonal.blender.edit.rebuild import store_shell
 
     col = make_space(bpy, SQUARE, name="a")
     store_shell(col, polygons(col), 12.0, 36.0)
@@ -421,7 +421,7 @@ def shell_of(bpy):
 
 
 def test_exterior_shell_is_one_mesh_beside_the_rooms(clean_scene):
-    from zonal.blender.scene import collect_scene
+    from zonal.blender.data.scene import collect_scene
     from zonal.blender.ui import default_space_overrides
 
     bpy = clean_scene
@@ -490,7 +490,7 @@ def test_exterior_shell_keeps_only_large_courtyards(clean_scene):
 def test_flat_face_with_thin_parts_is_exported_whole(clean_scene):
     """A window around a door whose left strip is 3 cm wide, a little out of plane as after a rebuild."""
     bpy = clean_scene
-    from zonal.blender.scene import object_faces
+    from zonal.blender.data.scene import object_faces
 
     col = make_space(bpy, SQUARE, name="a")
     outline = [
@@ -549,7 +549,7 @@ def test_wall_rising_above_the_ground_is_split(clean_scene):
 
 
 def test_overlapping_windows_are_trimmed_alike_on_both_sides(clean_scene):
-    from zonal.blender import rebuild
+    from zonal.blender.edit import rebuild
 
     bpy = clean_scene
     a, b = make_space(bpy, SQUARE, name="a"), make_space(bpy, NEXT, name="b")

@@ -14,8 +14,8 @@ pytest.importorskip("ifcopenshell")
 
 from ifc_factory import IfcFactory
 from zonal.core import scripts_core as sc
-from zonal.core.diagram_core import is_horizontal, plan_spaces
-from zonal.core.tools_geometry import area2d
+from zonal.core.geom.diagram_core import is_horizontal, plan_spaces
+from zonal.core.geom.tools_geometry import area2d
 from zonal.user_scripts.ifc import centre_lines_core as core
 from zonal.user_scripts.ifc.centre_lines import (
     EXTERIOR_CHOICES,

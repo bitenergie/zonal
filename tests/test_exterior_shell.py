@@ -2,8 +2,8 @@
 
 import pytest
 
-from zonal.core.exterior_shell import envelope, extract, measure
-from zonal.core.rebuild_core import rebuild
+from zonal.core.rooms.exterior_shell import envelope, extract, measure
+from zonal.core.rooms.rebuild_core import rebuild
 
 
 def prism(outline, z0=0.0, z1=3.0):

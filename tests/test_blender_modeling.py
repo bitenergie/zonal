@@ -1,4 +1,4 @@
-"""In-process Blender tests for blender/modeling.py (diagram, space attributes, shading / partition groups)."""
+"""In-process Blender tests for blender/edit/modeling.py (diagram, space attributes, shading / partition groups)."""
 
 import pytest
 
@@ -23,7 +23,7 @@ def test_spaces_from_diagram(clean_scene):
     types = sorted(o.zonal.surfaceType for o in c2.objects)
     assert types == ["Floor", "RoofCeiling", "Wall", "Wall", "Wall", "Wall"]
     assert not any("buildingStoryName" in o or "thermalZoneName" in o for o in c2.objects)  # on the space only
-    from zonal.blender.inspector import get_item
+    from zonal.blender.panels.inspector import get_item
 
     item = get_item(bpy.context.scene, "Space", "Story 2 Space 1")
     assert item.buildingStory == "Story 2" and item.thermalZone == "Story 2 Space 1"
@@ -51,7 +51,7 @@ def test_set_space_attributes(clean_scene):
     c = quad(bpy, "c", PLAN, space="Hall", stype="Floor")
     select(bpy, a)
     assert bpy.ops.object.zonal_set_space_attributes(space_type="Office Type", building_story="Story 3") == {"FINISHED"}
-    from zonal.blender.inspector import get_item
+    from zonal.blender.panels.inspector import get_item
 
     scene = bpy.context.scene
     office = get_item(scene, "Space", "Office")
@@ -77,7 +77,7 @@ def test_set_shading_and_partition(clean_scene):
 
 def test_hover_lines(clean_scene):
     bpy = clean_scene
-    from zonal.blender.modeling import hover_lines
+    from zonal.blender.edit.modeling import hover_lines
 
     wall = quad(
         bpy,
@@ -136,7 +136,7 @@ def test_spaces_from_mesh_matches_shared_walls(clean_scene):
     assert "massing" not in bpy.data.objects
     cols = sorted(c.name for c in bpy.data.collections)
     assert cols == ["Story 1 Space 1", "Story 1 Space 2", "Story 1 Space 3", "Story 2 Space 1"]
-    from zonal.blender.inspector import get_item
+    from zonal.blender.panels.inspector import get_item
 
     scene = bpy.context.scene
     assert get_item(scene, "Space", "Story 2 Space 1").buildingStory == "Story 2"

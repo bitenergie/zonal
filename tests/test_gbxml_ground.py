@@ -1,8 +1,8 @@
-"""Tests for core/gbxml_ground.py (no openstudio)."""
+"""Tests for core/osm/gbxml_ground.py (no openstudio)."""
 
 import pytest
 
-from zonal.core.gbxml_ground import correct_ground
+from zonal.core.osm.gbxml_ground import correct_ground
 
 
 def run(tmp_path, file_type, condition, rooms='<AdjacentSpaceId spaceIdRef="r"/>', openings=0, imported=True):

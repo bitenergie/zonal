@@ -1,4 +1,4 @@
-"""In-process Blender tests for blender/cleanup.py (object mode on spaces, edit mode on meshes)."""
+"""In-process Blender tests for blender/edit/cleanup.py (object mode on spaces, edit mode on meshes)."""
 
 from collections import Counter
 

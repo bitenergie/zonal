@@ -7,8 +7,8 @@ pytest.importorskip("openstudio")
 import openstudio
 
 from gltf_factory import box_quads, write_gltf
-from zonal.core import inspector_schema as S
-from zonal.core.osm_builder import BuildOptions, gltf_to_osm
+from zonal.core.inspector import inspector_schema as S
+from zonal.core.osm.osm_builder import BuildOptions, gltf_to_osm
 
 TEMPLATE = str(Path(__file__).resolve().parent.parent / "src" / "zonal" / "templates" / "MinimalTemplate.osm")
 
@@ -206,7 +206,7 @@ def test_store_rendering_color(tmp_path):
 
 
 def test_schedule_rules_become_ruleset(tmp_path):
-    from zonal.core import schedule_rules as R
+    from zonal.core.inspector import schedule_rules as R
 
     rules = [
         R.Rule("Weekend off", 0, 24, 0.0, weekdays=(False,) * 5 + (True,) * 2),
@@ -234,7 +234,7 @@ def test_schedule_rules_become_ruleset(tmp_path):
 
 
 def test_schedule_rule_absolute_dates(tmp_path):
-    from zonal.core import schedule_rules as R
+    from zonal.core.inspector import schedule_rules as R
 
     rule = R.Rule("Holidays", 0, 24, 0.0, months=(False,) * 12, dates=((12, 25), (1, 1)))
     store = [{"type": "ScheduleConstant", "name": "Occ", "values": {"rules": R.dumps([rule]), "scheduleValue": 1.0}}]
@@ -245,7 +245,7 @@ def test_schedule_rule_absolute_dates(tmp_path):
 
 
 def test_schedule_rule_excluded_dates(tmp_path):
-    from zonal.core import schedule_rules as R
+    from zonal.core.inspector import schedule_rules as R
 
     june = tuple(m == 6 for m in range(1, 13))
     rule = R.Rule("June minus two", 0, 24, 0.0, months=june, exclude=((6, 10), (6, 11)))

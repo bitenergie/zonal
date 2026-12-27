@@ -11,8 +11,8 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ...core import geometry as G
-from ...core import tools_geometry as TG
+from ...core.geom import geometry as G
+from ...core.geom import tools_geometry as TG
 
 EPS = 1e-3  # m: faces closer than this are coincident
 MIN_OVERLAP = 0.01  # m2: smaller overlaps do not make two faces neighbours

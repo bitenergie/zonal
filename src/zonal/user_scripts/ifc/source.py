@@ -368,8 +368,8 @@ def build_faces(model, faces, ctx, north_axis: float = 0.0, **options) -> object
     Returns:
         The `osm_builder.BuildReport`.
     """
-    from ...core.gltf_reader import GltfScene
-    from ...core.osm_builder import BuildOptions, build_model
+    from ...core.osm.gltf_reader import GltfScene
+    from ...core.osm.osm_builder import BuildOptions, build_model
 
     scene = GltfScene(faces=list(faces), scene_extras={"northAxis": north_axis})
     _model, report = build_model(scene, BuildOptions(base_model=model, y_up=False, **options))

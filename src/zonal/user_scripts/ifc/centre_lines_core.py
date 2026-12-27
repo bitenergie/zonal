@@ -14,7 +14,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ...core import tools_geometry as TG
+from ...core.geom import tools_geometry as TG
 
 PARALLEL = 0.25  # sine of the angle below which two walls count as parallel
 MERGE_TOL = 5e-3  # m: lines closer than this are one

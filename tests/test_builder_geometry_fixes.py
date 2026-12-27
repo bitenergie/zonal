@@ -4,8 +4,8 @@ import pytest
 
 pytest.importorskip("openstudio")
 
-from zonal.core.gltf_reader import Face, GltfScene
-from zonal.core.osm_builder import BuildOptions, build_model
+from zonal.core.osm.gltf_reader import Face, GltfScene
+from zonal.core.osm.osm_builder import BuildOptions, build_model
 
 WALL = [(0, 0, 0), (10, 0, 0), (10, 0, 3), (0, 0, 3)]  # south wall, normal -y (outward)
 WIN = [(2, 0, 1), (4, 0, 1), (4, 0, 2), (2, 0, 2)]
@@ -105,7 +105,7 @@ def test_windows_that_fill_a_wall_together_are_made_smaller():
 
 
 def test_window_equal_to_a_concave_wall_stays_inside():
-    from zonal.core.geometry import inset, polygon_area
+    from zonal.core.geom.geometry import inset, polygon_area
 
     around_a_door = [(0, 0, 0), (1, 0, 0), (1, 0, 2), (2, 0, 2), (2, 0, 0), (3, 0, 0), (3, 0, 3), (0, 0, 3)]
     m, _rep = run(_face("W", around_a_door, surfaceType="Wall"), _face("Win", around_a_door, surfaceType="FixedWindow"))
@@ -263,7 +263,7 @@ def test_window_touching_one_wall_edge_is_still_attached():
 
 
 def test_strips_energyplus_would_collapse_are_left_out():
-    from zonal.core.osm_builder import collapses
+    from zonal.core.osm.osm_builder import collapses
 
     def strip(h):
         return [(0.0, 0.0, 3.0), (5.0, 0.0, 3.0), (5.0, 0.0, 3.0 + h), (0.0, 0.0, 3.0 + h)]
@@ -291,7 +291,7 @@ def test_partner_of_a_strip_left_out_becomes_adiabatic(bulk):
 def test_reading_a_model_keeps_the_order_of_the_names():
     import openstudio
 
-    from zonal.core.osm_reader import read_model
+    from zonal.core.osm.osm_reader import read_model
 
     model = openstudio.model.Model()
     for i in range(8):
@@ -316,7 +316,7 @@ def test_exterior_window_on_the_edge_of_its_wall_gets_a_gap():
 
 
 def test_keep_off():
-    from zonal.core.geometry import keep_off, polygon_area
+    from zonal.core.geom.geometry import keep_off, polygon_area
 
     wall = [(0, 0, 0), (4, 0, 0), (4, 0, 3), (0, 0, 3)]
     corner = [(3, 0, 1), (4, 0, 1), (4, 0, 3), (3, 0, 3)]

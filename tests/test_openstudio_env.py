@@ -2,7 +2,7 @@ import sys
 
 import pytest
 
-from zonal.core import openstudio_env as env
+from zonal.core.osm import openstudio_env as env
 
 
 def _install(root):

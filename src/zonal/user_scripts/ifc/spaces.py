@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from collections import Counter
 
-from ...core.gltf_reader import Face as GFace
+from ...core.osm.gltf_reader import Face as GFace
 from ...core.scripts_core import ArgDef, register
 from . import geom
 from . import spaces_core as core

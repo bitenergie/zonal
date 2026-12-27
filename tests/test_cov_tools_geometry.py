@@ -1,4 +1,4 @@
-from zonal.core import tools_geometry as t
+from zonal.core.geom import tools_geometry as t
 
 
 def quad(x0, y0, x1, y1, z=0.0):
@@ -55,8 +55,8 @@ def test_split_overlap_branches():
 def test_cut_polygon_by_polygon():
     import pytest
 
-    from zonal.core.geometry import polygon_area
-    from zonal.core.tools_geometry import cut_polygon_by_polygon
+    from zonal.core.geom.geometry import polygon_area
+    from zonal.core.geom.tools_geometry import cut_polygon_by_polygon
 
     wall = [(0, 0, 0), (10, 0, 0), (10, 0, 3), (0, 0, 3)]
     slab = [(-1, -1, 1.5), (11, -1, 1.5), (11, 5, 1.5), (-1, 5, 1.5)]

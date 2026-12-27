@@ -1,10 +1,10 @@
-"""Tests for core/storey_cut.py (pure python)."""
+"""Tests for core/rooms/storey_cut.py (pure python)."""
 
 import pytest
 
 from test_rebuild_core import box, shell
-from zonal.core.storey_cut import cut_levels, level_pieces, storey_index, storey_name
-from zonal.core.tools_geometry import area2d
+from zonal.core.geom.tools_geometry import area2d
+from zonal.core.rooms.storey_cut import cut_levels, level_pieces, storey_index, storey_name
 
 
 def test_levels_with_another_ground_floor_height():

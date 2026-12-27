@@ -2,8 +2,8 @@
 
 import pytest
 
-from zonal.core import inspector_import as ii
-from zonal.core import inspector_schema as S
+from zonal.core.inspector import inspector_import as ii
+from zonal.core.inspector import inspector_schema as S
 
 openstudio = pytest.importorskip("openstudio")
 

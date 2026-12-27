@@ -11,8 +11,8 @@ pytest.importorskip("ifcopenshell")
 
 from ifc_factory import IfcFactory
 from zonal.core import scripts_core as sc
-from zonal.core.geometry import polygon_area
-from zonal.core.osm_reader import read_model
+from zonal.core.geom.geometry import polygon_area
+from zonal.core.osm.osm_reader import read_model
 from zonal.user_scripts.ifc import check_report, source
 
 SCHEMAS = ["IFC2X3", "IFC4", "IFC4X3"]

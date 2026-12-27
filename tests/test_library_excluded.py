@@ -5,7 +5,7 @@ from conftest import requires_bpy
 
 @requires_bpy
 def test_excluded_names_are_a_collection(clean_scene):
-    from zonal.blender import props as bp
+    from zonal.blender.panels import props as bp
 
     scene = clean_scene.context.scene
     bp.set_excluded(scene, "zone", "B", True)
@@ -22,7 +22,7 @@ def test_remove_skips_template_object_and_restore(clean_scene, tmp_path):
     import openstudio
 
     bpy = clean_scene
-    from zonal.blender import props as bp
+    from zonal.blender.panels import props as bp
     from zonal.blender.ui import build_options, export_targets, run_build
 
     scene = bpy.context.scene
@@ -61,8 +61,8 @@ def test_remove_skips_template_object_and_restore(clean_scene, tmp_path):
 @requires_bpy
 def test_add_from_list_is_exported_and_not_assigned(clean_scene):
     bpy = clean_scene
-    from zonal.blender import props as bp
-    from zonal.blender.inspector import get_item
+    from zonal.blender.panels import props as bp
+    from zonal.blender.panels.inspector import get_item
 
     scene = bpy.context.scene
     bpy.ops.mesh.primitive_plane_add()

@@ -29,7 +29,7 @@ SPACE_OF = m_surface_ops._space_of if "m_surface_ops" in globals() else None
 if SPACE_OF is None:
     import importlib
 
-    SPACE_OF = importlib.import_module("bl_ext.user_default.zonal.blender.surface_ops")._space_of
+    SPACE_OF = importlib.import_module("bl_ext.user_default.zonal.blender.edit.surface_ops")._space_of
 
 
 def run_script(category, name, **values):

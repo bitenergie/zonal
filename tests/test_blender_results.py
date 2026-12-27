@@ -15,7 +15,7 @@ needs_sql = pytest.mark.skipif(
 
 @pytest.fixture
 def br(clean_scene):
-    from zonal.blender import results as blender_results
+    from zonal.blender.panels import results as blender_results
 
     blender_results._cache.update(path="", sql=None)
     return blender_results

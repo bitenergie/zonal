@@ -6,7 +6,7 @@ from zonal.core.tools_core import IMPORT_CATEGORIES
 
 
 def test_import_categories_are_template_types():
-    from zonal.core.osm_builder import OPTIONAL_TEMPLATE_TYPES, TEMPLATE_TYPES
+    from zonal.core.osm.osm_builder import OPTIONAL_TEMPLATE_TYPES, TEMPLATE_TYPES
 
     known = set(TEMPLATE_TYPES) | set(OPTIONAL_TEMPLATE_TYPES)
     assert all(set(t) <= known for _l, t in IMPORT_CATEGORIES.values())
@@ -14,7 +14,7 @@ def test_import_categories_are_template_types():
 
 def test_idf_to_osm_file(tmp_path):
     openstudio = pytest.importorskip("openstudio")
-    from zonal.core.osm_reader import idf_to_osm_file
+    from zonal.core.osm.osm_reader import idf_to_osm_file
 
     idf = tmp_path / "m.idf"
     idf.write_text("Material,\n  Brick,\n  Rough,\n  0.1,\n  0.8,\n  1900,\n  800;\nConstruction,\n  Wall,\n  Brick;\n")

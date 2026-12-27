@@ -29,7 +29,7 @@ def _scene(bpy):
     bpy.ops.object.select_all(action="DESELECT")
     cube.select_set(True)
     bpy.ops.object.zonal_separate_faces()
-    from zonal.blender.inspector import ensure_item
+    from zonal.blender.panels.inspector import ensure_item
 
     ensure_item(scene, "Space", "Office").thermalZone = "Zone A"
     return scene
@@ -49,7 +49,7 @@ def _zone_of(m):
 
 def test_export_osm_is_direct_and_correct(clean_scene, tmp_path, monkeypatch):
     bpy = clean_scene
-    from zonal.core import gltf_reader
+    from zonal.core.osm import gltf_reader
 
     _scene(bpy)
     monkeypatch.setattr(gltf_reader, "read_gltf", lambda *a, **k: pytest.fail("glTF reader used"))
@@ -69,7 +69,7 @@ def test_export_parity_with_gltf_path(clean_scene, tmp_path):
     """Direct export == Blender glTF export -> read_gltf -> build, for the same scene."""
     bpy = clean_scene
     from zonal.blender import ui
-    from zonal.core.osm_builder import gltf_to_osm
+    from zonal.core.osm.osm_builder import gltf_to_osm
 
     scene = _scene(bpy)
     scene["northAxis"] = 15.0
@@ -167,7 +167,7 @@ def test_export_gbxml_direct(clean_scene, tmp_path):
 
 def test_scene_extras_and_idprops(clean_scene):
     bpy = clean_scene
-    from zonal.blender import scene as bsn
+    from zonal.blender.data import scene as bsn
 
     scene = _scene(bpy)
     scene["northAxis"] = 5.0
@@ -221,7 +221,7 @@ def test_standalone_gltf_selection_and_errors(clean_scene, tmp_path):
 
 def test_gltf_items_kinds():
     from zonal.blender.ui import gltf_items
-    from zonal.core.gltf_reader import Face, GltfScene
+    from zonal.core.osm.gltf_reader import Face, GltfScene
 
     tri = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
     sc = GltfScene(
@@ -271,7 +271,7 @@ def test_displace_viewing_aid_is_ignored_and_restored(clean_scene, tmp_path):
 
 def test_standalone_gltf_carries_inspector_store(clean_scene, tmp_path):
     bpy = clean_scene
-    from zonal.core.gltf_reader import read_gltf
+    from zonal.core.osm.gltf_reader import read_gltf
 
     scene = _scene(bpy)
     item = scene.zonal.thermal_zone.add()

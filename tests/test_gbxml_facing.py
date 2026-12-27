@@ -1,10 +1,10 @@
-"""Tests for core/gbxml_facing.py (no openstudio)."""
+"""Tests for core/osm/gbxml_facing.py (no openstudio)."""
 
 import pytest
 
 from test_rebuild_core import box, shell
-from zonal.core.gbxml_facing import correct_facing
-from zonal.core.geometry import polygon_normal_unit
+from zonal.core.geom.geometry import polygon_normal_unit
+from zonal.core.osm.gbxml_facing import correct_facing
 
 ROOM = shell(box(0, 0, 5, 4))
 FLOOR = [(*p, 0.0) for p in box(0, 0, 5, 4)][::-1]  # faces down, out of the room

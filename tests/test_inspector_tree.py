@@ -1,4 +1,4 @@
-from zonal.core import inspector_tree as T
+from zonal.core.inspector import inspector_tree as T
 
 
 def _rows():

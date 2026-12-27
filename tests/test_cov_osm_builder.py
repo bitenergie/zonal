@@ -6,10 +6,10 @@ pytest.importorskip("openstudio")
 import openstudio
 
 from gltf_factory import box_quads, write_gltf
-from zonal.core import inspector_schema as S
-from zonal.core import osm_builder as ob
-from zonal.core.gltf_reader import GltfScene, read_gltf
-from zonal.core.osm_builder import BuildOptions, build_model
+from zonal.core.inspector import inspector_schema as S
+from zonal.core.osm import osm_builder as ob
+from zonal.core.osm.gltf_reader import GltfScene, read_gltf
+from zonal.core.osm.osm_builder import BuildOptions, build_model
 
 TEMPLATE = str(Path(__file__).resolve().parent.parent / "src" / "zonal" / "templates" / "MinimalTemplate.osm")
 Q = box_quads(0, 0, 0, 10, 5, 3)

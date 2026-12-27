@@ -21,7 +21,7 @@ ROOT = pathlib.Path(__file__).resolve().parents[1]
 SRC = ROOT / "src" / "zonal"
 sys.path.insert(0, str(SRC.parent))
 SCAN = ("blender", "user_scripts")
-EXTRA_FILES = ("core/inspector_schema.py",)  # field labels of the Inspector
+EXTRA_FILES = ("core/inspector/inspector_schema.py",)  # field labels of the Inspector
 LANGS = ("de",)
 KEYWORDS = {"name", "description", "text"}
 ATTRS = {"bl_label", "bl_description"}

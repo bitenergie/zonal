@@ -1,4 +1,4 @@
-"""Rooms with several floor or ceiling heights (core/stepped_rooms.py) in Rebuild Rooms."""
+"""Rooms with several floor or ceiling heights (core/rooms/stepped_rooms.py) in Rebuild Rooms."""
 
 import itertools
 import math
@@ -6,11 +6,11 @@ import math
 import pytest
 
 from test_rebuild_core import box, shell
-from zonal.core import rebuild_core as rb
-from zonal.core.exterior_shell import extract, measure
-from zonal.core.model_check import Surface, check
-from zonal.core.stepped_rooms import drop_doubles, steps
-from zonal.core.wall_align import stitch
+from zonal.core.rooms import rebuild_core as rb
+from zonal.core.rooms.exterior_shell import extract, measure
+from zonal.core.rooms.model_check import Surface, check
+from zonal.core.rooms.stepped_rooms import drop_doubles, steps
+from zonal.core.rooms.wall_align import stitch
 
 
 def flat(x0, y0, x1, y1, z, up):
@@ -99,7 +99,7 @@ def test_neighbours_of_both_parts_share_the_walls():
 
 
 def test_fallback_is_one_block(monkeypatch):
-    from zonal.core import stepped_rooms
+    from zonal.core.rooms import stepped_rooms
 
     monkeypatch.setattr(stepped_rooms, "united", lambda parts, tol: ([], []))
     room = built({"a": stepped()})["a"]
@@ -186,9 +186,9 @@ def _under_a_shed_roof():
 
 
 def test_floor_steps_under_a_sloped_roof():
-    from zonal.core import rebuild_core as rb
-    from zonal.core.exterior_shell import extract  # noqa: F401  (imports the module the parts are used by)
-    from zonal.core.stepped_rooms import floor_area
+    from zonal.core.rooms import rebuild_core as rb
+    from zonal.core.rooms.exterior_shell import extract  # noqa: F401  (imports the module the parts are used by)
+    from zonal.core.rooms.stepped_rooms import floor_area
 
     below = [
         [(6.2, 0, 0), (6.2, 6, 0), (10, 6, 0), (10, 0, 0)],
@@ -212,7 +212,7 @@ def test_floor_steps_under_a_sloped_roof():
 
 
 def test_floor_of_a_sloped_room_ignores_a_crumb_below():
-    from zonal.core import rebuild_core as rb
+    from zonal.core.rooms import rebuild_core as rb
 
     faces = [
         [(0, 0, 3), (0, 6, 3), (10, 6, 3), (10, 0, 3)],

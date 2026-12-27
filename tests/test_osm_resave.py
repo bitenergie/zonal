@@ -59,7 +59,7 @@ def test_weather_file_linked_for_the_gui(clean_scene, tmp_path):
     epw.parent.mkdir()
     epw.write_bytes(found[0].read_bytes())
 
-    from zonal.blender import inspector as bi
+    from zonal.blender.panels import inspector as bi
 
     bpy = clean_scene
     bpy.ops.mesh.primitive_cube_add()

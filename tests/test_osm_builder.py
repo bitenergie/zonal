@@ -6,8 +6,8 @@ pytest.importorskip("openstudio")
 import openstudio
 
 from gltf_factory import box_quads, write_gltf
-from zonal.core.geometry import faces_from_triangles
-from zonal.core.osm_builder import BuildOptions, gltf_to_osm
+from zonal.core.geom.geometry import faces_from_triangles
+from zonal.core.osm.osm_builder import BuildOptions, gltf_to_osm
 
 
 def load(osm_path):
@@ -162,7 +162,7 @@ def test_template_seeds_resources(tmp_path):
     """Constructions / space types from a template .osm are reused instead of created as placeholders."""
 
     from gltf_factory import box_quads, write_gltf
-    from zonal.core.osm_builder import BuildOptions, gltf_to_osm
+    from zonal.core.osm.osm_builder import BuildOptions, gltf_to_osm
 
     tpl = Path(__file__).resolve().parent.parent / "src" / "zonal" / "templates" / "MinimalTemplate.osm"
     src = openstudio.osversion.VersionTranslator().loadModel(openstudio.path(str(tpl))).get()
@@ -191,8 +191,8 @@ def test_template_seeds_resources(tmp_path):
 def test_missing_constructions_are_filled_from_default_set(tmp_path):
     """Adiabatic surfaces have no slot in the template's construction set: they must still get a construction."""
     from gltf_factory import box_quads, write_gltf
-    from zonal.core.gltf_reader import read_gltf
-    from zonal.core.osm_builder import BuildOptions, build_model
+    from zonal.core.osm.gltf_reader import read_gltf
+    from zonal.core.osm.osm_builder import BuildOptions, build_model
 
     quads = list(box_quads(0, 0, 0, 10, 5, 3).values())
     g = write_gltf(

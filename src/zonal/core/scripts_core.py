@@ -3,7 +3,7 @@
 Python ports of the "UserScripts" of the OpenStudio SketchUp plug-in
 (https://github.com/openstudiocoalition/openstudio-sketchup-plugin). A script declares its variables
 as `ArgDef`s (the Ruby `arguments(model)`) and mutates an `openstudio.model.Model` in `run` (the Ruby `run`). The
-Blender panel (blender/scripts.py) draws the arguments and runs the script; this module stays importable in pytest.
+Blender panel (blender/panels/scripts.py) draws the arguments and runs the script; this module stays importable in pytest.
 
 Replacements for the SketchUp runner calls:
     runner.registerInfo/Warning/Error -> ctx.info / ctx.warning / ctx.error

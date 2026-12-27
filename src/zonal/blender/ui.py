@@ -8,8 +8,8 @@ import bpy
 from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, StringProperty
 from bpy_extras.io_utils import ExportHelper, ImportHelper
 
-from ..core.osm_builder import OPTIONAL_TEMPLATE_TYPES, TEMPLATE_TYPES, BuildOptions, BuildReport
-from . import surface_data
+from ..core.osm.osm_builder import OPTIONAL_TEMPLATE_TYPES, TEMPLATE_TYPES, BuildOptions, BuildReport
+from .data import surface_data
 from .icons import PanelIcon, ik
 
 ADDON_ID = __package__.rsplit(".", 1)[0]  # "zonal" or "bl_ext.<repo>.zonal"
@@ -241,7 +241,7 @@ _status: tuple[bool, str] | None = None  # cached: panels redraw constantly
 
 def load_openstudio():
     """The `openstudio` module: bundled wheel first, else the install set in the preferences."""
-    from ..core import openstudio_env
+    from ..core.osm import openstudio_env
 
     p = prefs()
     return openstudio_env.load(bpy.path.abspath(p.openstudio_path) if p and p.openstudio_path else "")
@@ -280,8 +280,8 @@ def default_space_overrides(objects) -> dict[str, dict]:
     Only objects without any space keep their own values.
     """
     from ..core.tools_core import AUX_COLLECTIONS
-    from .inspector import get_item, get_space_attr
-    from .surface_ops import _space_of
+    from .edit.surface_ops import _space_of
+    from .panels.inspector import get_item, get_space_attr
 
     scene = bpy.context.scene
     root = scene.collection
@@ -397,7 +397,7 @@ def build_options(
         match_surfaces: Match coincident surfaces after the build.
         pixel_shadows: Let EnergyPlus calculate shadows by PixelCounting.
     """
-    from .props import excluded_pairs, extra_template_paths, template_osm_path  # lazy: props imports this module
+    from .panels.props import excluded_pairs, extra_template_paths, template_osm_path  # lazy: props imports this module
 
     sc = context.scene
     template = sc.zonal.template_path
@@ -428,8 +428,8 @@ def build_options(
 
 def scene_faces(context, overrides: dict, scale: float):
     """The scene as faces for `osm_builder`, read directly from the Blender meshes (no glTF file)."""
-    from .inspector import export_json  # lazy: blender_inspector imports blender_props
-    from .scene import collect_scene
+    from .data.scene import collect_scene
+    from .panels.inspector import export_json  # lazy: blender_inspector imports blender_props
 
     return collect_scene(context, overrides, scale=scale, store_json=export_json(context.scene))
 
@@ -437,7 +437,7 @@ def scene_faces(context, overrides: dict, scale: float):
 def run_build(context, osm_path: str, overrides: dict, opts: BuildOptions, fmt: str = "osm") -> BuildReport:
     """Write the scene as .osm (or gbXML) with the OpenStudio API; the faces come straight from the meshes."""
     load_openstudio()
-    from ..core.osm_builder import (
+    from ..core.osm.osm_builder import (
         scene_to_gbxml,
         scene_to_idf,
         scene_to_idf_untranslated,
@@ -617,7 +617,7 @@ class SCENE_OT_zonal_open_in_app(bpy.types.Operator):
 
 def export_gltf_objects(context, filepath: str, names) -> None:
     """Standalone glTF export of the named objects; the Inspector store travels as the scene extra `zonalModel`."""
-    from .inspector import export_json  # lazy: blender_inspector imports blender_props
+    from .panels.inspector import export_json  # lazy: blender_inspector imports blender_props
 
     keep = [o for o in context.view_layer.objects if o.select_get()]
     active = context.view_layer.objects.active
@@ -627,8 +627,8 @@ def export_gltf_objects(context, filepath: str, names) -> None:
     if store:
         context.scene["zonalModel"] = store
     # the glTF has no collections: write the space (and its attributes) on every surface for the file only
-    from .inspector import SPACE_ATTR_FIELD, get_item, get_space_attr
-    from .surface_ops import space_collection
+    from .edit.surface_ops import space_collection
+    from .panels.inspector import SPACE_ATTR_FIELD, get_item, get_space_attr
 
     temp: list[tuple] = []
     for n in names:
@@ -707,14 +707,14 @@ class EXPORT_SCENE_OT_openstudio_gltf(bpy.types.Operator, ExportHelper):
 def run_read(osm_path: str, fmt: str = "osm") -> dict:
     """Read a model file of format `fmt` ("osm", "gbxml", "idf" or "sdd") into plain scene data."""
     load_openstudio()
-    from ..core.osm_reader import read_gbxml, read_idf, read_osm, read_sdd
+    from ..core.osm.osm_reader import read_gbxml, read_idf, read_osm, read_sdd
 
     return {"gbxml": read_gbxml, "idf": read_idf, "sdd": read_sdd}.get(fmt, read_osm)(osm_path)
 
 
 def center_import(data: dict) -> None:
     """Move an imported model that is far away to the origin (see the preferences), noted as a warning in `data`."""
-    from ..core.osm_reader import center_far_model
+    from ..core.osm.osm_reader import center_far_model
 
     p = prefs()
     if p is not None and not p.center_far_imports:
@@ -764,7 +764,7 @@ def build_scene(
     pending: list[tuple] = []  # (object, its own extras)
     space_values: dict[str, dict[str, str]] = {}
     zone_loops: dict[str, str] = {}
-    from .inspector import SPACE_ATTR_FIELD as SPACE_FIELD_OF_KEY
+    from .panels.inspector import SPACE_ATTR_FIELD as SPACE_FIELD_OF_KEY
 
     for item in data["objects"]:
         poly = item["polygon"]
@@ -806,11 +806,11 @@ def build_scene(
             ob[k] = v.name if isinstance(v, bpy.types.ID) else v
         sync_subsurface_displace(ob)
     if zone_loops:
-        from .inspector import ensure_item
+        from .panels.inspector import ensure_item
 
         for zone, loops in zone_loops.items():
             ensure_item(context.scene, "ThermalZone", zone).airLoops = loops
-    from .rebuild import store_shell
+    from .edit.rebuild import store_shell
 
     for space, shell in data.get("shells", {}).items():  # "Rebuild Rooms"
         if space in cols:
@@ -822,7 +822,7 @@ def build_scene(
         if col is not None:
             for field, v in fields.items():
                 setattr(col.zonal, field, v)
-    from . import daylighting
+    from .panels import daylighting
 
     if n := daylighting.create(context, data, cols, root, scale):
         counts["daylighting"] = n
@@ -970,7 +970,7 @@ class IMPORT_SCENE_OT_openstudio_gltf(bpy.types.Operator, ImportHelper):
 
     def execute(self, context):
         """Read the glTF and create its faces as mesh objects."""
-        from ..core.gltf_reader import read_gltf
+        from ..core.osm.gltf_reader import read_gltf
 
         src = Path(self.filepath)
         try:
@@ -1018,8 +1018,8 @@ class OBJECT_OT_zonal_set_prop(bpy.types.Operator):
 
     def execute(self, context):
         """Set the property where it is stored: the collection, the space store or the object."""
-        from .inspector import SPACE_ATTR_FIELD, set_space_attr
-        from .props import assign_space
+        from .panels.inspector import SPACE_ATTR_FIELD, set_space_attr
+        from .panels.props import assign_space
 
         for ob in context.selected_objects or [context.object]:
             if not ob or ob.type != "MESH":
@@ -1047,7 +1047,7 @@ class OBJECT_PT_zonal(PanelIcon, bpy.types.Panel):
 
     def draw(self, context):
         """Draw the object's property fields."""
-        from .props import draw_object_fields
+        from .panels.props import draw_object_fields
 
         draw_object_fields(self.layout, context, context.object)
 

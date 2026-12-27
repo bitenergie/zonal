@@ -1,4 +1,4 @@
-from zonal.core import schedule_rules as R
+from zonal.core.inspector import schedule_rules as R
 
 
 def test_segments():

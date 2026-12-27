@@ -43,6 +43,6 @@ third-party license files); the wheel itself does not ship them as separate file
 
 ## bpypolyskel
 
-The Roof Builder (`core/bpypolyskel/`) bundles bpypolyskel (prochitecture),
+The Roof Builder (`core/geom/bpypolyskel/`) bundles bpypolyskel (prochitecture),
 based on polyskel by Botffy and the straight skeleton algorithm of Felkel and Obdrzalek, licensed under
 GPL-3.0: <https://github.com/prochitecture/bpypolyskel>. Included unmodified.

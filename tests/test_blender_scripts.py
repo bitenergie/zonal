@@ -15,7 +15,7 @@ SHAPES = "Create Standard Building Shapes"
 
 @pytest.fixture
 def bs(clean_scene):
-    from zonal.blender import scripts as blender_scripts
+    from zonal.blender.panels import scripts as blender_scripts
 
     return blender_scripts
 
@@ -261,7 +261,7 @@ def test_scene_model_selection(bs, clean_scene, fakes):
     assert len(src.replace_objs) == len(meshes)
     assert scene["zonalModel"] == "stale"  # the direct path never touches scene properties
     assert target.select_get() and not meshes[-1].select_get() or len(meshes) == 1
-    from zonal.blender.surface_ops import _space_of
+    from zonal.blender.edit.surface_ops import _space_of
 
     assert src.space_of[target.name] == _space_of(target)
     # a template path / unit scale
@@ -308,7 +308,7 @@ def test_save_template_and_hand_offs(bs, clean_scene, tmp_path, monkeypatch):
     ctx.weather_file = "C:/w/x.epw"
     ctx.building_defaults = {"spaceType": "ST"}
     bs._inspector_hand_offs(bpy.context, ctx)
-    from zonal.blender.inspector import all_items
+    from zonal.blender.panels.inspector import all_items
 
     items = {(i.os_type, i.name): i for i in all_items(bpy.context.scene)}
     assert any(k[0] == "WeatherFile" for k in items)
@@ -318,7 +318,7 @@ def test_save_template_and_hand_offs(bs, clean_scene, tmp_path, monkeypatch):
 def test_save_extra_template_lists_names(bs, clean_scene):
     import openstudio
 
-    from zonal.blender.props import extra_template_paths
+    from zonal.blender.panels.props import extra_template_paths
 
     bpy = clean_scene
     model = openstudio.model.Model()
@@ -337,7 +337,7 @@ def test_template_path_assignment_fills_library_and_inspector(clean_scene, tmp_p
     """Setting the path from anywhere (dev script, script, button) lists the names; the Inspector counts them."""
     import openstudio
 
-    from zonal.blender import inspector
+    from zonal.blender.panels import inspector
 
     bpy = clean_scene
     model = openstudio.model.Model()
@@ -482,7 +482,7 @@ def test_run_replaces_model_with_warnings(bs, clean_scene, fakes, monkeypatch):
     """The update-scene branch reports reader warnings."""
     bpy = clean_scene
     _building(bpy)
-    from zonal.core import osm_reader
+    from zonal.core.osm import osm_reader
 
     real = osm_reader.read_model
 

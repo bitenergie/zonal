@@ -11,7 +11,7 @@ pytest.importorskip("ifcopenshell")
 
 from ifc_factory import DOOR, EXT, HEIGHT, IfcFactory
 from zonal.core import scripts_core as sc
-from zonal.core.geometry import polygon_area
+from zonal.core.geom.geometry import polygon_area
 from zonal.user_scripts.ifc import element_spaces as es
 from zonal.user_scripts.ifc import element_spaces_cells as cells
 from zonal.user_scripts.ifc import element_spaces_core as core

@@ -2,7 +2,7 @@ import pytest
 
 openstudio = pytest.importorskip("openstudio")
 
-from zonal.core import osm_reader as r
+from zonal.core.osm import osm_reader as r
 
 
 def test_construction_name_failure():

@@ -12,7 +12,7 @@ pytest.importorskip("ifcopenshell")
 
 from ifc_factory import HEIGHT, IfcFactory
 from zonal.core import scripts_core as sc
-from zonal.core.geometry import polygon_area
+from zonal.core.geom.geometry import polygon_area
 from zonal.user_scripts.ifc import geom, layers, source
 
 SCHEMAS = ["IFC2X3", "IFC4", "IFC4X3"]

@@ -4,9 +4,9 @@ import pytest
 
 openstudio = pytest.importorskip("openstudio")
 
-from zonal.core.geometry import polygon_normal_unit
-from zonal.core.gltf_reader import Face, GltfScene
-from zonal.core.osm_builder import BuildOptions, build_model
+from zonal.core.geom.geometry import polygon_normal_unit
+from zonal.core.osm.gltf_reader import Face, GltfScene
+from zonal.core.osm.osm_builder import BuildOptions, build_model
 
 
 def quad(x0, y0, z0, x1, y1, z1):

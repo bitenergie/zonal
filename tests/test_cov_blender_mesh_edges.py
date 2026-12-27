@@ -1,4 +1,4 @@
-"""Edge cases of blender/mesh_tools.py: trims at end points, repeated runs, skipped and failed faces."""
+"""Edge cases of blender/edit/mesh_tools.py: trims at end points, repeated runs, skipped and failed faces."""
 
 import bmesh
 import pytest
@@ -93,7 +93,7 @@ def test_roof_removes_the_base_and_skips_walls(clean_scene):
 
 def test_failed_roof_leaves_the_face(clean_scene, monkeypatch):
     bpy = clean_scene
-    from zonal.blender import mesh_tools as mt
+    from zonal.blender.edit import mesh_tools as mt
 
     def fail(*args):
         raise mt.RoofError("no skeleton")

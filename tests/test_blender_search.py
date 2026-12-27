@@ -26,7 +26,7 @@ def _cube_surfaces(bpy):
 
 
 def test_helpers(clean_scene):
-    from zonal.blender import search as bs
+    from zonal.blender.panels import search as bs
 
     assert bs._items(["a"])[0][0] == bs.ANY
     assert bs._val(bs.ANY) == "" and bs._val("x") == "x"
@@ -45,7 +45,7 @@ def test_helpers(clean_scene):
 
 
 def test_default_boundary(clean_scene):
-    from zonal.blender.search import _default_boundary
+    from zonal.blender.panels.search import _default_boundary
 
     bpy = clean_scene
     ob = bpy.data.objects.new("o", bpy.data.meshes.new("o"))
@@ -58,7 +58,7 @@ def test_default_boundary(clean_scene):
 
 def test_search_operators_and_facts(clean_scene):
     bpy = clean_scene
-    from zonal.blender import search as bs
+    from zonal.blender.panels import search as bs
 
     surfaces = _cube_surfaces(bpy)
     scene = bpy.context.scene
@@ -104,7 +104,7 @@ def test_search_operators_and_facts(clean_scene):
 
 def test_report_operator_and_panel(clean_scene):
     bpy = clean_scene
-    from zonal.blender import search as bs
+    from zonal.blender.panels import search as bs
 
     scene = bpy.context.scene
     s = scene.zonal_search

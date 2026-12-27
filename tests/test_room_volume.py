@@ -1,10 +1,10 @@
-"""Tests for core/room_volume.py and the zone volumes of the builder."""
+"""Tests for core/osm/room_volume.py and the zone volumes of the builder."""
 
 import pytest
 
 from test_rebuild_core import box, shell
-from zonal.core.gltf_reader import Face, GltfScene
-from zonal.core.room_volume import closed_volume
+from zonal.core.osm.gltf_reader import Face, GltfScene
+from zonal.core.osm.room_volume import closed_volume
 
 ROOM = shell(box(0, 0, 5, 4))  # floor, roof, walls; 60 m3
 
@@ -32,7 +32,7 @@ def test_doubled_or_reversed_surface_has_no_volume():
 
 def build(rooms, stated=None, skip=(), **extras):
     pytest.importorskip("openstudio")
-    from zonal.core.osm_builder import build_model
+    from zonal.core.osm.osm_builder import build_model
 
     faces = [
         Face(f"{name}{i}", [tuple(map(float, p)) for p in f], {"spaceName": name, "thermalZoneName": zone}, name)
@@ -62,7 +62,7 @@ def test_open_room_takes_the_stated_volume_with_a_warning():
 
 
 def test_volume_of_the_user_wins():
-    from zonal.core import inspector_schema
+    from zonal.core.inspector import inspector_schema
 
     store = inspector_schema.dumps_model(
         [
@@ -78,7 +78,7 @@ def test_stated_volume_is_passed_in_cubic_metres():
     import json
 
     bpy = pytest.importorskip("bpy")
-    from zonal.blender.scene import _stated_volumes
+    from zonal.blender.data.scene import _stated_volumes
 
     scene = bpy.data.scenes.new("volumes")
     cols = [bpy.data.collections.new("volume") for _ in range(3)]

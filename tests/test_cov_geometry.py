@@ -1,4 +1,4 @@
-from zonal.core import geometry as g
+from zonal.core.geom import geometry as g
 
 
 def test_degenerate_triangle_ignored():

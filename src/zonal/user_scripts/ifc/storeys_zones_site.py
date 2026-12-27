@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from ...core import tools_geometry as TG
+from ...core.geom import tools_geometry as TG
 from ...core.scripts_core import ArgDef, register
 from . import geom
 from .source import IfcData, IfcScript, unique_names

@@ -133,7 +133,7 @@ def three_rooms():
 
 def set_key(ob, key, value):
     """Set an OpenStudio property of a surface object."""
-    from zonal.blender import surface_data
+    from zonal.blender.data import surface_data
 
     surface_data.set_value(ob, key, value)
 
@@ -254,7 +254,7 @@ def constructions(ui):
     bpy.ops.scene.zonal_load_template("EXEC_DEFAULT", use_default=True)
     room("Office", (0, 0, 0), (6, 4, 3))
     settle()
-    from zonal.blender.props import library_names
+    from zonal.blender.panels.props import library_names
 
     names = library_names(bpy.context.scene, "construction")
     hard = [n for n in names if "wall" not in n.lower()] or names
@@ -379,7 +379,7 @@ def wizard(ui):
 
 def _six_rooms():
     bpy.ops.scene.zonal_load_template("EXEC_DEFAULT", use_default=True)
-    from zonal.blender.props import library_names
+    from zonal.blender.panels.props import library_names
 
     types = library_names(bpy.context.scene, "spacetype")
     office = next((t for t in types if "office" in t.lower()), types[0])
@@ -412,7 +412,7 @@ def find_zone(ui):
 
 
 def building_area(ui):
-    from zonal.blender.inspector import ensure_item
+    from zonal.blender.panels.inspector import ensure_item
 
     _six_rooms()
     for level in ("Ground", "First"):

@@ -1,7 +1,7 @@
 import pytest
 
-from zonal.core.diagram_core import extrude_plan, is_horizontal, plan_spaces
-from zonal.core.geometry import polygon_area, polygon_normal, unit
+from zonal.core.geom.diagram_core import extrude_plan, is_horizontal, plan_spaces
+from zonal.core.geom.geometry import polygon_area, polygon_normal, unit
 
 SQ = [(0, 0, 0), (10, 0, 0), (10, 5, 0), (0, 5, 0)]
 

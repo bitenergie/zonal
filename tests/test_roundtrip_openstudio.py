@@ -6,7 +6,7 @@ openstudio = pytest.importorskip("openstudio")
 if not hasattr(openstudio, "gltf"):
     pytest.skip("openstudio.gltf unavailable", allow_module_level=True)
 
-from zonal.core.osm_builder import BuildOptions, gltf_to_osm
+from zonal.core.osm.osm_builder import BuildOptions, gltf_to_osm
 
 
 def make_model():

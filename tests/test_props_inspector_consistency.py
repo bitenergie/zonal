@@ -7,8 +7,8 @@ from unittest.mock import MagicMock
 import pytest
 
 from conftest import requires_bpy
-from zonal.core import inspector_schema as S
 from zonal.core import schema
+from zonal.core.inspector import inspector_schema as S
 
 pytestmark = requires_bpy
 
@@ -34,7 +34,7 @@ class _Layout:
 
 
 def _cube(bpy, collection="Office"):
-    from zonal.blender import inspector as bi
+    from zonal.blender.panels import inspector as bi
 
     bi._type_items_state.update(items=[], scene=None, n=-1)
     scene = bpy.context.scene
@@ -68,7 +68,7 @@ SPACE_KEYS = (
 
 @pytest.mark.parametrize("key", ["constructionName", "transmittanceScheduleName"])
 def test_string_field_is_stored_on_the_object(clean_scene, key):
-    from zonal.blender import surface_data as sd
+    from zonal.blender.data import surface_data as sd
 
     _scene, surfaces = _cube(clean_scene)
     ob = surfaces[0]
@@ -83,7 +83,7 @@ def test_string_field_is_stored_on_the_object(clean_scene, key):
 @pytest.mark.parametrize("key", ["surfaceName", "outsideBoundaryConditionObjectName"])
 def test_surface_reference_follows_renames_and_deletion(clean_scene, key):
     """References to other surfaces are object pointers: a rename keeps them, deleting the target clears them."""
-    from zonal.blender import surface_data as sd
+    from zonal.blender.data import surface_data as sd
 
     bpy = clean_scene
     _scene, surfaces = _cube(bpy)
@@ -100,7 +100,7 @@ def test_surface_reference_follows_renames_and_deletion(clean_scene, key):
 @pytest.mark.parametrize("key", [k for k in SPACE_KEYS if k != "spaceName"])
 def test_space_attribute_is_one_value_per_space(clean_scene, key):
     """A space attribute set on one surface is the value of the whole space (Collection.zonal), never per surface."""
-    from zonal.blender import inspector as bi
+    from zonal.blender.panels import inspector as bi
 
     scene, surfaces = _cube(clean_scene)
     a, b = surfaces[0], surfaces[1]
@@ -115,7 +115,7 @@ def test_space_attribute_is_one_value_per_space(clean_scene, key):
 
 @pytest.mark.parametrize("key", ENUM_KEYS)
 def test_enum_field_round_trip(clean_scene, key):
-    from zonal.blender import surface_data as sd
+    from zonal.blender.data import surface_data as sd
 
     _scene, surfaces = _cube(clean_scene)
     ob = surfaces[0]
@@ -131,7 +131,7 @@ def test_enum_field_round_trip(clean_scene, key):
 def test_unknown_enum_value_is_rejected(clean_scene):
     """A value the schema does not know (e.g. lower case from a file) is not stored; the importer keeps it as a
     plain custom property, so the export still sees and reports it."""
-    from zonal.blender import surface_data as sd
+    from zonal.blender.data import surface_data as sd
 
     _scene, surfaces = _cube(clean_scene)
     ob = surfaces[0]
@@ -145,9 +145,9 @@ def test_unknown_enum_value_is_rejected(clean_scene):
 
 
 def test_properties_editor_and_inspector_draw_same_values(clean_scene):
-    from zonal.blender import inspector as bi
-    from zonal.blender import props as bp
-    from zonal.blender import surface_data as sd
+    from zonal.blender.data import surface_data as sd
+    from zonal.blender.panels import inspector as bi
+    from zonal.blender.panels import props as bp
 
     bpy = clean_scene
     _scene, surfaces = _cube(bpy)
@@ -184,7 +184,7 @@ def test_properties_editor_and_inspector_draw_same_values(clean_scene):
 
 @pytest.mark.parametrize("tname", sorted(S.OBJECT_FIELDS))
 def test_inspector_object_fields_all_exist(clean_scene, tname):
-    from zonal.blender.props import attr_of
+    from zonal.blender.panels.props import attr_of
 
     _scene, surfaces = _cube(clean_scene)
     for key, _label in S.OBJECT_FIELDS[tname]:
@@ -192,7 +192,7 @@ def test_inspector_object_fields_all_exist(clean_scene, tname):
 
 
 def test_inspector_follows_surface_type_changed_in_editor(clean_scene):
-    from zonal.blender import inspector as bi
+    from zonal.blender.panels import inspector as bi
 
     scene, surfaces = _cube(clean_scene)
     bi.sync_from_object(scene, surfaces[0])
@@ -206,7 +206,7 @@ def test_inspector_follows_surface_type_changed_in_editor(clean_scene):
 
 def test_space_in_inspector_matches_editor(clean_scene):
     """The space of a surface is its collection, in the editor and in the Inspector."""
-    from zonal.blender import inspector as bi
+    from zonal.blender.panels import inspector as bi
 
     _scene, surfaces = _cube(clean_scene, "Office")
     ob = surfaces[0]
@@ -221,7 +221,7 @@ def test_space_in_inspector_matches_editor(clean_scene):
 
 def test_space_follows_collection_move(clean_scene):
     """Moving an object to another collection changes its space everywhere (no stale property)."""
-    from zonal.blender import inspector as bi
+    from zonal.blender.panels import inspector as bi
 
     bpy = clean_scene
     _scene, surfaces = _cube(bpy, "Office")
@@ -237,8 +237,8 @@ def test_space_follows_collection_move(clean_scene):
 
 
 def test_store_items_and_object_names_stay_in_sync(clean_scene):
-    from zonal.blender import inspector as bi
-    from zonal.blender import props as bp
+    from zonal.blender.panels import inspector as bi
+    from zonal.blender.panels import props as bp
 
     scene, surfaces = _cube(clean_scene)
     ob = surfaces[0]
@@ -255,7 +255,7 @@ def test_store_items_and_object_names_stay_in_sync(clean_scene):
 
 def test_store_json_and_object_properties_agree(clean_scene):
     scene, surfaces = _cube(clean_scene)
-    from zonal.blender import inspector as bi
+    from zonal.blender.panels import inspector as bi
 
     surfaces[0].zonal.thermalZoneName = "Z1"
     bi.ensure_item(scene, "ThermalZone", "Z1").multiplier = 3

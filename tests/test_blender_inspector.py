@@ -13,7 +13,7 @@ EPW = "LOCATION,Denver Intl Ap,CO,USA,TMY3,725650,39.83,-104.65,-7.0,1650.0\n"
 
 def _setup(bpy):
     """A cube split into six surfaces inside the collection 'Office'."""
-    from zonal.blender import inspector as bi
+    from zonal.blender.panels import inspector as bi
 
     bi._type_items_state.update(items=[], scene=None, n=-1)
     scene = bpy.context.scene
@@ -39,7 +39,7 @@ def _ctx(bpy, **kw):
 
 def test_data_access(clean_scene):
     bpy = clean_scene
-    from zonal.blender import inspector as bi
+    from zonal.blender.panels import inspector as bi
 
     scene, _surfaces = _setup(bpy)
     loose = bpy.data.collections.new("Zonal - Loose Geometry")
@@ -67,8 +67,8 @@ def test_data_access(clean_scene):
 
 def test_type_counts_and_items(clean_scene):
     bpy = clean_scene
-    from zonal.blender import inspector as bi
-    from zonal.blender.props import library_add
+    from zonal.blender.panels import inspector as bi
+    from zonal.blender.panels.props import library_add
 
     scene, surfaces = _setup(bpy)
     surfaces[0]["thermalZoneName"] = "ZoneS"
@@ -94,7 +94,7 @@ def test_type_counts_and_items(clean_scene):
 
 def test_export_json(clean_scene, tmp_path):
     bpy = clean_scene
-    from zonal.blender import inspector as bi
+    from zonal.blender.panels import inspector as bi
 
     scene, _ = _setup(bpy)
     assert bi.export_json(scene) == ""
@@ -116,7 +116,7 @@ def test_export_json(clean_scene, tmp_path):
 
 def test_epw(clean_scene, tmp_path):
     bpy = clean_scene
-    from zonal.blender import inspector as bi
+    from zonal.blender.panels import inspector as bi
 
     scene, _ = _setup(bpy)
     wf = bi.ensure_item(scene, "WeatherFile", "Weather File")
@@ -137,7 +137,7 @@ def test_epw(clean_scene, tmp_path):
 
 def test_sync_and_handlers(clean_scene):
     bpy = clean_scene
-    from zonal.blender import inspector as bi
+    from zonal.blender.panels import inspector as bi
 
     scene, surfaces = _setup(bpy)
     insp = scene.zonal_inspector
@@ -215,8 +215,8 @@ def test_sync_and_handlers(clean_scene):
 
 def test_rename(clean_scene):
     bpy = clean_scene
-    from zonal.blender import inspector as bi
-    from zonal.blender.props import library_add
+    from zonal.blender.panels import inspector as bi
+    from zonal.blender.panels.props import library_add
 
     scene, surfaces = _setup(bpy)
     insp = scene.zonal_inspector
@@ -266,7 +266,7 @@ def test_rename(clean_scene):
 
 def test_operators(clean_scene, tmp_path):
     bpy = clean_scene
-    from zonal.blender import inspector as bi
+    from zonal.blender.panels import inspector as bi
 
     scene, _ = _setup(bpy)
     insp = scene.zonal_inspector
@@ -337,8 +337,8 @@ def _fake_layout():
 
 def test_panel_draw(clean_scene, tmp_path):
     bpy = clean_scene
-    from zonal.blender import inspector as bi
-    from zonal.core import inspector_schema as S
+    from zonal.blender.panels import inspector as bi
+    from zonal.core.inspector import inspector_schema as S
 
     scene, surfaces = _setup(bpy)
     insp = scene.zonal_inspector
@@ -420,7 +420,7 @@ def test_panel_draw(clean_scene, tmp_path):
 
 def test_search_callbacks_and_exception_path(clean_scene):
     bpy = clean_scene
-    from zonal.blender import inspector as bi
+    from zonal.blender.panels import inspector as bi
 
     scene, surfaces = _setup(bpy)
     insp = scene.zonal_inspector
@@ -453,7 +453,7 @@ def test_template_objects_show_their_properties(clean_scene):
     pytest.importorskip("openstudio")
     import openstudio
 
-    from zonal.blender import inspector as bi
+    from zonal.blender.panels import inspector as bi
 
     bpy = clean_scene
     scene, _ = _setup(bpy)
@@ -488,7 +488,7 @@ def test_template_objects_show_their_properties(clean_scene):
 def test_zone_hvac_proxies_apply_per_object_zone(scene_with_two_zones=None):
     import bpy
 
-    from zonal.blender import inspector as bi
+    from zonal.blender.panels import inspector as bi
 
     sc = bpy.context.scene
     obs = []
@@ -511,8 +511,8 @@ def test_zone_hvac_proxies_apply_per_object_zone(scene_with_two_zones=None):
 def test_zone_add_and_clear_operators_apply_to_selection():
     import bpy
 
-    from zonal.blender import inspector as bi
-    from zonal.blender import props
+    from zonal.blender.panels import inspector as bi
+    from zonal.blender.panels import props
 
     sc = bpy.context.scene
     obs = []
@@ -540,7 +540,7 @@ def test_zone_add_and_clear_operators_apply_to_selection():
 def test_pick_object_operator_registered_and_drawn_for_surface_fields():
     import bpy
 
-    from zonal.blender import props
+    from zonal.blender.panels import props
 
     assert hasattr(bpy.ops.object, "zonal_pick_object")
     assert set(props.POINTER_FIELDS) == {"surfaceName", "outsideBoundaryConditionObjectName"}
@@ -548,8 +548,8 @@ def test_pick_object_operator_registered_and_drawn_for_surface_fields():
 
 def test_select_members(clean_scene):
     bpy = clean_scene
-    from zonal.blender import inspector as bi
-    from zonal.blender.props import assign_space
+    from zonal.blender.panels import inspector as bi
+    from zonal.blender.panels.props import assign_space
 
     scene, surfaces = _setup(bpy)
     office, lab = surfaces[:4], surfaces[4:]

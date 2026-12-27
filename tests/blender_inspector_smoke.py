@@ -73,7 +73,7 @@ try:
     # --- Inspector: object-backed type ---------------------------------------------------
     insp = scene.zonal_inspector
     insp.type = "Surface"
-    from zonal.blender.inspector import _type_items, _type_items_state
+    from zonal.blender.panels.inspector import _type_items, _type_items_state
 
     _type_items_state["items"] = []  # drop the cached labels so the counts are recomputed
     labels = {i[0]: i[1] for i in _type_items(None, bpy.context) if i}
@@ -111,7 +111,7 @@ try:
     insp.type = "WeatherFile"
     assert insp.object == "Weather File"
     wf = next(iter(scene.zonal.weather_file))
-    from zonal.blender.inspector import _differs, epw_data
+    from zonal.blender.panels.inspector import _differs, epw_data
 
     epw_file = out.with_name("smoke.epw")
     epw_file.write_text("LOCATION,Denver Intl Ap,CO,USA,TMY3,725650,39.83,-104.65,-7.0,1650.0\n", encoding="utf-8")
@@ -129,17 +129,17 @@ try:
     insp.type = "DefaultScheduleSet"
     assert bpy.ops.scene.zonal_model_add("EXEC_DEFAULT", name="My Schedules") == {"FINISHED"}
     assert bpy.ops.scene.zonal_load_template(use_default=True) == {"FINISHED"}
-    from zonal.blender.inspector import ref_names
+    from zonal.blender.panels.inspector import ref_names
 
     assert "Medium Office Lighting Schedule" in ref_names(scene, "schedule")
     ss = next(iter(scene.zonal.default_schedule_set))
     ss.lighting = "Medium Office Lighting Schedule"
 
     # names that only exist on surfaces / in the library are listed too, and get an item when picked
-    from zonal.blender.inspector import object_names
+    from zonal.blender.panels.inspector import object_names
 
     surfaces[2]["buildingStoryName"] = "Building Story"  # custom property only
-    from zonal.blender.props import library_add
+    from zonal.blender.panels.props import library_add
 
     library_add(scene, "story", "Building Story 1")  # library only
     assert {"Story A", "Building Story", "Building Story 1"} <= set(object_names(scene, "BuildingStory"))
@@ -158,7 +158,7 @@ try:
 
     import json
 
-    from zonal.blender.inspector import export_json
+    from zonal.blender.panels.inspector import export_json
 
     payload = json.loads(export_json(scene))
     kinds = {(o["type"], o["name"]) for o in payload["objects"]}

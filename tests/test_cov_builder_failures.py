@@ -1,4 +1,4 @@
-"""Failure and repair paths of core/osm_builder.py: each must warn, raise or fall back, never pass silently."""
+"""Failure and repair paths of core/osm/osm_builder.py: each must warn, raise or fall back, never pass silently."""
 
 import json
 from unittest.mock import MagicMock
@@ -9,9 +9,9 @@ pytest.importorskip("openstudio")
 import openstudio
 
 from gltf_factory import box_quads
-from zonal.core import inspector_schema as S
-from zonal.core import osm_builder as ob
-from zonal.core.gltf_reader import Face, GltfScene
+from zonal.core.inspector import inspector_schema as S
+from zonal.core.osm import osm_builder as ob
+from zonal.core.osm.gltf_reader import Face, GltfScene
 
 TYPES = ["Floor", "RoofCeiling", "Wall", "Wall", "Wall", "Wall"]
 

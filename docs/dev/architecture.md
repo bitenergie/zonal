@@ -11,11 +11,20 @@ Property keys (`surfaceType`, `spaceName`, ...) use the names of OpenStudio's
 
 The package `src/zonal/` is split so that everything worth testing runs without Blender:
 
-| Layer | Modules | Imports |
+| Folder | Content | Modules |
 | --- | --- | --- |
-| **Core** (`core/`) | `geometry`, `gltf_reader`, `schema`, `tools_core`, `tools_geometry`, `search_core`, `results_core`, `inspector_schema`, `inspector_tree`, `inspector_import`, `schedule_rules`, `scripts_core`, `diagram_core`, `volume_core`, `info_core`, `snap_core`, `epw`, `openstudio_env` | no `openstudio` at import time; numpy and, where faster, `mathutils` / `bpy` are allowed |
-| **OpenStudio** (`core/`) | `osm_builder`, `osm_reader` | `openstudio` bindings, loaded lazily through `openstudio_env.load` |
-| **Blender UI** (`blender/`) | `ui`, `scene`, `tools`, `props`, `surface_ops`, `search`, `inspector`, `results`, `scripts`, `modeling`, `schedule_ui`, `widgets`, `icons`, `text_templates` | `bpy` |
+| `core/` | shared by the folders below | `schema`, `tools_core`, `search_core`, `info_core`, `results_core`, `scripts_core` |
+| `core/geom/` | polygon and mesh maths, knows no rooms and no OpenStudio | `geometry`, `tools_geometry`, `mesh2d_core`, `cleanup_core`, `skeleton_core` (with the vendored `bpypolyskel/`), `snap_core`, `volume_core`, `diagram_core` |
+| `core/rooms/` | repair and checks of whole rooms | `rebuild_core`, `wall_align`, `stepped_rooms`, `exterior_shell`, `empty_areas`, `roof_gaps`, `near_wall`, `ground_level`, `storey_cut`, `model_check` |
+| `core/osm/` | OpenStudio models and file formats | `osm_builder`, `osm_reader`, `openstudio_env`, `gltf_reader`, `gbxml_facing`, `gbxml_ground`, `gbxml_same_room`, `daylighting`, `room_volume`, `epw` |
+| `core/inspector/` | types and fields of the Inspector | `inspector_schema`, `inspector_import`, `inspector_tree`, `schedule_rules` |
+| `blender/` | registration, export / import operators, sidebar | `ui`, `tools`, `icons`, `widgets` |
+| `blender/data/` | data on objects, collections and the session | `surface_data`, `scene`, `session` |
+| `blender/edit/` | commands that create, change or check geometry | `modeling`, `mesh_tools`, `cleanup`, `rebuild`, `storeys`, `surface_ops`, `model_check` |
+| `blender/panels/` | panels with their operators and lists | `inspector`, `schedule_ui`, `props`, `daylighting`, `search`, `results`, `scripts`, `text_templates` |
+
+`core/` never imports `openstudio` at import time: the bindings are loaded lazily through `openstudio_env.load`. numpy and, where faster, `mathutils` /
+`bpy` are allowed there. Everything in `blender/` imports `bpy`. The text below names modules without their folder.
 
 `__init__` imports `blender.ui` lazily so the package stays importable in pytest. Keep logic that needs testing in the
 pure modules; each Blender module is a thin layer over a `*_core` / `*_schema` partner.

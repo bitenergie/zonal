@@ -16,7 +16,7 @@ sys.path.append(str(root / ".venv" / "Lib" / "site-packages"))
 sql_path = sys.argv[sys.argv.index("--") + 1]
 
 import zonal
-from zonal.blender import results as br
+from zonal.blender.panels import results as br
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 zonal.register()

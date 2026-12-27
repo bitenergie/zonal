@@ -1,6 +1,6 @@
 # user_scripts/
 
-## Scripts panel (`blender/scripts.py` + `core/scripts_core.py`)
+## Scripts panel (`blender/panels/scripts.py` + `core/scripts_core.py`)
 Ports of the SketchUp-plugin Ruby scripts (`reference/user_scripts/`, all 39 ported): one `@register`ed `UserScript` class per script, several per module in `<group>/`, found by `discover()`. Category = folder, args copy Ruby `arguments` 1:1. `inSelection` -> `ctx.in_selection`, `yesNoPrompt` -> `confirm_message`.
 Flags: `creates_geometry` (empty model, new collection), `modifies_model=False` (report), `viewport` (`ctx.show_spaces/hide_spaces/view_layers`), `reads_scene=False`, `edits_geometry=False`, `produces_template` (saves `<blend>_template.osm`). Also `ctx.weather_file`, `ctx.building_defaults`, `ctx.line_sets`, `ctx.site`, `BuildOptions.base_model`. BCL weather needs manifest `network`. `templates/resources/` = copy of the Ruby wizard data. Tests `tests/test_scripts_core.py`, `tests/blender_scripts_smoke.py`.
 

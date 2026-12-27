@@ -247,8 +247,8 @@ def build_geometry(opts):
 
 def fill_store(scene, zones):
     """Building construction set, setpoint schedules and ideal air loads of every zone in the Inspector store."""
-    from zonal.blender.inspector import ensure_item
-    from zonal.core import inspector_schema, schedule_rules
+    from zonal.blender.panels.inspector import ensure_item
+    from zonal.core.inspector import inspector_schema, schedule_rules
 
     ensure_item(scene, "Building", inspector_schema.BUILDING_NAME).defaultConstructionSet = CONSTRUCTION_SET
     limits = {"name": "Temperature", "lower": -60.0, "upper": 200.0, "numeric": "Continuous", "unit": "Temperature"}
@@ -269,7 +269,7 @@ def main():
     runpy.run_path(str(HERE / "dev_reload.py"))  # registers the add-on from src/ and starts the watcher
 
     from zonal.blender.ui import build_scene
-    from zonal.core.osm_reader import read_model
+    from zonal.core.osm.osm_reader import read_model
 
     for ob in [o for o in bpy.data.objects if o.name in ("Cube",)]:
         bpy.data.objects.remove(ob, do_unlink=True)

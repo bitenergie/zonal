@@ -11,7 +11,7 @@ CAT = "ZZ IFC Test"
 
 @pytest.fixture
 def bs(clean_scene):
-    from zonal.blender import scripts
+    from zonal.blender.panels import scripts
 
     return scripts
 
@@ -99,8 +99,8 @@ def test_added_geometry_keeps_scene_data(bs, clean_scene, fakes):
 
 
 def test_site_sync_ignores_unset_weather_fields():
-    from zonal.core.gltf_reader import GltfScene
-    from zonal.core.osm_builder import build_model
+    from zonal.core.osm.gltf_reader import GltfScene
+    from zonal.core.osm.osm_builder import build_model
 
     store = '{"objects": [{"type": "WeatherFile", "name": "Weather File", "fields": {"latitude": 47.5}}]}'
     model, report = build_model(GltfScene([], {"zonalModel": store}))

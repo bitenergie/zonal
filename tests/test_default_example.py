@@ -6,7 +6,7 @@ import pytest
 
 openstudio = pytest.importorskip("openstudio")
 
-from zonal.core.osm_builder import gltf_to_osm
+from zonal.core.osm.osm_builder import gltf_to_osm
 
 FILES = Path(__file__).resolve().parent / "data"
 pytestmark = pytest.mark.skipif(not (FILES / "DefaultExample.gltf").exists(), reason="example files missing")

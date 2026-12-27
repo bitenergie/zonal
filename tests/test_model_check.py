@@ -1,9 +1,9 @@
-"""Tests for core/model_check.py (no openstudio)."""
+"""Tests for core/rooms/model_check.py (no openstudio)."""
 
 import pytest
 
 from test_rebuild_core import box, shell
-from zonal.core.model_check import Surface, check
+from zonal.core.rooms.model_check import Surface, check
 
 
 def room(name="r", outline=None, z0=0.0, z1=3.0, skip=()):

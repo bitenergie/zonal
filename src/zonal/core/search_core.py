@@ -6,8 +6,8 @@ import math
 from dataclasses import dataclass
 
 from . import schema
-from .geometry import polygon_normal_unit
-from .tools_geometry import area2d, basis, is_convex, to2d
+from .geom.geometry import polygon_normal_unit
+from .geom.tools_geometry import area2d, basis, is_convex, to2d
 
 # SketchUp "Class" -> the surface types it contains
 CLASSES = {

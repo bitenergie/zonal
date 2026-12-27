@@ -1,6 +1,6 @@
 """IFC geometry as numpy polygons: curves, boundary surfaces, element solids and 2D polygon helpers.
 
-Polygons are lists of (x, y, z) tuples without a repeated closing point, as in `core.geometry`.
+Polygons are lists of (x, y, z) tuples without a repeated closing point, as in `core.geom.geometry`.
 Functions taking IFC curve / surface entities read raw attributes (project units); `surface_faces` and the
 element functions return metres.
 """
@@ -12,8 +12,8 @@ import math
 
 import numpy as np
 
-from ...core import geometry as G
-from ...core import tools_geometry as TG
+from ...core.geom import geometry as G
+from ...core.geom import tools_geometry as TG
 from .source import IfcData, placement_matrix
 
 ARC_STEP = math.radians(15)  # arcs are sampled into segments no longer than this angle

@@ -1,6 +1,6 @@
 import numpy as np
 
-from zonal.core import snap_core as sn
+from zonal.core.geom import snap_core as sn
 
 
 def test_project_empty_and_behind():

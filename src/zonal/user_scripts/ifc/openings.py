@@ -13,8 +13,8 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from ...core import geometry as G
-from ...core import tools_geometry as TG
+from ...core.geom import geometry as G
+from ...core.geom import tools_geometry as TG
 from ...core.scripts_core import ArgDef, register
 from ...core.tools_core import LOOSE_COLLECTION, unique_name
 from . import geom

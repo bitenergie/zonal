@@ -7,8 +7,8 @@ import pytest
 pytest.importorskip("openstudio")
 import openstudio
 
-from zonal.core import inspector_import as II
-from zonal.core import inspector_schema as S
+from zonal.core.inspector import inspector_import as II
+from zonal.core.inspector import inspector_schema as S
 
 TEMPLATE = Path(__file__).resolve().parent.parent / "src" / "zonal" / "templates" / "MinimalTemplate.osm"
 
@@ -118,8 +118,8 @@ def test_describe_template_schedules(models):
 
 
 def test_template_schedules_on_export():
-    from zonal.core.gltf_reader import GltfScene
-    from zonal.core.osm_builder import BuildOptions, _Builder
+    from zonal.core.osm.gltf_reader import GltfScene
+    from zonal.core.osm.osm_builder import BuildOptions, _Builder
 
     m = _model()
     constant = openstudio.model.ScheduleConstant(m)
@@ -153,9 +153,9 @@ def test_schedule_copy_matches_the_original(models):
     """Reading a ruleset and building it again gives the same values on every day of the year."""
     import calendar
 
-    from zonal.core import schedule_rules as R
-    from zonal.core.gltf_reader import GltfScene
-    from zonal.core.osm_builder import BuildOptions, _Builder
+    from zonal.core.inspector import schedule_rules as R
+    from zonal.core.osm.gltf_reader import GltfScene
+    from zonal.core.osm.osm_builder import BuildOptions, _Builder
     from zonal.core.tools_core import scan_osm_names
 
     source = models[0]

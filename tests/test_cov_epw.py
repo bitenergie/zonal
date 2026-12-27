@@ -1,4 +1,4 @@
-from zonal.core import epw
+from zonal.core.osm import epw
 
 
 def test_read_location_missing_and_cached(tmp_path):

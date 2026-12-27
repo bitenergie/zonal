@@ -4,7 +4,7 @@
    finds the places where a room leaks.
 2. `element_spaces_cells`: the element planes cut space into convex cells that take the voxel labels; the faces
    between different labels are the room surfaces, exactly on the element planes.
-3. `core.volume_core` (the cell detection of Create Spaces From Mesh) checks that those surfaces enclose one volume
+3. `core.geom.volume_core` (the cell detection of Create Spaces From Mesh) checks that those surfaces enclose one volume
    per room.
 
 Then openings are projected onto the surfaces, and surfaces get the element they run through.
@@ -20,9 +20,9 @@ from dataclasses import dataclass, field
 
 import numpy as np
 
-from ...core import geometry as G
-from ...core import tools_geometry as TG
-from ...core.volume_core import split_into_cells
+from ...core.geom import geometry as G
+from ...core.geom import tools_geometry as TG
+from ...core.geom.volume_core import split_into_cells
 from . import element_spaces_cells as cells
 from . import element_spaces_voxels as vox
 from .geom import inset_within
