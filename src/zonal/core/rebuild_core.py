@@ -242,6 +242,11 @@ def _level_outline(faces, z0: float, z1: float, tol: float, area: float, volume:
         size = area_of(found)
         return bool(found) and size >= least * area and (not volume or abs(size * height - volume) <= 0.15 * volume)
 
+    # between leaning walls floor and ceiling differ: the floor counts, also if it is a little above the lowest point
+    if any(0.02 < abs(_normal_z(f)) < _WALL for f in faces):
+        floor = _union([f for f in level if f[0][2] - z0 <= 0.3 and _normal_z(f) < 0], max(tol, 0.005))
+        if area >= 0.5 and abs(area_of(floor) - area) <= 0.02 * area and fits(floor, z1 - z0):
+            return floor, z0, z1
     if fits(loops, z1 - z0):
         return loops, z0, z1
     heights = sorted({round(z, 2) for z in [*(f[0][2] for f in level), z0, z1]})

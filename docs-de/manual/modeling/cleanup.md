@@ -72,8 +72,12 @@ erhalten gemeinsame Ecken. Eine Decke knapp unter dem nächsten Geschoss wird bi
 neuen Oberflächen [zugeordnet](surface.md#surface-matching). Konstruktion und Randbedingung stammen von der nächsten
 alten Oberfläche mit gleicher Ausrichtung; Fenster und Türen werden auf die neuen Wände gesetzt, auch auf die eines
 anderen Raums, wenn der eigene dort keine hat. Sie dürfen dabei bis zur *Spaltweite*, mindestens aber 1 m, von dieser
-Wand entfernt liegen. Teilt das Zuordnen eine Wand, wandern ihre Fenster und Türen zu dem Teil, in dem sie liegen. Ein
-Fenster oder eine Tür zwischen zwei Räumen wird mit dem Gegenstück auf der anderen Seite verbunden; fehlt es, wird es
+Wand entfernt liegen. Teilt das Zuordnen eine Wand, wandern ihre Fenster und Türen zu dem Teil, in dem sie liegen.
+Ein Außenfenster oder eine Außentür, die so keine Wand findet, etwa in einer Zickzackfassade, der der Boden in der Datei
+nicht folgt, kommt auf die nächste Außenwand des eigenen Raums: höchstens 2 m entfernt, um höchstens 30° gedreht und
+ohne andere Fenster zu überdecken. Die Größe bleibt; *Fehler und Warnungen anzeigen* führt jedes davon auf. Was auch
+dort keinen Platz hat, kommt in die [lose Geometrie](subsurface.md).
+Ein Fenster oder eine Tür zwischen zwei Räumen wird mit dem Gegenstück auf der anderen Seite verbunden; fehlt es, wird es
 erzeugt. Wo ein anderes Fenster oder eine andere Tür einen Teil der Stelle belegt, entsteht keines:
 [Modell prüfen](#check-model) führt diese Fälle auf.
 

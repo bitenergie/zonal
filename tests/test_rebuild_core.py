@@ -5,9 +5,10 @@ import itertools
 import pytest
 
 from zonal.core import rebuild_core as rb
+from zonal.core.geometry import polygon_normal_unit
 from zonal.core.roof_gaps import close_roof_gaps
 from zonal.core.tools_geometry import area2d, boolean_split_2d, interior_point
-from zonal.core.wall_align import move_walls
+from zonal.core.wall_align import _foot_line, move_walls
 
 
 def shell(outline, z0=0.0, z1=3.0):
@@ -324,3 +325,22 @@ def test_sloped_roof_around_a_courtyard():
     faces = rb._roofed(room, 1e-3)
     assert rb._is_closed(faces)
     assert sum(-rb.area2d([p[:2] for p in f]) for kind, f in faces if kind == "floor") == pytest.approx(96.0)
+
+
+def test_leaning_wall_has_its_line_at_the_foot():
+    """A trapezoid: its outermost corners are one at the foot and one at the top."""
+    wall = [(0, 0, 0), (3, 0, 0), (4, 0.5, 3), (1, 0.5, 3)]
+    a, b = _foot_line(wall, polygon_normal_unit(wall))
+    assert a[1] == pytest.approx(0) and b[1] == pytest.approx(0)
+    assert sorted((round(a[0], 3), round(b[0], 3))) == [0, 4]
+
+
+def test_room_with_leaning_wall_takes_the_floor():
+    """The floor is 5 cm above the lowest point, as in Revit files, and larger than the ceiling."""
+    low, high = box(0, 0, 6, 5), box(0, 0.4, 6, 5)
+    faces = [[(*p, 0.05) for p in reversed(low)], [(*p, 4.0) for p in high]]
+    for i in range(4):
+        j = (i + 1) % 4
+        faces.append([(*low[i], 0.0), (*low[j], 0.0), (*high[j], 4.0), (*high[i], 4.0)])
+    loops, *_ = rb.footprint(faces, area=30.0)
+    assert rb.area_of(loops) == pytest.approx(30)

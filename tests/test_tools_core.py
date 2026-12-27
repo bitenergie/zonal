@@ -173,3 +173,11 @@ def test_project_onto_concave_host_is_trimmed():
     L = [(0, 0, 0), (4, 0, 0), (4, 1, 0), (2, 1, 0), (2, 4, 0), (0, 4, 0)]
     part = project_polygon(quad(0.5, 0.5, 2.1, 3), L)  # 10 cm past the inner edge
     assert abs(polygon_area(part) - (1.5 * 2.5 + 0.1 * 0.5)) < 1e-6
+
+
+def test_project_across_a_notch_keeps_the_largest_part():
+    """All corners are on the host, the notch runs through the middle."""
+    host = [(0, 0, 0), (2, 0, 0), (2, 3, 0), (2.5, 3, 0), (2.5, 0, 0), (6, 0, 0), (6, 4, 0), (0, 4, 0)]
+    part = project_polygon(quad(1, 1, 4, 2), host)
+    assert abs(polygon_area(part) - 1.5) < 1e-6
+    assert abs(polygon_area(project_polygon(quad(3, 1, 4, 2), host)) - 1) < 1e-9

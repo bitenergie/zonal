@@ -12,6 +12,9 @@ Union of the aligned rooms of `rebuild_core.rebuild` as vertical columns over pl
 ## Rebuild Rooms, rooms with steps (`stepped_rooms.py`)
 `steps` splits a shell of level and vertical faces into parts; `rebuild` aligns them as rooms of the same name (`Room.parts` afterwards) and `united` joins them. Parts are chosen by likeness to the shell, not by the stated volume (Revit states it net, 8-25 % smaller). In `wall_align.stitch` a room's parts have one turn, by total area, and look at other rooms before each other: the part beside a wall is always closest and hides the neighbour.
 
+## Rebuild Rooms, leaning walls and windows without a wall
+Revit floors lie a little above the lowest point of the shell and need not follow a zigzag facade. With leaning walls the floor outline counts (`_level_outline`) and a wall's line is taken at its foot (`wall_align._foot_line`). `near_wall.nearest_place` puts leftover exterior openings on another wall of their room; it runs after matching, since only then exterior walls are known.
+
 ## Check Model (`model_check.py`)
 Read-only checks per room by plan samples (floor under roof, wall on floor edge), neighbours and openings; kinds and units in `KINDS`, texts in `blender/session.ZonalFinding`. Run it before and after a repair to judge the repair.
 

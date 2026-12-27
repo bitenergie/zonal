@@ -20,6 +20,7 @@ from ..core import schema
 from ..core.empty_areas import Filling
 from ..core.exterior_shell import extract
 from ..core.geometry import polygon_area, polygon_centroid, polygon_normal_unit
+from ..core.near_wall import nearest_place
 from ..core.roof_gaps import close_roof_gaps
 from ..core.stepped_rooms import floor_area
 from ..core.tools_core import EXTERIOR_COLLECTION, unique_name
@@ -274,6 +275,36 @@ def _rehost(sub, poly, hosts, names, reach: float, tol: float) -> bool:
         clear_adjacency(ob)
         ob.zonal.parentSurface = host
     return True
+
+
+def _to_nearest_wall(context, lost, scale: float) -> list:
+    """Put exterior windows and doors without a wall on the nearest exterior wall of their space; returns notes.
+
+    `lost` has ``(sub surface, polygon, space)``. Run after matching: only then it is known which walls are exterior.
+    """
+    spaces, lines, openings = _spaces(context, False), [], {}
+    for ob in context.scene.objects:
+        if ob.type == "MESH" and len(ob.data.polygons) == 1 and not is_loose(ob) and ob.zonal.parentSurface is not None:
+            openings.setdefault(ob.zonal.parentSurface, []).append(_world_polygon(ob, ob.data.polygons[0]))
+    for sub, poly, space in sorted(lost, key=lambda item: -polygon_area(item[1])):
+        walls = [o for o in spaces.get(space, []) if o.zonal.outsideBoundaryCondition in {"DEFAULT", "Outdoors"}]
+        faces = [(_world_polygon(o, o.data.polygons[0]), openings.get(o, [])) for o in walls]
+        found = nearest_place(poly, faces, 2.0 / scale, scale=scale)
+        if found is None:
+            continue
+        i, placed, distance, angle = found
+        for c in list(sub.users_collection):
+            c.objects.unlink(sub)
+        bpy.data.collections[space].objects.link(sub)
+        _set_world_polygon(sub, placed)
+        clear_adjacency(sub)
+        sub.zonal.parentSurface = walls[i]
+        openings.setdefault(walls[i], []).append(placed)
+        lines.append(
+            f"{space}: {sub.name} put on the nearest wall, {distance * scale:.1f} m away and turned by {angle:.0f}°"
+        )
+    context.view_layer.update()
+    return lines
 
 
 def _inside(poly, face, tol: float):
@@ -638,7 +669,13 @@ class OBJECT_OT_zonal_rebuild_rooms(_OutlineTool, bpy.types.Operator):
             (name, o, _world_polygon(o, o.data.polygons[0])) for name in skipped if name in spaces for o in spaces[name]
         ]
         index, names = _host_index(hosts), {o.name for o in bpy.data.objects}
-        lost = sum(not _rehost(sub, poly, index, names, opening_reach, tol) for sub, poly in subs)
+        lost, exterior = 0, []
+        for sub, poly in subs:
+            space, inside = space_collection(sub), sub.zonal.adjacentSurface is not None
+            if not _rehost(sub, poly, index, names, opening_reach, tol):
+                lost += 1
+                if space and not inside:
+                    exterior.append((sub, poly, space))
 
         context.view_layer.update()  # forget the removed objects
         for ob in context.view_layer.objects:
@@ -658,6 +695,9 @@ class OBJECT_OT_zonal_rebuild_rooms(_OutlineTool, bpy.types.Operator):
             if stored := kept.get(room.name):
                 store_shell(bpy.data.collections[room.name], stored["faces"], stored["area"], stored.get("volume", 0.0))
         alone = _unmatched_to_adiabatic(interior)
+        near = _to_nearest_wall(context, exterior, scale)
+        lines += near
+        lost -= len(near)
         touched = {room.name for room in (*rooms, *added)} | (set(skipped) if self.scope == "ALL" else set())
         partners, paired = _pair_openings(context, touched, tol)
         visible.update(partners)
@@ -676,9 +716,11 @@ class OBJECT_OT_zonal_rebuild_rooms(_OutlineTool, bpy.types.Operator):
             msg += f"; {alone} interior surface(s) without partner set to Adiabatic"
         if paired:
             msg += f"; {paired} interior window(s) or door(s) paired, {len(partners)} of them with a new partner"
+        if near:
+            msg += f"; {len(near)} window(s) or door(s) put on the nearest wall, see the warnings"
         if lost:
             msg += f"; {lost} sub surface(s) moved to Loose Geometry"
-        self.report({"WARNING" if skipped or added or lost else "INFO"}, msg)
+        self.report({"WARNING" if skipped or added or near or lost else "INFO"}, msg)
         return {"FINISHED"}
 
 

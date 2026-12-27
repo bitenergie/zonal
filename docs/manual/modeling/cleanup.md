@@ -69,6 +69,10 @@ just below the next storey is raised to it. The new surfaces are then [matched](
 Construction and boundary condition come from the nearest old surface facing the same way; windows and doors are put
 on the new walls, also on those of another room if their own has none there. They may lie up to the *Gap Distance*,
 and at least 1 m, away from that wall. If matching splits a wall, its windows and doors move to the piece they lie in.
+An exterior window or door that finds no wall this way, for example in a zigzag facade that the floor of the file
+does not follow, goes to the nearest exterior wall of its own room: up to 2 m away, turned by up to 30° and clear of
+other windows. It keeps its size; *Show Errors and Warnings* lists each one. Whatever has no place there either is moved
+to [Loose Geometry](subsurface.md).
 A window or door between two rooms is paired with the one on the other side; if there is none, a counterpart is
 created. Where a different window or door covers part of the place, none is created: [Check Model](#check-model) lists
 these.

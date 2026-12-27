@@ -218,6 +218,22 @@ _STEP = 0.25  # distance of the points that look for an original wall
 _TURN = math.cos(math.radians(25))  # facets of a curved wall differ between neighbouring rooms
 
 
+def _foot_line(poly, n) -> tuple:
+    """Plan segment of a wall with the normal `n`. A leaning wall is taken at its foot, where the floor ends:
+    its outermost corners can be one at the top and one at the foot, which gives a line askew."""
+    ordered = sorted(poly, key=lambda p: p[1] * n[0] - p[0] * n[1])
+    a, b = ordered[0][:2], ordered[-1][:2]
+    if abs(n[2]) < 0.01:
+        return a, b
+    size = math.hypot(n[0], n[1])
+    nx, ny = n[0] / size, n[1] / size
+    foot = min(poly, key=lambda p: p[2])
+    offset = foot[0] * nx + foot[1] * ny
+    return tuple(
+        (p[0] + (offset - p[0] * nx - p[1] * ny) * nx, p[1] + (offset - p[0] * nx - p[1] * ny) * ny) for p in (a, b)
+    )
+
+
 class _Walls:
     """Plan segments of the original walls, indexed by grid cell."""
 
@@ -227,8 +243,7 @@ class _Walls:
             n = unit_vector(polygon_normal(poly))
             if n == (0.0, 0.0, 0.0) or abs(n[2]) > _WALL:
                 continue
-            ordered = sorted(poly, key=lambda p: p[1] * n[0] - p[0] * n[1])
-            a, b = ordered[0][:2], ordered[-1][:2]
+            a, b = _foot_line(poly, n)
             length = math.dist(a, b)
             if length < 0.1:
                 continue

@@ -251,10 +251,18 @@ def project_polygon(loose, host, tol: float = 1e-3, min_area: float = 1e-6):
         res = _clip_convex(l2, h2)
     else:
         h3 = [(q[0], q[1], 0.0) for q in h2]
+        low, high = ([f(p[i] for p in l2) + d for i in (0, 1)] for f, d in ((min, tol), (max, -tol)))
+        # an edge of the host may run through the polygon, though all corners are inside (a notch)
+        crossed = any(
+            all(min(a[i], b[i]) < high[i] and max(a[i], b[i]) > low[i] for i in (0, 1))
+            for a, b in zip(h2, h2[1:] + h2[:1])
+        )
         res = l2 if all(point_in_polygon((p[0], p[1], 0.0), h3, (0, 0, 1), tol) for p in l2) else None
         if res is None:
             parts = boolean_split_2d(l2, h2, tol, min_area)
             res = max(parts[0], key=lambda p: abs(area2d(p)), default=[]) if parts else []
+        elif crossed and (parts := boolean_split_2d(l2, h2, tol, min_area)) and parts[1]:
+            res = max(parts[0], key=lambda p: abs(area2d(p)), default=[])
     if len(res) < 3 or abs(area2d(res)) < min_area:
         return None
     return _to3d(res, o, u, v)

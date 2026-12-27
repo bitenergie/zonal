@@ -473,3 +473,23 @@ def test_flat_face_with_thin_parts_is_exported_whole(clean_scene):
     bpy.context.view_layer.update()
     (face,) = object_faces(window, bpy.context.evaluated_depsgraph_get())
     assert face.name == "window" and len(face.polygon) == 8
+
+
+def test_window_without_a_wall_goes_to_the_nearest_exterior_wall(clean_scene):
+    """1.5 m in front of the wall and turned: beyond the normal reach. The wall to the next room is not used."""
+    from zonal.blender import ui
+
+    bpy = clean_scene
+    a, b = make_space(bpy, SQUARE, name="a"), make_space(bpy, NEXT, name="b")
+    south = add_surface(bpy, a, [(1.5, -1.7, 1), (2.4, -1.3, 1), (2.4, -1.3, 2), (1.5, -1.7, 2)], "south window")
+    east = add_surface(bpy, a, [(5.5, 1.1, 1), (5.5, 2.0, 1), (5.5, 2.0, 2), (5.5, 1.1, 2)], "east window")
+    for ob in (south, east):
+        ob.zonal.surfaceType = "FixedWindow"
+        ob.zonal.parentSurface = a.objects[0]
+    assert bpy.ops.object.zonal_rebuild_rooms(scope="ALL") == {"FINISHED"}
+    wall = south.zonal.parentSurface
+    assert south.name in a.objects and wall.name in a.objects
+    assert {round(v.co.y, 3) for v in south.data.vertices} == {0}
+    assert wall.zonal.outsideBoundaryCondition != "Surface"
+    assert any("south window put on the nearest wall" in m for m in ui.LAST_MESSAGES)
+    assert east.zonal.parentSurface is None and east.name not in {*a.objects.keys(), *b.objects.keys()}
