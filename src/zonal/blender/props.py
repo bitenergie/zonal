@@ -23,7 +23,7 @@ from .surface_data import (
     zone_attr,
     zone_item,
 )
-from .widgets import field, field_row, split_column
+from .widgets import draw_select_button, field, field_row, split_column
 
 DEFAULT_TEMPLATE = Path(__file__).parent.parent / "templates" / "MinimalTemplate.osm"
 
@@ -586,7 +586,7 @@ def attr_of(key: str) -> str:
 
 
 def _field(col, ob, key):
-    """Draw a surface or space property with its new, pick and clear buttons."""
+    """Draw a surface or space property with its new, select, pick and clear buttons."""
     cat = SPACE if key == "spaceName" else "schedule" if key in SCHEDULE_FIELDS else LIBRARY_FIELDS.get(key)
     attr = attr_of(key)
     row = field_row(col, ob.zonal.bl_rna.properties[attr].name)
@@ -596,7 +596,11 @@ def _field(col, ob, key):
         op.category = cat
         if key in SCHEDULE_FIELDS:
             op.key = key
+        tname = "Space" if cat == SPACE else inspector_schema.type_for_category(cat)
+        draw_select_button(row, tname, getattr(ob.zonal, attr))
     if key in POINTER_FIELDS:
+        target = getattr(ob.zonal, attr)
+        draw_select_button(row, "Surface", target.name if target is not None else "")
         row.operator("object.zonal_pick_object", text="", **ik("pick_object", "EYEDROPPER")).key = key
     if key not in ENUM_FIELDS and key != "spaceName":
         row.operator("object.zonal_lib_clear", text="", **ik("lib_clear", "REMOVE")).key = key
@@ -649,6 +653,7 @@ def draw_zone_fields(layout, context, ob):
     for key in inspector_schema.ZONE_SETPOINTS:
         row = field(col, ob.zonal, zone_attr(key))
         row.operator("object.zonal_zone_add", text="", **ik("lib_add", "ADD")).key = key
+        draw_select_button(row, "ScheduleConstant", getattr(ob.zonal, zone_attr(key)))
         row.operator("object.zonal_zone_clear", text="", **ik("lib_clear", "REMOVE")).key = key
 
 

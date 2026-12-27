@@ -35,6 +35,14 @@ def field(layout, data, prop: str, text: str | None = None, *, factor: float = L
     return row
 
 
+def draw_select_button(row, tname: str, name: str):
+    """Button that selects the objects belonging to the OpenStudio object `name`; greyed out without a name."""
+    sub = row.row(align=True)
+    sub.enabled = bool(name)
+    op = sub.operator("object.zonal_select_members", text="", icon="RESTRICT_SELECT_OFF")
+    op.type, op.name = tname, name
+
+
 def draw_range(layout, data, lo: str, hi: str, text: str, factor: float = LABEL_FACTOR):
     """Two props of one range in a single aligned row under one left-aligned label."""
     row = field_row(layout, text, factor)

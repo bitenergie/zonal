@@ -42,6 +42,10 @@ The buttons next to a field:
 New
 :   Create a named object and assign it.
 
+Select Objects
+:   Select everything that belongs to the named space, zone, story, ... or uses the construction or schedule. For a
+    parent or adjacent surface: select that surface. ++shift++ adds to the selection.
+
 Pick Surface
 :   Eyedropper: click a surface in the viewport.
 

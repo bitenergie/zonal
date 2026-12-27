@@ -42,6 +42,11 @@ Die Schaltflächen neben einem Feld:
 Neu
 :   Ein benanntes Objekt erstellen und zuweisen.
 
+Objekte auswählen
+:   Alles auswählen, was zum genannten Raum, zur Zone, zum Stockwerk usw. gehört oder die Konstruktion oder den Zeitplan
+    verwendet. Bei einer übergeordneten oder angrenzenden Oberfläche: diese Oberfläche auswählen. ++shift++ erweitert die
+    Auswahl.
+
 Oberfläche wählen
 :   Pipette: eine Oberfläche im Viewport anklicken.
 

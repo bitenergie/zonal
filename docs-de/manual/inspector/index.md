@@ -13,7 +13,8 @@ OpenStudio-Objekte ansehen und bearbeiten. Wählen Sie hier ein Objekt aus und b
 ## Auswahl
 
 Hierarchie
-:   Ein einklappbarer Baum Gebäude / Stockwerk / Raum / Oberfläche, mit einer Schaltfläche zum Aktualisieren.
+:   Ein einklappbarer Baum Gebäude / Stockwerk / Raum / Oberfläche, mit Schaltflächen zum Aktualisieren und zum Auswählen der
+    Objekte der markierten Zeile im Viewport.
 
 Typ
 :   Eine Auswahlliste für den Objekttyp (mit der Anzahl der Objekte) und eine für das Objekt.
@@ -24,6 +25,11 @@ Typ
 </figure>
 
 ## Schaltflächen
+
+Objekte auswählen (Pfeil)
+:   Alles im Viewport auswählen, was zum Objekt gehört: die Oberflächen eines Raums, einer Zone, eines Stockwerks, eines
+    Raumtyps oder des ganzen Gebäudes, oder jene, die eine Konstruktion oder einen Zeitplan verwenden. ++shift++
+    erweitert die Auswahl. Ausgeblendete Objekte werden nicht ausgewählt. Funktioniert im Objektmodus.
 
 Für Objekte, die in der Szene gespeichert sind:
 
