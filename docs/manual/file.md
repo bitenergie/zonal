@@ -44,6 +44,12 @@ overlap only in part. The other surface must be exterior in the file and have no
 *Show Errors and Warnings* gives the numbers, [Check Model](modeling/cleanup.md#check-model) lists the surfaces. Set
 *Outdoors* for a real roof or outer wall.
 
+### gbXML: floors and ceilings mixed up { #gbxml-facing }
+
+Some gbXML files contain floors that face into their room, or call a ceiling a floor. If the file has room shells, the
+import turns the first over and corrects the type of the others; otherwise the export would give such a room two floors.
+Surfaces for which the shell gives no clear answer stay as they are. *Show Errors and Warnings* gives the numbers.
+
 ### Windows as large as their wall { #full-size-windows }
 
 Some Revit versions give every window in a gbXML file its own piece of wall of exactly the same size. EnergyPlus needs some
