@@ -549,7 +549,7 @@ TRANSLATIONS: dict[str, str] = {
     'Surface Search': "Oberflächensuche",
     'T Trim': "T-Trimmen",
     'T-Trim': "T-Trimmen",
-    'T: extend or trim the selected edges to the active edge and split it there. L: extend or trim exactly two selected edges to their common corner': "T: die ausgewählten Kanten bis zur aktiven Kante verlängern oder kürzen und diese dort teilen. L: genau zwei ausgewählte Kanten bis zu ihrer gemeinsamen Ecke verlängern oder kürzen",
+    'T: extend or trim the selected edges to the line of the active edge and split it there; the active edge is extended if it does not reach them. L: extend or trim two selected edges to their common corner. The edges may be in different objects': "T: die ausgewählten Kanten bis zur Linie der aktiven Kante verlängern oder kürzen und diese dort teilen; reicht die aktive Kante nicht bis dorthin, wird sie verlängert. L: zwei ausgewählte Kanten bis zu ihrer gemeinsamen Ecke verlängern oder kürzen. Die Kanten dürfen in verschiedenen Objekten liegen",
     'Template': "Vorlage",
     'Template & Library': "Vorlage & Bibliothek",
     'Text Size': "Textgröße",

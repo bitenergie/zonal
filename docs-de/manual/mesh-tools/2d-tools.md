@@ -23,13 +23,23 @@ Die ausgewählten Kanten dort teilen, wo sie sich kreuzen, ein Vertex auf einer 
 
 ## T-Trimmen
 
-Die ausgewählten Kanten bis zur **aktiven** Kante verlängern oder kürzen und diese dort teilen.
+Die ausgewählten Kanten bis zur Linie der **aktiven** Kante verlängern oder kürzen und diese dort teilen.
+
+Die Kanten müssen sich nicht berühren. Reicht die aktive Kante nicht bis zum Treffpunkt, wird sie verlängert. Eine
+ausgewählte Kante in einer Linie mit der aktiven wird ebenfalls verlängert, wenn der Treffpunkt in der Lücke zwischen
+beiden liegt. So wird aus drei getrennten Kanten ein T-Anschluss.
+
+Die Kanten dürfen in verschiedenen Objekten im Edit Mode liegen. Enden im selben Objekt werden verbunden, Enden in einem
+anderen Objekt an dieselbe Stelle verschoben.
 
 ![Eine senkrechte Linie, bis zur aktiven waagerechten Linie verlängert, die dort geteilt wird](../../img/reference/mesh_t-trim.png)
 
 ## L-Trimmen
 
-Genau zwei ausgewählte Kanten bis zu ihrer gemeinsamen Ecke verlängern oder kürzen.
+Zwei ausgewählte Kanten bis zu ihrer gemeinsamen Ecke verlängern oder kürzen.
+
+Die zwei Kanten dürfen in verschiedenen Objekten liegen. Bei mehreren Objekten im Edit Mode können Sie auch in jedem
+Objekt zwei Kanten auswählen; jedes Objekt erhält dann seine eigene Ecke.
 
 ![Eine waagerechte und eine senkrechte Linie, an ihrer gemeinsamen Ecke verbunden](../../img/reference/mesh_l-trim.png)
 

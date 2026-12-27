@@ -23,13 +23,23 @@ Split the selected edges where they cross, where a vertex lies on another edge a
 
 ## T-Trim
 
-Extend or trim the selected edges to the **active** edge and split it there.
+Extend or trim the selected edges to the line of the **active** edge and split it there.
+
+The edges do not have to touch. If the active edge does not reach the meeting point, it is extended. A selected edge in
+line with the active edge is extended too when the meeting point lies in the gap between them, so three separate edges
+become one T junction.
+
+The edges may be in different objects in Edit Mode. Ends in the same object are joined; ends in another object are moved
+to the same place.
 
 ![A vertical line extended to the active horizontal line, which is split there](../../img/reference/mesh_t-trim.png)
 
 ## L-Trim
 
-Extend or trim exactly two selected edges to their common corner.
+Extend or trim two selected edges to their common corner.
+
+The two edges may be in different objects. With several objects in Edit Mode you can also select two edges in each of
+them; every object then gets its own corner.
 
 ![A horizontal and a vertical line joined at their common corner](../../img/reference/mesh_l-trim.png)
 
