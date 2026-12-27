@@ -7,6 +7,7 @@ no intermediate glTF file. (The glTF exporter / importer remain available as sta
 from __future__ import annotations
 
 import contextlib
+import json
 
 import numpy as np
 
@@ -111,6 +112,16 @@ def object_faces(ob, depsgraph, *, scale: float = 1.0, overrides: dict | None = 
     return faces
 
 
+def _stated_volumes(scene) -> dict[str, float]:
+    """Space name -> volume (m3) stated in the gbXML file it was imported from."""
+    factor = (scene.unit_settings.scale_length or 1.0) ** 3
+    found = {}
+    for col in scene.collection.children_recursive:
+        if "zonal_shell" in col and (volume := json.loads(col["zonal_shell"]).get("volume")):  # rebuild.SHELL_KEY
+            found[col.name] = volume * factor
+    return found
+
+
 def collect_scene(context, overrides: dict[str, dict], *, scale: float = 1.0, store_json: str = "") -> GltfScene:
     """Faces of the objects named in `overrides` (see `blender_ui.default_space_overrides`) plus scene extras.
 
@@ -129,6 +140,8 @@ def collect_scene(context, overrides: dict[str, dict], *, scale: float = 1.0, st
     extras.pop("daylighting", None)  # likewise: read from the Empties
     if items := daylighting.collect(scene, overrides, scale=scale):
         extras["daylighting"] = items
+    if stated := _stated_volumes(scene):
+        extras["statedVolumes"] = stated
     if store_json:
         extras["zonalModel"] = store_json
     return GltfScene(faces, extras, "Blender")

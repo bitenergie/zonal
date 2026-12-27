@@ -65,6 +65,14 @@ Some Revit versions give every window in a gbXML file its own piece of wall of e
 wall around a window, so the export makes windows and doors that fill their whole surface about 1 % smaller, alone or
 together, and does the same with their partners in the next room. The objects in Blender stay as they are.
 
+### Volume of the rooms { #zone-volume }
+
+EnergyPlus finds the volume of a room only if neighboring surfaces share all their corners, and otherwise may calculate
+with 10 m³. The export therefore calculates the volume of every closed room and enters it for its thermal zone, unless
+you have set a *Volume* for the zone or the space yourself. For a room that is not closed, it takes the volume stated in
+the gbXML file and warns about it. If there is none, EnergyPlus decides;
+[Check Model](modeling/cleanup.md#check-model) shows what is missing.
+
 ## Export Options
 
 Shown in the file browser.

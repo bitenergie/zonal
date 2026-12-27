@@ -68,6 +68,14 @@ braucht rund um ein Fenster etwas Wand. Fenster und Türen, die ihre Oberfläche
 werden deshalb beim Export um etwa 1 % verkleinert, ebenso ihre Gegenstücke im Nachbarraum. Die Objekte in Blender bleiben
 unverändert.
 
+### Volumen der Räume { #zone-volume }
+
+EnergyPlus erkennt das Volumen eines Raums nur, wenn benachbarte Oberflächen alle Eckpunkte gemeinsam haben, und rechnet
+sonst unter Umständen mit 10 m³. Der Export berechnet deshalb das Volumen jedes geschlossenen Raums und trägt es bei der
+thermischen Zone ein, außer es ist für die Zone oder den Raum schon ein *Volumen* eingestellt. Für einen nicht
+geschlossenen Raum nimmt er das in der gbXML-Datei angegebene Volumen und warnt davor. Fehlt auch das, entscheidet
+EnergyPlus; [Modell prüfen](modeling/cleanup.md#check-model) zeigt, was fehlt.
+
 ## Exportoptionen
 
 Werden im Dateibrowser angezeigt.

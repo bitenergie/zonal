@@ -28,6 +28,7 @@ from .geometry import (
     sub,
 )
 from .gltf_reader import Face, GltfScene, read_gltf
+from .room_volume import closed_volume
 
 MIN_AREA = 1e-6  # m2: smaller polygons are degenerate
 FULL_MARGIN = 0.01  # share of its area an opening loses when it fills its whole surface
@@ -819,6 +820,39 @@ class _Builder:
         for tz in self.model.getThermalZones():
             if not tz.renderingColor().is_initialized():
                 tz.setRenderingColor(self.osm.RenderingColor(self.model))
+        self.set_zone_volumes()
+
+    def set_zone_volumes(self):
+        """Enter the volume of every zone whose rooms are closed: EnergyPlus often fails to find it (`room_volume`).
+
+        Values set by the user win. For a room that is open, the volume stated in the gbXML file (scene extra
+        `statedVolumes`) is used, with a warning; without one the zone is left to EnergyPlus.
+        """
+        stated, used = self.scene.scene_extras.get("statedVolumes") or {}, []
+        for tz in self.model.getThermalZones():
+            spaces = tz.spaces()
+            if not spaces or not tz.isVolumeDefaulted():
+                continue
+            total, open_rooms = 0.0, []
+            for sp in spaces:
+                if not sp.isVolumeDefaulted():
+                    volume = sp.volume()
+                else:
+                    volume = closed_volume([[(v.x(), v.y(), v.z()) for v in s.vertices()] for s in sp.surfaces()])
+                if volume is None:
+                    volume = stated.get(sp.nameString())
+                    open_rooms.append(sp.nameString())
+                if not volume:
+                    break
+                total += volume
+            else:
+                tz.setVolume(total)
+                used += open_rooms
+        if used:
+            self.warn(
+                f"{len(used)} space(s) are not closed, their volume was taken from the gbXML file: "
+                f"{', '.join(used[:5])}{', ...' if len(used) > 5 else ''}. See Check Model"
+            )
 
     # -- daylighting (scene extra "daylighting", see `daylighting`) --------------------------------
     def apply_daylighting(self):
