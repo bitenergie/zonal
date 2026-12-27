@@ -43,7 +43,7 @@ class Room:
     """Outline loops, floor height and top height. `area` is the floor area of the source.
 
     A room under a sloped roof has `roofs` = ``[(plan polygon, (a, b, c))]`` with the roof planes z = a x + b y + c;
-    any other room is a prism.
+    any other room is a prism, or made of `parts` with different heights (rooms of the same name, see `stepped_rooms`).
     """
 
     name: str
@@ -53,6 +53,7 @@ class Room:
     area: float = 0.0
     roofs: list = field(default_factory=list)
     faces: list = field(default_factory=list)  # ("floor" | "ceiling" | "wall", polygon), set by `rebuild`
+    parts: list = field(default_factory=list)
 
 
 # --- reading ---------------------------------------------------------------------------------------
@@ -600,6 +601,11 @@ def _is_closed(faces, tol: float = 0.01) -> bool:
     return sum(math.dist(points[a], points[b]) for (a, b), n in uses.items() if n % 2) <= 0.05
 
 
+def _is_boxy(faces) -> bool:
+    """Whether all faces are level or vertical."""
+    return all(_is_level(f) or abs(_normal_z(f)) < _WALL for f in faces)
+
+
 def _levels(values, tol: float) -> list:
     """Cluster heights: the lowest of every group closer than `tol`."""
     out: list = []
@@ -620,6 +626,7 @@ def rebuild(
     walls: list | None = None,
     keep: frozenset = frozenset(),
     filling: Filling | None = None,
+    blocks: frozenset = frozenset(),
 ):
     """Rebuild room shells: ``(rooms with faces, {name: why not rebuilt})``.
 
@@ -634,10 +641,24 @@ def rebuild(
         walls: Wall polygons of the original surfaces; outlines next to one move onto it.
         keep: Rooms whose outline stays where it is, despite `walls`.
         filling: Also make rooms for the enclosed areas of a storey without one; takes the results.
+        blocks: Rooms with one floor and one ceiling height, even if their shell has steps.
     """
-    rooms, skipped = [], {}
+    from .stepped_rooms import steps, united
+
+    rooms, skipped, stepped = [], {}, {}
     for name, faces in shells.items():
         found = footprint(faces, tol, (areas or {}).get(name, 0.0), (volumes or {}).get(name, 0.0))
+        block = None if isinstance(found, str) else found[:3]
+        if name not in blocks and (block is None or not found[3]) and _is_boxy(faces):
+            parts = [
+                Room(name, loops, z0, z1, area_of(outline))
+                for outline, z0, z1 in steps(faces, block, (volumes or {}).get(name, 0.0), gap)
+                if (loops := _clean_loops(outline, tol, hole_area, segment))
+            ]
+            if len(parts) > 1:
+                stepped[name] = parts
+                rooms += parts
+                continue
         if isinstance(found, str):
             skipped[name] = found
             continue
@@ -648,9 +669,16 @@ def rebuild(
             rooms.append(Room(name, loops, z0, z1, area, roofs))
         else:
             skipped[name] = "outline too small"
-    levels = _levels([r.z0 for r in rooms], 0.3)
+    lowest = [min(p.z0 for p in parts) for parts in stepped.values()]
+    levels = _levels([r.z0 for r in rooms if r.name not in stepped] + lowest, 0.3)
+    for z in sorted({p.z0 for parts in stepped.values() for p in parts}):  # steps do not move the storeys
+        if all(abs(z - v) > 0.3 for v in levels):
+            levels.append(z)
     for room in rooms:
-        room.z0 = max(v for v in levels if v <= room.z0 + tol)
+        if room.name in stepped:
+            room.z0 = min(levels, key=lambda v: abs(v - room.z0))
+        else:
+            room.z0 = max(v for v in levels if v <= room.z0 + tol)
         above = [v for v in levels if v > room.z0 and abs(v - room.z1) <= gap]
         if above and not room.roofs:  # close the slab gap under the next storey
             room.z1 = min(above, key=lambda v: abs(v - room.z1))
@@ -669,23 +697,43 @@ def rebuild(
         edges = [((*a, 0.0), (*b, 0.0)) for lp in loops if lp for a, b in zip(lp, lp[1:] + lp[:1])]
         merged = _oriented(_odd_loops(edges, max(tol, 0.005))) if loops and loops[0] else []
         room.loops = [lp for lp in (_simplify(m, max(tol, _THIN)) for m in merged) if lp]
-    for room in [r for r in rooms if not r.loops]:
-        skipped[room.name] = "collapsed while aligning"
-        rooms.remove(room)
+    left = {r.name for r in rooms if r.loops}
+    skipped.update((r.name, "collapsed while aligning") for r in rooms if r.name not in left)
+    rooms = [r for r in rooms if r.loops]
     stitch(rooms, gap + 0.05, keep)
     if filling is not None:
         others = filling.others
         filling.others = {**others, **{n: shells[n] for n in skipped}}
         fill_empty_areas(rooms, filling, gap, hole_area)
         filling.others = others
+    plain = {id(r): r.loops for r in rooms}
     _node_loops(rooms, max(tol, _THIN))
+    for name, planned in stepped.items():
+        parts = [r for r in rooms if r.name == name]
+        if not parts:
+            continue
+        loops, faces = united(parts, tol)
+        if not loops or not _is_closed(faces):
+            return rebuild(shells, gap, hole_area, segment, tol, areas, volumes, walls, keep, filling, blocks | {name})
+        size = sum(p.area for p in planned)
+        room = Room(name, loops, min(p.z0 for p in parts), max(p.z1 for p in parts), size, faces=faces, parts=parts)
+        own = {id(p) for p in parts}
+        rooms = [r for r in rooms if id(r) not in own] + [room]
     for room in rooms:
+        if room.parts:
+            room.faces = [(kind, face) for kind, face in room.faces if not _is_sliver(face)]
+            continue
         faces = _roofed(room, tol) if room.roofs else _prism(room, tol)
+        if room.roofs and not _is_closed(faces):  # the corners of the neighbours can open a sloped roof
+            nodes, room.loops = room.loops, plain[id(room)]
+            faces = _roofed(room, tol)
+            if not _is_closed(faces):
+                room.loops = nodes
         room.faces = [(kind, face) for kind, face in faces if not _is_sliver(face)]
-    for room in [r for r in rooms if r.roofs and not _is_closed(r.faces)]:
+    for room in [r for r in rooms if r.roofs and r.name in keep and not _is_closed(r.faces)]:
         skipped[room.name] = "roof too complex"
         rooms.remove(room)
     if opened := {r.name for r in rooms if not _is_closed(r.faces)} - keep:
         # moving onto walls or neighbours must not open a room
-        return rebuild(shells, gap, hole_area, segment, tol, areas, volumes, walls, keep | opened, filling)
+        return rebuild(shells, gap, hole_area, segment, tol, areas, volumes, walls, keep | opened, filling, blocks)
     return rooms, skipped

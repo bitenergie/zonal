@@ -164,19 +164,21 @@ def _check_room(space, surfaces, others, shell, gap: float):
         names = [s.name for i, s in enumerate(flat) if (~np.isnan(heights[i]) & missing).any()]
         found.append(Finding(kind, space, size, names, cause))
 
-    wrong = []
+    wrong, floors = [], []
     for i, s in enumerate(flat):
         at = ~np.isnan(heights[i])
         if not at.any():
             continue
         is_low = np.where(both, heights[i] - low < 0.05, only_floor)[at].mean() > 0.5
         is_high = np.where(both, high - heights[i] < 0.05, only_roof)[at].mean() > 0.5
+        if is_low and not is_high:
+            floors.append(s)
         if is_low != is_high and (s.normal[2] > 0) != is_high:
             wrong.append(s)
     if (size := sum(s.area for s in wrong)) > _MIN_AREA:
         found.append(Finding("WRONG_SIDE", space, size, [s.name for s in wrong]))
 
-    floors = [s for s in flat if s.high[2] <= middle] or flat
+    floors = floors or flat
     points, lengths, out = _edges(floors)
     if len(points):
         distances = _wall_distances(walls, points, out) if walls else np.full((len(points), 1), np.inf)
@@ -199,6 +201,27 @@ def _check_room(space, surfaces, others, shell, gap: float):
     return found, (plan[use], unit), bottom, top
 
 
+def _spans(flat, points, bottom: float, top: float):
+    """``(low, high)``, arrays of intervals x points: where a room is over plan points (NaN: nowhere).
+
+    A room with steps has other heights at each place; with a floor or ceiling missing, its ends are used.
+    """
+    heights = np.full((len(flat) + len(flat) % 2, len(points)), np.nan)
+    for i, s in enumerate(flat):
+        inside = s.covers(points)
+        heights[i, inside] = s.heights(points[inside])
+    heights.sort(axis=0)  # NaN last
+    count = (~np.isnan(heights)).sum(axis=0)
+    low, high = heights[0::2].copy(), heights[1::2].copy()
+    odd = np.nonzero(count % 2)[0]
+    first, last = heights[0, odd], heights[count[odd] - 1, odd]
+    low[:, odd] = high[:, odd] = np.nan
+    single, upper = count[odd] == 1, first > (bottom + top) / 2
+    low[0, odd] = np.where(single & upper, bottom, first)
+    high[0, odd] = np.where(single & ~upper, top, last)
+    return low, high
+
+
 def _overlaps(plans, rooms) -> list:
     """Rooms that take up the same place."""
     found, names = [], list(plans)
@@ -212,7 +235,10 @@ def _overlaps(plans, rooms) -> list:
             if (boxes[a][0] > boxes[b][1]).any() or (boxes[b][0] > boxes[a][1]).any():
                 continue
             flat = [s for s in rooms[b] if s.flat]
-            size = unit * np.any([s.covers(points) for s in flat], axis=0).sum()
+            low_a, high_a = _spans([s for s in rooms[a] if s.flat], points, z0, z1)
+            low_b, high_b = _spans(flat, points, other0, other1)
+            common = np.minimum(high_a[:, None], high_b[None]) - np.maximum(low_a[:, None], low_b[None])
+            size = unit * (np.where(common > 0, common, 0.0).sum(axis=(0, 1)) >= 0.5).sum()
             if size > 1.0:
                 names_ab = [s.name for r in (a, b) for s in rooms[r]]
                 found.append(Finding("OVERLAP", a, size, names_ab, other=b))

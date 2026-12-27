@@ -232,8 +232,8 @@ def project_polygon(loose, host, tol: float = 1e-3, min_area: float = 1e-6):
     """Project a loose polygon onto a host surface polygon.
 
     Returns the part of ``loose`` lying on ``host`` (3D, wound like the host so its normal points the same
-    way), or None when it is not in the host's plane or does not overlap. A concave host is only handled
-    when the loose polygon lies completely inside it.
+    way), or None when it is not in the host's plane or does not overlap. If a concave host divides it, the
+    largest part is returned.
     """
     if len(loose) < 3 or not polygon_is_valid(host, tol) or not polygon_is_valid(loose, tol):
         return None
@@ -251,7 +251,10 @@ def project_polygon(loose, host, tol: float = 1e-3, min_area: float = 1e-6):
         res = _clip_convex(l2, h2)
     else:
         h3 = [(q[0], q[1], 0.0) for q in h2]
-        res = l2 if all(point_in_polygon((p[0], p[1], 0.0), h3, (0, 0, 1), tol) for p in l2) else []
+        res = l2 if all(point_in_polygon((p[0], p[1], 0.0), h3, (0, 0, 1), tol) for p in l2) else None
+        if res is None:
+            parts = boolean_split_2d(l2, h2, tol, min_area)
+            res = max(parts[0], key=lambda p: abs(area2d(p)), default=[]) if parts else []
     if len(res) < 3 or abs(area2d(res)) < min_area:
         return None
     return _to3d(res, o, u, v)

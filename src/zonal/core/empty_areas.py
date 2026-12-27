@@ -163,7 +163,7 @@ def fill_empty_areas(rooms: list, filling: Filling, gap: float, min_area: float)
         areas, overlaps = _survey([(r, plans[id(r)]) for r in here])
         for (i, k), size in overlaps.items():
             a, b = here[i], here[k]
-            if keep & {id(a), id(b)}:
+            if a.name == b.name or keep & {id(a), id(b)}:
                 continue  # stays as it is, which is not the outline used here
             if size >= max(min_area, 0.5) and min(a.z1, b.z1) - max(a.z0, b.z0) > _STEP:
                 pair = tuple(sorted((a.name, b.name)))
@@ -226,7 +226,7 @@ def fill_empty_areas(rooms: list, filling: Filling, gap: float, min_area: float)
             taken.add(room.name)
             rooms.append(room)
             plans[id(room)] = flat_pieces(room.loops)
-            filling.sources[room.name] = [r.name for r in around]
+            filling.sources[room.name] = list(dict.fromkeys(r.name for r in around))
     # windows on one storey make the whole height a courtyard, except where it is too small for one
     known = [a for a, _ in courtyards]
     made = [r for r in rooms if r.name in filling.sources and r.area >= filling.courtyard]

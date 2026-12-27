@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from zonal.core.geometry import polygon_normal_unit
+from zonal.core.geometry import polygon_area, polygon_normal_unit
 from zonal.core.tools_core import scan_osm_names, surface_type_from_normal, unique_name
 from zonal.core.tools_geometry import match_surfaces, project_polygon
 
@@ -167,3 +167,9 @@ def test_axis_constraint_and_grid_snap():
     assert [round(c, 6) for c in s] == [1.2, 2.5, 0.0]
     t = snap_to_grid((3.04, 1.0, 0.0), 0.5, (0, 0, 0), up, ref=(1.0, 1.0, 0.0), direction=(1.0, 0.0, 0.0))
     assert [round(c, 6) for c in t] == [3.0, 1.0, 0.0]
+
+
+def test_project_onto_concave_host_is_trimmed():
+    L = [(0, 0, 0), (4, 0, 0), (4, 1, 0), (2, 1, 0), (2, 4, 0), (0, 4, 0)]
+    part = project_polygon(quad(0.5, 0.5, 2.1, 3), L)  # 10 cm past the inner edge
+    assert abs(polygon_area(part) - (1.5 * 2.5 + 0.1 * 0.5)) < 1e-6

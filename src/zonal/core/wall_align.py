@@ -308,27 +308,52 @@ def snap_walls(rooms, walls, reach: float, keep=frozenset()):
             room.loops = [lp for lp in loops if lp]
 
 
+def _bounds(room) -> tuple:
+    """``(low, high)`` corner of the outlines in plan."""
+    return tuple(tuple(f(p[i] for lp in room.loops for p in lp) for i in (0, 1)) for f in (min, max))
+
+
+def _stitch_to(room, others, reach: float) -> None:
+    """Move the sides of a room onto the walls of `others` within `reach`, unless its area changes much."""
+    low, high = _bounds(room)
+    walls = [
+        [(*a, other.z0), (*b, other.z0), (*b, other.z1), (*a, other.z1)]
+        for other, olow, ohigh in others
+        if min(other.z1, room.z1) - max(other.z0, room.z0) >= 0.5
+        and all(low[i] <= ohigh[i] + reach and high[i] >= olow[i] - reach for i in (0, 1))
+        for lp in other.loops
+        for a, b in zip(lp, lp[1:] + lp[:1])
+    ]
+    if not walls:
+        return
+    index = _Walls(walls, reach)
+    loops = [lp for lp in (_snap_loop(lp, index, room.z0, room.z1) for lp in room.loops) if len(lp) > 2]
+    before = area_of(room.loops)
+    if loops and abs(area_of(loops) - before) <= 0.25 * before:
+        room.loops = loops
+
+
 def stitch(rooms, reach: float, keep=frozenset()):
     """Move the sides of each room onto the neighbours within `reach`, largest room first: alignment alone
-    leaves walls apart that run at slightly different angles."""
-    placed = []
-    for room in sorted(rooms, key=lambda r: -area_of(r.loops)):
-        low, high = (tuple(f(p[i] for lp in room.loops for p in lp) for i in (0, 1)) for f in (min, max))
-        walls = [
-            [(*a, other.z0), (*b, other.z0), (*b, other.z1), (*a, other.z1)]
-            for other, olow, ohigh in placed
-            if min(other.z1, room.z1) - max(other.z0, room.z0) >= 0.5
-            and all(low[i] <= ohigh[i] + reach and high[i] >= olow[i] - reach for i in (0, 1))
-            for lp in other.loops
-            for a, b in zip(lp, lp[1:] + lp[:1])
-        ]
-        if walls and room.name not in keep:
-            index = _Walls(walls, reach)
-            loops = [lp for lp in (_snap_loop(lp, index, room.z0, room.z1) for lp in room.loops) if len(lp) > 2]
-            before = area_of(room.loops)
-            if loops and abs(area_of(loops) - before) <= 0.25 * before:
-                room.loops = loops
-        placed.append((room, low, high))
+    leaves walls apart that run at slightly different angles.
+
+    Rooms of the same name are parts of one room and have its turn. They look at the other rooms first: the part
+    beside them is always closest and would hide the neighbour. Then they close up to each other."""
+    rooms_of: dict = {}
+    for room in rooms:
+        rooms_of.setdefault(room.name, []).append(room)
+    placed: list = []
+    for name, parts in sorted(rooms_of.items(), key=lambda item: -sum(area_of(p.loops) for p in item[1])):
+        if name not in keep:
+            before = [p.loops for p in parts]
+            for room in parts:
+                _stitch_to(room, placed, reach)
+            # only if one has moved: following the walls once more may drop short facets of a curved wall
+            moved = len(parts) > 1 and before != [p.loops for p in parts]
+            for room in parts if moved else ():
+                own = [(p, *_bounds(p)) for p in parts if p is not room]
+                _stitch_to(room, placed + own, reach)
+        placed += [(p, *_bounds(p)) for p in parts]
 
 
 # --- existing surfaces ---------------------------------------------------------------------------------

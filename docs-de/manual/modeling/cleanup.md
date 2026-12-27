@@ -77,6 +77,11 @@ Fenster oder eine Tür zwischen zwei Räumen wird mit dem Gegenstück auf der an
 erzeugt. Wo ein anderes Fenster oder eine andere Tür einen Teil der Stelle belegt, entsteht keines:
 [Modell prüfen](#check-model) führt diese Fälle auf.
 
+Ein Raum, dessen Boden oder Decke auf mehreren Höhen liegt, etwa ein Saal mit niedrigerem Nebenbereich, wird aus Teilen
+mit je einer Boden- und Deckenhöhe erzeugt und zu einem geschlossenen Raum verbunden. Höhenunterschiede bis 0,3 m
+werden ausgeglichen. Voraussetzung sind waagerechte Böden und Decken und senkrechte Wände; ergeben die Teile keinen
+geschlossenen Raum, erhält er eine Boden- und eine Deckenhöhe.
+
 Mit den Raumhüllen einer gbXML-Datei rücken die Wände zuerst auf die ursprünglichen Wände daneben, die sich zwei Räume
 teilen; so treffen sich auch gebogene Wände benachbarter Räume. Die Bodenflächen reichen dann bis zu diesen Wänden und
 sind größer als in den Hüllen.

@@ -21,6 +21,7 @@ from ..core.empty_areas import Filling
 from ..core.exterior_shell import extract
 from ..core.geometry import polygon_area, polygon_centroid, polygon_normal_unit
 from ..core.roof_gaps import close_roof_gaps
+from ..core.stepped_rooms import floor_area
 from ..core.tools_core import EXTERIOR_COLLECTION, unique_name
 from ..core.tools_geometry import match_surfaces, project_polygon
 from ..core.wall_align import move_walls
@@ -627,7 +628,7 @@ class OBJECT_OT_zonal_rebuild_rooms(_OutlineTool, bpy.types.Operator):
             new += [ob for ob, _ in made]
             hosts += [(room.name, ob, poly) for ob, poly in made]
             subs += openings
-            area = rb.area_of(room.loops)
+            area = floor_area(room.faces) if room.parts else rb.area_of(room.loops)
             if room.area and abs(area - room.area) > 0.1 * room.area:
                 lines.append(f"{room.name}: floor area {room.area:.1f} m² -> {area:.1f} m²")
         lines += [f"{n}: not rebuilt, {why}" for n, why in sorted(skipped.items())]

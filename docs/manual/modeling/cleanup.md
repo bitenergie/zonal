@@ -73,6 +73,11 @@ A window or door between two rooms is paired with the one on the other side; if 
 created. Where a different window or door covers part of the place, none is created: [Check Model](#check-model) lists
 these.
 
+A room whose floor or ceiling has several levels, such as a hall with a lower side room, is built from parts with a
+floor and ceiling height each, joined to one closed room. Height differences up to 0.3 m are evened out. This needs a
+room with level floors and ceilings and vertical walls; if the parts do not make a closed room, it gets one floor and
+one ceiling height.
+
 With the room shells of a gbXML file, walls first move onto the original walls next to them, which two rooms share, so
 curved walls of neighbouring rooms meet. Floor areas then reach to those walls and are larger than in the shells.
 

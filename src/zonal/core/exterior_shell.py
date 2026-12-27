@@ -669,6 +669,7 @@ def extract(rooms, leftover: dict | None = None, gap: float = 0.45, courtyard: f
         courtyard: Holes inside the building with less area than this are filled (m2).
     """
     shell = Shell()
+    rooms = [part for room in rooms for part in room.parts or [room]]
     solids: list = [_Room(r) for r in rooms if r.loops]
     for name, faces in (leftover or {}).items():
         solid = _Loose(name, faces, _walls_beside(faces, rooms, gap), gap)
