@@ -15,6 +15,7 @@ from __future__ import annotations
 import numpy as np
 
 from .gbxml_facing import correct_facing
+from .gbxml_ground import correct_ground
 from .gbxml_same_room import match_neighbours, same_room_surfaces
 from .rebuild_core import gbxml_shells
 
@@ -188,12 +189,12 @@ def read_gbxml(path) -> dict:
     out = read_model(loaded.get())
     out["warnings"] = [w.logMessage() for w in rt.warnings()] + out["warnings"]
     out["shells"] = gbxml_shells(path)  # not part of the model: for "Rebuild Rooms"
-    facing = correct_facing(path, out["shells"], out["objects"])
-    added, notes = same_room_surfaces(path, out["shells"], out["objects"])
+    notes = correct_ground(path, out["objects"]) + correct_facing(out["shells"], out["objects"])
+    added, same = same_room_surfaces(path, out["shells"], out["objects"])
     out["objects"] += added
     if added:
-        notes[1:1] = match_neighbours(out["objects"])
-    out["warnings"] = facing + notes + out["warnings"]
+        same[1:1] = match_neighbours(out["objects"])
+    out["warnings"] = notes + same + out["warnings"]
     return out
 
 

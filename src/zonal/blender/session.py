@@ -69,6 +69,11 @@ class ZonalFinding(bpy.types.PropertyGroup):
                 "Facing the Wrong Way",
                 "Floors that face up, or roofs and ceilings that face down. Flip their normals",
             ),
+            (
+                "DOUBLED",
+                "Surfaces on Top of Each Other",
+                "The room has two surfaces in the same place, so its area counts twice. Delete one, or use Rebuild Rooms",
+            ),
             ("OVERLAP", "Rooms Overlap", "Two rooms take up the same place: one of them is too large or doubled"),
             (
                 "FLOOR_AREA",

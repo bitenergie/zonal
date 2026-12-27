@@ -814,6 +814,8 @@ TRANSLATIONS: dict[str, str] = {
     'Cause': "Ursache",
     'Check Model': "Modell prüfen",
     'Facing the Wrong Way': "Falsch ausgerichtet",
+    'Surfaces on Top of Each Other': "Oberflächen übereinander",
+    'The room has two surfaces in the same place, so its area counts twice. Delete one, or use Rebuild Rooms': "Der Raum hat zwei Oberflächen am selben Ort, ihre Fläche zählt also doppelt. Eine löschen oder Räume neu aufbauen verwenden",
     'Floor Area Differs': "Bodenfläche weicht ab",
     'Floor Missing': "Boden fehlt",
     'Floor and walls end on different faces of a thick wall. Close Roof Gaps or Rebuild Rooms joins them': "Boden und Wände enden an verschiedenen Seiten einer dicken Wand. Dachlücken schließen oder Räume neu aufbauen verbindet sie",

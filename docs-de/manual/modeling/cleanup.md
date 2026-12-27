@@ -42,6 +42,7 @@ eine Abhilfe. Das Filterfeld der Liste sucht in Problemen und Raumnamen.
 | Lücken im Boden | Schmale Lücken zwischen den Stücken eines Bodens. |
 | Wände neben der Bodenkante | Boden und Wände enden an verschiedenen Seiten einer dicken Wand. |
 | Falsch ausgerichtet | Böden, die nach oben zeigen, oder Dächer und Decken, die nach unten zeigen. |
+| Oberflächen übereinander | Der Raum hat zwei Oberflächen am selben Ort, ihre Fläche zählt also doppelt. |
 | Räume überschneiden sich | Zwei Räume liegen am selben Ort. |
 | Bodenfläche weicht ab | Die gbXML-Datei nennt eine andere Bodenfläche, mehr als 10 % Abweichung. |
 | Nachbarn nicht zugeordnet | Oberflächen zweier Räume liegen aneinander, sind aber nicht [zugeordnet](surface.md#surface-matching). |

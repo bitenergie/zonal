@@ -45,6 +45,15 @@ Außenfläche ohne Öffnungen sein. *Fehler und Warnungen anzeigen* nennt die An
 [Modell prüfen](modeling/cleanup.md#check-model) listet die Oberflächen auf. Für ein echtes Dach oder eine Außenwand
 *Outdoors* einstellen.
 
+### gbXML: Erdreich und Außenluft { #gbxml-ground }
+
+Der Import setzt *Ground* und *Outdoors* nach dem Typ der Oberfläche in der Datei: Bodenplatten, unterirdische Böden und
+unterirdische Wände liegen am Erdreich; aufgeständerte und frei liegende Böden, Dächer und Außenwände liegen an der
+Außenluft. Die Angabe *exposedToSun* in der Datei kann dem widersprechen oder fehlen. Unterirdische Wände mit Fenstern
+oder Türen bleiben an der Außenluft, da EnergyPlus am Erdreich keine zulässt. Oberflächen zwischen zwei Räumen sind nicht
+betroffen.
+Oberflächen, die zu keinem Raum gehören, werden weggelassen; *Fehler und Warnungen anzeigen* nennt sie.
+
 ### gbXML: falsch herum liegende Oberflächen { #gbxml-facing }
 
 Manche gbXML-Dateien enthalten Böden, Decken und Wände, die in ihren Raum hinein zeigen, oder nennen eine Decke einen

@@ -70,6 +70,7 @@ KINDS = {
     "FLOOR_GAPS": "m",
     "WALL_OFFSET": "m",
     "WRONG_SIDE": "m²",
+    "DOUBLED": "m²",
     "OVERLAP": "m²",
     "FLOOR_AREA": "m²",
     "UNMATCHED": "m²",
@@ -201,6 +202,31 @@ def _check_room(space, surfaces, others, shell, gap: float):
     return found, (plan[use], unit), bottom, top
 
 
+def _doubled(space, surfaces) -> list:
+    """Surfaces of one room lying on each other, whichever way they face."""
+    size, names = 0.0, set()
+    normals = np.asarray([s.normal for s in surfaces])
+    low, high = (np.asarray([getattr(s, k) for s in surfaces]) for k in ("low", "high"))
+    first = np.asarray([s.points[0] for s in surfaces])
+    for i, s in enumerate(surfaces):
+        near = (np.abs(normals @ s.normal) > 0.999) & (np.abs((first - first[i]) @ s.normal) <= _ON)
+        near &= (np.maximum(low, low[i]) - np.minimum(high, high[i]) <= _ON).all(axis=1)
+        for j in np.nonzero(near)[0]:
+            if j > i and (shared := _shared(s, surfaces[j])) > 0.05:
+                size += shared
+                names |= {s.name, surfaces[j].name}
+    return [Finding("DOUBLED", space, size, sorted(names))] if size > _MIN_AREA else []
+
+
+def _shared(s, other) -> float:
+    """Area two parallel surfaces have in common, seen along the normal of the smaller one."""
+    small, large = sorted((s, other), key=lambda x: x.area)
+    samples = _samples(small.points, small.normal)
+    axes = [k for k in range(3) if k != int(np.argmax(np.abs(small.normal)))]
+    moved = samples + ((large.points[0] - samples) @ small.normal)[:, None] * small.normal
+    return small.area * _in_polygon(moved[:, axes], large.points[:, axes]).mean()
+
+
 def _spans(flat, points, bottom: float, top: float):
     """``(low, high)``, arrays of intervals x points: where a room is over plan points (NaN: nowhere).
 
@@ -267,11 +293,7 @@ def _contacts(surfaces, by_name, gap: float) -> list:
             other = surfaces[j]
             if j == i or other.space == s.space:
                 continue
-            small, large = sorted((s, other), key=lambda x: x.area)
-            samples = _samples(small.points, small.normal)
-            axes = [k for k in range(3) if k != int(np.argmax(np.abs(small.normal)))]
-            moved = samples + ((large.points[0] - samples) @ small.normal)[:, None] * small.normal
-            size = small.area * _in_polygon(moved[:, axes], large.points[:, axes]).mean()
+            size = _shared(s, other)
             if size > _MIN_AREA:
                 pair = found[tuple(sorted((s.space, other.space)))]
                 pair[0] += size / 2  # met from both sides
@@ -322,7 +344,7 @@ def check(surfaces, openings=(), shells: dict | None = None, gap: float = 0.45) 
         problems, plan, bottom, top = _check_room(
             space, own, others, [f for f in faces if f.flat and f.area > 1e-6], gap
         )
-        found += problems
+        found += problems + _doubled(space, own)
         if plan is None or not len(plan[0]):
             continue
         plans[space] = plan, bottom, top

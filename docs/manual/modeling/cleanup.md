@@ -40,6 +40,7 @@ filter field of the list looks in problems and room names.
 | Gaps in the Floor | Narrow gaps between the pieces of a floor. |
 | Walls Beside the Floor Edge | Floor and walls end on different faces of a thick wall. |
 | Facing the Wrong Way | Floors that face up, or roofs and ceilings that face down. |
+| Surfaces on Top of Each Other | The room has two surfaces in the same place, so their area counts twice. |
 | Rooms Overlap | Two rooms take up the same place. |
 | Floor Area Differs | The gbXML file states another floor area for the room, more than 10 % apart. |
 | Neighbors Not Matched | Surfaces of two rooms face each other without being [matched](surface.md#surface-matching). |

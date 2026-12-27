@@ -106,3 +106,16 @@ def test_same_room_is_listed():
     faces = room()
     faces[1].same_room = True
     assert kinds(faces)["SAME_ROOM"].objects == ["r1"]
+
+
+@pytest.mark.parametrize("step", [1, -1])
+def test_surfaces_on_top_of_each_other(step):
+    again = Surface("again", "r", [(5, 0, 0), (5, 2, 0), (5, 2, 3), (5, 0, 3)][::step])
+    found = kinds([*room(), again])
+    assert set(found) == {"DOUBLED"} and found["DOUBLED"].size == pytest.approx(6.0)
+    assert "again" in found["DOUBLED"].objects and len(found["DOUBLED"].objects) == 2
+
+
+def test_wall_pieces_side_by_side_are_not_doubled():
+    pieces = [Surface(n, "r", [(5, a, 0), (5, b, 0), (5, b, 3), (5, a, 3)]) for n, a, b in (("a", 0, 2), ("b", 2, 4))]
+    assert check([*room(skip=[3]), *pieces]) == []

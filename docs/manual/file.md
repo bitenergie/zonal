@@ -44,6 +44,14 @@ overlap only in part. The other surface must be exterior in the file and have no
 *Show Errors and Warnings* gives the numbers, [Check Model](modeling/cleanup.md#check-model) lists the surfaces. Set
 *Outdoors* for a real roof or outer wall.
 
+### gbXML: ground and outdoors { #gbxml-ground }
+
+The import sets *Ground* and *Outdoors* by the type of a surface in the file: slabs on grade, underground slabs and
+underground walls lie on the ground, raised and exposed floors, roofs and exterior walls are outdoors. The file can say
+otherwise in *exposedToSun*, or leave it out. Underground walls with windows or doors stay outdoors, since EnergyPlus
+allows none on the ground. Surfaces between two rooms are not affected.
+Surfaces that belong to no room are left out; *Show Errors and Warnings* names them.
+
 ### gbXML: surfaces facing the wrong way { #gbxml-facing }
 
 Some gbXML files contain floors, ceilings and walls that face into their room, or call a ceiling a floor. If the file has

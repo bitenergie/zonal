@@ -10,16 +10,13 @@ piers), and for a wall between two rooms both sides have to be wrong (one alone 
 
 from __future__ import annotations
 
-import xml.etree.ElementTree as ET
 from collections import defaultdict
 
 import numpy as np
 
 from .gbxml_same_room import _LEAN, _MIN_AREA, _STEPS, _Faces, _normal, _samples
-from .rebuild_core import _NS
 
 _LEVEL = 0.5  # vertical part of the normal from which a surface has to be a floor or a ceiling
-OUTDOORS = {"outsideBoundaryCondition": "Outdoors", "sunExposure": "SunExposed", "windExposure": "WindExposed"}
 
 
 def _inside(solid: _Faces, points):
@@ -37,11 +34,6 @@ def _outwards(solid: _Faces, points, normal, behind=_STEPS):
     return 0 if (front > 0.5) == (back > 0.5) else 1 if back > 0.5 else -1
 
 
-def _roofs(path) -> set:
-    """Ids of the surfaces a gbXML file calls a roof."""
-    return {s.get("id") for s in ET.parse(path).getroot().iter(f"{_NS}Surface") if s.get("surfaceType") == "Roof"}
-
-
 def _turn(surface, normal, openings) -> None:
     """Reverse a surface and those of its openings that face the same way."""
     surface["polygon"] = surface["polygon"][::-1]
@@ -50,13 +42,10 @@ def _turn(surface, normal, openings) -> None:
             sub["polygon"] = sub["polygon"][::-1]
 
 
-def correct_facing(path, shells: dict, objects: list) -> list:
+def correct_facing(shells: dict, objects: list) -> list:
     """Turn surfaces that face into their room, correct the type of other floors and ceilings, in place.
 
-    OpenStudio takes a roof that faces down for one on the ground: turned over, it is outdoors.
-
     Args:
-        path: The gbXML file.
         shells: `rebuild_core.gbxml_shells` of the file.
         objects: The imported objects (see `osm_reader`).
 
@@ -67,7 +56,7 @@ def correct_facing(path, shells: dict, objects: list) -> list:
     for o in objects:
         if o["kind"] == "subsurface":
             openings[o["props"].get("surfaceName")].append(o)
-    solids, turned, renamed, roofs, walls = {}, 0, 0, None, {}
+    solids, turned, renamed, walls = {}, 0, 0, {}
     for o in objects:
         kind, space = o["props"].get("surfaceType"), o["space"]
         if o["kind"] != "surface" or space not in shells:
@@ -90,10 +79,6 @@ def correct_facing(path, shells: dict, objects: list) -> list:
         elif way < 0:
             _turn(o, normal, openings)
             turned += 1
-            if kind == "RoofCeiling" and o["props"].get("outsideBoundaryCondition") == "Ground":
-                roofs = _roofs(path) if roofs is None else roofs
-                if o["name"] in roofs:
-                    o["props"].update(OUTDOORS)
     walls = [w for w in walls.values() if w[0]["props"].get("outsideBoundaryConditionObjectName") in (None, "", *walls)]
     for wall in walls:
         _turn(*wall, openings)

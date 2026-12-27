@@ -21,9 +21,9 @@ def thing(points, surface_type, kind="surface", **props):
     }
 
 
-def run(*objects, faces=ROOM, path=None):
+def run(*objects, faces=ROOM):
     before = [[*map(tuple, o["polygon"])] for o in objects]
-    notes = correct_facing(path, {"r": {"faces": faces}}, list(objects))
+    notes = correct_facing({"r": {"faces": faces}}, list(objects))
     turned = [[*map(tuple, o["polygon"])] != b for o, b in zip(objects, before)]
     return [o["props"]["surfaceType"] for o in objects], turned, notes
 
@@ -56,18 +56,6 @@ def test_skylight_turns_with_its_roof():
     assert turned == [True, True, False]
 
 
-@pytest.mark.parametrize(("in_file", "condition"), [("Roof", "Outdoors"), ("UndergroundCeiling", "Ground")])
-def test_only_a_roof_turned_over_leaves_the_ground(tmp_path, in_file, condition):
-    path = tmp_path / "a.xml"
-    path.write_text(
-        f'<gbXML xmlns="http://www.gbxml.org/schema"><Surface id="surface" surfaceType="{in_file}"/></gbXML>'
-    )
-    roof = thing(ROOF[::-1], "RoofCeiling", outsideBoundaryCondition="Ground", sunExposure="NoSun")
-    run(roof, path=path)
-    assert roof["props"]["outsideBoundaryCondition"] == condition
-    assert roof["props"]["sunExposure"] == ("SunExposed" if condition == "Outdoors" else "NoSun")
-
-
 EAST = [(5, 0, 0), (5, 4, 0), (5, 4, 3), (5, 0, 3)]  # faces out of the room
 
 
@@ -92,7 +80,7 @@ def test_shared_wall_is_turned_only_if_both_sides_are_wrong(swapped):
     b = {**thing(EAST, "Wall", outsideBoundaryConditionObjectName="a"), "name": "b", "space": "s"}
     a["name"] = "a"
     other = shell(box(5, 0, 9, 4)) if swapped else ROOM
-    notes = correct_facing(None, {"r": {"faces": ROOM}, "s": {"faces": other}}, [a, b])
+    notes = correct_facing({"r": {"faces": ROOM}, "s": {"faces": other}}, [a, b])
     assert [round(polygon_normal_unit(o["polygon"])[0]) for o in (a, b)] == ([1, -1] if swapped else [-1, 1])
     assert len(notes) == swapped
 
