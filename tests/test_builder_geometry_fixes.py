@@ -133,6 +133,38 @@ def test_matched_pair_stays_consistent():
     assert not any("point back" in w for w in rep.warnings)
 
 
+def _pair(b_outline, y=0.0):
+    a = _face("A", WALL, surfaceType="Wall", outsideBoundaryCondition="Surface", outsideBoundaryConditionObjectName="B")
+    win = _face("AW", WIN, surfaceType="FixedWindow", surfaceName="A")
+    b = _face(
+        "B",
+        [(x, y, z) for x, _y, z in b_outline[::-1]],
+        surfaceType="Wall",
+        spaceName="T",
+        outsideBoundaryCondition="Surface",
+        outsideBoundaryConditionObjectName="A",
+    )
+    m, _rep = run(a, win, b)
+    sa, sb = m.getSurfaceByName("A").get(), m.getSurfaceByName("B").get()
+    assert sa.adjacentSurface().get().handle() == sb.handle() and sb.adjacentSurface().get().handle() == sa.handle()
+    assert len(sa.subSurfaces()) == 1
+    return sa, sb
+
+
+@pytest.mark.parametrize("y", [0.0, 0.2])
+def test_matched_pair_gets_the_same_number_of_corners(y):
+    # a corner 0.6 mm off the straight edge survives on one side only; EnergyPlus stops at such a pair
+    sa, sb = _pair([*WALL[:2], (10, 0, 3), (4, 0, 3.0006), (0, 0, 3)], y)
+    assert len(sa.vertices()) == len(sb.vertices()) == 4
+    assert {round(v.y(), 6) for v in sb.vertices()} == {y}  # stays in its own plane
+    assert sb.outwardNormal().y() > 0.99 and sb.grossArea() == pytest.approx(30)
+
+
+def test_matched_pair_of_different_shapes_stays():
+    sa, sb = _pair([*WALL[:2], (10, 0, 3), (4, 0, 2.5), (0, 0, 3)])
+    assert (len(sa.vertices()), len(sb.vertices())) == (4, 5)
+
+
 def test_one_sided_boundary_is_reset():
     # the partner exists but is also matched to somebody else: the pair is repaired / reset, never left dangling
     a = _face("A", WALL, surfaceType="Wall", outsideBoundaryCondition="Surface", outsideBoundaryConditionObjectName="B")

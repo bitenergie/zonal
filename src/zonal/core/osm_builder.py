@@ -23,6 +23,7 @@ from .geometry import (
     polygon_area,
     polygon_normal_unit,
     project_to_plane,
+    seg_dist3,
     simplify,
     sub,
 )
@@ -30,6 +31,7 @@ from .gltf_reader import Face, GltfScene, read_gltf
 
 MIN_AREA = 1e-6  # m2: smaller polygons are degenerate
 FULL_MARGIN = 0.01  # share of its area an opening loses when it fills its whole surface
+PAIR_TOL = 0.01  # m: corners this close to the outline of the matched surface are left out if it lacks them
 
 
 @dataclass
@@ -1604,7 +1606,32 @@ class _Builder:
             elif s.outsideBoundaryCondition() != "Surface":
                 self.warn(f"{name}: has an adjacent surface but boundary '{s.outsideBoundaryCondition()}', fixed")
                 s.setOutsideBoundaryCondition("Surface")
+        for s in self.surfaces.values():
+            adj = s.adjacentSurface()
+            if adj.is_initialized():
+                self.equal_corners(s, adj.get())
         self.check_sub_adjacency()
+
+    def equal_corners(self, s, other):
+        """Give a matched pair the same number of corners: EnergyPlus stops when they differ.
+
+        `sanitize` simplifies each surface on its own, so a corner just beside a straight edge may stay on one side
+        only. The side with more corners takes over the other outline, projected onto its own plane (the two surfaces
+        may lie apart), when no corner is farther than `PAIR_TOL` from the other outline. Really different shapes
+        (common in IFC files) stay as they are.
+        """
+        if len(s.vertices()) == len(other.vertices()):
+            return
+        more, fewer = (s, other) if len(s.vertices()) > len(other.vertices()) else (other, s)
+        old = [(v.x(), v.y(), v.z()) for v in more.space().get().transformation() * more.vertices()]
+        new = [(v.x(), v.y(), v.z()) for v in fewer.space().get().transformation() * fewer.vertices()]
+        new = project_to_plane(new[::-1], *best_fit_plane(old))
+
+        def near(points, ring):
+            return all(min(seg_dist3(p, ring[i - 1], q) for i, q in enumerate(ring)) <= PAIR_TOL for p in points)
+
+        if near(old, new) and near(new, old):
+            more.setVertices(more.space().get().transformation().inverse() * self.pts(new))
 
     def check_sub_adjacency(self):
         """Every sub surface that names an adjacent sub surface needs one that points back (as in the SketchUp plug-in)."""
