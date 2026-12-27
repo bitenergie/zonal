@@ -73,6 +73,8 @@ neuen Oberflächen [zugeordnet](surface.md#surface-matching). Konstruktion und R
 alten Oberfläche mit gleicher Ausrichtung; Fenster und Türen werden auf die neuen Wände gesetzt, auch auf die eines
 anderen Raums, wenn der eigene dort keine hat. Sie dürfen dabei bis zur *Spaltweite*, mindestens aber 1 m, von dieser
 Wand entfernt liegen. Teilt das Zuordnen eine Wand, wandern ihre Fenster und Türen zu dem Teil, in dem sie liegen.
+Eine Wand, die nur unten im Erdreich liegt, wird dort geteilt, wo die alten Wände gegen Erdreich enden: Der untere Teil
+bleibt *Ground*, der obere erhält die Randbedingung der Wände dort.
 Ein Außenfenster oder eine Außentür, die so keine Wand findet, etwa in einer Zickzackfassade, der der Boden in der Datei
 nicht folgt, kommt auf die nächste Außenwand des eigenen Raums: höchstens 2 m entfernt, um höchstens 30° gedreht und
 ohne andere Fenster zu überdecken. Die Größe bleibt; *Fehler und Warnungen anzeigen* führt jedes davon auf. Was auch

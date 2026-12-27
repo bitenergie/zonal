@@ -20,6 +20,7 @@ from ..core import schema
 from ..core.empty_areas import Filling
 from ..core.exterior_shell import extract
 from ..core.geometry import polygon_area, polygon_centroid, polygon_normal_unit
+from ..core.ground_level import split_at_ground
 from ..core.near_wall import nearest_place
 from ..core.roof_gaps import close_roof_gaps
 from ..core.stepped_rooms import floor_area
@@ -129,7 +130,22 @@ def _template(face, kind, originals, reach: float):
     return (best[1], best[0][0] == 0.0) if best else (None, False)
 
 
-def _replace(context, col, originals, faces, reach: float):
+def _by_ground(faces, info, reach: float, scale: float) -> list:
+    """``[(kind, polygon, surfaces it can take its data from)]``: walls that rise above the ground are cut there,
+    since a window on a ground wall stops EnergyPlus."""
+    grounds = [i for i in info if i[0].zonal.outsideBoundaryCondition == "Ground" and _kind(i[2]) == "wall"]
+    rest = [i for i in info if i not in grounds]
+    out = []
+    for kind, poly in faces:
+        parts = split_at_ground(poly, [g[1] for g in grounds], reach, 0.5 / scale) if kind == "wall" else None
+        if parts is None:
+            out.append((kind, poly, info))
+        else:
+            out += [(kind, p, grounds) for p in parts[0]] + [(kind, p, rest) for p in parts[1]]
+    return out
+
+
+def _replace(context, col, originals, faces, reach: float, scale: float = 1.0):
     """Exchange the surfaces of a space by `faces` = ``[(kind, world polygon)]``.
 
     Returns ``(new (object, polygon) pairs, new interior surfaces, (sub surface, polygon) pairs still to be put on a
@@ -148,8 +164,8 @@ def _replace(context, col, originals, faces, reach: float):
     ]
     names = {o.name for o in bpy.data.objects}
     new, interior, wanted = [], [], {}
-    for kind, poly in faces:
-        source, near = _template(poly, kind, info, reach)
+    for kind, poly, sources in _by_ground(faces, info, reach, scale):
+        source, near = _template(poly, kind, sources, reach)
         if source is not None:
             ob = _clone_surface(source, poly, names)
             wanted.setdefault(source.name, ob)
@@ -654,7 +670,7 @@ class OBJECT_OT_zonal_rebuild_rooms(_OutlineTool, bpy.types.Operator):
         for room in rooms:
             col = bpy.data.collections[room.name]
             faces = [(kind, [tuple(c / scale for c in p) for p in f]) for kind, f in room.faces]
-            made, inner, openings = _replace(context, col, spaces[room.name], faces, reach)
+            made, inner, openings = _replace(context, col, spaces[room.name], faces, reach, scale)
             interior += inner
             new += [ob for ob, _ in made]
             hosts += [(room.name, ob, poly) for ob, poly in made]

@@ -14,6 +14,7 @@ Union of the aligned rooms of `rebuild_core.rebuild` as vertical columns over pl
 
 ## Rebuild Rooms, leaning walls and windows without a wall
 Revit floors lie a little above the lowest point of the shell and need not follow a zigzag facade. With leaning walls the floor outline counts (`_level_outline`) and a wall's line is taken at its foot (`wall_align._foot_line`). `near_wall.nearest_place` puts leftover exterior openings on another wall of their room; it runs after matching, since only then exterior walls are known.
+`ground_level.split_at_ground` cuts new walls where the old Ground walls end: EnergyPlus stops at a window on a Ground wall.
 
 ## Check Model (`model_check.py`)
 Read-only checks per room by plan samples (floor under roof, wall on floor edge), neighbours and openings; kinds and units in `KINDS`, texts in `blender/session.ZonalFinding`. Run it before and after a repair to judge the repair.

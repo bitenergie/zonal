@@ -493,3 +493,22 @@ def test_window_without_a_wall_goes_to_the_nearest_exterior_wall(clean_scene):
     assert wall.zonal.outsideBoundaryCondition != "Surface"
     assert any("south window put on the nearest wall" in m for m in ui.LAST_MESSAGES)
     assert east.zonal.parentSurface is None and east.name not in {*a.objects.keys(), *b.objects.keys()}
+
+
+def test_wall_rising_above_the_ground_is_split(clean_scene):
+    """A basement room with a separate ground wall and a wall with a window above it on the same side."""
+    bpy = clean_scene
+    a = make_space(bpy, SQUARE, name="a")
+    south = next(o for o in a.objects if all(v.co.y == 0 for v in o.data.vertices))
+    bpy.data.objects.remove(south)
+    low = add_surface(bpy, a, [(0, 0, 0), (4, 0, 0), (4, 0, 1.2), (0, 0, 1.2)], "low")
+    high = add_surface(bpy, a, [(0, 0, 1.2), (4, 0, 1.2), (4, 0, 3), (0, 0, 3)], "high")
+    low.zonal.outsideBoundaryCondition, high.zonal.outsideBoundaryCondition = "Ground", "Outdoors"
+    window = add_surface(bpy, a, [(1, 0, 1.6), (2, 0, 1.6), (2, 0, 2.4), (1, 0, 2.4)], "window")
+    window.zonal.surfaceType, window.zonal.parentSurface = "FixedWindow", high
+    assert bpy.ops.object.zonal_rebuild_rooms(scope="ALL") == {"FINISHED"}
+    heights = {n: {round(v.co.z, 3) for v in bpy.data.objects[n].data.vertices} for n in ("low", "high")}
+    assert heights == {"low": {0, 1.2}, "high": {1.2, 3}}
+    assert bpy.data.objects["low"].zonal.outsideBoundaryCondition == "Ground"
+    assert bpy.data.objects["high"].zonal.outsideBoundaryCondition == "Outdoors"
+    assert window.zonal.parentSurface.name == "high"
