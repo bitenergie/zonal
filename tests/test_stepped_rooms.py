@@ -9,7 +9,7 @@ from test_rebuild_core import box, shell
 from zonal.core import rebuild_core as rb
 from zonal.core.exterior_shell import extract, measure
 from zonal.core.model_check import Surface, check
-from zonal.core.stepped_rooms import steps
+from zonal.core.stepped_rooms import drop_doubles, steps
 from zonal.core.wall_align import stitch
 
 
@@ -139,3 +139,32 @@ def test_stitch_looks_past_the_part_next_door():
     stitch([corridor, low, high], 0.5)
     assert max(p[0] for p in high.loops[0]) == pytest.approx(4.4)
     assert min(p[0] for p in low.loops[0]) == pytest.approx(4.4)
+
+
+def gallery(low=2.8):
+    """A gallery beside a high hall (x 4 to 8) whose shell also has the upper part of the hall."""
+    return stepped(x=0.0, low=low, high=5.0, middle=5.0)
+
+
+def test_part_inside_another_room_is_left_out():
+    shells = {"gallery": gallery(), "hall": shell(box(4, 0, 8, 4), 0, 5.2)}
+    rooms = built(shells)
+    room = rooms["gallery"]
+    assert room.dropped == [("hall", pytest.approx(16))] and room.area == pytest.approx(16)
+    assert max(p[0] for lp in room.loops for p in lp) == pytest.approx(4)
+    assert volume(room) == pytest.approx(16 * room.z1) and volume(rooms["hall"]) == pytest.approx(16 * 5.2)
+
+
+def test_part_partly_inside_another_room_stays():
+    room = built({"gallery": gallery(), "hall": shell(box(6, 0, 12, 4), 0, 5.2)})["gallery"]
+    assert not room.dropped and len(room.parts) == 2
+
+
+def test_part_inside_a_hole_is_no_double():
+    ring = rb.Room("ring", [box(0, 0, 12, 12), box(4, 4, 8, 8)[::-1]], 0, 5)
+    inner, side = rb.Room("a", [box(4.1, 4.1, 7.9, 7.9)], 0, 3), rb.Room("a", [box(20, 0, 24, 4)], 0, 3)
+    rooms, dropped = drop_doubles({"a": [inner, side]}, [ring, inner, side])
+    assert not dropped and len(rooms) == 3
+    solid = rb.Room("ring", [box(0, 0, 12, 12)], 0, 5)
+    rooms, dropped = drop_doubles({"a": [inner, side]}, [solid, inner, side])
+    assert list(dropped) == ["a"] and inner not in rooms

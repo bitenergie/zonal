@@ -14,7 +14,7 @@ import numpy as np
 from .exterior_shell import _divide, _inside, _sides
 from .mesh2d_core import inside_xy
 from .rebuild_core import _FLAT, _is_level, _normal_z, _odd_loops, _oriented, flat_pieces
-from .tools_geometry import _interior_point, _seg_dist, area2d
+from .tools_geometry import _interior_point, _seg_dist, area2d, boolean_split_2d
 
 _STEP = 0.3  # m: smaller differences in height are no step
 _LOW = 0.5  # m: lower parts are left out
@@ -23,6 +23,7 @@ _GUESSED = 0.5  # share of the plan whose floor or ceiling may be missing in the
 _BETTER = 0.05  # how much more of the shell the parts must have than one block
 _LEAST = 0.7  # share of the shell the parts must have where one block is not possible
 _SMALLEST, _LARGEST = 0.75, 1.3  # of the stated volume
+_DOUBLE = 0.85  # share of a part inside another room that makes it a duplicate
 
 
 class _Plan:
@@ -281,6 +282,41 @@ def _separate(loops) -> list:
                 own.append(hole)
                 break
     return out
+
+
+def _shared_area(a, b, tol: float) -> float:
+    """Area two outlines (loops, holes clockwise) have in common."""
+    total = 0.0
+    for p in a:
+        for q in b:
+            sizes = area2d(p), area2d(q)
+            found = boolean_split_2d(p if sizes[0] > 0 else p[::-1], q if sizes[1] > 0 else q[::-1], tol)
+            if found:
+                total += math.copysign(sum(abs(area2d(x)) for x in found[0]), sizes[0] * sizes[1])
+    return total
+
+
+def drop_doubles(stepped, rooms, tol: float = 1e-3) -> tuple:
+    """``(rooms left, {room: [(other room, area)]})`` without the parts that lie inside another room.
+
+    Some files count the air space of a high room twice: also as a part of the gallery beside it. `stepped` (name ->
+    parts) loses these parts too; a room always keeps one.
+    """
+    dropped: dict = {}
+    for name, parts in stepped.items():
+        for part in list(parts):
+            height = part.z1 - part.z0
+            size = sum(area2d(lp) for lp in part.loops)
+            for other in rooms:
+                common = min(part.z1, other.z1) - max(part.z0, other.z0)
+                if other.name == name or other.roofs or common < _DOUBLE * height or len(parts) < 2:
+                    continue
+                if _shared_area(part.loops, other.loops, tol) * common >= _DOUBLE * size * height:
+                    parts.remove(part)
+                    rooms = [r for r in rooms if r is not part]
+                    dropped.setdefault(name, []).append((other.name, size))
+                    break
+    return rooms, dropped
 
 
 # --- joining the parts -------------------------------------------------------------------------------

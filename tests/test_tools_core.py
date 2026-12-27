@@ -181,3 +181,8 @@ def test_project_across_a_notch_keeps_the_largest_part():
     part = project_polygon(quad(1, 1, 4, 2), host)
     assert abs(polygon_area(part) - 1.5) < 1e-6
     assert abs(polygon_area(project_polygon(quad(3, 1, 4, 2), host)) - 1) < 1e-9
+
+
+def test_door_in_the_notch_of_a_window_does_not_overlap_it():
+    host = [(0, 0, 0), (1, 0, 0), (1, 2, 0), (2, 2, 0), (2, 0, 0), (3, 0, 0), (3, 3, 0), (0, 3, 0)]
+    assert project_polygon(quad(1, 0, 2, 2), host) is None

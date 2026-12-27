@@ -297,9 +297,15 @@ def test_one_way_link_is_repaired(clean_scene):
     assert_paired(door, other)
 
 
-def test_no_partner_where_a_different_opening_is(clean_scene):
-    (door,), (other,) = rebuilt_openings(clean_scene, there=(1.5, 2.9))
-    assert door.zonal.adjacentSurface is None and other.zonal.adjacentSurface is None
+def test_different_openings_on_both_sides_are_trimmed_and_paired(clean_scene):
+    doors, others = rebuilt_openings(clean_scene, there=(1.5, 2.9))
+    assert len(doors) == len(others) == 2
+    spans = []
+    for door in doors:
+        assert_paired(door, door.zonal.adjacentSurface)
+        ys = {round(v.co.y, 3) for v in door.data.vertices}
+        spans.append((min(ys), max(ys)))
+    assert sorted(spans) == [(1, 1.5), (1.5, 2.9)]  # the larger one stays
 
 
 def test_rebuild_keeps_a_courtyard_of_the_given_size(clean_scene):
@@ -512,3 +518,30 @@ def test_wall_rising_above_the_ground_is_split(clean_scene):
     assert bpy.data.objects["low"].zonal.outsideBoundaryCondition == "Ground"
     assert bpy.data.objects["high"].zonal.outsideBoundaryCondition == "Outdoors"
     assert window.zonal.parentSurface.name == "high"
+
+
+def test_overlapping_windows_are_trimmed_alike_on_both_sides(clean_scene):
+    from zonal.blender import rebuild
+
+    bpy = clean_scene
+    a, b = make_space(bpy, SQUARE, name="a"), make_space(bpy, NEXT, name="b")
+    wall = {4: next(o for o in a.objects if all(v.co.x == 4 for v in o.data.vertices))}
+    wall[4.3] = next(o for o in b.objects if all(round(v.co.x, 3) == 4.3 for v in o.data.vertices))
+    windows = {}
+    for col, x, name, y0, y1, z0, z1 in (
+        (a, 4, "a large", 0.5, 2.5, 0.5, 1.5),
+        (b, 4.3, "b large", 0.5, 2.5, 0.5, 1.5),
+        (a, 4, "a small", 0.5, 2.0, 1.2, 2.0),  # 30 cm behind the large one, and only in one room
+        (b, 4.3, "b inside", 1.0, 1.5, 0.7, 1.2),
+    ):
+        y0, y1 = (y0, y1) if col == a else (y1, y0)  # facing out of its room
+        windows[name] = add_surface(bpy, col, [(x, y0, z0), (x, y1, z0), (x, y1, z1), (x, y0, z1)], name)
+        windows[name].zonal.surfaceType, windows[name].zonal.parentSurface = "FixedWindow", wall[x]
+    assert bpy.ops.object.zonal_rebuild_rooms(scope="ALL") == {"FINISHED"}
+    assert "b inside" not in bpy.data.objects
+    small = bpy.data.objects["a small"]
+    assert {round(v.co.z, 3) for v in small.data.vertices} == {1.5, 2.0}
+    partner = small.zonal.adjacentSurface
+    assert partner.name in b.objects and {round(v.co.z, 3) for v in partner.data.vertices} == {1.5, 2.0}
+    assert bpy.data.objects["a large"].zonal.adjacentSurface.name == "b large"
+    assert rebuild._trim_overlaps(bpy.context, 1.0, 1e-3) == []  # nothing left to trim

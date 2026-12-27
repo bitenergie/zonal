@@ -261,8 +261,14 @@ def project_polygon(loose, host, tol: float = 1e-3, min_area: float = 1e-6):
         if res is None:
             parts = boolean_split_2d(l2, h2, tol, min_area)
             res = max(parts[0], key=lambda p: abs(area2d(p)), default=[]) if parts else []
-        elif crossed and (parts := boolean_split_2d(l2, h2, tol, min_area)) and parts[1]:
-            res = max(parts[0], key=lambda p: abs(area2d(p)), default=[])
+        elif crossed:
+            parts = boolean_split_2d(l2, h2, tol, min_area)
+            if parts is None:  # it fills a notch: all corners are on the edge, nothing is inside
+                res = []
+            elif parts[1]:
+                res = max(parts[0], key=lambda p: abs(area2d(p)), default=[])
+        elif not _pip2d(_interior_point(l2), h2):
+            res = []  # the same with a notch exactly as large
     if len(res) < 3 or abs(area2d(res)) < min_area:
         return None
     return _to3d(res, o, u, v)

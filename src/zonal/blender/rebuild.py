@@ -25,7 +25,7 @@ from ..core.near_wall import nearest_place
 from ..core.roof_gaps import close_roof_gaps
 from ..core.stepped_rooms import floor_area
 from ..core.tools_core import EXTERIOR_COLLECTION, unique_name
-from ..core.tools_geometry import match_surfaces, project_polygon
+from ..core.tools_geometry import match_surfaces, project_polygon, split_overlap
 from ..core.wall_align import move_walls
 from .surface_data import clear_adjacency
 from .surface_ops import (
@@ -321,6 +321,79 @@ def _to_nearest_wall(context, lost, scale: float) -> list:
         )
     context.view_layer.update()
     return lines
+
+
+def _trim_overlaps(context, scale: float, tol: float) -> list:
+    """Cut windows and doors where a larger one on the same wall covers them, remove what is left without a use.
+
+    They come from different walls of the file that are one wall now; EnergyPlus stops if they exceed it. Run after
+    matching: both sides of a wall are looked at together and get the same pieces. Returns notes.
+    """
+    openings: dict = {}
+    for ob in context.scene.objects:
+        if ob.type == "MESH" and len(ob.data.polygons) == 1 and not is_loose(ob) and ob.zonal.parentSurface is not None:
+            openings.setdefault(ob.zonal.parentSurface, []).append((ob, _world_polygon(ob, ob.data.polygons[0])))
+    names, lines, done = {o.name for o in bpy.data.objects}, [], set()
+    for wall, own in openings.items():
+        behind = wall.zonal.adjacentSurface
+        if behind is not None and behind.zonal.adjacentSurface != wall:
+            behind = None
+        if wall in done or len(own) + len(openings.get(behind, [])) < 2:
+            continue
+        done.update((wall, behind))
+        entries = [(poly, [(ob, False)]) for ob, poly in own]  # one per opening, with its objects on both sides
+        for ob, poly in openings.get(behind, []):
+            poly = poly[::-1]
+            for there, obs in entries:
+                size = max(polygon_area(poly), polygon_area(there))
+                if len(obs) == 1 and not obs[0][1] and _overlap(poly, there, 10 * tol) >= 0.9 * size:
+                    obs.append((ob, True))
+                    break
+            else:
+                entries.append((poly, [(ob, True)]))
+        lines += _trim_wall(entries, names, scale, tol)
+    return lines
+
+
+def _trim_wall(entries, names, scale: float, tol: float) -> list:
+    """`_trim_overlaps` for one wall; `entries` = ``[(polygon, [(object, whether it is wound the other way)])]``."""
+    lines, placed, least = [], [], 0.02 / scale**2
+    for poly, obs in sorted(entries, key=lambda e: -polygon_area(e[0])):
+        pieces, over = [poly], ""
+        for other, there in placed:
+            left = []
+            for piece in pieces:
+                cut = split_overlap(piece, there[::-1], 10 * tol)
+                if cut is None or sum(map(polygon_area, cut["and_a"])) < least:
+                    left.append(piece)
+                else:
+                    over = over or other
+                    left += cut["a_only"]
+            pieces = left
+        ob = obs[0][0]
+        name = ob.name
+        if over:
+            pieces = [p for p in pieces if _is_useful(p, scale)]
+            before, after = (sum(map(polygon_area, ps)) * scale**2 for ps in ([poly], pieces))
+            lines.append(
+                f"{space_collection(ob)}: {name} overlapped {over}, "
+                + (f"trimmed from {before:.1f} to {after:.1f} m²" if pieces else f"removed ({before:.1f} m²)")
+            )
+            for ob, turned in obs:
+                for piece in pieces[1:]:
+                    clear_adjacency(_clone_surface(ob, piece[::-1] if turned else piece, names))
+                if pieces:
+                    _set_world_polygon(ob, pieces[0][::-1] if turned else pieces[0])
+                else:
+                    bpy.data.objects.remove(ob)
+        placed += [(name, piece) for piece in pieces]
+    return lines
+
+
+def _is_useful(poly, scale: float) -> bool:
+    """Whether a piece of a window is more than a strip (5 cm) or crumb (0.05 m²)."""
+    area, around = polygon_area(poly), sum(math.dist(a, b) for a, b in zip(poly, poly[1:] + poly[:1]))
+    return area * scale**2 >= 0.05 and 2 * area / around * scale >= 0.05
 
 
 def _inside(poly, face, tol: float):
@@ -678,6 +751,7 @@ class OBJECT_OT_zonal_rebuild_rooms(_OutlineTool, bpy.types.Operator):
             area = floor_area(room.faces) if room.parts else rb.area_of(room.loops)
             if room.area and abs(area - room.area) > 0.1 * room.area:
                 lines.append(f"{room.name}: floor area {room.area:.1f} m² -> {area:.1f} m²")
+            lines += [f"{room.name}: {area:.1f} m² left out, they are inside {other}" for other, area in room.dropped]
         lines += [f"{n}: not rebuilt, {why}" for n, why in sorted(skipped.items())]
         lines += filling.notes if filling else []
         # rooms left unchanged can take openings of their neighbours too
@@ -707,6 +781,10 @@ class OBJECT_OT_zonal_rebuild_rooms(_OutlineTool, bpy.types.Operator):
         )
         context.view_layer.update()
         _follow_split(context, hosted, opening_reach, tol)
+        context.view_layer.update()
+        trimmed = _trim_overlaps(context, scale, tol)
+        lines += trimmed
+        context.view_layer.update()
         for room in rooms:  # the shell where the room is now, for the next time
             if stored := kept.get(room.name):
                 store_shell(bpy.data.collections[room.name], stored["faces"], stored["area"], stored.get("volume", 0.0))
@@ -734,9 +812,11 @@ class OBJECT_OT_zonal_rebuild_rooms(_OutlineTool, bpy.types.Operator):
             msg += f"; {paired} interior window(s) or door(s) paired, {len(partners)} of them with a new partner"
         if near:
             msg += f"; {len(near)} window(s) or door(s) put on the nearest wall, see the warnings"
+        if trimmed:
+            msg += f"; {len(trimmed)} overlapping window(s) or door(s) trimmed, see the warnings"
         if lost:
             msg += f"; {lost} sub surface(s) moved to Loose Geometry"
-        self.report({"WARNING" if skipped or added or near or lost else "INFO"}, msg)
+        self.report({"WARNING" if skipped or added or near or trimmed or lost else "INFO"}, msg)
         return {"FINISHED"}
 
 

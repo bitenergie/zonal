@@ -76,13 +76,18 @@ does not follow, goes to the nearest exterior wall of its own room: up to 2 m aw
 other windows. It keeps its size; *Show Errors and Warnings* lists each one. Whatever has no place there either is moved
 to [Loose Geometry](subsurface.md).
 A window or door between two rooms is paired with the one on the other side; if there is none, a counterpart is
-created. Where a different window or door covers part of the place, none is created: [Check Model](#check-model) lists
-these.
+created. Different ones that overlap from both sides are trimmed first, see below.
 
 A room whose floor or ceiling has several levels, such as a hall with a lower side room, is built from parts with a
 floor and ceiling height each, joined to one closed room. Height differences up to 0.3 m are evened out. This needs a
 room with level floors and ceilings and vertical walls; if the parts do not make a closed room, it gets one floor and
 one ceiling height.
+
+Some files count the air space of a high room twice, also as a part of the gallery beside it. A part of a stepped room
+that lies at least 85 % inside another room is left out, and *Show Errors and Warnings* says so.
+
+Walls that are separate in the file can become one wall, on which windows and doors then overlap. The larger one stays,
+the smaller one loses the shared part, or is removed if nothing useful is left.
 
 With the room shells of a gbXML file, walls first move onto the original walls next to them, which two rooms share, so
 curved walls of neighbouring rooms meet. Floor areas then reach to those walls and are larger than in the shells.

@@ -54,6 +54,7 @@ class Room:
     roofs: list = field(default_factory=list)
     faces: list = field(default_factory=list)  # ("floor" | "ceiling" | "wall", polygon), set by `rebuild`
     parts: list = field(default_factory=list)
+    dropped: list = field(default_factory=list)  # [(other room, area)] of parts left out: they were inside that room
 
 
 # --- reading ---------------------------------------------------------------------------------------
@@ -648,7 +649,7 @@ def rebuild(
         filling: Also make rooms for the enclosed areas of a storey without one; takes the results.
         blocks: Rooms with one floor and one ceiling height, even if their shell has steps.
     """
-    from .stepped_rooms import steps, united
+    from .stepped_rooms import drop_doubles, steps, united
 
     rooms, skipped, stepped = [], {}, {}
     for name, faces in shells.items():
@@ -674,6 +675,7 @@ def rebuild(
             rooms.append(Room(name, loops, z0, z1, area, roofs))
         else:
             skipped[name] = "outline too small"
+    rooms, dropped = drop_doubles(stepped, rooms, tol)
     lowest = [min(p.z0 for p in parts) for parts in stepped.values()]
     levels = _levels([r.z0 for r in rooms if r.name not in stepped] + lowest, 0.3)
     for z in sorted({p.z0 for parts in stepped.values() for p in parts}):  # steps do not move the storeys
@@ -722,6 +724,7 @@ def rebuild(
             return rebuild(shells, gap, hole_area, segment, tol, areas, volumes, walls, keep, filling, blocks | {name})
         size = sum(p.area for p in planned)
         room = Room(name, loops, min(p.z0 for p in parts), max(p.z1 for p in parts), size, faces=faces, parts=parts)
+        room.dropped = dropped.get(name, [])
         own = {id(p) for p in parts}
         rooms = [r for r in rooms if id(r) not in own] + [room]
     for room in rooms:
