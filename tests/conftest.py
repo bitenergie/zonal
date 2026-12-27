@@ -1,5 +1,17 @@
 """Shared pytest fixtures. Tests needing Blender use the ``bpy`` PyPI module (Python 3.13 only)."""
 
+import atexit
+import os
+import shutil
+import tempfile
+
+# The bpy module uses the real Blender profile too, and with factory settings it deletes the Python packages of all
+# extensions there. Set before the first import of bpy; processes started by tests inherit it.
+if not os.environ.get("BLENDER_USER_RESOURCES"):
+    os.environ["BLENDER_USER_RESOURCES"] = tempfile.mkdtemp(prefix="zonal_blender_profile_")
+    atexit.register(shutil.rmtree, os.environ["BLENDER_USER_RESOURCES"], ignore_errors=True)
+
+
 import pytest
 
 try:

@@ -22,7 +22,7 @@ uv run python scripts/build.py [--install]   # dist/zonal-<ver>.zip; --install p
 BLENDER_USER_RESOURCES=<empty scratch dir> blender -b --factory-startup --python tests/blender_smoke.py -- C:\path\out.osm   # headless e2e (Windows paths)
 ```
 
-Every `blender -b` run, `--factory-startup` included, needs `BLENDER_USER_RESOURCES` set to an empty scratch dir: without it Blender can delete the real profile's extension packages. Other `tests/blender_*_smoke.py` cover single panels. `tests/blender_installed.py` checks the zip's wheel.
+Every process that loads Blender needs `BLENDER_USER_RESOURCES` set to an empty scratch dir: `blender -b`, `--factory-startup` included, and every script that imports `bpy`. Without it Blender can delete the real profile's extension packages. `tests/conftest.py` sets it for pytest. Other `tests/blender_*_smoke.py` cover single panels. `tests/blender_installed.py` checks the zip's wheel.
 
 ## Architecture
 
