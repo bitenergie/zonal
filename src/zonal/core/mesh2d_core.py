@@ -172,13 +172,14 @@ def faces_from_graph(xy, edges):
     ids = {p: i for i, p in enumerate(xy)}  # _bounded_faces returns points: map them back to indices
     cells = [[ids[p] for p in f] for f in _bounded_faces(xy, graph)]
     comp = _components(graph)
+    islands = len(set(comp.values())) > 1
     faces, skipped = [], 0
     for cell in [part for whole in cells for part in split_pinched(whole)]:
         poly = [xy[i] for i in cell]
         if area2d(poly) <= 0:
             continue  # the back of a loop hanging on a single edge; the loop itself is a cell of its own
         mine = comp[cell[0]]
-        if any(comp[v] != mine and inside_xy(xy[v], poly) for v in comp):
+        if islands and any(comp[v] != mine and inside_xy(xy[v], poly) for v in comp):
             skipped += 1
             continue
         faces.append(cell)

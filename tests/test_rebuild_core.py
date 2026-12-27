@@ -298,3 +298,29 @@ def test_split_keeps_the_area_of_both_polygons():
         if res:
             for ring, only in ((a, res[1]), (b, res[2])):
                 assert abs(sum(abs(area2d(f)) for f in res[0] + only) - area2d(ring)) < 0.05
+
+
+@pytest.mark.parametrize(
+    "roofs",
+    [
+        [(box(0, 0, 4, 3), (0.1, 0.0, 3.0))],
+        [(box(0, 0, 2, 3), (0.5, 0.0, 3.0)), (box(2, 0, 4, 3), (-0.5, 0.0, 5.0))],
+    ],
+)
+@pytest.mark.parametrize("grow", [-0.2, 0.0, 0.2])
+def test_sloped_room_follows_its_outline_on_all_sides(roofs, grow):
+    outline = box(-grow, -grow, 4 + grow, 3 + grow)
+    faces = rb._roofed(rb.Room("r", [outline], 0.0, 3.0, roofs=roofs), 1e-3)
+    assert rb._is_closed(faces)
+    walls = [p for kind, f in faces if kind == "wall" for p in f if p[2] == 0.0]
+    assert {round(p[0], 3) for p in walls} >= {-grow, 4 + grow} and min(p[0] for p in walls) == pytest.approx(-grow)
+    floor = sum(-rb.area2d([p[:2] for p in f]) for kind, f in faces if kind == "floor")
+    assert floor == pytest.approx((4 + 2 * grow) * (3 + 2 * grow))
+
+
+def test_sloped_roof_around_a_courtyard():
+    loops = [box(0, 0, 10, 10), box(4, 4, 6, 6)[::-1]]
+    room = rb.Room("r", loops, 0.0, 3.0, roofs=[(box(0, 0, 10, 10), (0.1, 0.0, 3.0))])
+    faces = rb._roofed(room, 1e-3)
+    assert rb._is_closed(faces)
+    assert sum(-rb.area2d([p[:2] for p in f]) for kind, f in faces if kind == "floor") == pytest.approx(96.0)

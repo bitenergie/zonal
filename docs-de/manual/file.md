@@ -35,6 +35,23 @@ Der Pfeil neben jeder Schaltfläche öffnet ein Menü mit den anderen Formaten. 
 | SDD (`.xml`) | ja | nur SDD-Ergebnisdateien |
 | OpenStudio glTF (`.glb`, `.gltf`) | ja | ja |
 
+### gbXML: derselbe Raum auf beiden Seiten { #gbxml-same-room }
+
+Revit schreibt manche Oberflächen, oft vom Typ *Air*, mit demselben Raum auf beiden Seiten. Wo eine solche Oberfläche den
+Raum abschließt, etwa als sein einziges Dach, wird sie als *Adiabatic* importiert, ohne ihre Öffnungen; innerhalb eines
+Raums wird sie weggelassen. Liegt direkt dahinter, bis 45 cm entfernt, ein anderer Raum, werden die beiden Oberflächen
+stattdessen zugeordnet und geteilt, wo sie sich nur zum Teil überdecken. Die andere Oberfläche muss in der Datei eine
+Außenfläche ohne Öffnungen sein. *Fehler und Warnungen anzeigen* nennt die Anzahl,
+[Modell prüfen](modeling/cleanup.md#check-model) listet die Oberflächen auf. Für ein echtes Dach oder eine Außenwand
+*Outdoors* einstellen.
+
+### Fenster so groß wie ihre Wand { #full-size-windows }
+
+Manche Revit-Versionen geben jedem Fenster in einer gbXML-Datei ein eigenes, genau gleich großes Wandstück. EnergyPlus
+braucht rund um ein Fenster etwas Wand. Fenster und Türen, die ihre Oberfläche allein oder gemeinsam ganz ausfüllen,
+werden deshalb beim Export um etwa 1 % verkleinert, ebenso ihre Gegenstücke im Nachbarraum. Die Objekte in Blender bleiben
+unverändert.
+
 ## Exportoptionen
 
 Werden im Dateibrowser angezeigt.

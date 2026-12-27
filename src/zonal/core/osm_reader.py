@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import numpy as np
 
+from .gbxml_same_room import match_neighbours, same_room_surfaces
 from .rebuild_core import gbxml_shells
 
 FAR_DISTANCE = 1000.0  # m from the origin in plan: Blender's 32 bit coordinates get inaccurate far away
@@ -186,6 +187,11 @@ def read_gbxml(path) -> dict:
     out = read_model(loaded.get())
     out["warnings"] = [w.logMessage() for w in rt.warnings()] + out["warnings"]
     out["shells"] = gbxml_shells(path)  # not part of the model: for "Rebuild Rooms"
+    added, notes = same_room_surfaces(path, out["shells"], out["objects"])
+    out["objects"] += added
+    if added:
+        notes[1:1] = match_neighbours(out["objects"])
+    out["warnings"] = notes + out["warnings"]
     return out
 
 

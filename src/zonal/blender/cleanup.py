@@ -689,6 +689,7 @@ class _CleanupPanel:
             self.layout.operator(rebuild.OBJECT_OT_zonal_rebuild_rooms.bl_idname, **ik("cleanup_rebuild", "HOME"))
             self.layout.operator(rebuild.OBJECT_OT_zonal_align_walls.bl_idname, **ik("cleanup_align", "SNAP_EDGE"))
             self.layout.operator(rebuild.OBJECT_OT_zonal_close_roof_gaps.bl_idname, **ik("cleanup_roofs", "HOME"))
+            self.layout.operator(rebuild.OBJECT_OT_zonal_exterior_shell.bl_idname, **ik("cleanup_shell", "MESH_CUBE"))
         _draw_buttons(self.layout)
 
 

@@ -64,14 +64,32 @@ def test_open_side_is_not_filled():
 
 def test_courtyard_stays_open_on_all_storeys():
     shells = ring() | ring(3.0, 6.0, prefix="upper ")
-    rooms, filling, _ = fill(shells, windows=[window(4, 4.0)])  # only the upper storey has a window
+    # only the upper storey has a window
+    rooms, filling, _ = fill(shells, windows=[window(4, 4.0)], courtyard=4.0)
     assert len(rooms) == 8
     assert len(filling.notes) == 2 and all("courtyard" in n for n in filling.notes)
 
 
+def test_area_smaller_than_a_courtyard_is_filled_despite_windows():
+    shells = ring() | ring(3.0, 6.0, prefix="upper ")
+    rooms, filling, _ = fill(shells, windows=[window(4), window(4, 4.0)])
+    assert {"Empty Area 1", "Empty Area 2"} < set(rooms) and not filling.notes
+    large = ring(x=(3, 7), y=(3, 7))  # 16 m²
+    assert len(fill(large, windows=[window(3)])[0]) == 4
+    assert len(fill(large, windows=[window(3)], courtyard=17.0)[0]) == 5
+    assert len(fill(large)[0]) == 5  # no window: a missing room
+
+
+def test_small_area_over_a_courtyard_is_filled():
+    shells = ring(x=(3, 7), y=(3, 7)) | ring(3.0, 6.0, x=(3, 6.5), y=(3, 6.5), prefix="upper ")  # 16 m² below 12 m²
+    rooms, filling, _ = fill(shells, windows=[window(3)])
+    assert rooms["Empty Area 1"].z0 == 3.0 and len(rooms) == 9
+    assert len(filling.notes) == 1 and "16.0 m²" in filling.notes[0]
+
+
 def test_window_under_a_room_above_is_no_courtyard():
     shells = ring() | {"above": shell(box(0, 0, 10, 10), 3.0, 6.0)}
-    assert "Empty Area 1" in fill(shells, windows=[window(4)])[0]
+    assert "Empty Area 1" in fill(shells, windows=[window(4)], courtyard=0.0)[0]
 
 
 def test_double_height_room_fills_the_upper_storey():

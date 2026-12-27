@@ -25,6 +25,37 @@ auf einmal; die anderen vier beheben je eine Art von Problem, zum Beispiel bevor
 
 Der *Raumumriss* ist der Umriss des Bodens. In einem flachen Grundriss ist jede Fläche ein Raum.
 
+## Modell prüfen { #check-model }
+
+*Nur im Object Mode*, im Panel *Modellierung ‣ Modell prüfen* über *Bereinigen*. Listet auf, was an den Räumen nicht
+stimmt, und ändert nichts. Nach einem Import hilft es zu entscheiden, welcher Befehl nötig ist, und danach, ob er
+geholfen hat.
+
+Ein Klick auf eine Zeile wählt die betroffenen Oberflächen aus; der Text unter der Liste erklärt das Problem und nennt
+eine Abhilfe. Das Filterfeld der Liste sucht in Problemen und Raumnamen.
+
+| Problem | Bedeutung |
+| --- | --- |
+| Kein Boden und kein Dach | Der Raum hat nur Wände. |
+| Dach fehlt, Boden fehlt | Über einem Teil des Bodens ist nichts, oder umgekehrt. Ihre Flächen im Grundriss müssen übereinstimmen, auch unter einem geneigten Dach. Der Text sagt, ob die Raumhülle der gbXML-Datei oder ein Nachbarraum das fehlende Stück hat. |
+| Wand fehlt | Eine Bodenkante ohne Wand innerhalb der *Spaltweite*. Länge in Metern. |
+| Lücken im Boden | Schmale Lücken zwischen den Stücken eines Bodens. |
+| Wände neben der Bodenkante | Boden und Wände enden an verschiedenen Seiten einer dicken Wand. |
+| Falsch ausgerichtet | Böden, die nach oben zeigen, oder Dächer und Decken, die nach unten zeigen. |
+| Räume überschneiden sich | Zwei Räume liegen am selben Ort. |
+| Bodenfläche weicht ab | Die gbXML-Datei nennt eine andere Bodenfläche, mehr als 10 % Abweichung. |
+| Nachbarn nicht zugeordnet | Oberflächen zweier Räume liegen aneinander, sind aber nicht [zugeordnet](surface.md#surface-matching). |
+| Zugeordnete Oberflächen passen nicht | Sie sind verschieden groß, oder nur eine verweist auf die andere. |
+| Öffnung ohne Gegenstück | Ein Fenster oder eine Tür in einer inneren Oberfläche hat keines auf der anderen Seite. |
+| Öffnung passt nicht in ihre Wand | Sie hat keine Wand, ragt über sie hinaus oder ist größer. |
+| Gleicher Raum auf beiden Seiten | Siehe [gbXML](../file.md#gbxml-same-room): als *Adiabatic* importiert, für eine echte Außenfläche *Outdoors* einstellen. |
+
+Weniger als 2 % der Bodenfläche oder des Umrisses eines Raums werden nicht aufgeführt. *Gleicher Raum auf beiden
+Seiten* zählt bei *Räume ohne Probleme* nicht mit: Der Raum ist geschlossen, nur seine Randbedingung ist zu entscheiden.
+
+Spaltweite
+:   Wände bis zu diesem Abstand von der Bodenkante gelten als daneben, nicht als fehlend.
+
 ## Räume neu aufbauen { #rebuild-rooms }
 
 *Nur im Object Mode.* Ersetzt die Oberflächen jedes Raums durch neue, die aus seinem Bodenumriss und den Höhen von
@@ -41,7 +72,10 @@ erhalten gemeinsame Ecken. Eine Decke knapp unter dem nächsten Geschoss wird bi
 neuen Oberflächen [zugeordnet](surface.md#surface-matching). Konstruktion und Randbedingung stammen von der nächsten
 alten Oberfläche mit gleicher Ausrichtung; Fenster und Türen werden auf die neuen Wände gesetzt, auch auf die eines
 anderen Raums, wenn der eigene dort keine hat. Sie dürfen dabei bis zur *Spaltweite*, mindestens aber 1 m, von dieser
-Wand entfernt liegen.
+Wand entfernt liegen. Teilt das Zuordnen eine Wand, wandern ihre Fenster und Türen zu dem Teil, in dem sie liegen. Ein
+Fenster oder eine Tür zwischen zwei Räumen wird mit dem Gegenstück auf der anderen Seite verbunden; fehlt es, wird es
+erzeugt. Wo ein anderes Fenster oder eine andere Tür einen Teil der Stelle belegt, entsteht keines:
+[Modell prüfen](#check-model) führt diese Fälle auf.
 
 Mit den Raumhüllen einer gbXML-Datei rücken die Wände zuerst auf die ursprünglichen Wände daneben, die sich zwei Räume
 teilen; so treffen sich auch gebogene Wände benachbarter Räume. Die Bodenflächen reichen dann bis zu diesen Wänden und
@@ -70,12 +104,17 @@ Leere Bereiche füllen
 
     - Bereiche, die schmaler als die *Spaltweite* oder kleiner als der *Flächenschwellwert* sind, kommen zu einem Raum
       daneben.
-    - Ein Bereich, an dem Fenster liegen und über dem keine Räume sind, gilt als Innenhof und bleibt offen.
+    - Ein Bereich, an dem Fenster liegen und über dem keine Räume sind, gilt als Innenhof und bleibt offen, außer er
+      ist kleiner als der Wert *Kleinster Innenhof*.
+    - Fenster und Türen zu einem neuen Raum werden zu inneren, mit einem zugeordneten Gegenstück auf dessen Seite.
     - Bereiche am Gebäuderand und unter geneigten Dächern werden nicht gefüllt.
 
     Die neuen Räume bleiben ausgewählt: Jeden prüfen und ihm Raumtyp und thermische Zone geben oder ihn löschen.
     *Datei ‣ Fehler und Warnungen anzeigen* listet sie auf, ebenso offen gelassene Bereiche und Räume, die sich
     überlappen.
+
+Kleinster Innenhof
+:   Leere Bereiche mit weniger Fläche, standardmäßig 15 m², werden auch dann gefüllt, wenn Fenster an ihnen liegen.
 
 Geneigte Dächer bleiben erhalten: Die Wände folgen ihnen. Leicht geneigte Wände werden senkrecht gestellt.
 
@@ -169,6 +208,31 @@ nicht geschlossen.
   ![Die beiden Teile treffen sich in der Mitte.](../../img/modeling/roof-strip-2.webp)
   <figcaption>Die beiden Teile treffen sich in der Mitte.</figcaption>
 </figure>
+
+## Außenhülle erzeugen { #extract-exterior-shell }
+
+*Nur im Object Mode.* Erzeugt ein geschlossenes Mesh um das Gebäude: Außenwände, Dächer und unterste Böden als große
+Flächen, ohne Innenwände, Zwischendecken und Wandstärken. Damit prüfen Sie das Gebäudevolumen oder erhalten ein
+leichtes Modell für andere Programme. Die Räume werden nicht verändert.
+
+Wählen Sie eine Oberfläche jedes Raums, oder stellen Sie *Bereich* im Redo-Panel auf *Gesamtes Modell*. Das Mesh liegt
+in der Collection *Zonal - Exterior Shell*, die nie nach OpenStudio exportiert wird. Es liegt auf den Außenwänden:
+Blenden Sie die Räume aus, um es zu sehen. Ein erneuter Aufruf ersetzt es.
+
+Kleinster Innenhof
+:   Löcher im Gebäude mit weniger Fläche werden in jedem Geschoss gefüllt, voreingestellt sind 15 m². Größere gelten
+    als Innenhof, Atrium oder Lichtschacht und bleiben offen. Spalte, die schmaler als die *Spaltweite* sind, werden
+    ebenfalls gefüllt, auch wenn sie am Gebäuderand offen sind.
+
+Die übrigen Optionen sind die von [Räume neu aufbauen](#rebuild-rooms), und die Räume werden zuerst auf dieselbe Weise
+ausgerichtet. Rundum, auch von oben und unten, geschlossene Hohlräume werden immer Teil des Gebäudes.
+Räume, die *Räume neu aufbauen* unverändert lässt, werden so verwendet, wie sie sind, soweit sie Boden und Decke haben;
+*Datei ‣ Fehler und Warnungen anzeigen* listet die übrigen auf.
+
+!!! note "Hinweis"
+
+    Die Hülle folgt den Umrissen der Räume, nicht der Außenseite dicker Wände. Fenster, Verschattungsflächen und
+    Dachüberstände gehören nicht dazu.
 
 ## Löcher entfernen
 

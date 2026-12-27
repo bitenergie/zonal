@@ -137,7 +137,7 @@ def _clone_surface(ob, poly, names):
         ob.matrix_world.copy(),
     )
     for k in ob.keys():
-        if not k.startswith("_"):
+        if not k.startswith("_") and k != "subSurfaceName":  # the export name of the original, must stay unique
             new[k] = _plain(ob[k])
     apply_extras(new, extras(ob))
     return new

@@ -1,7 +1,7 @@
 """Find and fill the areas of a storey that no room covers (pure python, used by Rebuild Rooms).
 
 Works in plan on the aligned room outlines: an area enclosed by the rooms of a storey is a missing room, unless
-windows look into it and no room lies above (a courtyard). Areas open to the outside cannot be told from the shape of
+it is large, windows look into it and no room lies above (a courtyard). Areas open to the outside cannot be told from the shape of
 the building.
 """
 
@@ -25,7 +25,7 @@ class Filling:
     """What the search has to know, and what it found.
 
     `windows` are polygons, `others` are rooms (name -> face polygons) that stay as they are but take up space,
-    `taken` are names a new room must not get.
+    `taken` are names a new room must not get, `courtyard` is the area (m2) from which windows can make a courtyard.
     `notes` are messages for the user, `sources` the rooms around each new room.
     """
 
@@ -33,6 +33,7 @@ class Filling:
     others: dict = field(default_factory=dict)
     taken: set = field(default_factory=set)
     name: str = "Empty Area"
+    courtyard: float = 15.0
     notes: list = field(default_factory=list)
     sources: dict = field(default_factory=dict)
 
@@ -204,12 +205,17 @@ def fill_empty_areas(rooms: list, filling: Filling, gap: float, min_area: float)
             if inside:
                 filling.notes.append(f"Empty area not filled ({place}): the place of {inside}")
                 continue
-            if any(_looks_in(w, area, level, z1, gap + 0.05) for w in filling.windows) and 0.5 * area.size > max(
-                (
-                    sum(_common(area, plans[id(r)]) for r in rooms + fixed if abs(r.z0 - z) <= _STEP)
-                    for z in {r.z0 for r in rooms + fixed if r.z0 >= z1 - _STEP and r.name not in filling.sources}
-                ),
-                default=0.0,
+            if (
+                area.size >= filling.courtyard
+                and any(_looks_in(w, area, level, z1, gap + 0.05) for w in filling.windows)
+                and 0.5 * area.size
+                > max(
+                    (
+                        sum(_common(area, plans[id(r)]) for r in rooms + fixed if abs(r.z0 - z) <= _STEP)
+                        for z in {r.z0 for r in rooms + fixed if r.z0 >= z1 - _STEP and r.name not in filling.sources}
+                    ),
+                    default=0.0,
+                )
             ):
                 courtyards.append((area, place))
                 continue
@@ -221,9 +227,9 @@ def fill_empty_areas(rooms: list, filling: Filling, gap: float, min_area: float)
             rooms.append(room)
             plans[id(room)] = flat_pieces(room.loops)
             filling.sources[room.name] = [r.name for r in around]
-    # windows on one storey make the whole height a courtyard
+    # windows on one storey make the whole height a courtyard, except where it is too small for one
     known = [a for a, _ in courtyards]
-    made = [r for r in rooms if r.name in filling.sources]
+    made = [r for r in rooms if r.name in filling.sources and r.area >= filling.courtyard]
     grown = True
     while grown:
         grown = False

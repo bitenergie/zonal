@@ -338,6 +338,19 @@ def point_in_polygon(pt, poly, normal, tol: float = 1e-4, include_border: bool =
     return inside
 
 
+def inset(poly, distance: float):
+    """The polygon with every edge moved inwards by ``distance`` (small compared with its edges), corners mitred."""
+    n = polygon_normal_unit(poly)
+    # inward normal of the edge that starts at each vertex
+    inward = [unit(cross(n, sub(b, a))) for a, b in zip(poly, [*poly[1:], poly[0]])]
+    out = []
+    for k, p in enumerate(poly):
+        a, b = inward[k - 1], inward[k]
+        f = distance / max(1.0 + dot(a, b), 0.05)  # the limit keeps very sharp corners near their place
+        out.append(tuple(c + f * (x + y) for c, x, y in zip(p, a, b)))
+    return out
+
+
 def fill_notches(outer, subs, tol=1e-4):
     """Union `outer` with sub polygons that share edges with it.
 

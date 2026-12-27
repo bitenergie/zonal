@@ -25,7 +25,7 @@ def test_rebuild_closes_the_gap_and_matches(clean_scene):
     window.zonal.parentSurface = wall
     assert bpy.ops.object.zonal_rebuild_rooms(scope="ALL") == {"FINISHED"}
     for col in (a, b):
-        walls = [o for o in col.objects if o.name != "window"]
+        walls = [o for o in col.objects if o.zonal.parentSurface is None]
         assert len(walls) == 6
     assert xs(a)[-1] == xs(b)[0] == 4.15
     east = bpy.data.objects["east"]
@@ -143,6 +143,173 @@ def test_rebuild_fills_an_empty_area(clean_scene):
     assert "Empty Area 2" not in bpy.data.collections
 
 
+def window_to_the_middle(bpy):
+    south = bpy.data.collections["south"]
+    wall = next(o for o in south.objects if all(v.co.y == 4 for v in o.data.vertices))
+    window = add_surface(bpy, south, [(5.5, 4, 1), (4.5, 4, 1), (4.5, 4, 2), (5.5, 4, 2)], "window")
+    window.zonal.surfaceType = "FixedWindow"
+    window.zonal.parentSurface = wall
+    return window
+
+
+def test_rebuild_fills_small_areas_with_windows(clean_scene, tmp_path):
+    bpy = clean_scene
+    ring_spaces(bpy)
+    window_to_the_middle(bpy)
+    for again in (False, True):  # the second run finds both windows and keeps them matched
+        source = "SURFACES" if again else "SHELL"
+        assert bpy.ops.object.zonal_rebuild_rooms(scope="ALL", source=source) == {"FINISHED"}
+        new = bpy.data.collections["Empty Area 1"]
+        subs = [o for o in bpy.context.scene.objects if o.zonal.parentSurface]
+        assert len(subs) == 2
+        other = next(o for o in subs if o.name in new.objects)
+        window = next(o for o in subs if o is not other)
+        assert other.zonal.adjacentSurface == window and window.zonal.adjacentSurface == other
+        assert other.zonal.parentSurface.zonal.adjacentSurface == window.zonal.parentSurface
+        assert [round(c, 3) for c in other.data.polygons[0].normal] == [0, -1, 0]
+        if not again:
+            assert set(bpy.context.selected_objects) == set(new.objects)
+
+    import openstudio
+
+    path = tmp_path / "out.osm"
+    assert bpy.ops.export_scene.openstudio_osm(filepath=str(path)) == {"FINISHED"}
+    model = openstudio.osversion.VersionTranslator().loadModel(openstudio.path(str(path))).get()
+    found = model.getSubSurfaces()
+    assert len(found) == 2 and all(s.adjacentSubSurface().is_initialized() for s in found)
+
+
+def test_openings_are_divided_where_matching_split_the_wall(clean_scene):
+    bpy = clean_scene
+    from zonal.blender.rebuild import _pair_openings
+
+    a = make_space(bpy, [(0, 0), (4, 0), (4, 3), (0, 3)], name="a")
+    make_space(bpy, [(4, 0), (8, 0), (8, 2), (4, 2)], name="new")  # covers 2 of the 3 m of the shared wall
+    wall = next(o for o in a.objects if all(v.co.x == 4 for v in o.data.vertices))
+    window = add_surface(bpy, a, [(4, 1, 1), (4, 2.5, 1), (4, 2.5, 2), (4, 1, 2)], "window")
+    window.zonal.surfaceType = "FixedWindow"
+    window.zonal.parentSurface = wall
+    assert bpy.ops.object.zonal_match_surfaces(mode="MATCH", scope="ALL") == {"FINISHED"}
+    (other,), _ = _pair_openings(bpy.context, {"new"}, 1e-3)
+    area = lambda o: round(o.data.polygons[0].area, 3)
+    inner = other.zonal.adjacentSurface
+    (outer,) = [o for o in a.objects if o.zonal.parentSurface and o != inner]
+    assert (area(other), area(inner), area(outer)) == (1.0, 1.0, 0.5)
+    assert outer.zonal.adjacentSurface is None and outer.zonal.parentSurface.zonal.adjacentSurface is None
+
+
+def test_openings_follow_the_pieces_of_a_split_wall(clean_scene):
+    """A stair over two storeys: each door goes to its storey, one across the slab is divided."""
+    bpy = clean_scene
+    from zonal.blender.surface_ops import _world_polygon
+
+    stair = make_space(bpy, SQUARE, name="stair", height=6.0)
+    make_space(bpy, NEXT, name="low", height=3.0)
+    high = make_space(bpy, NEXT, name="high", height=3.0)
+    for ob in high.objects:
+        for v in ob.data.vertices:
+            v.co.z += 3.0
+    wall = next(o for o in stair.objects if all(v.co.x == 4 for v in o.data.vertices))
+    west = next(o for o in high.objects if all(v.co.x < 4.31 for v in o.data.vertices))
+
+    def door(col, host, name, x, y, z0, z1):
+        ys = (y, y + 0.8) if col == stair else (y + 0.8, y)
+        poly = [(x, ys[0], z0), (x, ys[1], z0), (x, ys[1], z1), (x, ys[0], z1)]
+        ob = add_surface(bpy, col, poly, name)
+        ob.zonal.surfaceType, ob.zonal.parentSurface = "Door", host
+        return ob
+
+    door(stair, wall, "lower", 4, 0.2, 0.1, 2.1)
+    door(stair, wall, "upper", 4, 0.2, 3.1, 5.1)
+    door(high, west, "other side", 4.3, 0.2, 3.1, 5.1)
+    door(stair, wall, "across", 4, 1.5, 2.0, 4.0)
+    assert bpy.ops.object.zonal_rebuild_rooms(scope="ALL") == {"FINISHED"}
+    bpy.context.view_layer.update()
+    doors = [o for o in stair.objects if o.zonal.parentSurface]
+    assert len(doors) == 4
+    heights = lambda o: {round(p[2], 3) for p in _world_polygon(o, o.data.polygons[0])}
+    for o in doors:
+        host = heights(o.zonal.parentSurface)
+        assert min(host) <= min(heights(o)) and max(heights(o)) <= max(host)
+    upper, other = bpy.data.objects["upper"], bpy.data.objects["other side"]
+    assert upper.zonal.adjacentSurface == other and other.zonal.adjacentSurface == upper
+    assert upper.zonal.parentSurface.zonal.adjacentSurface == other.zonal.parentSurface
+
+
+def rebuilt_openings(bpy, there=None, linked=""):
+    """Two rooms, a door (y 1 to 2) in the wall of a and one over `there` (y range) in b, after Rebuild Rooms."""
+    a, b = make_space(bpy, SQUARE, name="a"), make_space(bpy, NEXT, name="b")
+    made = {}
+    for name, col, x, y in (("door", a, 4, (1, 2)), ("other", b, 4.3, there and there[::-1])):
+        if y is None:
+            continue
+        wall = next(o for o in col.objects if all(abs(v.co.x - x) < 0.01 for v in o.data.vertices))
+        made[name] = add_surface(bpy, col, [(x, y[0], 0.1), (x, y[1], 0.1), (x, y[1], 2), (x, y[0], 2)], name)
+        made[name].zonal.surfaceType, made[name].zonal.parentSurface = "Door", wall
+    if linked:  # one way only
+        made[linked].zonal.outsideBoundaryCondition = "Surface"
+        made[linked].zonal.adjacentSurface = next(o for n, o in made.items() if n != linked)
+    assert bpy.ops.object.zonal_rebuild_rooms(scope="ALL") == {"FINISHED"}
+    return [o for o in a.objects if o.zonal.parentSurface], [o for o in b.objects if o.zonal.parentSurface]
+
+
+def assert_paired(door, other):
+    assert door.zonal.adjacentSurface == other and other.zonal.adjacentSurface == door
+    assert door.zonal.parentSurface.zonal.adjacentSurface == other.zonal.parentSurface
+    assert door.data.polygons[0].normal.dot(other.data.polygons[0].normal) < -0.99
+
+
+def test_one_sided_door_gets_a_partner(clean_scene):
+    (door,), (other,) = rebuilt_openings(clean_scene)
+    assert_paired(door, other)
+
+
+def test_door_is_linked_with_a_slightly_different_one(clean_scene):
+    (door,), (other,) = rebuilt_openings(clean_scene, there=(1.02, 2.02))
+    assert other.name == "other"
+    assert_paired(door, other)
+    ys = [{round(v.co.y, 3) for v in o.data.vertices} for o in (door, other)]
+    assert ys[0] == ys[1]
+
+
+def test_new_partner_arrives_in_the_osm(clean_scene, tmp_path):
+    """The partner must not carry the export name of the door it was copied from."""
+    import pytest
+
+    openstudio = pytest.importorskip("openstudio")
+    bpy = clean_scene
+    a = make_space(bpy, SQUARE, name="a")
+    make_space(bpy, NEXT, name="b")
+    door = add_surface(bpy, a, [(4, 1, 0.1), (4, 2, 0.1), (4, 2, 2), (4, 1, 2)], "door")
+    door["subSurfaceName"] = "door"  # as the import does
+    door.zonal.surfaceType = "Door"
+    door.zonal.parentSurface = next(o for o in a.objects if all(v.co.x == 4 for v in o.data.vertices))
+    assert bpy.ops.object.zonal_rebuild_rooms(scope="ALL") == {"FINISHED"}
+    path = tmp_path / "out.osm"
+    assert bpy.ops.export_scene.openstudio_osm(filepath=str(path)) == {"FINISHED"}
+    model = openstudio.osversion.VersionTranslator().loadModel(openstudio.path(str(path))).get()
+    doors = model.getSubSurfaces()
+    assert len(doors) == 2 and all(d.adjacentSubSurface().is_initialized() for d in doors)
+
+
+def test_one_way_link_is_repaired(clean_scene):
+    (door,), (other,) = rebuilt_openings(clean_scene, there=(1.02, 2.02), linked="other")
+    assert_paired(door, other)
+
+
+def test_no_partner_where_a_different_opening_is(clean_scene):
+    (door,), (other,) = rebuilt_openings(clean_scene, there=(1.5, 2.9))
+    assert door.zonal.adjacentSurface is None and other.zonal.adjacentSurface is None
+
+
+def test_rebuild_keeps_a_courtyard_of_the_given_size(clean_scene):
+    bpy = clean_scene
+    ring_spaces(bpy)
+    window_to_the_middle(bpy)
+    assert bpy.ops.object.zonal_rebuild_rooms(scope="ALL", courtyard=4.0) == {"FINISHED"}
+    assert "Empty Area 1" not in bpy.data.collections
+
+
 def test_rebuild_without_filling(clean_scene):
     bpy = clean_scene
     ring_spaces(bpy)
@@ -211,3 +378,98 @@ def test_shell_far_from_its_surfaces_is_not_used(clean_scene):
     col["zonal_shell"] = json.dumps({"faces": far, "area": 12.0})  # stored before places were kept
     assert bpy.ops.object.zonal_rebuild_rooms(scope="ALL") == {"FINISHED"}
     assert moved_box(col) == [0, 0, 0, 4, 3, 3]
+
+
+def shell_of(bpy):
+    obs = list(bpy.data.collections["Zonal - Exterior Shell"].objects)
+    assert len(obs) == 1
+    return obs[0]
+
+
+def test_exterior_shell_is_one_mesh_beside_the_rooms(clean_scene):
+    from zonal.blender.scene import collect_scene
+    from zonal.blender.ui import default_space_overrides
+
+    bpy = clean_scene
+    a, b = make_space(bpy, SQUARE, name="a"), make_space(bpy, NEXT, name="b")
+    before = (polygons(a), polygons(b), {o.session_uid for o in bpy.context.scene.objects})
+    for _ in range(2):  # the second run replaces the mesh
+        assert bpy.ops.object.zonal_exterior_shell(scope="ALL") == {"FINISHED"}
+        ob = shell_of(bpy)
+        assert_closed(bpy.data.collections["Zonal - Exterior Shell"])
+        assert len(ob.data.polygons) == 6 and len(ob.data.vertices) == 8
+        assert [round(d, 3) for d in ob.dimensions] == [8, 3, 3]
+        assert bpy.context.selected_objects == [ob]
+    assert (polygons(a), polygons(b)) == before[:2]
+    assert {o.session_uid for o in bpy.context.scene.objects} - {ob.session_uid} == before[2]
+    overrides = default_space_overrides(bpy.context.scene.objects)
+    exported = {f.name for f in collect_scene(bpy.context, overrides).faces}
+    assert a.objects[0].name in exported and ob.name not in exported
+    assert bpy.ops.object.zonal_rebuild_rooms(scope="ALL") == {"FINISHED"}  # it is no room
+    assert len(ob.data.polygons) == 6
+
+
+def test_exterior_shell_keeps_other_objects_in_its_collection(clean_scene):
+    bpy = clean_scene
+    make_space(bpy, SQUARE, name="a")
+    bpy.ops.object.zonal_exterior_shell(scope="ALL")
+    own = bpy.data.objects.new("mine", None)
+    bpy.data.collections["Zonal - Exterior Shell"].objects.link(own)
+    bpy.ops.object.zonal_exterior_shell(scope="ALL")
+    assert {o.name for o in bpy.data.collections["Zonal - Exterior Shell"].objects} == {"mine", "Exterior Shell"}
+
+
+def test_exterior_shell_of_the_selection(clean_scene):
+    bpy = clean_scene
+    a, _ = make_space(bpy, SQUARE, name="a"), make_space(bpy, NEXT, name="b")
+    for ob in bpy.context.scene.objects:
+        ob.select_set(False)
+    assert bpy.ops.object.zonal_exterior_shell() == {"FINISHED"}
+    assert "Zonal - Exterior Shell" not in bpy.data.collections
+    a.objects[0].select_set(True)
+    assert bpy.ops.object.zonal_exterior_shell() == {"FINISHED"}
+    assert [round(d, 3) for d in shell_of(bpy).dimensions] == [4, 3, 3]
+
+
+def test_exterior_shell_in_other_units(clean_scene):
+    bpy = clean_scene
+    bpy.context.scene.unit_settings.scale_length = 0.01
+    big = lambda outline: [(100 * x, 100 * y) for x, y in outline]
+    make_space(bpy, big(SQUARE), name="a", height=300.0)
+    make_space(bpy, big(NEXT), name="b", height=300.0)
+    # Blender limits the property to 2 units: the walls stay 30 cm apart, but both rooms are found
+    assert bpy.ops.object.zonal_exterior_shell(scope="ALL") == {"FINISHED"}
+    assert [round(d) for d in shell_of(bpy).dimensions] == [800, 300, 300]
+    assert len(shell_of(bpy).data.polygons) == 12
+
+
+def test_exterior_shell_keeps_only_large_courtyards(clean_scene):
+    bpy = clean_scene
+    ring_spaces(bpy)  # 2 x 2 m in the middle; with a window it can be a courtyard
+    window_to_the_middle(bpy)
+    assert bpy.ops.object.zonal_exterior_shell(scope="ALL") == {"FINISHED"}
+    assert len(shell_of(bpy).data.polygons) == 6
+    assert bpy.ops.object.zonal_exterior_shell(scope="ALL", courtyard=3.0) == {"FINISHED"}
+    assert len(shell_of(bpy).data.polygons) > 6
+
+
+def test_flat_face_with_thin_parts_is_exported_whole(clean_scene):
+    """A window around a door whose left strip is 3 cm wide, a little out of plane as after a rebuild."""
+    bpy = clean_scene
+    from zonal.blender.scene import object_faces
+
+    col = make_space(bpy, SQUARE, name="a")
+    outline = [
+        (32.3257, -26.5793, 5.6059),
+        (32.3257, -26.5793, 8.0085),
+        (32.3255, -23.6402, 8.0085),
+        (32.3255, -23.6402, 5.6059),
+        (32.3256, -24.62, 5.6059),
+        (32.3256, -24.62, 7.7216),
+        (32.3259, -26.5504, 7.7216),
+        (32.3257, -26.5504, 5.6059),
+    ]
+    window = add_surface(bpy, col, outline, "window")
+    bpy.context.view_layer.update()
+    (face,) = object_faces(window, bpy.context.evaluated_depsgraph_get())
+    assert face.name == "window" and len(face.polygon) == 8

@@ -86,7 +86,7 @@ glTF is one more, standalone, import / export format. `GltfScene` and `Face` (in
 
 Like the SketchUp plug-in, `osm_builder` repairs geometry and adds a `BuildReport` warning for every fix: `sanitize` (drop polygons with fewer than 3 vertices,
 project out-of-plane vertices), `orient` (reverse upside-down Floor / RoofCeiling), `locate_parent` / `conform_to_parent` for sub surfaces (strict match first,
-then a relaxed one: flipped, or within 5 cm of the base plane, is fixed; a sub surface as big as its base is skipped), `check_adjacency` and
+then a relaxed one: flipped, or within 5 cm of the base plane, is fixed), `prepare_sub_surfaces` (openings that fill their base surface lose 1 % along the edges, with their partners), `check_adjacency` and
 `check_sub_adjacency` (every `Surface` boundary needs a partner pointing back). Sub surfaces that are `contained` (also with an explicit `surfaceName`) or
 `dividing` (an edge-to-edge strip that splits its wall) are rejected with a warning. `finalize_zones` runs after the store: with
 `BuildOptions.new_zone_for_space` (preference `new_zone_for_space`) zone-less spaces get a thermal zone, and every zone gets a default `RenderingColor`;

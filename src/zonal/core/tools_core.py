@@ -10,7 +10,9 @@ JOINED_COLLECTIONS = {
     "STOREY": "Zonal - Joined Storeys",
     "MODEL": "Zonal - Joined Model",
 }
-AUX_COLLECTIONS = (LOOSE_COLLECTION, *JOINED_COLLECTIONS.values())  # these are no spaces
+# The outside of the building as one mesh ("Extract Exterior Shell")
+EXTERIOR_COLLECTION = "Zonal - Exterior Shell"
+AUX_COLLECTIONS = (LOOSE_COLLECTION, *JOINED_COLLECTIONS.values(), EXTERIOR_COLLECTION)  # these are no spaces
 
 # Library categories: category -> (object custom property, label)
 LIBRARY_CATEGORIES = {

@@ -3,14 +3,26 @@
 ## Geometry (`geometry.py`)
 Meshes are triangulated; `faces_from_triangles` welds, clusters edge-connected coplanar triangles, traces the largest boundary loop (holes dropped: openings are separate sub-surface nodes), drops collinear points. A multi-face mesh yields `name 1`, `name 2`, …, and its `surfaceType` extra is ignored for base types (classified by tilt).
 
+## Exterior shell (`exterior_shell.py`)
+Union of the aligned rooms of `rebuild_core.rebuild` as vertical columns over plan cells. Closed by construction: faces are built from shared (plan point, height) corners and joined without moving or adding any, so never clean up single faces afterwards. `_fill_holes` works on plan sections between all heights in use; `_slits` closes the mouths of slits up to the gap distance, so they count as holes. `scripts/compare_exterior_shell.py <folder>` compares it with Rebuild Rooms on gbXML files.
+
+## Rebuild Rooms, sloped roofs (`rebuild_core._cells`)
+`faces_from_segments` skips a cell around a separate loop (island). `_links` connects islands first, else the strip between the old roof ring and a grown outline is lost and the walls stay at the old position.
+
+## Check Model (`model_check.py`)
+Read-only checks per room by plan samples (floor under roof, wall on floor edge), neighbours and openings; kinds and units in `KINDS`, texts in `blender/session.ZonalFinding`. Run it before and after a repair to judge the repair.
+
+## gbXML, same room twice (`gbxml_same_room.py`)
+OpenStudio drops surfaces whose two `AdjacentSpaceId` are equal. Those on the boundary of the room shell come back as Adiabatic (custom property `gbxmlSameRoom` = type in the file); surfaces inside a room must stay out, or the room gets a second floor. `match_neighbours` then matches them with a room up to 0.45 m behind (another such surface, or one called Outdoors without openings) and splits partial overlaps, each surface in its own plane: matched pairs need not coincide.
+
 ## Extras
 Schema keys (`surfaceType`, `spaceName`, `thermalZoneName`, `outsideBoundaryCondition`, …) come from custom properties. Priority low -> high: operator defaults (`spaceName` = collection) < mesh extras < node extras. Scene props -> scene extras (`northAxis`, `modelObjectMetaData`: story/zone colours, nominal heights, multiplier). The store is exported as scene extra `zonalModel` (JSON), applied by `apply_store_resources/apply_store_spaces` via `FieldDef.setter`; it wins over per-surface extras; defaults are not exported.
 
 ## Builder (`osm_builder.py`)
 - `_Builder.run` order matters: base surfaces -> sub surfaces (parent by `surfaceName`, else containment) -> shading / partitions -> adjacency (by name, after all surfaces exist). Set boundary condition before sun/wind exposure.
-- Repairs like the SketchUp plugin, each adding a `BuildReport` warning: `sanitize`, `orient`, `locate_parent/conform_to_parent` (flipped or within 5 cm is fixed; sub surface as big as its base is skipped), `check_adjacency`, `check_sub_adjacency`; `contained` and `dividing` sub surfaces are rejected.
+- Repairs like the SketchUp plugin, each adding a `BuildReport` warning: `sanitize`, `orient`, `locate_parent/conform_to_parent` (flipped or within 5 cm is fixed), `prepare_sub_surfaces` (openings that fill their base, common in Revit gbXML, lose `FULL_MARGIN`; so do their partners), `check_adjacency`, `check_sub_adjacency`; `contained` and `dividing` sub surfaces are rejected.
 - After the store: `finalize_zones` (pref `new_zone_for_space`, zone colours), `sync_site` (WeatherFile -> Site).
-- `load_surfaces` (>= `BuildOptions.bulk_surfaces` = 1500): OpenStudio constructors / `setName` are quadratic (also `addObjects`, merges; `Model.swap` breaks relations), so spaces and surfaces are appended as IDF text, reloaded with `VersionTranslator`, and `model.this = loaded.this` (earlier fetched objects are stale). Other fields are then set by API. `sanitize` must reject < `MIN_AREA`. Test `tests/test_osm_bulk.py`; set the default to 0 to run the whole suite through it.
+- `load_surfaces` (>= `BuildOptions.bulk_surfaces` = 1500): OpenStudio constructors / `setName` are quadratic (also `addObjects`, merges; `Model.swap` breaks relations), so spaces and surfaces are appended as IDF text, reloaded with `VersionTranslator`, and `model.this = loaded.this` (earlier fetched objects are stale). Other fields are then set by API. `sanitize` must reject < `MIN_AREA`. OpenStudio removes the sub surfaces of a surface set to Adiabatic / Ground, so those are created after `add_surface` (`late`). Test `tests/test_osm_bulk.py`; set the default to 0 to run the whole suite through it.
 
 ## Daylighting (`daylighting.py`)
 Scene extra `daylighting` (world 4x4 matrices) and ThermalZone store fields carry the links; `apply_daylighting` runs after `finalize_zones`. OpenStudio angles are `Rz(phi) Ry(theta) Rx(psi)`, view = local +Y. Don't use `aimAt` (GlareSensor writes radians into degree fields).

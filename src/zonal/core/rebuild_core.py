@@ -19,9 +19,11 @@ import numpy as np
 from . import cleanup_core as cc
 from .empty_areas import Filling, fill_empty_areas
 from .mesh2d_core import (
+    _components,
     _VertexIndex,
     faces_from_segments,
     inside_xy,
+    node_segments,
     ray_hit,
     split_pinched,
     split_points,
@@ -423,11 +425,41 @@ def _at(plane, p) -> float:
     return plane[0] * p[0] + plane[1] * p[1] + plane[2]
 
 
+def _links(segments, tol: float) -> list:
+    """Segments from loops that touch no other one to the nearest line around them.
+
+    `faces_from_segments` skips a cell with such an island in it: the strip around the old roof, once a room has grown
+    on all sides, or a roof around a courtyard.
+    """
+    verts, edges = node_segments(segments, tol)
+    group = _components({(u, v) for u, v, _ in edges})
+    members: dict = {}
+    for v, g in group.items():
+        members.setdefault(g, []).append(verts[v][:2])
+    largest = max(members, key=lambda g: math.prod(max(c) - min(c) for c in zip(*members[g])))
+    lines = [(group[u], verts[u][:2], verts[v][:2]) for u, v, _ in edges]
+    out = []
+    for g, points in members.items():
+        if g == largest:
+            continue
+        for p in points:
+            a, b = min(((a, b) for own, a, b in lines if own != g), key=lambda e: _seg_dist(p, *e))
+            dx, dy = b[0] - a[0], b[1] - a[1]
+            t = min(max(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / (dx * dx + dy * dy), 0.0), 1.0)
+            out.append(((*p, 0.0), (a[0] + t * dx, a[1] + t * dy, 0.0)))
+    return out
+
+
 def _cells(room, tol: float) -> list:
     """``[(plan polygon, roof plane)]``: the floor divided at the roof edges."""
     segments = [((*a, 0.0), (*b, 0.0)) for lp in room.loops for a, b in zip(lp, lp[1:] + lp[:1])]
     segments += [((*a, 0.0), (*b, 0.0)) for poly, _ in room.roofs for a, b in zip(poly, poly[1:] + poly[:1])]
-    verts, cells, _ = faces_from_segments(segments, max(tol, 0.005))
+    verts, cells, skipped = faces_from_segments(segments, max(tol, 0.005))
+    for _ in range(3):  # islands can be nested
+        if not skipped or not (links := _links(segments, max(tol, 0.005))):
+            break
+        segments += links
+        verts, cells, skipped = faces_from_segments(segments, max(tol, 0.005))
     out, planes = [], []
     for cell in cells:
         poly = [(verts[i][0], verts[i][1]) for i in cell]

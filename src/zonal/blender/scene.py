@@ -10,7 +10,7 @@ import contextlib
 
 import numpy as np
 
-from ..core.geometry import faces_from_triangles
+from ..core.geometry import best_fit_plane, faces_from_triangles, max_plane_distance
 from ..core.gltf_reader import Face, GltfScene
 from . import daylighting, surface_data
 
@@ -83,6 +83,7 @@ def object_faces(ob, depsgraph, *, scale: float = 1.0, overrides: dict | None = 
         tri = np.empty(len(mesh.loop_triangles) * 3, dtype=np.int32)
         mesh.loop_triangles.foreach_get("vertices", tri)
         indices = tri.tolist()
+        only = list(mesh.polygons[0].vertices) if len(mesh.polygons) == 1 else None
     finally:
         ev.to_mesh_clear()
     extras: dict = {}
@@ -99,6 +100,10 @@ def object_faces(ob, depsgraph, *, scale: float = 1.0, overrides: dict | None = 
         else:
             extras[k] = v
     polys = faces_from_triangles(positions, indices)
+    if only and len(polys) > 1:  # the normals of thin triangles are too inexact to join them: keep a flat face whole
+        outline = [positions[i] for i in only]
+        if max_plane_distance(outline, *best_fit_plane(outline)) < 1e-3:
+            polys = [outline]
     faces = []
     for k, poly in enumerate(polys):
         name = ob.name if len(polys) == 1 else f"{ob.name} {k + 1}"

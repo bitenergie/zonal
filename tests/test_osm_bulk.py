@@ -127,7 +127,7 @@ def test_bulk_equals_one_by_one():
     assert signature(fast) == signature(slow)
     assert sorted(fast_report.warnings) == sorted(slow_report.warnings)
     assert fast_report.surfaces == slow_report.surfaces == 13
-    assert fast_report.sub_surfaces == slow_report.sub_surfaces == 3
+    assert fast_report.sub_surfaces == slow_report.sub_surfaces == 4
     assert not any("OSM text" in w for w in fast_report.warnings)
     assert any("Sliver" in w and "no area" in w for w in fast_report.warnings)
     assert any("Collapsed" in w for w in fast_report.warnings)  # geometry repairs ran once
@@ -141,7 +141,7 @@ def test_bulk_keeps_the_callers_model():
     kept = openstudio.model.Space(model)
     kept.setName("Existing")
     build_model(scene(), BuildOptions(y_up=False, bulk_surfaces=0, base_model=model))
-    assert len(model.getSurfaces()) == 13 and len(model.getSubSurfaces()) == 3
+    assert len(model.getSurfaces()) == 13 and len(model.getSubSurfaces()) == 4
     assert sorted(s.nameString() for s in model.getSpaces()) == ["Existing", "Room A", "Room B"]
 
 
@@ -168,4 +168,15 @@ def test_bulk_sub_surface_names_that_clash_are_created_one_by_one():
         GltfScene(faces=faces, scene_extras={}), BuildOptions(y_up=False, bulk_surfaces=10**9)
     )
     assert signature(model) == signature(slow)
-    assert len(model.getSubSurfaces()) == 4 and sorted(report.warnings) == sorted(slow_report.warnings)
+    assert len(model.getSubSurfaces()) == 5 and sorted(report.warnings) == sorted(slow_report.warnings)
+
+
+@pytest.mark.parametrize("bulk", [0, 1])
+@pytest.mark.parametrize("condition", ["Adiabatic", "Ground"])
+def test_openings_of_surfaces_without_outdoors_are_kept(bulk, condition):
+    """OpenStudio removes the sub surfaces of a surface when it becomes Adiabatic or Ground."""
+    faces = scene()
+    south = next(f for f in faces.faces if f.name == "Room A South")
+    south.extras["outsideBoundaryCondition"] = condition
+    model, _report = build_model(faces, BuildOptions(bulk_surfaces=bulk))
+    assert {"Window", "Front Door"} <= {s.nameString() for s in model.getSubSurfaces()}

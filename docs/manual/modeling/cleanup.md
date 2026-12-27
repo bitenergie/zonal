@@ -24,6 +24,36 @@ Self-Intersections* and *Remove Short Segments* do, in before and after pictures
 
 The *room outline* is the outline of the floor. In a flat floor plan every face is a room.
 
+## Check Model { #check-model }
+
+*Object Mode only*, in the panel *Modeling ‣ Check Model* above *Cleanup*. Lists what is wrong with the rooms, and changes
+nothing. Use it after an import to decide which command to use, and again afterwards to see whether it helped.
+
+Click a row to select the surfaces it is about; the text below the list explains the problem and names a remedy. The
+filter field of the list looks in problems and room names.
+
+| Problem | Meaning |
+| --- | --- |
+| No Floor and No Roof | The room has walls only. |
+| Roof Missing, Floor Missing | A part of the floor has nothing above it, or the reverse. Their plan areas have to match, also under a sloped roof. The text says whether the room shell of the gbXML file or a neighboring room has the missing part. |
+| Wall Missing | A floor edge without a wall within the *Gap Distance*. Length in metres. |
+| Gaps in the Floor | Narrow gaps between the pieces of a floor. |
+| Walls Beside the Floor Edge | Floor and walls end on different faces of a thick wall. |
+| Facing the Wrong Way | Floors that face up, or roofs and ceilings that face down. |
+| Rooms Overlap | Two rooms take up the same place. |
+| Floor Area Differs | The gbXML file states another floor area for the room, more than 10 % apart. |
+| Neighbors Not Matched | Surfaces of two rooms face each other without being [matched](surface.md#surface-matching). |
+| Matched Surfaces Do Not Fit | The two surfaces differ in size, or only one refers to the other. |
+| Opening Without Partner | A window or door in an interior surface has none on the other side. |
+| Opening Does Not Fit Its Wall | It has no wall, reaches beyond it or is larger. |
+| Same Room on Both Sides | See [gbXML](../file.md#gbxml-same-room): imported as *Adiabatic*, set *Outdoors* for a real outer surface. |
+
+Less than 2 % of the floor area or of the outline of a room is not listed. *Same Room on Both Sides* is not counted in
+*Rooms Without Problems*: the room is closed, only its boundary condition is yours to decide.
+
+Gap Distance
+:   Walls up to this distance from the floor edge count as beside it, not as missing.
+
 ## Rebuild Rooms
 
 *Object Mode only.* Replaces the surfaces of every room by new ones, built from its floor outline and its floor and
@@ -38,7 +68,10 @@ Walls closer than the *Gap Distance* end up on one line, halfway between the two
 just below the next storey is raised to it. The new surfaces are then [matched](surface.md#surface-matching).
 Construction and boundary condition come from the nearest old surface facing the same way; windows and doors are put
 on the new walls, also on those of another room if their own has none there. They may lie up to the *Gap Distance*,
-and at least 1 m, away from that wall.
+and at least 1 m, away from that wall. If matching splits a wall, its windows and doors move to the piece they lie in.
+A window or door between two rooms is paired with the one on the other side; if there is none, a counterpart is
+created. Where a different window or door covers part of the place, none is created: [Check Model](#check-model) lists
+these.
 
 With the room shells of a gbXML file, walls first move onto the original walls next to them, which two rooms share, so
 curved walls of neighbouring rooms meet. Floor areas then reach to those walls and are larger than in the shells.
@@ -63,11 +96,16 @@ Fill Empty Areas
     to no room, such as a shaft or a corridor missing in the file. On by default.
 
     - Areas narrower than the *Gap Distance* or smaller than the *Area Threshold* are added to a room beside them.
-    - An area with windows facing it and no rooms above is taken for a courtyard and stays open.
+    - An area with windows facing it and no rooms above is taken for a courtyard and stays open, unless it is smaller
+      than the *Smallest Courtyard*.
+    - Windows and doors facing a new space become interior ones, with a matching one on its side.
     - Areas at the edge of the building and areas under sloped roofs are not filled.
 
     The new spaces stay selected: check each one, and give it a space type and a thermal zone, or delete it. *File ‣
     Show Errors and Warnings* lists them, the areas left open, and rooms that overlap each other.
+
+Smallest Courtyard
+:   Empty areas smaller than this, 15 m² by default, are filled even if windows face them.
 
 Sloped roofs are kept: the walls follow them. Walls that lean slightly are made vertical.
 
@@ -157,6 +195,31 @@ Gaps wider than the *Gap Distance*, missing surfaces and vertical gaps between w
   ![The two pieces meet halfway.](../../img/modeling/roof-strip-2.webp)
   <figcaption>The two pieces meet halfway.</figcaption>
 </figure>
+
+## Extract Exterior Shell
+
+*Object Mode only.* Creates one closed mesh around the building: outer walls, roofs and lowest floors as large faces,
+without inner walls, slabs and wall thickness. Use it to check the building volume, or as a light model for other
+programs. The spaces are not changed.
+
+Select a surface of each room, or set *Scope* to *Entire Model* in the redo panel. The mesh is placed in the collection
+*Zonal - Exterior Shell*, which is never exported to OpenStudio. It lies on the outer walls: hide the spaces to see it.
+Running the command again replaces it.
+
+Smallest Courtyard
+:   Holes inside the building with less area than this are filled on every storey, 15 m² by default. Larger ones are
+    taken for courtyards, atriums or light wells and stay open. Slits narrower than the *Gap Distance* are filled too,
+    also where they are open at the edge of the building.
+
+The other options are those of [Rebuild Rooms](#rebuild-rooms), and the rooms are aligned in the same way first.
+Cavities enclosed on all sides, also from above and below, always become part of the building. Rooms that *Rebuild Rooms* leaves
+unchanged are used as they are, as far as they have a floor and a ceiling; *File ‣ Show Errors and Warnings* lists the
+others.
+
+!!! note
+
+    The shell runs along the outlines of the rooms, not along the outside of thick walls. Windows, shading surfaces
+    and roof overhangs are not part of it.
 
 ## Remove Holes
 

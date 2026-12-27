@@ -6,6 +6,7 @@ This is the inverse of `openstudio::gltf::GltfForwardTranslator`. It needs the
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, field
 from datetime import UTC
 
@@ -16,6 +17,7 @@ from .geometry import (
     best_fit_plane,
     dot,
     fill_notches,
+    inset,
     max_plane_distance,
     point_in_polygon,
     polygon_area,
@@ -27,6 +29,7 @@ from .geometry import (
 from .gltf_reader import Face, GltfScene, read_gltf
 
 MIN_AREA = 1e-6  # m2: smaller polygons are degenerate
+FULL_MARGIN = 0.01  # share of its area an opening loses when it fills its whole surface
 
 
 @dataclass
@@ -155,7 +158,8 @@ class _Builder:
         self.bulk_skipped: set[str] = set()  # base surfaces `sanitize` rejected while preparing the text
         self.bulk_spaces: dict[str, object] = {}  # space name -> space made from OSM text
         self.bulk_subs: dict[str, object] = {}  # sub surface face name -> sub surface made from OSM text
-        self.sub_prep: dict[str, tuple | None] = {}  # sub surface face name -> (parent, polygon) checked in advance
+        self.sub_prep: dict[int, tuple | None] = {}  # id of a sub surface face -> (parent, polygon), see below
+        self.sub_outlines: dict[int, list] = {}  # id of a sub surface face made smaller -> its original polygon
         self.skipped_names: set[tuple[str, str]] = set()  # excluded names something referred to (warned once)
         self.drop_excluded()
 
@@ -959,6 +963,8 @@ class _Builder:
         for f, t in typed:
             if t in schema.BASE_SURFACE_TYPES:
                 self.add_surface(f, t)
+        if not self.sub_prep:
+            self.prepare_sub_surfaces([f for f, t in typed if t in schema.SUBSURFACE_TYPES])
         for f, t in typed:
             if t in schema.SUBSURFACE_TYPES:
                 self.add_sub_surface(f, t)
@@ -1052,10 +1058,13 @@ class _Builder:
             self.surface_polys[f.name] = (poly, polygon_normal_unit(poly), spname)
         self._surface_cache = None
         prepared = []
+        # OpenStudio removes the sub surfaces of a surface that becomes Adiabatic or Ground: these are created one by
+        # one after `add_surface` has set the boundary condition
+        late = {f.name for f, _t in base if _s(f.extras, "outsideBoundaryCondition") not in ("", "Outdoors", "Surface")}
+        self.prepare_sub_surfaces([f for f, _t in subs])
         for f, t in subs:
-            result = self.prepare_sub_surface(f)
-            self.sub_prep[f.name] = result
-            if result is not None:
+            result = self.sub_prep[id(f)]
+            if result is not None and result[0] not in late:
                 prepared.append((f, t, *result, _s(f.extras, "subSurfaceName") or f.name))
         taken_names = {f.name for f, _t, _p, _n in records}
         sub_names = [name for *_x, name in prepared]
@@ -1107,6 +1116,7 @@ class _Builder:
         self.surface_polys.clear()
         self._surface_cache = None
         self.sub_prep.clear()
+        self.sub_outlines.clear()
         self.warn("surfaces could not be loaded from OSM text, created one by one instead")
 
     def orient(self, poly, surface_type: str, name: str):
@@ -1291,15 +1301,53 @@ class _Builder:
                 else f"sub surface '{f.name}': no parent surface found, skipped"
             )
             return None
-        if polygon_area(poly) >= 0.999 * polygon_area(self.surface_polys[parent][0]):
-            self.warn(f"sub surface '{f.name}': same size as its base surface '{parent}', skipped")
-            return None
         return parent, poly
 
+    def prepare_sub_surfaces(self, faces: list):
+        """Fill `sub_prep` for all sub surfaces and make those smaller that leave nothing of their base surface.
+
+        EnergyPlus needs some area around the openings, but Revit's gbXML gives every window a piece of wall of its
+        own size. One or more openings that fill their surface lose about 1 % of their area along the edges; their
+        partners on the other side too, so that pairs stay equal.
+        """
+        on = {}
+        for f in faces:
+            result = self.sub_prep[id(f)] = self.prepare_sub_surface(f)
+            if result is not None:
+                on.setdefault(result[0], []).append(f)
+        full, by_name = [], {f.name: f for f in faces}
+        for parent, own in on.items():
+            room = polygon_area(self.surface_polys[parent][0])
+            areas = [polygon_area(self.sub_prep[id(f)][1]) for f in own]
+            if 0.999 * room <= sum(areas) <= 1.001 * room:
+                full += own
+                continue
+            for f, area in zip(own, areas):  # others lie in front of it: smaller edges do not help
+                if area >= 0.999 * room:
+                    self.warn(f"sub surface '{f.name}': same size as its base surface '{parent}', skipped")
+                    self.sub_prep[id(f)] = None
+        partners = [by_name.get(_s(f.extras, "outsideBoundaryConditionObjectName")) for f in full]
+        smaller = {id(f): f for f in [*full, *partners] if f is not None and self.sub_prep[id(f)] is not None}
+        for key, f in smaller.items():
+            parent, poly = self.sub_prep[key]
+            edges = sum(math.dist(a, b) for a, b in zip(poly, [*poly[1:], poly[0]]))
+            less = inset(poly, FULL_MARGIN * polygon_area(poly) / edges)
+            if not self.contained(less, parent) or not 0.9 < polygon_area(less) / polygon_area(poly) < 1.0:
+                self.warn(f"sub surface '{f.name}': same size as its base surface '{parent}', skipped")
+                self.sub_prep[key] = None
+                continue
+            self.sub_outlines[key] = poly
+            self.sub_prep[key] = (parent, less)
+        if made := [f.name for f in smaller.values() if id(f) in self.sub_outlines]:
+            self.warn(
+                f"{len(made)} window(s) or door(s) filled their whole surface and were made {FULL_MARGIN:.0%} "
+                f"smaller: {', '.join(made[:5])}{', ...' if len(made) > 5 else ''}"
+            )
+
     def add_sub_surface(self, f: Face, t: str):
-        """Create a sub surface (window, door, ...) of type `t` on its base surface (see `prepare_sub_surface`)."""
+        """Create a sub surface (window, door, ...) of type `t` on its base surface (see `prepare_sub_surfaces`)."""
         ex = f.extras
-        prepared = self.sub_prep.pop(f.name) if f.name in self.sub_prep else self.prepare_sub_surface(f)
+        prepared = self.sub_prep[id(f)]
         if prepared is None:
             return
         parent, poly = prepared
@@ -1322,7 +1370,7 @@ class _Builder:
         self.sub_surfaces[ss.nameString()] = ss
         if control := _s(ex, "shadingControlName"):
             self.pending_shading.append((ss, control))
-        self.sub_polys.setdefault(parent, []).append(poly)
+        self.sub_polys.setdefault(parent, []).append(self.sub_outlines.get(id(f), poly))
         self.report.sub_surfaces += 1
         self._record_source(ss, f)
 

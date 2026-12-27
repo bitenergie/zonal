@@ -83,10 +83,37 @@ def test_window_far_from_wall_is_still_skipped():
     assert any("no parent surface" in w for w in rep.warnings)
 
 
-def test_window_equal_to_wall_is_skipped():
+def test_window_equal_to_wall_is_made_smaller():
+    """Revit's gbXML gives every window a piece of wall of its own size."""
     m, rep = run(_face("W", WALL, surfaceType="Wall"), _face("Win", WALL, surfaceType="FixedWindow"))
-    assert len(m.getSubSurfaces()) == 0
-    assert any("same size" in w for w in rep.warnings)
+    (win,), (wall,) = m.getSubSurfaces(), m.getSurfaces()
+    assert 0.985 < win.grossArea() / wall.grossArea() < 0.995
+    assert any("filled their whole surface" in w for w in rep.warnings)
+
+
+def test_windows_that_fill_a_wall_together_are_made_smaller():
+    (x0, y, z0), (x1, _, z1) = (tuple(map(f, zip(*WALL))) for f in (min, max))
+    mid = (x0 + x1) / 2
+    left, right = ([(a, y, z0), (b, y, z0), (b, y, z1), (a, y, z1)] for a, b in ((x0, mid), (mid, x1)))
+    m, _rep = run(
+        _face("W", WALL, surfaceType="Wall"),
+        _face("L", left, surfaceType="FixedWindow"),
+        _face("R", right, surfaceType="FixedWindow"),
+    )
+    assert len(m.getSubSurfaces()) == 2
+    assert 0.985 < sum(s.grossArea() for s in m.getSubSurfaces()) / m.getSurfaces()[0].grossArea() < 0.995
+
+
+def test_window_equal_to_a_concave_wall_stays_inside():
+    from zonal.core.geometry import inset, polygon_area
+
+    around_a_door = [(0, 0, 0), (1, 0, 0), (1, 0, 2), (2, 0, 2), (2, 0, 0), (3, 0, 0), (3, 0, 3), (0, 0, 3)]
+    m, _rep = run(_face("W", around_a_door, surfaceType="Wall"), _face("Win", around_a_door, surfaceType="FixedWindow"))
+    (win,) = m.getSubSurfaces()
+    assert 0.985 < win.grossArea() / polygon_area(around_a_door) < 0.995
+    xs = {round(v.x(), 2) for v in win.vertices()}
+    assert len(win.vertices()) == 8 and max(xs) <= 3 and min(xs) >= 0
+    assert inset(around_a_door, 0.1)[2] == pytest.approx((0.9, 0, 2.1))  # away from the door
 
 
 def test_matched_pair_stays_consistent():
