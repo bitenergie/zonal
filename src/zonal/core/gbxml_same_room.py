@@ -256,8 +256,16 @@ def _width(polygon) -> float:
     return 2 * polygon_area(polygon) / float(np.linalg.norm(q - np.roll(q, -1, axis=0), axis=1).sum())
 
 
-def _contacts(surfaces, new) -> list:
-    """``[(distance, i, k)]`` of surfaces of two rooms facing each other across a wall or slab, nearest first."""
+def is_worth_a_piece(polygon) -> bool:
+    """Whether a left over piece (m) is more than a crumb or a strip OpenStudio refuses."""
+    return polygon_area(polygon) >= _MIN_AREA and _width(polygon) >= _THIN
+
+
+def _contacts(surfaces, new, deepest: float = 0.02) -> list:
+    """``[(distance, i, k)]`` of surfaces of two rooms facing each other across a wall or slab, nearest first.
+
+    The rooms may also overlap by `deepest`.
+    """
     points = [np.asarray(o["polygon"], dtype=float) for o in surfaces]
     normals = np.asarray([_normal(p)[0] for p in points])
     first = np.asarray([p[0] for p in points])
@@ -265,7 +273,7 @@ def _contacts(surfaces, new) -> list:
     found = []
     for i in np.nonzero(new)[0]:
         away = (first - first[i]) @ normals[i]
-        near = (normals @ normals[i] < -0.9995) & (away >= -0.02) & (away <= _GAP)
+        near = (normals @ normals[i] < -0.9995) & (away >= -deepest) & (away <= _GAP)
         near &= (np.maximum(low, low[i]) - np.minimum(high, high[i]) <= _GAP).all(axis=1)
         found += [
             (round(abs(float(away[k])), 4), int(i), int(k))
@@ -273,6 +281,66 @@ def _contacts(surfaces, new) -> list:
             if surfaces[k]["space"] != surfaces[i]["space"] and not (new[k] and k < i)
         ]
     return sorted(found)
+
+
+def pair_across(surfaces: list, new: list, deepest: float = 0.02, allowed=None) -> tuple[list, dict]:
+    """Pairs of surfaces facing each other across a wall or slab; those that overlap in part are split, each in its
+    own plane.
+
+    Args:
+        surfaces: ``{"space", "polygon"}`` in m.
+        new: Per surface, whether a partner is wanted for it; one of each pair is such a surface.
+        deepest: How far the two rooms may overlap.
+        allowed: ``(space of the first, space of the second) -> bool``; all rooms by default.
+
+    Returns:
+        ``([(i, its piece, k, its piece)], {i: pieces without a partner})``.
+    """
+    planes = [(p[0], _normal(p)[0]) for p in (np.asarray(o["polygon"], dtype=float) for o in surfaces)]
+    left, pairs = {}, []
+    for _, i, k in _contacts(surfaces, new, deepest):
+        if allowed is not None and not allowed(surfaces[i]["space"], surfaces[k]["space"]):
+            continue
+        todo = [
+            (a, b)
+            for a in left.setdefault(i, [surfaces[i]["polygon"]])
+            for b in left.setdefault(k, [surfaces[k]["polygon"]])
+        ]
+        way = planes[i][1]
+        while todo:
+            a, b = todo.pop()
+            if a not in left[i] or b not in left[k]:
+                continue
+            res = split_overlap(a, _onto(b, *planes[i], way), 2e-3)
+            shared = (
+                [n for n, q in enumerate(res["and_a"]) if polygon_area(q) >= _MIN_SHARED and _width(q) >= _MIN_WIDTH]
+                if res
+                else []
+            )
+            if not shared:
+                continue
+            both = sum(map(polygon_area, res["and_a"]))
+            whole_a, whole_b = (len(shared) == 1 and both >= _WHOLE * polygon_area(q) for q in (a, b))
+            if whole_a or whole_b:  # EnergyPlus stops if a pair differs in its number of corners
+                n = shared[0]
+                if len(a if whole_a else res["and_a"][n]) != len(b if whole_b else res["and_b"][n]):
+                    whole_a = whole_b = False
+            own = [a] if whole_a else res["and_a"]
+            other = [b] if whole_b else [_onto(q, *planes[k], way) for q in res["and_b"]]
+            if whole_a or whole_b:
+                shared_a, shared_b = [0] if whole_a else shared, [0] if whole_b else shared
+            else:
+                shared_a = shared_b = shared
+            pairs += [(i, own[m], k, other[n]) for m, n in zip(shared_a, shared_b)]
+            left[i].remove(a)
+            left[k].remove(b)
+            if not whole_a:
+                left[i] += res["a_only"] + [q for n, q in enumerate(own) if n not in shared]
+            if not whole_b:
+                left[k] += [_onto(q, *planes[k], way) for q in res["b_only"]]
+                left[k] += [q for n, q in enumerate(other) if n not in shared]
+            todo = [(p, q) for p in left[i] for q in left[k]]
+    return pairs, left
 
 
 def match_neighbours(objects: list) -> list:
@@ -299,45 +367,7 @@ def match_neighbours(objects: list) -> list:
     new = [SAME_ROOM_KEY in o["props"] for o in surfaces]
     if not any(new):
         return []
-    planes = [(p[0], _normal(p)[0]) for p in (np.asarray(o["polygon"], dtype=float) for o in surfaces)]
-    left = {}  # surface -> its pieces without a partner
-    pairs = []
-    for _, i, k in _contacts(surfaces, new):
-        todo = [
-            (a, b)
-            for a in left.setdefault(i, [surfaces[i]["polygon"]])
-            for b in left.setdefault(k, [surfaces[k]["polygon"]])
-        ]
-        way = planes[i][1]
-        while todo:
-            a, b = todo.pop()
-            if a not in left[i] or b not in left[k]:
-                continue
-            res = split_overlap(a, _onto(b, *planes[i], way), 2e-3)
-            shared = (
-                [n for n, q in enumerate(res["and_a"]) if polygon_area(q) >= _MIN_SHARED and _width(q) >= _MIN_WIDTH]
-                if res
-                else []
-            )
-            if not shared:
-                continue
-            both = sum(map(polygon_area, res["and_a"]))
-            whole_a, whole_b = (len(shared) == 1 and both >= _WHOLE * polygon_area(q) for q in (a, b))
-            own = [a] if whole_a else res["and_a"]
-            other = [b] if whole_b else [_onto(q, *planes[k], way) for q in res["and_b"]]
-            if whole_a or whole_b:
-                shared_a, shared_b = [0] if whole_a else shared, [0] if whole_b else shared
-            else:
-                shared_a = shared_b = shared
-            pairs += [(i, own[m], k, other[n]) for m, n in zip(shared_a, shared_b)]
-            left[i].remove(a)
-            left[k].remove(b)
-            if not whole_a:
-                left[i] += res["a_only"] + [q for n, q in enumerate(own) if n not in shared]
-            if not whole_b:
-                left[k] += [_onto(q, *planes[k], way) for q in res["b_only"]]
-                left[k] += [q for n, q in enumerate(other) if n not in shared]
-            todo = [(p, q) for p in left[i] for q in left[k]]
+    pairs, left = pair_across(surfaces, new)
     if not pairs:
         return []
     names, used = {o["name"] for o in objects}, set()
@@ -371,6 +401,6 @@ def match_neighbours(objects: list) -> list:
         area += polygon_area(a)
     for n in {n for i, _, k, _ in pairs for n in (i, k)}:
         for q in left[n]:
-            if polygon_area(q) >= _MIN_AREA and _width(q) >= _THIN:
+            if is_worth_a_piece(q):
                 piece(n, q)
     return [f"These surfaces were matched with the room behind them in {len(pairs)} place(s) ({area:.0f} m²)"]

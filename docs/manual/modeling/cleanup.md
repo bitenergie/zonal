@@ -129,8 +129,9 @@ Smallest Courtyard
 Sloped roofs are kept: the walls follow them. Walls that lean slightly are made vertical.
 
 A room is left unchanged if it has no floor area (such as a wall cavity), if its floor is sloped, if its roof is too
-complex to close, or if the outline found in its shell fits neither the floor area nor the volume stated in the file. Interior surfaces that find no
-partner are set to *Adiabatic*.
+complex to close, or if the outline found in its shell fits neither the floor area nor the volume stated in the file. It is matched again
+with the neighbours it had before, across gaps of up to 45 cm: its surfaces stay where they are and are only divided.
+Interior surfaces that find no partner are set to *Adiabatic*.
 
 !!! note
 

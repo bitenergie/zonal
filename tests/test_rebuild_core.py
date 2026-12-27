@@ -403,3 +403,19 @@ def test_untwist_cuts_off_small_twists_only():
     assert _crossings([cut]) == 0 and abs(area2d(cut) - 12.0) < 0.05
     bow = [(0, 0), (4, 3), (4, 0), (0, 3)]
     assert _untwist(bow) == bow
+
+
+def test_pairs_across_a_gap_have_the_same_number_of_corners():
+    from zonal.core.gbxml_same_room import pair_across
+
+    wall = [(0, 0, 0), (0, 4, 0), (0, 4, 3), (0, 0, 3)]
+    notched = [(0.2, 0, 0), (0.2, 0, 3), (0.2, 3.7, 3), (0.2, 3.7, 2.8), (0.2, 4, 2.8), (0.2, 4, 0)]
+    for a, b in ((wall[::-1], notched[::-1]), (wall, notched)):  # facing each other: the normals point to the gap
+        surfaces = [{"space": "a", "polygon": a}, {"space": "b", "polygon": b}]
+        pairs, left = pair_across(surfaces, [True, False])
+        if pairs:
+            break
+    ((i, one, k, two),) = pairs
+    assert len(one) == len(two)
+    assert {round(float(p[0]), 6) for p in one} == {0.0} and {round(float(p[0]), 6) for p in two} == {0.2}
+    assert not pair_across(surfaces, [True, False], allowed=lambda a, b: False)[0]

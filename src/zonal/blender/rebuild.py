@@ -19,6 +19,7 @@ from ..core import rebuild_core as rb
 from ..core import schema
 from ..core.empty_areas import Filling
 from ..core.exterior_shell import extract
+from ..core.gbxml_same_room import is_worth_a_piece, pair_across
 from ..core.geometry import polygon_area, polygon_centroid, polygon_normal_unit
 from ..core.ground_level import split_at_ground
 from ..core.near_wall import nearest_place
@@ -490,6 +491,15 @@ def _overlap(a, b, tol: float) -> float:
     return max(polygon_area(p) if p else 0.0 for p in parts)
 
 
+def _onto(poly, face, tol: float = 0.0):
+    """A polygon moved along the normal of `face` onto its plane, unchanged if it lies within `tol` of it."""
+    n = Vector(polygon_normal_unit(face))
+    away = [n.dot(Vector(p) - Vector(face[0])) for p in poly]
+    if max(map(abs, away)) <= tol:
+        return poly
+    return [tuple(Vector(p) - n * d) for p, d in zip(poly, away)]
+
+
 def _pair_openings(context, touched, tol: float) -> tuple:
     """Pair windows and doors on matched surfaces of the spaces in `touched`; returns ``(new objects, pairs)``.
 
@@ -518,7 +528,8 @@ def _pair_openings(context, touched, tol: float) -> tuple:
         poly = _world_polygon(sub, sub.data.polygons[0])
         face = _world_polygon(wall, wall.data.polygons[0])
         flat = max(tol, 2.4e-7 * max(abs(c) for p in poly for c in p))  # as in `_rehost`
-        shape = _inside(poly, face, tol)  # wound like the wall behind
+        across = _onto(poly, face, flat)  # the two sides of a wall may lie apart, see `_match_across`
+        shape = _inside(across, face, tol)  # wound like the wall behind
         if shape is None:
             own = _world_polygon(host, host.data.polygons[0])
             if sub in divided or project_polygon(poly, own, flat) is None:
@@ -535,7 +546,7 @@ def _pair_openings(context, touched, tol: float) -> tuple:
         area, other, taken = polygon_area(poly), None, False
         for o in openings.get(behind, []):
             there = _world_polygon(o, o.data.polygons[0])
-            shared = _overlap(poly, there, 10 * flat)
+            shared = _overlap(across, there, 10 * flat)
             if o.zonal.adjacentSurface is None and shared > 0.9 * max(area, polygon_area(there)):
                 other = o
                 break
@@ -551,7 +562,10 @@ def _pair_openings(context, touched, tol: float) -> tuple:
             made.append(other)
         else:  # a little different: both get the same outline
             _set_world_polygon(other, shape)
-        _trim(sub, poly, shape[::-1])
+        if across is poly:
+            _trim(sub, poly, shape[::-1])
+        else:
+            _trim(sub, poly, _onto(shape[::-1], poly))
         other.zonal.parentSurface = wall
         for a, b in ((sub, other), (other, sub)):
             a.zonal.outsideBoundaryCondition = "Surface"
@@ -559,6 +573,69 @@ def _pair_openings(context, touched, tol: float) -> tuple:
             a.zonal.constructionName = ""  # as in matching: the interior default
         pairs += 1
     return made, pairs
+
+
+_INSIDE = "zonal_inside"  # custom property during a rebuild, copied to the pieces that matching cuts off
+
+
+def _match_across(context, former, interior: list, scale: float) -> int:
+    """Match rooms left unchanged with their rebuilt neighbours, which have moved away from them a little.
+
+    Each surface stays in its plane, as in the gbXML import. `former` = ``{(unchanged space, rebuilt space)}`` that
+    were matched before: only these may be again. Their surfaces have the mark `_INSIDE`. Pieces of surfaces in
+    `interior` that find no partner are added to it. Run after matching; returns the number of pairs.
+    """
+    if not former:
+        return 0
+    stay, moved = {a for a, _ in former}, {b for _, b in former}
+    outside = {  # walls with a window to the outdoors
+        o.zonal.parentSurface
+        for o in context.scene.objects
+        if o.type == "MESH" and o.zonal.parentSurface is not None and o.zonal.adjacentSurface is None
+    }
+    surfaces, new, inner = [], [], set(interior)
+    for name, obs in _spaces(context, False).items():
+        if name not in stay and name not in moved:
+            continue
+        for ob in obs:
+            inside, condition = _INSIDE in ob or ob in inner, ob.zonal.outsideBoundaryCondition
+            if (
+                condition == "Surface"
+                or not inside
+                and (name in stay or condition not in {"DEFAULT", "Outdoors"} or ob in outside)
+            ):
+                continue
+            poly = [tuple(c * scale for c in p) for p in _world_polygon(ob, ob.data.polygons[0])]
+            surfaces.append({"space": name, "polygon": poly, "object": ob})
+            new.append(name in stay)
+    if not any(new):
+        return 0
+    pairs, left = pair_across(surfaces, new, 0.3, lambda a, b: (a, b) in former)
+    names, used = {o.name for o in bpy.data.objects}, set()
+
+    def piece(i, poly):
+        """The surface itself for its first piece, a copy for the others."""
+        ob, poly = surfaces[i]["object"], [tuple(float(c) / scale for c in p) for p in poly]
+        if i in used:
+            return _clone_surface(ob, poly, names)
+        used.add(i)
+        _set_world_polygon(ob, poly)
+        return ob
+
+    linked = [(piece(i, a), piece(k, b)) for i, a, k, b in pairs]
+    for i in list(used):
+        for q in left[i]:
+            if is_worth_a_piece(q):
+                rest = piece(i, q)
+                if surfaces[i]["object"] in inner:
+                    interior.append(rest)
+    for pair in linked:  # after the copies, which take over the boundary condition
+        for a, b in (pair, pair[::-1]):
+            a.zonal.outsideBoundaryCondition = "Surface"
+            a.zonal.adjacentSurface = b
+            a.zonal.sunExposure = a.zonal.windExposure = "DEFAULT"
+            a.zonal.constructionName = ""  # as in matching: the interior default
+    return len(linked)
 
 
 def _unmatched_to_adiabatic(interior) -> int:
@@ -738,8 +815,10 @@ class OBJECT_OT_zonal_rebuild_rooms(_OutlineTool, bpy.types.Operator):
             for o in obs
             if o.name not in replaced and (other := o.zonal.adjacentSurface) is not None and other.name in replaced
         ]
+        former = {(space_collection(o), space_collection(o.zonal.adjacentSurface)) for o in interior}
         for o in interior:
             clear_adjacency(o)
+            o[_INSIDE] = True  # all pieces of these are interior; those of new surfaces can be exterior
         for room in added:  # first, while the surfaces around still exist
             around = [(n, everything[n]) for n in filling.sources[room.name] if n in everything]
             made, inner = _new_space(context, room, around or list(spaces.items())[:1], scale)
@@ -787,6 +866,13 @@ class OBJECT_OT_zonal_rebuild_rooms(_OutlineTool, bpy.types.Operator):
             mode="MATCH", scope="ALL" if self.scope == "ALL" else "SELECTED", tolerance=max(tol, 1e-3)
         )
         context.view_layer.update()
+        across = _match_across(context, former, interior, scale)
+        for o in context.scene.objects:
+            if _INSIDE in o:
+                del o[_INSIDE]
+                interior.append(o)
+        interior = list(dict.fromkeys(interior))
+        context.view_layer.update()
         _follow_split(context, hosted, opening_reach, tol)
         context.view_layer.update()
         trimmed = _trim_overlaps(context, scale, tol)
@@ -813,6 +899,8 @@ class OBJECT_OT_zonal_rebuild_rooms(_OutlineTool, bpy.types.Operator):
             msg += f"; {len(skipped)} left unchanged (selected)"
         if added:
             msg += f"; {len(added)} new space(s) in empty areas (selected)"
+        if across:
+            msg += f"; {across} pair(s) matched across the gap to a room left unchanged"
         if alone:
             msg += f"; {alone} interior surface(s) without partner set to Adiabatic"
         if paired:

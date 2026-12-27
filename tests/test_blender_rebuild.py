@@ -573,3 +573,52 @@ def test_overlapping_windows_are_trimmed_alike_on_both_sides(clean_scene):
     assert partner.name in b.objects and {round(v.co.z, 3) for v in partner.data.vertices} == {1.5, 2.0}
     assert bpy.data.objects["a large"].zonal.adjacentSurface.name == "b large"
     assert rebuild._trim_overlaps(bpy.context, 1.0, 1e-3) == []  # nothing left to trim
+
+
+def _unchanged_room_and_neighbour(bpy):
+    """Two matched rooms 30 cm apart with a door between them; only `a` is rebuilt (moved by half the gap)."""
+    a, b = make_space(bpy, SQUARE, name="a"), make_space(bpy, NEXT, name="b")
+    east = next(o for o in a.objects if all(v.co.x == 4 for v in o.data.vertices))
+    west = next(o for o in b.objects if all(abs(v.co.x - 4.3) < 1e-5 for v in o.data.vertices))
+    south = next(o for o in b.objects if all(v.co.y == 0 for v in o.data.vertices))
+    east.name, west.name, south.name = "east", "west", "south"
+    doors = []
+    for col, wall, x in ((a, east, 4), (b, west, 4.3)):
+        ring = [(x, 1, 0), (x, 2, 0), (x, 2, 2), (x, 1, 2)]
+        door = add_surface(bpy, col, ring if x == 4 else ring[::-1], f"door {col.name}")
+        door.zonal.surfaceType, door.zonal.parentSurface = "Door", wall
+        doors.append(door)
+    for one, two in ((east, west), doors):
+        for x, y in ((one, two), (two, one)):
+            x.zonal.outsideBoundaryCondition, x.zonal.adjacentSurface = "Surface", y
+    return a, b
+
+
+def test_unchanged_room_is_matched_across_the_gap(clean_scene):
+    bpy = clean_scene
+    a, b = _unchanged_room_and_neighbour(bpy)
+    for ob in bpy.context.scene.objects:
+        ob.select_set(ob.users_collection[0] == a)
+    before = xs(b)
+    assert bpy.ops.object.zonal_rebuild_rooms(fill=False) == {"FINISHED"}
+    east, west = bpy.data.objects["east"], bpy.data.objects["west"]
+    assert xs(b) == before  # each stays in its plane
+    assert east.zonal.adjacentSurface == west and west.zonal.adjacentSurface == east
+    one, two = bpy.data.objects["door a"], bpy.data.objects["door b"]
+    assert one.zonal.adjacentSurface == two and two.zonal.adjacentSurface == one
+    assert {round(v.co.x, 3) for v in two.data.vertices} == {4.3}
+    assert not any("zonal_inside" in o for o in bpy.data.objects)
+
+
+def test_only_former_neighbours_are_matched_across_the_gap(clean_scene):
+    bpy = clean_scene
+    a, b = _unchanged_room_and_neighbour(bpy)
+    for name in ("door a", "door b"):
+        bpy.data.objects.remove(bpy.data.objects[name])
+    for name in ("east", "west"):  # not matched before
+        bpy.data.objects[name].zonal.outsideBoundaryCondition = "DEFAULT"
+        bpy.data.objects[name].zonal.adjacentSurface = None
+    for ob in bpy.context.scene.objects:
+        ob.select_set(ob.users_collection[0] == a)
+    bpy.ops.object.zonal_rebuild_rooms(fill=False)
+    assert bpy.data.objects["west"].zonal.adjacentSurface is None

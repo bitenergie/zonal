@@ -141,7 +141,8 @@ Geneigte Dächer bleiben erhalten: Die Wände folgen ihnen. Leicht geneigte Wän
 
 Ein Raum bleibt unverändert, wenn er keine Bodenfläche hat (etwa ein Wandhohlraum), sein Boden geneigt ist, sein Dach zu
 komplex zum Schließen ist oder der in seiner Hülle gefundene Umriss weder zur angegebenen Bodenfläche noch zum angegebenen Volumen der Datei passt.
-Innenflächen ohne Partner werden auf *Adiabatic* gesetzt.
+Er wird wieder mit seinen bisherigen Nachbarn verbunden, über Lücken bis 45 cm hinweg: Seine Flächen bleiben an ihrem
+Platz und werden nur geteilt. Innenflächen ohne Partner werden auf *Adiabatic* gesetzt.
 
 !!! note "Hinweis"
 

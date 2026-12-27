@@ -23,6 +23,9 @@ EnergyPlus joins corners closer than 1 cm and then reports degenerate surfaces. 
 ## Rebuild Rooms, doubled walls
 Three causes: `stitch` pulls a wall onto another wall of the same room (`_unfold` takes both out; a part standing in a courtyard of its room must stay); the strip between old roof edge and moved wall took one roof plane all round (`_strip_cuts` cuts it at the roof corners); `snap_walls` folds round outlines. The latter cuts small twists off (`_untwist`) and refuses outlines that still cross themselves (`_crossings`); trying a shorter reach instead lost windows.
 
+## Rebuild Rooms, rooms left unchanged
+Their neighbours move, matching accepts 1 mm: `rebuild._match_across` matches them again across the gap (`gbxml_same_room.pair_across`, shared with the import), former neighbours only. Both sides of a pair need the same number of corners, else EnergyPlus stops. Pieces cut off a surface are interior only for rooms left unchanged (`_INSIDE`); those of rebuilt rooms can be exterior.
+
 ## Check Model (`model_check.py`)
 Read-only checks per room by plan samples (floor under roof, wall on floor edge), neighbours and openings; kinds and units in `KINDS`, texts in `blender/session.ZonalFinding`. Run it before and after a repair to judge the repair.
 
