@@ -29,7 +29,7 @@ from ..core import epw
 from ..core import inspector_schema as S
 from ..core.search_core import class_of
 from ..core.tools_core import AUX_COLLECTIONS, LIBRARY_CATEGORIES, unique_name
-from . import schedule_ui, session
+from . import schedule_ui, session, surface_data
 from .icons import PanelIcon, icon_id, ik
 from .props import (
     ZonalExcludedName,
@@ -42,10 +42,10 @@ from .props import (
     library_names,
     set_excluded,
 )
-from .surface_data import SPACE_ATTRS
+from .surface_data import SPACE_ATTRS, surface_type
 from .surface_ops import _space_of, _surface_type, is_loose
+from .widgets import draw_select_button, field_row, split_column
 from .widgets import field as draw_field
-from .widgets import field_row, split_column
 
 SCENE_ONLY_KEYS = ("northAxis",)  # edited as scene custom property, no RNA property on the store item
 
@@ -576,6 +576,48 @@ def set_space_attr(scene, ob, key: str, value: str) -> None:
     setattr(item, SPACE_ATTR_FIELD[key], value)
 
 
+def can_select(tname: str) -> bool:
+    """Whether `members_of` can find the scene objects of this Inspector type."""
+    t = S.TYPES.get(tname)
+    if t is None:
+        return False
+    if t.backing != "store" or tname in ("Building", "Space", "Construction", "ScheduleConstant"):
+        return True
+    return LIBRARY_CATEGORIES.get(t.category, ("",))[0] in SPACE_ATTR_FIELD
+
+
+def members_of(scene, tname: str, name: str) -> list:
+    """The surfaces and daylighting objects that belong to (or use) the OpenStudio object `name` of a type."""
+    if not name or not can_select(tname):
+        return []
+    if S.TYPES[tname].backing != "store":
+        ob = scene.objects.get(name)
+        return [ob] if ob is not None else []
+    if tname == "Building":
+        found = list(scene.objects)
+    elif tname == "Construction":
+        found = [o for o in scene.objects if surface_data.value(o, "constructionName") == name]
+    elif tname == "ScheduleConstant":  # surfaces using it and the spaces of the zones using it as a setpoint
+        found = [o for o in scene.objects if surface_data.value(o, "transmittanceScheduleName") == name]
+        for zone in store_items(scene, "ThermalZone"):
+            if any(getattr(zone, key) == name for key in S.ZONE_SETPOINTS):
+                found += members_of(scene, "ThermalZone", zone.name)
+    else:
+        # start from the matching spaces: asking every object for its space is slow in big models
+        field = SPACE_ATTR_FIELD.get(LIBRARY_CATEGORIES.get(S.TYPES[tname].category, ("",))[0])
+        near = list(scene.collection.objects)  # objects outside any space keep the attributes themselves
+        for space in space_names(scene):
+            col = space_collection_of(scene, space)
+            if space == name if tname == "Space" else getattr(col.zonal, field) == name:
+                near += col.objects
+        found = [o for o in near if _name_for_type(o, tname) == name]
+        if tname == "Space":  # space shading can be kept in another collection than the space it shades
+            col = space_collection_of(scene, name)
+            found += [o for o in scene.objects if o.zonal.shadingSpace == col and surface_type(o) == "SpaceShading"]
+    unique = {o.name: o for o in found if (o.type == "MESH" or empty_kind(o)) and not is_loose(o)}
+    return list(unique.values())
+
+
 def sync_from_object(scene, ob) -> None:
     """Point the Inspector at the active surface: its own type for surfaces, its zone / story / space for store types."""
     global _syncing
@@ -846,6 +888,53 @@ class SCENE_OT_zonal_model_add(bpy.types.Operator):
         if cat in LIBRARY_CATEGORIES:  # keeps the per-object dropdowns (Properties panel) in sync
             library_add(context.scene, cat, self.name)
         insp.object = self.name
+        return {"FINISHED"}
+
+
+class OBJECT_OT_zonal_select_members(bpy.types.Operator):
+    """Select the scene objects that belong to an OpenStudio object."""
+
+    bl_idname = "object.zonal_select_members"
+    bl_label = "Select Objects"
+    bl_description = (
+        "Select everything that belongs to this space, zone, story, building... or uses this construction or schedule. "
+        "Shift+click adds to the selection"
+    )
+    bl_options = {"REGISTER", "UNDO"}
+
+    type: StringProperty(options={"HIDDEN"})
+    name: StringProperty(options={"HIDDEN"})
+    extend: BoolProperty(name="Extend", description="Keep the current selection", options={"SKIP_SAVE"})
+
+    @classmethod
+    def poll(cls, context):
+        """Only in object mode."""
+        return context.mode == "OBJECT"
+
+    def invoke(self, context, event):
+        """Shift keeps the current selection."""
+        self.extend = event.shift
+        return self.execute(context)
+
+    def execute(self, context):
+        """Select the visible members; the active object stays active if it is one of them."""
+        found = members_of(context.scene, self.type, self.name)
+        visible = [o for o in found if o.visible_get()]
+        hidden = len(found) - len(visible)
+        if not visible:  # keep the selection
+            self.report({"WARNING"}, "All of its objects are hidden" if hidden else "No objects belong to it")
+            return {"CANCELLED"}
+        if not self.extend:
+            for ob in context.view_layer.objects:
+                if ob.select_get():
+                    ob.select_set(False)
+        for ob in visible:
+            ob.select_set(True)
+        if context.view_layer.objects.active not in visible:
+            context.view_layer.objects.active = visible[0]
+        self.report(
+            {"INFO"}, f"{len(visible)} object(s) selected" + (f" ({hidden} hidden not selected)" if hidden else "")
+        )
         return {"FINISHED"}
 
 
@@ -1170,6 +1259,8 @@ class VIEW3D_PT_zonal_inspector(PanelIcon, bpy.types.Panel):
             row.template_list("ZONAL_UL_inspector_tree", "", st, "tree", st, "tree_index", rows=6)
             col = row.column(align=True)
             col.operator("scene.zonal_tree_refresh", text="", **ik("refresh", "FILE_REFRESH"))
+            picked = st.tree[st.tree_index] if 0 <= st.tree_index < len(st.tree) else None
+            draw_select_button(col, picked.kind if picked else "", picked.name if picked and picked.kind else "")
             return
         tdef = S.TYPES.get(insp.type)
         col = lay.column(align=True)
@@ -1178,6 +1269,9 @@ class VIEW3D_PT_zonal_inspector(PanelIcon, bpy.types.Panel):
         row.prop(insp, "object", text="", icon="DOWNARROW_HLT")
         if tdef and tdef.backing == "store" and tdef.name not in S.NOT_CREATABLE:
             row.operator("scene.zonal_model_add", text="", **ik("inspector_add", "ADD"))
+        if can_select(insp.type):
+            draw_select_button(row, insp.type, insp.object)
+        if tdef and tdef.backing == "store" and tdef.name not in S.NOT_CREATABLE:
             row.operator("scene.zonal_model_remove", text="", **ik("inspector_remove", "REMOVE"))
             if tdef.name == "ScheduleConstant":
                 row.operator("scene.zonal_schedule_duplicate", text="", icon="DUPLICATE")
@@ -1247,6 +1341,7 @@ CLASSES = (
     ZONAL_UL_inspector_tree,
     SCENE_OT_zonal_tree_refresh,
     SCENE_OT_zonal_model_add,
+    OBJECT_OT_zonal_select_members,
     SCENE_OT_zonal_model_remove,
     SCENE_OT_zonal_schedule_duplicate,
     SCENE_OT_zonal_weather_browse,

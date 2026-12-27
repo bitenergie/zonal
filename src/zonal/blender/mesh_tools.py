@@ -143,69 +143,133 @@ class MESH_OT_zonal_trim_edges(_TolOp, bpy.types.Operator):
     bl_idname = "mesh.zonal_trim_edges"
     bl_label = "Trim Edges"
     bl_description = (
-        "T: extend or trim the selected edges to the active edge and split it there. L: extend or trim exactly two selected edges "
-        "to their common corner"
+        "T: extend or trim the selected edges to the line of the active edge and split it there; the active edge is "
+        "extended if it does not reach them. L: extend or trim two selected edges to their common corner. The edges "
+        "may be in different objects"
     )
 
     mode: EnumProperty(name="Mode", items=[("T", "T Trim", ""), ("L", "L Trim", "")], default="T")
 
     def execute(self, context):
         """T: split the cutter and join the trimmed ends to it. L: move both ends to the corner."""
-        moved = skipped = 0
-        for ob in _objects(context):
-            bm = bmesh.from_edit_mesh(ob.data)
-            mw, inv = ob.matrix_world, ob.matrix_world.inverted()
-            edges = _selected_edges(bm)
-            if self.mode == "L":
-                if len(edges) != 2:
-                    self.report({"ERROR"}, "L Trim needs exactly two selected edges")
-                    return {"CANCELLED"}
-                res = m2.corner_trim(_world_seg(mw, edges[0]), _world_seg(mw, edges[1]))
-                pairs = [] if res is None else [(e, r) for e, r in zip(edges, res)]
-                skipped += res is None
-            else:
-                act = bm.select_history.active
-                if not isinstance(act, bmesh.types.BMEdge) or not act.select:
-                    self.report({"ERROR"}, "T Trim needs an active selected edge (click it last)")
-                    return {"CANCELLED"}
-                cutter = _world_seg(mw, act)
-                hits = []
-                for e in edges:
-                    if e is act:
-                        continue
-                    r = m2.trim_to(_world_seg(mw, e), cutter, self.tolerance)
-                    if r is None:
-                        skipped += 1
-                    else:
-                        hits.append((m2._param(r[1], cutter[0], cutter[1]), e.verts[r[0]]))
-                # split the cutter at every hit (in order along it) and join the trimmed end to the split vertex
-                length = math.hypot(cutter[1][0] - cutter[0][0], cutter[1][1] - cutter[0][1])
-                cutter_start = act.verts[0]
-                start, cur, prev, last = cutter_start, act, 0.0, None
-                for t, v in sorted(hits, key=lambda h: h[0]):
-                    if t * length <= self.tolerance:
-                        dest = cutter_start
-                    elif (1 - t) * length <= self.tolerance:
-                        dest = cur.other_vert(start)
-                    elif last is not None and (t - last[0]) * length <= self.tolerance:
-                        dest = last[1]
-                    else:
-                        ne, dest = bmesh.utils.edge_split(cur, start, (t - prev) / (1.0 - prev))
-                        dest.co = inv @ Vector(m2._lerp(cutter[0], cutter[1], t))
-                        ne.select_set(True)
-                        dest.select_set(True)
-                        start, cur, prev, last = dest, ne, t, (t, dest)
-                    if _join(bm, v, dest):
-                        moved += 1
-                    else:
-                        skipped += 1
-                pairs = []
-            for e, (end, p) in pairs:
-                e.verts[end].co = inv @ Vector(p)
-                moved += 1
+        obs = _objects(context)
+        obs.sort(key=lambda o: o is not context.edit_object)  # the active edge is in the active object
+        items = [(ob, bmesh.from_edit_mesh(ob.data)) for ob in obs]
+        picked = [(ob, bm, e) for ob, bm in items for e in _selected_edges(bm)]
+        if self.mode == "L":
+            pairs = [picked] if len(picked) == 2 else [[p for p in picked if p[0] is ob] for ob in obs]
+            pairs = [p for p in pairs if p]
+            if not pairs or any(len(p) != 2 for p in pairs):
+                self.report({"ERROR"}, "L Trim needs exactly two selected edges, in total or in each object")
+                return {"CANCELLED"}
+            moved, skipped = self._corners(pairs)
+        else:
+            active = ((ob, bm, bm.select_history.active) for ob, bm in items)
+            act = next((a for a in active if isinstance(a[2], bmesh.types.BMEdge) and a[2].select), None)
+            if act is None:
+                self.report({"ERROR"}, "T Trim needs an active selected edge (click it last)")
+                return {"CANCELLED"}
+            moved, skipped = self._to_active(act, [p for p in picked if p[2] is not act[2]])
+        for ob in obs:
             bmesh.update_edit_mesh(ob.data)
         self.report({"INFO"} if moved else {"WARNING"}, f"{moved} edge end(s) moved, {skipped} skipped")
         return {"FINISHED"}
+
+    @staticmethod
+    def _corners(pairs):
+        """L trim each pair of ``(object, bmesh, edge)``. Returns the numbers of moved ends and skipped pairs."""
+        moved = skipped = 0
+        for pair in pairs:
+            res = m2.corner_trim(*(_world_seg(ob.matrix_world, e) for ob, _, e in pair))
+            if res is None:
+                skipped += 1
+                continue
+            for (ob, _, e), (end, p) in zip(pair, res):
+                e.verts[end].co = ob.matrix_world.inverted() @ Vector(p)
+                moved += 1
+        return moved, skipped
+
+    def _to_active(self, act, others):
+        """T trim `others` to the line of `act`, all ``(object, bmesh, edge)``. Returns the moved and skipped numbers.
+
+        Selected edges in line with the active one are further pieces of that line. The pieces are extended to the
+        hits and split there; ends in the same mesh are joined, in another object they only move to the same place.
+        """
+        tol = self.tolerance
+        cutter = _world_seg(act[0].matrix_world, act[2])
+        length = math.hypot(cutter[1][0] - cutter[0][0], cutter[1][1] - cutter[0][1])
+        pieces, spans, ends, hits = [act], [(0.0, length)], [], []
+        moved = skipped = 0
+        for ob, bm, e in others:
+            seg = _world_seg(ob.matrix_world, e)
+            span = m2.span_on(seg, cutter, tol)
+            if span is not None:
+                pieces.append((ob, bm, e))
+                spans.append(span)
+                continue
+            r = m2.trim_to(seg, cutter, tol)
+            if r is None:
+                skipped += 1
+            else:
+                ends.append((ob, bm, e.verts[r[0]]))
+                hits.append(m2._param(r[1], *cutter) * length)
+        if not hits:
+            return 0, skipped + len(pieces) - 1
+        new, owners, joints = m2.reach_hits(spans, hits, tol)
+        used = set(owners) | {k for joint in joints for k in joint[:2]}
+        skipped += sum(k not in used for k in range(1, len(pieces)))
+
+        # extend the pieces; low / high = their vertices in the direction of the cutter
+        lines = []
+        for (ob, _, e), old, span in zip(pieces, spans, new):
+            mw = ob.matrix_world
+            seg = _world_seg(mw, e)
+            low, high = e.verts
+            if m2._param(seg[0], *cutter) > m2._param(seg[1], *cutter):
+                seg, low, high = seg[::-1], high, low
+            line = [m2._lerp(*seg, (x - old[0]) / (old[1] - old[0])) for x in span]
+            for v, x0, x, p in zip((low, high), old, span, line):
+                if x != x0:
+                    v.co = mw.inverted() @ Vector(p)
+                    moved += 1
+            lines.append((low, high, line))
+
+        # split every piece at its hits, in order along it, then join the ends to the split vertices
+        todo = [(h, k, end) for h, k, end in zip(hits, owners, ends)]
+        for left, right, at in joints:
+            todo.append((at, left, (*pieces[right][:2], lines[right][0])))
+        targets = []
+        for k, (ob, bm, cur) in enumerate(pieces):
+            start, high, line = lines[k]
+            (lo, hi), inv = new[k], ob.matrix_world.inverted()
+            low, prev, last = start, lo, None
+            for h, end in sorted(((h, end) for h, owner, end in todo if owner == k), key=lambda x: x[0]):
+                if h - lo <= tol:
+                    dest = low
+                elif hi - h <= tol:
+                    dest = high
+                elif last is not None and h - prev <= tol:
+                    dest = last
+                else:
+                    ne, dest = bmesh.utils.edge_split(cur, start, (h - prev) / (hi - prev))
+                    dest.co = inv @ Vector(m2._lerp(*line, (h - lo) / (hi - lo)))
+                    ne.select_set(True)
+                    dest.select_set(True)
+                    # the new edge is the part at `start`, or the rest: go on with the one that reaches `high`
+                    cur = next(e for e in (cur, ne) if high in e.verts)
+                    start, prev, last = dest, h, dest
+                targets.append((end, ob, dest))
+        for (ob, bm, v), dest_ob, dest in targets:
+            if ob is dest_ob:
+                done = dest.is_valid and _join(bm, v, dest)
+            else:
+                co = ob.matrix_world.inverted() @ (dest_ob.matrix_world @ dest.co) if dest.is_valid else None
+                done = co is not None and v.is_valid and (v.co - co).length > 1e-6
+                if done:
+                    v.co = co
+            moved += done
+            skipped += not done
+        return moved, skipped
 
 
 class MESH_OT_zonal_center_edges(_TolOp, bpy.types.Operator):

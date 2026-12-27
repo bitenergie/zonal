@@ -63,10 +63,24 @@ def test_trims():
     cutter = seg((10, -5), (10, 5))
     assert m.trim_to(e, cutter) == (1, (10.0, 0.0, 0.0))  # extended to the cutter
     assert m.trim_to(seg((0, 0), (14, 0)), cutter) == (1, (10.0, 0.0, 0.0))  # trimmed back
-    assert m.trim_to(e, seg((10, 2), (10, 5))) is None  # misses the cutter's extent
+    assert m.trim_to(e, seg((10, 2), (10, 5))) == (1, (10.0, 0.0, 0.0))  # beyond the end of the cutter
+    assert m.trim_to(e, seg((10, 1), (20, 1.05))) is None  # nearly parallel, meets far away
     assert m.trim_to(e, seg((0, 3), (5, 3))) is None  # parallel
     (i1, p1), (i2, p2) = m.corner_trim(seg((0, 0), (4, 0)), seg((6, 2), (6, 9)))
     assert (i1, i2) == (1, 0) and p1[:2] == p2[:2] == (6.0, 0.0)
+
+
+def test_span_on():
+    cutter = seg((0, 0), (4, 0))
+    assert m.span_on(seg((9, 0), (6, 0)), cutter) == (6, 9)
+    assert m.span_on(seg((6, 1), (9, 1)), cutter) is None
+    assert m.span_on(cutter, seg((1, 1), (1, 1))) is None
+
+
+def test_reach_hits():
+    assert m.reach_hits([(0, 4), (6, 9)], [5]) == ([(0, 5), (5, 9)], [0], [(0, 1, 5)])  # gap closed
+    assert m.reach_hits([(0, 4), (6, 9)], [2, 7]) == ([(0, 4), (6, 9)], [0, 1], [])  # on the pieces
+    assert m.reach_hits([(0, 4), (6, 9)], [-1, 12, 11]) == ([(-1, 4), (6, 12)], [0, 1, 1], [])  # outside
 
 
 def test_center_edges():

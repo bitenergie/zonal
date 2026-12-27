@@ -32,7 +32,9 @@ def _setup(bpy):
 
 
 def _ctx(bpy, **kw):
-    return SimpleNamespace(scene=bpy.context.scene, view_layer=bpy.context.view_layer, window_manager=MagicMock(), **kw)
+    wm = MagicMock()
+    wm.zonal.tree_index = -1
+    return SimpleNamespace(scene=bpy.context.scene, view_layer=bpy.context.view_layer, window_manager=wm, **kw)
 
 
 def test_data_access(clean_scene):
@@ -542,3 +544,55 @@ def test_pick_object_operator_registered_and_drawn_for_surface_fields():
 
     assert hasattr(bpy.ops.object, "zonal_pick_object")
     assert set(props.POINTER_FIELDS) == {"surfaceName", "outsideBoundaryConditionObjectName"}
+
+
+def test_select_members(clean_scene):
+    bpy = clean_scene
+    from zonal.blender import inspector as bi
+    from zonal.blender.props import assign_space
+
+    scene, surfaces = _setup(bpy)
+    office, lab = surfaces[:4], surfaces[4:]
+    for ob in lab:
+        assign_space(ob, "Lab")
+    for space, zone in (("Office", "Z1"), ("Lab", "Z2")):
+        item = bi.ensure_item(scene, "Space", space)
+        item.thermalZone, item.buildingStory = zone, "Level 1"
+        bi.ensure_item(scene, "ThermalZone", zone)
+    scene.zonal.thermal_zone["Z2"].heatingSetpoint = "Heat"
+    office[0].zonal.constructionName = "Brick"
+    shade = bpy.data.objects.new("Shade", surfaces[0].data.copy())
+    other = bpy.data.collections.new("Shading")
+    scene.collection.children.link(other)
+    other.objects.link(shade)
+    shade.zonal.surfaceType, shade.zonal.shadingSpace = "SpaceShading", bpy.data.collections["Lab"]
+    loose = bpy.data.collections.new("Zonal - Loose Geometry")
+    scene.collection.children.link(loose)
+    loose.objects.link(bpy.data.objects.new("Loose", surfaces[0].data.copy()))
+    bpy.context.view_layer.update()
+
+    def names(tname, name):
+        return {o.name for o in bi.members_of(scene, tname, name)}
+
+    office_names, lab_names = {o.name for o in office}, {o.name for o in lab}
+    assert names("Space", "Office") == office_names
+    assert names("Space", "Lab") == lab_names | {"Shade"}
+    assert names("ThermalZone", "Z1") == office_names
+    assert names("BuildingStory", "Level 1") == office_names | lab_names
+    assert names("Building", "Building") == office_names | lab_names | {"Shade"}
+    assert names("Construction", "Brick") == {office[0].name}
+    assert names("ScheduleConstant", "Heat") == lab_names
+    assert names("Surface", office[1].name) == {office[1].name}
+    assert not names("Space", "") and not names("Space", "Nope") and not names("WeatherFile", "Weather File")
+
+    def selected():
+        return {o.name for o in bpy.context.view_layer.objects if o.select_get()}
+
+    select = bpy.ops.object.zonal_select_members
+    assert select(type="Space", name="Office") == {"FINISHED"}
+    assert selected() == office_names and bpy.context.view_layer.objects.active in office
+    lab[0].hide_set(True)
+    assert select(type="ThermalZone", name="Z2", extend=True) == {"FINISHED"}
+    assert selected() == office_names | {lab[1].name}
+    assert select(type="Space", name="Nope") == {"CANCELLED"}
+    assert selected() == office_names | {lab[1].name}

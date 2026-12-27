@@ -12,6 +12,7 @@ Modules register from `tools.register()` / `ui.py`. Pure logic belongs in `core/
 ## Inspector (`inspector.py` + `core/inspector_schema.py`)
 Surface-like types edit `Object.zonal`, daylighting types their Empty (above); other types live in the store (`get_item/ensure_item/store_items/all_items`), Space in `Collection.zonal`. New type/field = one entry in `inspector_schema.TYPES` (a test checks the setter exists). Field kinds `COLOR` and `RULES` (`schedule_ui.py`; calendar = pattern - `exc_MM` + `inc_MM` bit masks, since `dates_MM` BoolVectors max 32). Not covered: Facility, ShadingControl, FrameAndDivider, Rendering:Color.
 No tree view in Blender: Hierarchy is a `UIList` over `WindowManager.zonal.tree`, collapsed in `filter_items`, rebuilt by `scene.zonal_tree_refresh` and depsgraph handler (`tree_key`).
+Select buttons (`widgets.draw_select_button` -> `object.zonal_select_members`): `inspector.members_of(scene, type, name)` finds the objects of a space, zone, story, ...; `can_select` lists the types.
 
 ## Panels
 - `tools.py` (draw, separate faces, sidebar, render modes with editable legend `Scene.zonal_legend` / `zonal_color_overrides`, pie Ctrl+Shift+O), `props.py` (object props, library `UIList` with Kind dropdown, templates), `surface_ops.py` (match / intersect = `object.zonal_match_surfaces(mode=...)`, loose geometry; collection `Zonal - Loose Geometry` is never exported).

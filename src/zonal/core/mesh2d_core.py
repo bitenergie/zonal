@@ -293,21 +293,73 @@ def line_intersection(a, b, c, d):
     return (a[0] + t * rx, a[1] + t * ry), t, u
 
 
-def trim_to(edge, cutter, tol: float = 1e-3):
-    """T trim: move the end of `edge` nearest to `cutter` onto it.
+NEAR_PARALLEL = math.sin(math.radians(1.0))
 
-    The hit must lie on the cutter segment (within `tol`). Returns ``(end, point)`` with end 0 / 1 = the endpoint of
-    `edge` to move and `point` its new 3D position (z kept); None if parallel or the lines meet outside the cutter.
+
+def trim_to(edge, cutter, tol: float = 1e-3):
+    """T trim: move the end of `edge` nearest to the line of `cutter` onto it.
+
+    The hit may lie beyond the ends of the cutter. Returns ``(end, point)`` with end 0 / 1 = the endpoint of `edge`
+    to move and `point` its new 3D position (z kept); None if parallel. Lines less than a degree apart only count
+    where they meet on the cutter itself (within `tol`), as they could otherwise meet far away.
     """
     hit = line_intersection(edge[0], edge[1], cutter[0], cutter[1])
     if hit is None:
         return None
     p, t, u = hit
-    length = math.hypot(cutter[1][0] - cutter[0][0], cutter[1][1] - cutter[0][1])
-    if length == 0 or not (-tol <= u * length <= length + tol):
+    rx, ry, sx, sy = (f(s) for s in (edge, cutter) for f in (lambda s: s[1][0] - s[0][0], lambda s: s[1][1] - s[0][1]))
+    length = math.hypot(sx, sy)
+    if abs(rx * sy - ry * sx) < NEAR_PARALLEL * math.hypot(rx, ry) * length and not (
+        -tol <= u * length <= length + tol
+    ):
         return None
     end = 0 if abs(t) < abs(t - 1) else 1
     return end, (p[0], p[1], edge[end][2])
+
+
+def span_on(edge, cutter, tol: float = 1e-3):
+    """``(low, high)`` of `edge` in metres along the line of `cutter`; None if it is not on that line (within `tol`)."""
+    (ax, ay), (bx, by) = _xy(cutter[0]), _xy(cutter[1])
+    length = math.hypot(bx - ax, by - ay)
+    if length == 0:
+        return None
+    dx, dy = (bx - ax) / length, (by - ay) / length
+    if any(abs((p[0] - ax) * dy - (p[1] - ay) * dx) > tol for p in edge):
+        return None
+    low, high = sorted((p[0] - ax) * dx + (p[1] - ay) * dy for p in edge)
+    return (low, high) if high - low > tol else None
+
+
+def reach_hits(spans, hits, tol: float = 1e-3):
+    """Extend the pieces of one line so that every hit lies on a piece.
+
+    `spans` are the ``(low, high)`` of the pieces, `hits` positions on the same line. A hit inside a piece changes
+    nothing. In a gap both neighbours are extended until they meet at the last hit of the gap; outside all pieces the
+    outermost one is extended. Returns ``(new spans, owner per hit, joints)``: owner = index of the piece the hit is
+    on, joints = ``(owner, other, position)`` for each pair of pieces that meet in a gap.
+    """
+    owners: list = [None] * len(hits)
+    gaps: dict = {}
+    for i, h in enumerate(hits):
+        inside = next((k for k, (lo, hi) in enumerate(spans) if lo + tol < h < hi - tol), None)
+        if inside is not None:
+            owners[i] = inside
+            continue
+        left = max((k for k, s in enumerate(spans) if s[1] <= h + tol), key=lambda k: spans[k][1], default=None)
+        right = min((k for k, s in enumerate(spans) if s[0] >= h - tol), key=lambda k: spans[k][0], default=None)
+        owners[i] = right if left is None else left
+        gaps.setdefault((left, right), []).append(h)
+    new = [list(s) for s in spans]
+    joints = []
+    for (left, right), hs in gaps.items():
+        at = min(hs) if left is None else max(hs)
+        if left is not None and abs(at - spans[left][1]) > tol:
+            new[left][1] = at
+        if right is not None and abs(at - spans[right][0]) > tol:
+            new[right][0] = at
+        if left is not None and right is not None:
+            joints.append((left, right, at))
+    return [tuple(s) for s in new], owners, joints
 
 
 def corner_trim(e1, e2):
