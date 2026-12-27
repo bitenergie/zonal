@@ -90,16 +90,18 @@ def check_consistency(conversion):
 
 
 def check_translation(conversion):
-    """The model builds without warnings and every surface reaches the IDF."""
+    """The model builds without warnings and every surface reaches the IDF, except strips EnergyPlus cannot use."""
     model, report = build(conversion)
-    assert report.warnings == []
-    base = sum(not s.parent for s in conversion.surfaces)
-    assert (len(model.getSurfaces()), len(model.getSubSurfaces())) == (base, len(conversion.surfaces) - base)
+    assert [w for w in report.warnings if "less than 1 cm wide" not in w] == []
+    strips = {w.split(": less than 1 cm")[0] for w in report.warnings if w.endswith("skipped")}
+    base = sum(not s.parent and s.name not in strips for s in conversion.surfaces)
+    subs = sum(bool(s.parent) for s in conversion.surfaces)
+    assert (len(model.getSurfaces()), len(model.getSubSurfaces())) == (base, subs)
     translator = openstudio.energyplus.ForwardTranslator()
     idf = translator.translateModel(model)
     assert len(idf.getObjectsByType(openstudio.IddObjectType("BuildingSurface:Detailed"))) == base
     windows = idf.getObjectsByType(openstudio.IddObjectType("FenestrationSurface:Detailed"))
-    assert len(windows) == len(conversion.surfaces) - base
+    assert len(windows) == subs
     return model
 
 

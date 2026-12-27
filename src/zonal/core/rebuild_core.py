@@ -621,6 +621,22 @@ def _levels(values, tol: float) -> list:
     return out
 
 
+def _join_ceilings(rooms, levels) -> None:
+    """Give ceilings closer than `_FLAT` one height, the most common one or that of a storey.
+
+    Otherwise matching cuts strips of a few millimetres off the walls, which EnergyPlus calls degenerate.
+    """
+    count = Counter(r.z1 for r in rooms if not r.roofs)
+    count.update(c for r in rooms for _, (a, b, c) in r.roofs if not a and not b)
+    joined: dict = {}
+    for z in sorted(count, key=lambda v: (v not in levels, -count[v], v)):
+        joined[z] = next((v for v in joined.values() if abs(v - z) <= _FLAT), z)
+    for r in rooms:
+        if not r.roofs:
+            r.z1 = joined[r.z1]
+        r.roofs = [(p, (a, b, c if a or b else joined[c])) for p, (a, b, c) in r.roofs]
+
+
 def rebuild(
     shells: dict,
     gap: float = 0.45,
@@ -694,6 +710,7 @@ def rebuild(
             above = [v for v in levels if v > room.z0 and abs(v - c) <= gap]
             if not a and not b and above:
                 room.roofs[i] = (poly, (0.0, 0.0, min(above, key=lambda v: abs(v - c))))
+    _join_ceilings(rooms, levels)
     if walls:
         snap_walls(rooms, walls, gap + 0.05, keep)
         for room in rooms:

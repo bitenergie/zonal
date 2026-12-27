@@ -32,7 +32,19 @@ from .room_volume import closed_volume
 
 MIN_AREA = 1e-6  # m2: smaller polygons are degenerate
 FULL_MARGIN = 0.01  # share of its area an opening loses when it fills its whole surface
+JOIN_DIST = 0.01  # m: EnergyPlus joins corners this close
 PAIR_TOL = 0.01  # m: corners this close to the outline of the matched surface are left out if it lacks them
+
+
+def collapses(pts) -> bool:
+    """Whether fewer than 3 corners are left once EnergyPlus has joined those closer than `JOIN_DIST`."""
+    left = []
+    for p in pts:
+        if not left or math.dist(p, left[-1]) > JOIN_DIST:
+            left.append(p)
+    while len(left) > 1 and math.dist(left[0], left[-1]) <= JOIN_DIST:
+        left.pop()
+    return len(left) < 3
 
 
 @dataclass
@@ -158,6 +170,7 @@ class _Builder:
         self.pending_adjacent: list[tuple[str, str, str]] = []  # (kind, name, other)
         self.metadata = {}  # (iddObjectType, name) -> metadata dict
         self.bulk: dict[str, tuple] = {}  # base surface name -> (polygon, space name, surface) made from OSM text
+        self.strips: set[str] = set()  # surfaces left out because EnergyPlus would collapse them
         self.bulk_skipped: set[str] = set()  # base surfaces `sanitize` rejected while preparing the text
         self.bulk_spaces: dict[str, object] = {}  # space name -> space made from OSM text
         self.bulk_subs: dict[str, object] = {}  # sub surface face name -> sub surface made from OSM text
@@ -1047,6 +1060,10 @@ class _Builder:
             # the OSM text loader does not
             self.warn(f"{name}: degenerate polygon (no area), skipped")
             return None
+        if collapses(pts):
+            self.strips.add(name)
+            self.warn(f"{name}: less than 1 cm wide, EnergyPlus cannot use it, skipped")
+            return None
         worst = max_plane_distance(pts, centroid, n)
         if worst > self.opts.plane_fix_tol:
             if worst > self.opts.plane_warn_dist:
@@ -1603,6 +1620,11 @@ class _Builder:
     def resolve_adjacency(self):
         """Connect the collected adjacent (sub) surface pairs by name, then verify every pairing."""
         for kind, name, other in self.pending_adjacent:
+            s = self.surfaces.get(name) if kind == "surface" and other in self.strips else None
+            if s is not None and not s.subSurfaces():  # its default would be an exterior surface
+                self.warn(f"{name}: adjacent surface '{other}' is less than 1 cm wide, set to Adiabatic")
+                s.setOutsideBoundaryCondition("Adiabatic")
+                continue
             a = (self.surfaces if kind == "surface" else self.sub_surfaces).get(name)
             b = (self.surfaces if kind == "surface" else self.sub_surfaces).get(other)
             if a is None or b is None:

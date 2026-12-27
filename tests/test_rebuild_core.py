@@ -344,3 +344,16 @@ def test_room_with_leaning_wall_takes_the_floor():
         faces.append([(*low[i], 0.0), (*low[j], 0.0), (*high[j], 4.0), (*high[i], 4.0)])
     loops, *_ = rb.footprint(faces, area=30.0)
     assert rb.area_of(loops) == pytest.approx(30)
+
+
+def test_ceilings_a_few_millimetres_apart_get_the_most_common_height():
+    shells = {
+        "a": shell(box(0, 0, 4, 4), 0, 3.0),
+        "b": shell(box(4.2, 0, 8, 4), 0, 3.004),
+        "c": shell(box(8.2, 0, 12, 4), 0, 3.004),
+        "d": shell(box(12.2, 0, 16, 4), 0, 3.1),
+    }
+    rooms, skipped = rb.rebuild(shells)
+    assert not skipped
+    assert {r.name: r.z1 for r in rooms} == {"a": 3.004, "b": 3.004, "c": 3.004, "d": 3.1}
+    assert max(p[2] for r in rooms if r.name == "a" for _, f in r.faces for p in f) == 3.004

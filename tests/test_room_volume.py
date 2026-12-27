@@ -81,15 +81,16 @@ def test_stated_volume_is_passed_in_cubic_metres():
     from zonal.blender.scene import _stated_volumes
 
     scene = bpy.data.scenes.new("volumes")
-    for name, data in (("a", {"volume": 1000.0}), ("b", {"volume": None}), ("c", None)):
-        col = bpy.data.collections.new(name)
+    cols = [bpy.data.collections.new("volume") for _ in range(3)]
+    names = [col.name for col in cols]
+    for col, data in zip(cols, ({"volume": 1000.0}, {"volume": None}, None)):
         scene.collection.children.link(col)
         if data is not None:
             col["zonal_shell"] = json.dumps(data)
     try:
         scene.unit_settings.scale_length = 0.1
-        assert _stated_volumes(scene) == {"a": pytest.approx(1.0)}
+        assert _stated_volumes(scene) == {names[0]: pytest.approx(1.0)}
     finally:
         bpy.data.scenes.remove(scene)
-        for name in "abc":
-            bpy.data.collections.remove(bpy.data.collections[name])
+        for col in cols:
+            bpy.data.collections.remove(col)

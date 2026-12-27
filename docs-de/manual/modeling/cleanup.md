@@ -69,7 +69,8 @@ triangulierten Flächen.
 3. Die ausgewählt bleibenden Räume und *Datei ‣ Fehler und Warnungen anzeigen* prüfen.
 
 Wände, die näher als die *Spaltweite* liegen, kommen auf eine Linie in der Mitte zwischen den beiden Räumen und
-erhalten gemeinsame Ecken. Eine Decke knapp unter dem nächsten Geschoss wird bis dorthin angehoben. Danach werden die
+erhalten gemeinsame Ecken. Eine Decke knapp unter dem nächsten Geschoss wird bis dorthin angehoben, andere Decken
+mit weniger als 2 cm Höhenunterschied kommen auf dieselbe Höhe. Danach werden die
 neuen Oberflächen [zugeordnet](surface.md#surface-matching). Konstruktion und Randbedingung stammen von der nächsten
 alten Oberfläche mit gleicher Ausrichtung; Fenster und Türen werden auf die neuen Wände gesetzt, auch auf die eines
 anderen Raums, wenn der eigene dort keine hat. Sie dürfen dabei bis zur *Spaltweite*, mindestens aber 1 m, von dieser

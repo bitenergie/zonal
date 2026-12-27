@@ -16,6 +16,10 @@ Union of the aligned rooms of `rebuild_core.rebuild` as vertical columns over pl
 Revit floors lie a little above the lowest point of the shell and need not follow a zigzag facade. With leaning walls the floor outline counts (`_level_outline`) and a wall's line is taken at its foot (`wall_align._foot_line`). `near_wall.nearest_place` puts leftover exterior openings on another wall of their room; it runs after matching, since only then exterior walls are known.
 `ground_level.split_at_ground` cuts new walls where the old Ground walls end: EnergyPlus stops at a window on a Ground wall. `rebuild._trim_overlaps` runs after matching and looks at both sides of a wall together, else the sides keep different windows.
 
+## Rebuild Rooms, thin strips
+EnergyPlus joins corners closer than 1 cm and then reports degenerate surfaces. `_join_ceilings` gives ceilings under a roof one height (floors and storeys have `levels`), else matching cuts strips of some mm off the walls. Strips beside rooms that cannot be rebuilt are left out by the builder (`collapses`).
+`osm_reader._by_name`: OpenStudio returns objects by random handle; matching and alignment depend on the order.
+
 ## Check Model (`model_check.py`)
 Read-only checks per room by plan samples (floor under roof, wall on floor edge), neighbours and openings; kinds and units in `KINDS`, texts in `blender/session.ZonalFinding`. Run it before and after a repair to judge the repair.
 

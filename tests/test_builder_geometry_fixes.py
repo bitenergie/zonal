@@ -260,3 +260,46 @@ def test_window_touching_one_wall_edge_is_still_attached():
     door = [(2, 0, 0), (3, 0, 0), (3, 0, 2), (2, 0, 2)]
     m, rep = run(_face("W", WALL, surfaceType="Wall"), _face("Door", door, surfaceType="Door", surfaceName="W"))
     assert len(m.getSubSurfaces()) == 1
+
+
+def test_strips_energyplus_would_collapse_are_left_out():
+    from zonal.core.osm_builder import collapses
+
+    def strip(h):
+        return [(0.0, 0.0, 3.0), (5.0, 0.0, 3.0), (5.0, 0.0, 3.0 + h), (0.0, 0.0, 3.0 + h)]
+
+    assert collapses(strip(0.004)) and not collapses(strip(0.02))
+    assert collapses([(0, 0, 0), (0.005, 0, 0), (0, 3, 0)])
+    m, report = build_model(GltfScene([_face("W", WALL), _face("S", strip(0.004))], {}, "t"), BuildOptions())
+    assert [s.nameString() for s in m.getSurfaces()] == ["W"]
+    assert any(w.startswith("S: less than 1 cm") for w in report.warnings)
+
+
+@pytest.mark.parametrize("bulk", [0, 1500])
+def test_partner_of_a_strip_left_out_becomes_adiabatic(bulk):
+    strip = [(0.0, 0.0, 3.0), (5.0, 0.0, 3.0), (5.0, 0.0, 3.009), (0.0, 0.0, 3.009)]
+    wider = [(5.0, 0.0, 3.0), (0.0, 0.0, 3.0), (0.0, 0.0, 3.02), (5.0, 0.0, 3.02)]
+
+    def pair(other):
+        return {"outsideBoundaryCondition": "Surface", "outsideBoundaryConditionObjectName": other}
+
+    faces = [_face("A", strip, spaceName="a", **pair("B")), _face("B", wider, spaceName="b", **pair("A"))]
+    m, _ = build_model(GltfScene(faces, {}, "t"), BuildOptions(bulk_surfaces=bulk))
+    assert [(s.nameString(), s.outsideBoundaryCondition()) for s in m.getSurfaces()] == [("B", "Adiabatic")]
+
+
+def test_reading_a_model_keeps_the_order_of_the_names():
+    import openstudio
+
+    from zonal.core.osm_reader import read_model
+
+    model = openstudio.model.Model()
+    for i in range(8):
+        space = openstudio.model.Space(model)
+        space.setName(f"s{7 - i}")
+        for k in range(4):
+            pts = [openstudio.Point3d(*p) for p in ((0, k, 0), (1, k, 0), (1, k, 3), (0, k, 3))]
+            surface = openstudio.model.Surface(pts, model)
+            surface.setName(f"s{7 - i} {k}")
+            surface.setSpace(space)
+    assert [o["name"] for o in read_model(model)["objects"]] == [f"s{i} {k}" for i in range(8) for k in range(4)]

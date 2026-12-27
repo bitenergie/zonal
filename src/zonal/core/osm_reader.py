@@ -119,7 +119,7 @@ def read_daylighting(model) -> tuple[list[dict], dict[str, dict]]:
                 d["size"] = [obj.xLength(), obj.yLength()]
             objects.append(d)
     zones: dict[str, dict] = {}
-    for tz in model.getThermalZones():
+    for tz in _by_name(model.getThermalZones()):
         links = {}
         for key in daylighting.ZONE_LINKS:
             if name := _name(getattr(tz, key)()):
@@ -243,6 +243,11 @@ def idf_to_osm_file(idf_path, osm_path) -> list[str]:
     return [w.logMessage() for w in rt.warnings()]
 
 
+def _by_name(objects) -> list:
+    """OpenStudio returns objects by handle, which is random after a translation; later steps depend on the order."""
+    return sorted(objects, key=lambda o: o.nameString())
+
+
 def read_model(model) -> dict:
     """Convert a model into plain data for the Blender mesh builder.
     Returns:
@@ -254,10 +259,10 @@ def read_model(model) -> dict:
     objects = out["objects"]
     out["daylighting"], out["zoneDaylighting"] = read_daylighting(model)
 
-    for sp in model.getSpaces():
+    for sp in _by_name(model.getSpaces()):
         tr = sp.transformation()
         base = space_props(sp)
-        for s in sp.surfaces():
+        for s in _by_name(sp.surfaces()):
             props = dict(base)
             props["surfaceType"] = s.surfaceType()
             _put(props, "constructionName", _construction_name(s))
@@ -274,7 +279,7 @@ def read_model(model) -> dict:
                     "props": props,
                 }
             )
-            for ss in s.subSurfaces():
+            for ss in _by_name(s.subSurfaces()):
                 sprops = dict(base)
                 sprops["surfaceType"] = ss.subSurfaceType()
                 sprops["surfaceName"] = s.nameString()
@@ -298,9 +303,9 @@ def read_model(model) -> dict:
                         "props": sprops,
                     }
                 )
-        for g in sp.interiorPartitionSurfaceGroups():
+        for g in _by_name(sp.interiorPartitionSurfaceGroups()):
             gtr = g.buildingTransformation()
-            for p in g.interiorPartitionSurfaces():
+            for p in _by_name(g.interiorPartitionSurfaces()):
                 pprops = dict(base)
                 pprops["surfaceType"] = "InteriorPartitionSurface"
                 _put(pprops, "constructionName", _construction_name(p))
@@ -314,15 +319,15 @@ def read_model(model) -> dict:
                     }
                 )
 
-    for c in model.getShadingControls():  # including controls not assigned to any sub surface
+    for c in _by_name(model.getShadingControls()):  # including controls not assigned to any sub surface
         out["shadingControls"].setdefault(c.nameString(), shading_control_def(c))
 
-    for g in model.getShadingSurfaceGroups():
+    for g in _by_name(model.getShadingSurfaceGroups()):
         gtype = g.shadingSurfaceType()  # Site / Building / Space
         space = _opt(g.space())
         # building coordinates: a space group includes its space's placement, site/building groups only their own
         gtr = g.buildingTransformation() if space is not None else g.transformation()
-        for sh in g.shadingSurfaces():
+        for sh in _by_name(g.shadingSurfaces()):
             props = {"surfaceType": f"{gtype}Shading", "shadingName": sh.nameString()}
             if space is not None:
                 props["spaceName"] = space.nameString()

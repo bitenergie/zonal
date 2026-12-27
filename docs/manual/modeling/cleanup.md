@@ -66,7 +66,7 @@ ceiling heights. Use it for imported models with gaps between rooms, holes, offs
 3. Check the rooms that stay selected, and *File ‣ Show Errors and Warnings*.
 
 Walls closer than the *Gap Distance* end up on one line, halfway between the two rooms, with shared corners. A ceiling
-just below the next storey is raised to it. The new surfaces are then [matched](surface.md#surface-matching).
+just below the next storey is raised to it, and other ceilings less than 2 cm apart get the same height. The new surfaces are then [matched](surface.md#surface-matching).
 Construction and boundary condition come from the nearest old surface facing the same way; windows and doors are put
 on the new walls, also on those of another room if their own has none there. They may lie up to the *Gap Distance*,
 and at least 1 m, away from that wall. If matching splits a wall, its windows and doors move to the piece they lie in.
