@@ -23,8 +23,8 @@ from ...core.tools_core import (
     surface_type_from_normal,
     unique_name,
 )
+from ..data.displace import sync_subsurface_displace
 from ..data.surface_data import apply_extras, clear_adjacency, extras, surface_type
-from ..ui import sync_subsurface_displace
 
 
 def loose_collection(create: bool = False):

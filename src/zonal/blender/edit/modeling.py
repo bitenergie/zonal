@@ -10,10 +10,10 @@ from ...core.geom.diagram_core import is_horizontal, plan_spaces
 from ...core.geom.geometry import polygon_area, polygon_normal_unit
 from ...core.geom.volume_core import order_cells, split_into_cells
 from ...core.tools_core import surface_type_from_normal, unique_name
+from ..data.displace import sync_subsurface_displace
 from ..data.surface_data import extras, surface_type
 from ..icons import ik
 from ..panels.props import library_names
-from ..ui import sync_subsurface_displace
 from .surface_ops import _space_of, _world_polygon, is_joined, is_loose
 
 
@@ -53,7 +53,7 @@ class OBJECT_OT_zonal_spaces_from_diagram(bpy.types.Operator):
 
     def invoke(self, context, event):
         """Take the zone default from the preferences and open the options dialog."""
-        from ..ui import prefs
+        from ..preferences import prefs
 
         if prefs() is not None:
             self.zone_per_space = prefs().new_zone_for_space
@@ -221,7 +221,7 @@ class OBJECT_OT_zonal_spaces_from_mesh(bpy.types.Operator):
 
     def invoke(self, context, event):
         """Take the zone default from the preferences and open the options dialog."""
-        from ..ui import prefs
+        from ..preferences import prefs
 
         if prefs() is not None:
             self.zone_per_space = prefs().new_zone_for_space

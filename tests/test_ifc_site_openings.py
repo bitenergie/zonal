@@ -222,8 +222,8 @@ def test_spatial_zone_by_shape_and_story_by_height(tmp_path):
 def test_site_reaches_the_export(clean_scene, tmp_path):
     """Through the panel: the location lands in the Inspector weather file and the exported .osm."""
     bpy = clean_scene
+    from zonal.blender.io.importers import build_scene
     from zonal.blender.panels.scripts import rebuild_args
-    from zonal.blender.ui import build_scene
     from zonal.core.osm.osm_reader import read_model
 
     f = ZoneFactory("IFC4").build(boundaries=False)

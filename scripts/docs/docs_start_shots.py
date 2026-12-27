@@ -274,10 +274,10 @@ def start_shots():
     cam(-35, 60, 17, (0, 1.5, 1.5))
     render_mode(mode_id("SURFACE_TYPE", "TYPE"))
     try:
-        bpy.utils.unregister_class(m_ui.SCENE_PT_zonal)
+        bpy.utils.unregister_class(m_main.SCENE_PT_zonal)
     except RuntimeError:
         pass
-    d = demo_clone(m_ui.SCENE_PT_zonal)
+    d = demo_clone(m_main.SCENE_PT_zonal)
     bpy.utils.register_class(d)
     DEMO.append(d)
     yield from set_panels([])

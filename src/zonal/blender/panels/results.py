@@ -44,9 +44,9 @@ def _sql(s) -> SqlResults:
     """The opened results of the chosen SQL file, cached until the path changes."""
     path = bpy.path.abspath(s.sql_path)
     if _cache["sql"] is None or _cache["path"] != path:
-        from .. import ui as blender_ui
+        from .. import preferences
 
-        blender_ui.load_openstudio()
+        preferences.load_openstudio()
         _cache["sql"], _cache["path"] = SqlResults(path), path
     return _cache["sql"]
 

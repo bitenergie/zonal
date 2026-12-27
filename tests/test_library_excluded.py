@@ -22,8 +22,8 @@ def test_remove_skips_template_object_and_restore(clean_scene, tmp_path):
     import openstudio
 
     bpy = clean_scene
+    from zonal.blender.io.exporters import build_options, export_targets, run_build
     from zonal.blender.panels import props as bp
-    from zonal.blender.ui import build_options, export_targets, run_build
 
     scene = bpy.context.scene
     assert bpy.ops.scene.zonal_load_template(use_default=True) == {"FINISHED"}

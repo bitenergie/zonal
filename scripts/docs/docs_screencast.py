@@ -34,21 +34,22 @@ props_area = next(a for a in screen.areas if a.type == "PROPERTIES")
 space = area3d.spaces.active
 r3d = space.region_3d
 
-from bl_ext.user_default.zonal.blender import tools as m_tools
-from bl_ext.user_default.zonal.blender import ui as m_ui
 from bl_ext.user_default.zonal.blender.edit import modeling as m_modeling
+from bl_ext.user_default.zonal.blender.panels import main as m_main
 from bl_ext.user_default.zonal.blender.panels import props as m_props
+from bl_ext.user_default.zonal.blender.panels import render_modes as m_render
+from bl_ext.user_default.zonal.blender.panels import sidebar as m_sidebar
 
 P = {
     "library": m_props.VIEW3D_PT_zonal_library,
     "library_list": m_props.VIEW3D_PT_zonal_library_list,
-    "modeling": m_tools.VIEW3D_PT_zonal_modeling,
-    "matching": m_tools.VIEW3D_PT_zonal_modeling_matching,
-    "loose": m_tools.VIEW3D_PT_zonal_modeling_loose,
+    "modeling": m_sidebar.VIEW3D_PT_zonal_modeling,
+    "matching": m_sidebar.VIEW3D_PT_zonal_modeling_matching,
+    "loose": m_sidebar.VIEW3D_PT_zonal_modeling_loose,
     "spaces": m_modeling.VIEW3D_PT_zonal_modeling_spaces,
     "shading": m_modeling.VIEW3D_PT_zonal_modeling_shading,
-    "render": m_tools.VIEW3D_PT_zonal_render,
-    "render_colors": m_tools.VIEW3D_PT_zonal_render_colors,
+    "render": m_render.VIEW3D_PT_zonal_render,
+    "render_colors": m_render.VIEW3D_PT_zonal_render_colors,
     "properties": m_props.VIEW3D_PT_zonal_properties,
     "p_space": m_props.VIEW3D_PT_zonal_properties_space,
     "p_zone": m_props.VIEW3D_PT_zonal_properties_zone,
@@ -112,7 +113,7 @@ ORIGINAL = [
     P["p_zone"],
     P["p_boundary"],
 ]
-ORIG_OPTS = {c: set(getattr(c, "bl_options", set())) for c in ORIGINAL + [m_ui.SCENE_PT_zonal]}
+ORIG_OPTS = {c: set(getattr(c, "bl_options", set())) for c in ORIGINAL + [m_main.SCENE_PT_zonal]}
 orig_ui_scale = bpy.context.preferences.view.ui_scale
 
 S = {"T": 0.0, "i": 0, "az": -40.0, "manifest": [], "target": (Vector((0, 0, 0)), 14.0, 62.0), "orbit": 3.0}
@@ -187,7 +188,7 @@ def restore_panels():
         except ValueError:
             pass
     try:
-        bpy.utils.register_class(m_ui.SCENE_PT_zonal)
+        bpy.utils.register_class(m_main.SCENE_PT_zonal)
     except ValueError:
         pass
 
@@ -511,10 +512,10 @@ def walkthrough():
     render_mode(mode_id("SURFACE_TYPE", "TYPE"))
     yield from set_panels(["render"])
     try:
-        bpy.utils.unregister_class(m_ui.SCENE_PT_zonal)
+        bpy.utils.unregister_class(m_main.SCENE_PT_zonal)
     except RuntimeError:
         pass
-    d = demo_clone(m_ui.SCENE_PT_zonal)
+    d = demo_clone(m_main.SCENE_PT_zonal)
     bpy.utils.register_class(d)
     DEMO.append(d)
     redraw()

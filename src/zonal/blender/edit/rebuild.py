@@ -29,7 +29,7 @@ from ...core.rooms.stepped_rooms import floor_area
 from ...core.rooms.wall_align import move_walls
 from ...core.tools_core import EXTERIOR_COLLECTION, unique_name
 from ..data.surface_data import clear_adjacency
-from ..ui import report_messages
+from ..preferences import report_messages
 from .surface_ops import (
     _clone_surface,
     _new_mesh,

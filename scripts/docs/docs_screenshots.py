@@ -112,7 +112,8 @@ def blender_main():
             blender_scripts,
             blender_search,
             blender_surface_ops,
-            blender_tools,
+            blender_sidebar,
+            blender_render_modes,
         ) = (
             importlib.import_module(f"{pkg}.blender.{m}")
             for m in (
@@ -122,7 +123,8 @@ def blender_main():
                 "panels.scripts",
                 "panels.search",
                 "edit.surface_ops",
-                "tools",
+                "panels.sidebar",
+                "panels.render_modes",
             )
         )
         user_args = list(globals()["ZONAL_ARGS"])
@@ -146,13 +148,14 @@ def blender_main():
 
     if not LIVE:
         import zonal
-        from zonal.blender import tools as blender_tools
         from zonal.blender.edit import surface_ops as blender_surface_ops
         from zonal.blender.panels import inspector as blender_inspector
         from zonal.blender.panels import props as blender_props
+        from zonal.blender.panels import render_modes as blender_render_modes
         from zonal.blender.panels import results as blender_results
         from zonal.blender.panels import scripts as blender_scripts
         from zonal.blender.panels import search as blender_search
+        from zonal.blender.panels import sidebar as blender_sidebar
 
     if not LIVE:
         zonal.register()
@@ -311,8 +314,8 @@ def blender_main():
 
     ui = next(r for r in area3d.regions if r.type == "UI")
     PANELS = {
-        "modeling": blender_tools.VIEW3D_PT_zonal_modeling,
-        "rendering": blender_tools.VIEW3D_PT_zonal_render,
+        "modeling": blender_sidebar.VIEW3D_PT_zonal_modeling,
+        "rendering": blender_render_modes.VIEW3D_PT_zonal_render,
         "properties": blender_props.VIEW3D_PT_zonal_properties,
         "library": blender_props.VIEW3D_PT_zonal_library,
         "search": blender_search.VIEW3D_PT_zonal_search,

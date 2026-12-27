@@ -14,7 +14,7 @@ def test_idf_template_keeps_its_path_and_follows_edits(clean_scene, tmp_path):
     bpy = clean_scene
     import openstudio
 
-    from zonal.blender import ui
+    from zonal.blender.io import exporters
     from zonal.blender.panels import inspector as bi
     from zonal.blender.panels import props as bp
     from zonal.blender.panels.props import extra_template_paths
@@ -32,7 +32,7 @@ def test_idf_template_keeps_its_path_and_follows_edits(clean_scene, tmp_path):
     assert scene.zonal.template_path == str(main)
     assert extra_template_paths(scene) == [str(extra)]
 
-    opts = ui.build_options(bpy.context, {}, scale=1.0)
+    opts = exporters.build_options(bpy.context, {}, scale=1.0)
     assert names(opts.template_osm) == {"Old"}
     assert names(opts.extra_templates[0][0]) == {"Extra"}
     assert len(bi.template_models(scene)) == 2
@@ -42,7 +42,7 @@ def test_idf_template_keeps_its_path_and_follows_edits(clean_scene, tmp_path):
     before = main.stat().st_mtime_ns
     _write_idf(main, "New")
     os.utime(main, ns=(before + 10**9, before + 10**9))
-    assert names(ui.build_options(bpy.context, {}, scale=1.0).template_osm) == {"New"}
+    assert names(exporters.build_options(bpy.context, {}, scale=1.0).template_osm) == {"New"}
     assert ("construction", "Old") not in bp.library_sources(scene)
 
     row = MagicMock()
@@ -53,7 +53,7 @@ def test_idf_template_keeps_its_path_and_follows_edits(clean_scene, tmp_path):
     # a file that is gone or broken is passed through, for the build to warn about
     main.unlink()
     extra.write_text("not an idf", "utf-8")
-    opts = ui.build_options(bpy.context, {}, scale=1.0)
+    opts = exporters.build_options(bpy.context, {}, scale=1.0)
     assert opts.template_osm == str(main)
     scene.zonal.template_path = ""
     scene.zonal.templates.clear()

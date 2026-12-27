@@ -198,8 +198,8 @@ def test_overlay_geometry(clean_scene, tmp_path):
 def test_script_input_model_replaces_the_empties(clean_scene, tmp_path):
     """Scripts re-import the edited model: the daylighting objects must be replaced, not duplicated."""
     bpy = clean_scene
+    from zonal.blender.io.importers import build_scene
     from zonal.blender.panels import scripts as bs
-    from zonal.blender.ui import build_scene
 
     _import(bpy, _source_model(), tmp_path)
     source = bs._scene_model(bpy.context)

@@ -356,7 +356,7 @@ class VIEW3D_OT_zonal_place_daylighting(bpy.types.Operator):
         """Snap the clicked point like the drawing tools do and place the object there."""
         from types import SimpleNamespace
 
-        from ..tools import _HoverState, _pick_point, _pick_ray
+        from ..edit.draw_tool import _HoverState, _pick_point, _pick_ray
 
         mouse = SimpleNamespace(mouse_region_x=x, mouse_region_y=y, ctrl=event.ctrl)
         origin, direction, _co = _pick_ray(self, context, mouse)
@@ -408,7 +408,7 @@ def _draw_overlay():
     found = [o for o in objects(context.scene) if o.visible_get()]
     if not found:
         return
-    from ..tools import _uniform_shader
+    from ..edit.draw_tool import _uniform_shader
 
     shader = _uniform_shader()
     if shader is None:

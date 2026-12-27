@@ -14,11 +14,11 @@ PLAN = [(0, 0, 0), (10, 0, 0), (10, 5, 0), (0, 5, 0)]
 
 def test_warnings_dialog(clean_scene, monkeypatch):
     bpy = clean_scene
-    from zonal.blender import ui
+    from zonal.blender import preferences
 
-    Show = ui.SCENE_OT_zonal_show_warnings
+    Show = preferences.SCENE_OT_zonal_show_warnings
     for messages, labels in (([], 1), ([f"warning {i} " + "x" * 100 for i in range(25)], 22)):
-        monkeypatch.setattr(ui, "LAST_MESSAGES", messages)
+        monkeypatch.setattr(preferences, "LAST_MESSAGES", messages)
         layout, context = MagicMock(), MagicMock()
         Show.invoke(SimpleNamespace(), context, None)
         context.window_manager.invoke_props_dialog.assert_called_once()
@@ -32,17 +32,19 @@ def test_warnings_dialog(clean_scene, monkeypatch):
 
 def test_file_menus(clean_scene):
     from zonal.blender import ui
+    from zonal.blender.io import exporters, importers
+    from zonal.blender.panels import main
 
-    for cls, kind in ((ui.SCENE_MT_zonal_import, "import"), (ui.SCENE_MT_zonal_export, "export")):
+    for cls, kind in ((main.SCENE_MT_zonal_import, "import"), (main.SCENE_MT_zonal_export, "export")):
         layout = MagicMock()
         cls.draw(SimpleNamespace(layout=layout), None)
         ids = [c.args[0] for c in layout.operator.call_args_list]
-        assert ids == [f"{kind}_scene.openstudio_{key}" for key, _label in ui._FORMATS]
+        assert ids == [f"{kind}_scene.openstudio_{key}" for key, _label in main._FORMATS]
     for draw, op in (
-        (ui.menu_func_sdd, ui.EXPORT_SCENE_OT_openstudio_sdd),
-        (ui.menu_func_import_sdd, ui.IMPORT_SCENE_OT_openstudio_sdd),
-        (ui.menu_func_idf, ui.EXPORT_SCENE_OT_openstudio_idf),
-        (ui.menu_func_import_idf, ui.IMPORT_SCENE_OT_openstudio_idf),
+        (ui.menu_func_sdd, exporters.EXPORT_SCENE_OT_openstudio_sdd),
+        (ui.menu_func_import_sdd, importers.IMPORT_SCENE_OT_openstudio_sdd),
+        (ui.menu_func_idf, exporters.EXPORT_SCENE_OT_openstudio_idf),
+        (ui.menu_func_import_idf, importers.IMPORT_SCENE_OT_openstudio_idf),
     ):
         layout = MagicMock()
         draw(SimpleNamespace(layout=layout), None)
@@ -53,30 +55,33 @@ def test_open_in_openstudio_application(clean_scene, monkeypatch, tmp_path):
     bpy = clean_scene
     import subprocess
 
-    from zonal.blender import ui
+    from zonal.blender import preferences
+    from zonal.blender.io import exporters
 
-    Open = ui.SCENE_OT_zonal_open_in_app
+    Open = exporters.SCENE_OT_zonal_open_in_app
     exe = tmp_path / "App.exe"
     exe.write_text("", "utf-8")
     started = []
     monkeypatch.setattr(subprocess, "Popen", lambda args, cwd: started.append(args))
     op = SimpleNamespace(report=MagicMock())
 
-    monkeypatch.setattr(ui, "prefs", lambda: None)
+    monkeypatch.setattr(preferences, "prefs", lambda: None)
     assert Open.execute(op, bpy.context) == {"CANCELLED"}  # no executable set
 
-    monkeypatch.setattr(ui, "prefs", lambda: SimpleNamespace(openstudio_app_path=str(exe), show_warnings=False))
-    monkeypatch.setattr(ui, "export_targets", lambda *a: {})
+    monkeypatch.setattr(
+        preferences, "prefs", lambda: SimpleNamespace(openstudio_app_path=str(exe), show_warnings=False)
+    )
+    monkeypatch.setattr(exporters, "export_targets", lambda *a: {})
     assert Open.execute(op, bpy.context) == {"CANCELLED"}  # nothing to export
 
     built = []
-    monkeypatch.setattr(ui, "export_targets", lambda *a: {"ob": {}})
-    monkeypatch.setattr(ui, "build_options", lambda *a, **k: None)
-    monkeypatch.setattr(ui, "run_build", lambda c, out, *a: built.append(out) or SimpleNamespace(warnings=[]))
+    monkeypatch.setattr(exporters, "export_targets", lambda *a: {"ob": {}})
+    monkeypatch.setattr(exporters, "build_options", lambda *a, **k: None)
+    monkeypatch.setattr(exporters, "run_build", lambda c, out, *a: built.append(out) or SimpleNamespace(warnings=[]))
     assert Open.execute(op, bpy.context) == {"FINISHED"}
     assert built[0].endswith("untitled.osm") and started == [[str(exe), built[0]]]
 
-    monkeypatch.setattr(ui, "run_build", MagicMock(side_effect=RuntimeError("boom")))
+    monkeypatch.setattr(exporters, "run_build", MagicMock(side_effect=RuntimeError("boom")))
     assert Open.execute(op, bpy.context) == {"CANCELLED"}
     assert op.report.call_args.args == ({"ERROR"}, "boom") and len(started) == 1
 

@@ -90,10 +90,10 @@ def test_info_tool_invoke_poll_and_draw(clean_scene, monkeypatch):
 
 
 def test_dialogs_take_the_zone_default_from_the_preferences(clean_scene, monkeypatch):
-    from zonal.blender import ui
+    from zonal.blender import preferences
     from zonal.blender.edit import modeling
 
-    monkeypatch.setattr(ui, "prefs", lambda: SimpleNamespace(new_zone_for_space=False))
+    monkeypatch.setattr(preferences, "prefs", lambda: SimpleNamespace(new_zone_for_space=False))
     for cls in (modeling.OBJECT_OT_zonal_spaces_from_diagram, modeling.OBJECT_OT_zonal_spaces_from_mesh):
         op, context = SimpleNamespace(zone_per_space=True), MagicMock()
         cls.invoke(op, context, None)

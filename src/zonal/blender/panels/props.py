@@ -376,7 +376,7 @@ def template_source(path: Path) -> tuple[Path, list[str]]:
     if path.suffix.lower() != ".idf":
         return path, []
     from ...core.osm.osm_reader import idf_to_osm_file
-    from ..ui import load_openstudio
+    from ..preferences import load_openstudio
 
     load_openstudio()
     key = hashlib.md5(f"{path.resolve()}|{path.stat().st_mtime_ns}".encode()).hexdigest()[:10]

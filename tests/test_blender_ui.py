@@ -1,4 +1,4 @@
-"""In-process Blender tests for blender_ui, blender_icons and the package __init__."""
+"""In-process Blender tests for blender/ui.py and the modules it registers, blender/icons.py and the package __init__."""
 
 import pytest
 
@@ -42,34 +42,34 @@ def test_init_exports():
 
 
 def test_prefs_and_status(clean_scene, monkeypatch):
-    from zonal.blender import ui
+    from zonal.blender import preferences
 
     class FakePrefs:
         openstudio_path = ""
 
     fp = FakePrefs()
-    monkeypatch.setattr(ui, "prefs", lambda: fp)
+    monkeypatch.setattr(preferences, "prefs", lambda: fp)
     p = fp
-    ui._status = "stale"
-    ui._on_path_changed(None, None)
-    assert ui._status is None
-    ok, msg = ui.backend_status()
+    preferences._status = "stale"
+    preferences._on_path_changed(None, None)
+    assert preferences._status is None
+    ok, msg = preferences.backend_status()
     assert ok and "OpenStudio" in msg
-    assert ui.backend_status() is ui._status
+    assert preferences.backend_status() is preferences._status
     # missing add-on
     monkeypatch.undo()
-    monkeypatch.setattr(ui, "ADDON_ID", "nope")
-    assert ui.prefs() is None
+    monkeypatch.setattr(preferences, "ADDON_ID", "nope")
+    assert preferences.prefs() is None
     monkeypatch.undo()
-    monkeypatch.setattr(ui, "prefs", lambda: fp)
+    monkeypatch.setattr(preferences, "prefs", lambda: fp)
 
     # failure path
-    monkeypatch.setattr(ui, "_status", None)
-    monkeypatch.setattr(ui, "load_openstudio", lambda: (_ for _ in ()).throw(ImportError("boom")))
-    assert ui.backend_status() == (False, "boom")
-    ui._status = None
+    monkeypatch.setattr(preferences, "_status", None)
+    monkeypatch.setattr(preferences, "load_openstudio", lambda: (_ for _ in ()).throw(ImportError("boom")))
+    assert preferences.backend_status() == (False, "boom")
+    preferences._status = None
     monkeypatch.undo()
-    monkeypatch.setattr(ui, "prefs", lambda: fp)
+    monkeypatch.setattr(preferences, "prefs", lambda: fp)
 
     # load_openstudio with a path set
     from zonal.core.osm import openstudio_env
@@ -77,14 +77,14 @@ def test_prefs_and_status(clean_scene, monkeypatch):
     seen = []
     monkeypatch.setattr(openstudio_env, "load", lambda path: seen.append(path) or "mod")
     p.openstudio_path = "//x"
-    assert ui.load_openstudio() == "mod" and seen[-1].endswith("x")
+    assert preferences.load_openstudio() == "mod" and seen[-1].endswith("x")
     p.openstudio_path = ""
     monkeypatch.undo()
-    ui._status = None
+    preferences._status = None
 
 
 def test_prefs_draw(clean_scene):
-    from zonal.blender import ui
+    from zonal.blender import preferences
 
     class L:
         def __init__(self):
@@ -102,33 +102,34 @@ def test_prefs_draw(clean_scene):
     class Fake:
         layout = L()
 
-    ui.ZonalPreferences.draw(Fake, None)
+    preferences.ZonalPreferences.draw(Fake, None)
     assert len(Fake.layout.calls) == 20
-    ui._status = (False, "bad")
+    preferences._status = (False, "bad")
     Fake.layout = L()
-    ui.ZonalPreferences.draw(Fake, None)
+    preferences.ZonalPreferences.draw(Fake, None)
     assert Fake.layout.calls[-1][1]["icon"] == "ERROR"
-    ui._status = None
+    preferences._status = None
 
 
 def test_sync_displace_and_overrides(clean_scene):
     bpy = clean_scene
-    from zonal.blender import ui
+    from zonal.blender.data import displace
+    from zonal.blender.io import exporters
     from zonal.core.tools_core import LOOSE_COLLECTION
 
     box = _room(bpy)
     win = _window(bpy)
     bpy.ops.object.empty_add()
     empty = bpy.context.object
-    ui.sync_subsurface_displace(empty)  # non-mesh early return
+    displace.sync_subsurface_displace(empty)  # non-mesh early return
     assert not empty.modifiers
 
-    ui.sync_subsurface_displace(win)
-    assert ui.DISPLACE_NAME in win.modifiers
-    ui.sync_subsurface_displace(win)  # already there
+    displace.sync_subsurface_displace(win)
+    assert displace.DISPLACE_NAME in win.modifiers
+    displace.sync_subsurface_displace(win)  # already there
     assert len(win.modifiers) == 1
     win.zonal.surfaceType = "Wall"
-    ui.sync_subsurface_displace(win)
+    displace.sync_subsurface_displace(win)
     assert not win.modifiers
     win.zonal.surfaceType = "FixedWindow"
 
@@ -145,24 +146,26 @@ def test_sync_displace_and_overrides(clean_scene):
     root = bpy.data.objects.new("rootmesh", bpy.data.meshes.new("rootmesh"))
     bpy.context.scene.collection.objects.link(root)
 
-    out = ui.default_space_overrides(bpy.context.scene.objects)
-    dropped = dict.fromkeys((*ui.SPACE_ATTR_KEYS, *ui.ZONE_ATTR_KEYS))
-    assert out[box.name] == {ui.FORCED_KEY: {**dropped, "spaceName": "Office"}}  # the collection is the space
-    assert out["Other"] == {ui.FORCED_KEY: {**dropped, "spaceName": "Spaced"}}  # a stale spaceName property is ignored
+    out = exporters.default_space_overrides(bpy.context.scene.objects)
+    dropped = dict.fromkeys((*exporters.SPACE_ATTR_KEYS, *exporters.ZONE_ATTR_KEYS))
+    assert out[box.name] == {exporters.FORCED_KEY: {**dropped, "spaceName": "Office"}}  # the collection is the space
+    assert out["Other"] == {
+        exporters.FORCED_KEY: {**dropped, "spaceName": "Spaced"}
+    }  # a stale spaceName property is ignored
     assert out["rootmesh"] == {}
     assert "Loose" not in out and empty.name not in out
 
 
 def test_per_surface_space_values_are_ignored(clean_scene):
     bpy = clean_scene
-    from zonal.blender import ui
+    from zonal.blender.io import exporters
     from zonal.blender.panels import inspector as bi
 
     a = _room(bpy, "A", "Office")
     a["thermalZoneName"] = "Z1"  # per-surface leftovers: only the Space store counts
     a.data["buildingStoryName"] = "Story 1"
     assert bi.get_space_attr(bpy.context.scene, a, "thermalZoneName") == ""
-    forced = ui.default_space_overrides(bpy.context.scene.objects)["A"][ui.FORCED_KEY]
+    forced = exporters.default_space_overrides(bpy.context.scene.objects)["A"][exporters.FORCED_KEY]
     assert forced["thermalZoneName"] is None and forced["buildingStoryName"] is None
     bi.set_space_attr(bpy.context.scene, a, "thermalZoneName", "Z2")
     assert bi.get_space_attr(bpy.context.scene, a, "thermalZoneName") == "Z2"
@@ -170,7 +173,7 @@ def test_per_surface_space_values_are_ignored(clean_scene):
 
 def test_air_loops_come_from_the_thermal_zone(clean_scene):
     bpy = clean_scene
-    from zonal.blender import ui
+    from zonal.blender.io import exporters
     from zonal.blender.panels import inspector as bi
 
     _room(bpy, "A", "Office")
@@ -179,13 +182,17 @@ def test_air_loops_come_from_the_thermal_zone(clean_scene):
     for space in ("Office", "Lab"):
         bi.ensure_item(bpy.context.scene, "Space", space).thermalZone = "Z"
     bi.ensure_item(bpy.context.scene, "ThermalZone", "Z").airLoops = "Loop 1"
-    out = ui.default_space_overrides(bpy.context.scene.objects)
-    assert out["A"][ui.FORCED_KEY]["airLoopHVACNames"] == {"0": "Loop 1"} == out["B"][ui.FORCED_KEY]["airLoopHVACNames"]
+    out = exporters.default_space_overrides(bpy.context.scene.objects)
+    assert (
+        out["A"][exporters.FORCED_KEY]["airLoopHVACNames"]
+        == {"0": "Loop 1"}
+        == out["B"][exporters.FORCED_KEY]["airLoopHVACNames"]
+    )
 
 
 def test_export_osm_gbxml_and_import(clean_scene, tmp_path):
     bpy = clean_scene
-    from zonal.blender import ui
+    from zonal.blender.data import displace
 
     box = _room(bpy)
     box["thermalZoneName"] = "Zone 1"
@@ -194,11 +201,11 @@ def test_export_osm_gbxml_and_import(clean_scene, tmp_path):
     bpy.context.scene.zonal.template_path = ""
 
     # modifier muting path: displace is visible during export_gltf and restored afterwards
-    ui.sync_subsurface_displace(win)
+    displace.sync_subsurface_displace(win)
     out = tmp_path / "m.osm"
     assert bpy.ops.export_scene.openstudio_osm(filepath=str(out), match_surfaces=True) == {"FINISHED"}
     assert out.exists() and not out.with_suffix(".glb").exists()  # direct export: no intermediate glTF
-    assert win.modifiers[ui.DISPLACE_NAME].show_viewport
+    assert win.modifiers[displace.DISPLACE_NAME].show_viewport
     assert "zonalModel" not in bpy.context.scene
 
     xml = tmp_path / "m.xml"
@@ -224,15 +231,13 @@ def test_export_osm_gbxml_and_import(clean_scene, tmp_path):
 def test_export_with_store_and_template(clean_scene, tmp_path):
     bpy = clean_scene
     _room(bpy)
-    from zonal.blender import ui
 
-    ui_mod = ui
     import zonal.blender.panels.inspector as insp
 
     orig = insp.export_json
     insp.export_json = lambda scene: '{"Building": {}}'
     try:
-        tpl = __import__("pathlib").Path(ui_mod.__file__).parent / "templates" / "MinimalTemplate.osm"
+        tpl = __import__("pathlib").Path(insp.__file__).parents[1] / "templates" / "MinimalTemplate.osm"
         bpy.context.scene.zonal.template_path = str(tpl)
         out = tmp_path / "t.osm"
         res = bpy.ops.export_scene.openstudio_osm(filepath=str(out))
@@ -254,32 +259,33 @@ def test_export_errors(clean_scene, tmp_path):
 
 def test_export_gltf_tolerates_unknown_props(clean_scene, monkeypatch, tmp_path):
     bpy = clean_scene
-    from zonal.blender import ui
+    from zonal.blender.io import exporters
 
     _room(bpy)
-    assert ui.export_gltf(bpy.context, str(tmp_path / "x.glb"), False) == {"FINISHED"}
+    assert exporters.export_gltf(bpy.context, str(tmp_path / "x.glb"), False) == {"FINISHED"}
 
 
 def test_run_build_run_read_paths(monkeypatch):
-    from zonal.blender import ui
+    from zonal.blender import preferences
+    from zonal.blender.io import exporters, importers
     from zonal.core.osm import osm_builder, osm_reader
 
-    monkeypatch.setattr(ui, "load_openstudio", lambda: None)
-    monkeypatch.setattr(ui, "scene_faces", lambda *a: "faces")
+    monkeypatch.setattr(preferences, "load_openstudio", lambda: None)
+    monkeypatch.setattr(exporters, "scene_faces", lambda *a: "faces")
     monkeypatch.setattr(osm_builder, "scene_to_gbxml", lambda *a: "gb")
     monkeypatch.setattr(osm_builder, "scene_to_osm", lambda *a: "osm")
     opts = osm_builder.BuildOptions()
-    assert ui.run_build(None, "b", {}, opts, "gbxml") == "gb"
-    assert ui.run_build(None, "b", {}, opts) == "osm"
+    assert exporters.run_build(None, "b", {}, opts, "gbxml") == "gb"
+    assert exporters.run_build(None, "b", {}, opts) == "osm"
     monkeypatch.setattr(osm_reader, "read_gbxml", lambda p: "gb")
     monkeypatch.setattr(osm_reader, "read_osm", lambda p: "osm")
-    assert ui.run_read("a", "gbxml") == "gb"
-    assert ui.run_read("a") == "osm"
+    assert importers.run_read("a", "gbxml") == "gb"
+    assert importers.run_read("a") == "osm"
 
 
 def test_import_errors_and_warnings(clean_scene, monkeypatch, tmp_path):
     bpy = clean_scene
-    from zonal.blender import ui
+    from zonal.blender.io import importers
 
     with pytest.raises(RuntimeError):
         bpy.ops.import_scene.openstudio_osm(filepath=str(tmp_path / "missing.osm"))
@@ -305,12 +311,12 @@ def test_import_errors_and_warnings(clean_scene, monkeypatch, tmp_path):
         "northAxis": None,
         "warnings": ["w1"],
     }
-    monkeypatch.setattr(ui, "run_read", lambda p, fmt: data)
+    monkeypatch.setattr(importers, "run_read", lambda p, fmt: data)
     assert bpy.ops.import_scene.openstudio_osm(filepath=str(tmp_path / "x.osm")) == {"FINISHED"}
     assert bpy.data.collections.get("Shading") and bpy.data.collections.get("Unassigned")
     assert bpy.context.scene["northAxis"] == 0.0
     # nothing imported
-    monkeypatch.setattr(ui, "run_read", lambda p, fmt: {"objects": []})
+    monkeypatch.setattr(importers, "run_read", lambda p, fmt: {"objects": []})
     assert bpy.ops.import_scene.openstudio_osm(filepath=str(tmp_path / "x.osm")) == {"FINISHED"}
 
 
@@ -318,7 +324,8 @@ def test_far_away_import_is_centered_unless_disabled(clean_scene, monkeypatch, t
     bpy = clean_scene
     from types import SimpleNamespace
 
-    from zonal.blender import ui
+    from zonal.blender import preferences
+    from zonal.blender.io import importers
 
     def read(*_args):
         polygon = [[5000.0, 2000.0, 300.0], [5010.0, 2000.0, 300.0], [5010.0, 2010.0, 300.0]]
@@ -331,25 +338,25 @@ def test_far_away_import_is_centered_unless_disabled(clean_scene, monkeypatch, t
         bpy.data.objects.remove(ob)
         return co
 
-    monkeypatch.setattr(ui, "run_read", read)
+    monkeypatch.setattr(importers, "run_read", read)
     path = str(tmp_path / "x.osm")
     assert bpy.ops.import_scene.openstudio_osm(filepath=path) == {"FINISHED"}
     assert first_vertex() == (-5.0, -5.0, 300.0)
-    assert ui.LAST_MESSAGES == ["Model is far from the origin: moved by (-5005, -2005) m"]
+    assert preferences.LAST_MESSAGES == ["Model is far from the origin: moved by (-5005, -2005) m"]
 
     off = SimpleNamespace(center_far_imports=False, show_warnings=True, warning_banner_max=10)
-    monkeypatch.setattr(ui, "prefs", lambda: off)
+    monkeypatch.setattr(preferences, "prefs", lambda: off)
     assert bpy.ops.import_scene.openstudio_osm(filepath=path) == {"FINISHED"}
     assert first_vertex() == (5000.0, 2000.0, 300.0)
-    assert ui.LAST_MESSAGES == []
+    assert preferences.LAST_MESSAGES == []
 
     # the glTF importer has its own code path
-    monkeypatch.setattr(ui, "prefs", lambda: None)
+    monkeypatch.setattr(preferences, "prefs", lambda: None)
     monkeypatch.setattr("zonal.core.osm.gltf_reader.read_gltf", lambda _p: None)
-    monkeypatch.setattr(ui, "gltf_items", read)
+    monkeypatch.setattr(importers, "gltf_items", read)
     assert bpy.ops.import_scene.openstudio_gltf(filepath=str(tmp_path / "x.glb")) == {"FINISHED"}
     assert first_vertex() == (-5.0, -5.0, 300.0)
-    assert len(ui.LAST_MESSAGES) == 1
+    assert len(preferences.LAST_MESSAGES) == 1
 
 
 def test_set_prop_init_props_and_menus(clean_scene):
@@ -392,14 +399,14 @@ def test_set_prop_init_props_and_menus(clean_scene):
 
 def test_panels(clean_scene):
     bpy = clean_scene
-    from zonal.blender import ui
+    from zonal.blender.panels import main
 
     class Ctx:
         object = None
 
-    assert not ui.OBJECT_PT_zonal.poll(Ctx)
+    assert not main.OBJECT_PT_zonal.poll(Ctx)
     Ctx.object = _room(bpy)
-    assert ui.OBJECT_PT_zonal.poll(Ctx)
+    assert main.OBJECT_PT_zonal.poll(Ctx)
 
     drawn = []
     from zonal.blender.panels import props
@@ -411,7 +418,7 @@ def test_panels(clean_scene):
         class P:
             layout = None
 
-        ui.OBJECT_PT_zonal.draw(P, Ctx)
+        main.OBJECT_PT_zonal.draw(P, Ctx)
     finally:
         props.draw_object_fields = orig
     assert drawn
@@ -448,7 +455,7 @@ def test_panels(clean_scene):
         scene = bpy.context.scene
 
     p = type("P", (), {"layout": Sub()})
-    ui.SCENE_PT_zonal.draw(p, SC)
+    main.SCENE_PT_zonal.draw(p, SC)
     for op in ("export_scene.openstudio_osm", "import_scene.openstudio_osm", "scene.zonal_open_in_app"):
         assert op in p.layout.log
 
@@ -527,7 +534,7 @@ def test_icons(clean_scene, monkeypatch):
 
 def test_export_reports_warnings(clean_scene, monkeypatch, tmp_path):
     bpy = clean_scene
-    from zonal.blender import ui
+    from zonal.blender.io import exporters
 
     _room(bpy)
 
@@ -537,13 +544,13 @@ def test_export_reports_warnings(clean_scene, monkeypatch, tmp_path):
         def summary(self):
             return "ok"
 
-    monkeypatch.setattr(ui, "run_build", lambda *a: Rep())
+    monkeypatch.setattr(exporters, "run_build", lambda *a: Rep())
     assert bpy.ops.export_scene.openstudio_osm(filepath=str(tmp_path / "w.osm")) == {"FINISHED"}
 
 
 def test_warning_report_and_preferences(clean_scene, monkeypatch):
     bpy = clean_scene
-    from zonal.blender import ui
+    from zonal.blender import preferences
 
     class Op:
         def __init__(self):
@@ -553,22 +560,22 @@ def test_warning_report_and_preferences(clean_scene, monkeypatch):
             self.out.append((kind, msg))
 
     op = Op()
-    ui.report_messages(op, [f"w{i}" for i in range(13)])
-    assert ui.LAST_MESSAGES[-1] == "w12" and len(ui.LAST_MESSAGES) == 13
+    preferences.report_messages(op, [f"w{i}" for i in range(13)])
+    assert preferences.LAST_MESSAGES[-1] == "w12" and len(preferences.LAST_MESSAGES) == 13
     assert len(op.out) == 11 and "3 more" in op.out[-1][1]  # ten warnings + the "more" line
     from types import SimpleNamespace
 
     prefs = SimpleNamespace(show_warnings=False, unit_system="SI", disable_user_scripts=False)
-    monkeypatch.setattr(ui, "prefs", lambda: prefs)
+    monkeypatch.setattr(preferences, "prefs", lambda: prefs)
     op = Op()
-    ui.report_messages(op, ["x"])
-    assert op.out == [] and ui.LAST_MESSAGES == ["x"]  # silent, but still available for the dialog
+    preferences.report_messages(op, ["x"])
+    assert op.out == [] and preferences.LAST_MESSAGES == ["x"]  # silent, but still available for the dialog
     prefs.show_warnings = True
     prefs.unit_system = "IP"
-    ui._on_unit_system(prefs, bpy.context)
+    preferences._on_unit_system(prefs, bpy.context)
     assert bpy.context.scene.unit_settings.system == "IMPERIAL"
     prefs.unit_system = "SI"
-    ui._on_unit_system(prefs, bpy.context)
+    preferences._on_unit_system(prefs, bpy.context)
     assert bpy.context.scene.unit_settings.system == "METRIC"
     assert bpy.ops.scene.zonal_show_warnings.poll()
     prefs.disable_user_scripts = True

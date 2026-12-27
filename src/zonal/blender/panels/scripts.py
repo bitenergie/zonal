@@ -205,7 +205,8 @@ class Source(SimpleNamespace):
 def _scene_model(context):
     """`Source` for the OpenStudio objects of the scene (built directly from the meshes, no glTF)."""
     from ...core.osm.osm_builder import build_model
-    from ..ui import build_options, default_space_overrides, load_openstudio, scene_faces
+    from ..io.exporters import build_options, default_space_overrides, scene_faces
+    from ..preferences import load_openstudio
 
     load_openstudio()
     scene = context.scene
@@ -251,7 +252,7 @@ def _input_model(context, script):
         RuntimeError: The input does not suit the script or cannot be read.
     """
     s = context.scene.zonal_scripts
-    from ..ui import load_openstudio
+    from ..preferences import load_openstudio
 
     load_openstudio()
     if s.source == "FILE":
@@ -434,7 +435,7 @@ class SCENE_OT_zonal_run_script(bpy.types.Operator):
 
     def execute(self, context):
         """Run the script unless scripts are disabled in the preferences."""
-        from ..ui import prefs
+        from ..preferences import prefs
 
         p = prefs()
         if p is not None and p.disable_user_scripts:
@@ -448,7 +449,7 @@ class SCENE_OT_zonal_run_script(bpy.types.Operator):
     def _run(self, context):
         """Run the script on its input model and bring the result back to the scene or an .osm file."""
         from ...core.osm.osm_reader import read_model
-        from ..ui import build_scene
+        from ..io.importers import build_scene
 
         s = context.scene.zonal_scripts
         script = current_script(s)
@@ -588,7 +589,7 @@ class VIEW3D_PT_zonal_scripts(PanelIcon, bpy.types.Panel):
         lay.use_property_split = False
         lay.use_property_decorate = False
         script = current_script(s)
-        from ..ui import prefs
+        from ..preferences import prefs
 
         if prefs() is not None and prefs().disable_user_scripts:
             lay.label(text="Scripts are disabled in the add-on preferences", icon="LOCKED")
@@ -613,7 +614,7 @@ class _ScriptsSub:
     @classmethod
     def _script(cls, context):
         """The selected script, None while scripts are disabled."""
-        from ..ui import prefs
+        from ..preferences import prefs
 
         if prefs() is not None and prefs().disable_user_scripts:
             return None

@@ -50,7 +50,7 @@ def custom_props(id_block) -> dict:
 @contextlib.contextmanager
 def displace_muted(scene):
     """The sub surface Displace modifier is a viewing aid only: switch it off while meshes are evaluated."""
-    from ..ui import DISPLACE_NAME, sync_subsurface_displace
+    from .displace import DISPLACE_NAME, sync_subsurface_displace
 
     muted = []
     for ob in scene.objects:
@@ -90,7 +90,7 @@ def object_faces(ob, depsgraph, *, scale: float = 1.0, overrides: dict | None = 
         ev.to_mesh_clear()
     extras: dict = {}
     ov = (overrides or {}).get(ob.name, {})
-    forced = ov.get("!space", {})  # ui.FORCED_KEY: the space's single value beats per-object extras
+    forced = ov.get("!space", {})  # exporters.FORCED_KEY: the space's single value beats per-object extras
     extras.update({k: v for k, v in ov.items() if k != "!space"})
     if ob.data is not None:
         extras.update(custom_props(ob.data))
@@ -124,7 +124,7 @@ def _stated_volumes(scene) -> dict[str, float]:
 
 
 def collect_scene(context, overrides: dict[str, dict], *, scale: float = 1.0, store_json: str = "") -> GltfScene:
-    """Faces of the objects named in `overrides` (see `blender_ui.default_space_overrides`) plus scene extras.
+    """Faces of the objects named in `overrides` (see `io.exporters.default_space_overrides`) plus scene extras.
 
     `store_json` is the Inspector store (`blender_inspector.export_json`), passed as the `zonalModel` scene extra.
     """

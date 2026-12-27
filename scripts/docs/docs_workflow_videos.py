@@ -149,9 +149,9 @@ def _registration_order(cls):
     """Parents before children, then the add-on's own order."""
     import importlib
 
-    ui = importlib.import_module("bl_ext.user_default.zonal.blender.ui")
+    main_panel = importlib.import_module("bl_ext.user_default.zonal.blender.panels.main")
     depth = 1 if getattr(cls, "bl_parent_id", "") else 0
-    names = list(vars(ui))
+    names = list(vars(main_panel))
     return depth, getattr(cls, "bl_order", 0), names.index(cls.__name__) if cls.__name__ in names else len(names)
 
 

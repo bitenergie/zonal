@@ -120,7 +120,7 @@ def template_models(scene) -> list:
     if _models_cache["key"] != stamp:
         osm_paths = []
         if paths:
-            from ..ui import load_openstudio
+            from ..preferences import load_openstudio
 
             load_openstudio()
         from .props import template_osm_path  # lazy: blender_props imports this module

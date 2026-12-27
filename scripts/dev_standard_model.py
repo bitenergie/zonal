@@ -268,7 +268,7 @@ def main():
     opts = _parse_args()
     runpy.run_path(str(HERE / "dev_reload.py"))  # registers the add-on from src/ and starts the watcher
 
-    from zonal.blender.ui import build_scene
+    from zonal.blender.io.importers import build_scene
     from zonal.core.osm.osm_reader import read_model
 
     for ob in [o for o in bpy.data.objects if o.name in ("Cube",)]:

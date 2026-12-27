@@ -16,7 +16,7 @@ from ...core.rooms.storey_cut import cut_levels, level_pieces, storey_index, sto
 from ...core.tools_core import JOINED_COLLECTIONS, unique_name
 from ..data.scene import displace_muted
 from ..data.surface_data import clear_adjacency, surface_type
-from ..ui import report_messages
+from ..preferences import report_messages
 from .rebuild import SHELL_KEY, _spaces
 from .surface_ops import (
     _clone_surface,

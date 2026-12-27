@@ -68,7 +68,7 @@ def test_export_osm_is_direct_and_correct(clean_scene, tmp_path, monkeypatch):
 def test_export_parity_with_gltf_path(clean_scene, tmp_path):
     """Direct export == Blender glTF export -> read_gltf -> build, for the same scene."""
     bpy = clean_scene
-    from zonal.blender import ui
+    from zonal.blender.io import exporters
     from zonal.core.osm.osm_builder import gltf_to_osm
 
     scene = _scene(bpy)
@@ -76,10 +76,10 @@ def test_export_parity_with_gltf_path(clean_scene, tmp_path):
     direct = tmp_path / "direct.osm"
     assert _export(bpy, direct) == {"FINISHED"}
 
-    overrides = ui.export_targets(bpy.context, False)
-    ui.export_gltf_objects(bpy.context, str(tmp_path / "s.glb"), set(overrides))
+    overrides = exporters.export_targets(bpy.context, False)
+    exporters.export_gltf_objects(bpy.context, str(tmp_path / "s.glb"), set(overrides))
     via = tmp_path / "via.osm"
-    gltf_to_osm(tmp_path / "s.glb", via, ui.build_options(bpy.context, overrides, scale=1.0))
+    gltf_to_osm(tmp_path / "s.glb", via, exporters.build_options(bpy.context, overrides, scale=1.0))
 
     def sig(m):
         return sorted(
@@ -220,7 +220,7 @@ def test_standalone_gltf_selection_and_errors(clean_scene, tmp_path):
 
 
 def test_gltf_items_kinds():
-    from zonal.blender.ui import gltf_items
+    from zonal.blender.io.importers import gltf_items
     from zonal.core.osm.gltf_reader import Face, GltfScene
 
     tri = [(0, 0, 0), (1, 0, 0), (0, 1, 0)]
@@ -252,12 +252,12 @@ def _window(bpy):
 def test_displace_viewing_aid_is_ignored_and_restored(clean_scene, tmp_path):
     """The sub surface Displace modifier moves the viewport mesh only: exports must use the real coordinates."""
     bpy = clean_scene
-    from zonal.blender import ui
+    from zonal.blender.data import displace
 
     _scene(bpy)
     win = _window(bpy)
-    ui.sync_subsurface_displace(win)
-    mod = win.modifiers[ui.DISPLACE_NAME]
+    displace.sync_subsurface_displace(win)
+    mod = win.modifiers[displace.DISPLACE_NAME]
     assert mod.show_viewport
     out = tmp_path / "w.osm"
     assert _export(bpy, out) == {"FINISHED"}
@@ -284,14 +284,14 @@ def test_standalone_gltf_carries_inspector_store(clean_scene, tmp_path):
 
 def test_gltf_export_operator_reports_errors(clean_scene, tmp_path, monkeypatch):
     bpy = clean_scene
-    from zonal.blender import ui
+    from zonal.blender.io import exporters
 
     _scene(bpy)
 
     def boom(*a, **k):
         raise OSError("disk full")
 
-    monkeypatch.setattr(ui, "export_gltf_objects", boom)
+    monkeypatch.setattr(exporters, "export_gltf_objects", boom)
     with pytest.raises(RuntimeError, match="disk full"):
         bpy.ops.export_scene.openstudio_gltf(filepath=str(tmp_path / "x.glb"))
 

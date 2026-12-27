@@ -159,7 +159,7 @@ def _restore_name(category: str, name: str) -> None:
 
 def _on_surface_type(self, context):
     """Sub surfaces get the viewport offset (Displace modifier)."""
-    from ..ui import sync_subsurface_displace
+    from .displace import sync_subsurface_displace
 
     sync_subsurface_displace(self.id_data)
 

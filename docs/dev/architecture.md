@@ -18,10 +18,11 @@ The package `src/zonal/` is split so that everything worth testing runs without 
 | `core/rooms/` | repair and checks of whole rooms | `rebuild_core`, `wall_align`, `stepped_rooms`, `exterior_shell`, `empty_areas`, `roof_gaps`, `near_wall`, `ground_level`, `storey_cut`, `model_check` |
 | `core/osm/` | OpenStudio models and file formats | `osm_builder`, `osm_reader`, `openstudio_env`, `gltf_reader`, `gbxml_facing`, `gbxml_ground`, `gbxml_same_room`, `daylighting`, `room_volume`, `epw` |
 | `core/inspector/` | types and fields of the Inspector | `inspector_schema`, `inspector_import`, `inspector_tree`, `schedule_rules` |
-| `blender/` | registration, export / import operators, sidebar | `ui`, `tools`, `icons`, `widgets` |
-| `blender/data/` | data on objects, collections and the session | `surface_data`, `scene`, `session` |
-| `blender/edit/` | commands that create, change or check geometry | `modeling`, `mesh_tools`, `cleanup`, `rebuild`, `storeys`, `surface_ops`, `model_check` |
-| `blender/panels/` | panels with their operators and lists | `inspector`, `schedule_ui`, `props`, `daylighting`, `search`, `results`, `scripts`, `text_templates` |
+| `blender/` | registration and File menu, preferences | `ui`, `preferences`, `icons`, `widgets` |
+| `blender/io/` | export and import of whole models | `exporters`, `importers` |
+| `blender/data/` | data on objects, collections and the session | `surface_data`, `scene`, `session`, `displace` |
+| `blender/edit/` | commands that create, change or check geometry | `modeling`, `draw_tool`, `separate`, `mesh_tools`, `cleanup`, `rebuild`, `storeys`, `surface_ops`, `model_check` |
+| `blender/panels/` | panels with their operators and lists | `main`, `sidebar`, `render_modes`, `inspector`, `schedule_ui`, `props`, `daylighting`, `search`, `results`, `scripts`, `text_templates` |
 
 `core/` never imports `openstudio` at import time: the bindings are loaded lazily through `openstudio_env.load`. numpy and, where faster, `mathutils` /
 `bpy` are allowed there. Everything in `blender/` imports `bpy`. The text below names modules without their folder.
@@ -32,8 +33,8 @@ pure modules; each Blender module is a thin layer over a `*_core` / `*_schema` p
 ```mermaid
 flowchart TB
     subgraph UI["Blender UI (bpy)"]
-        ui[ui<br/>operators, prefs]
-        tools[tools]
+        ui[exporters / importers]
+        tools[draw_tool, separate, render_modes]
         props[props]
         ops[surface_ops]
         search[search]
@@ -72,7 +73,7 @@ flowchart TB
 
 ## Export pipeline
 
-Operator `EXPORT_SCENE_OT_openstudio_osm` in `blender/ui.py`:
+Operator `EXPORT_SCENE_OT_openstudio_osm` in `blender/io/exporters.py`:
 
 ```mermaid
 flowchart LR
@@ -157,16 +158,16 @@ hard to check and reset for users, so they are not stored per surface any more.
   names on `Object.zonal` use these helpers, so editing the value on any surface edits it for the whole space. Renaming the collection keeps the values. The Properties editor says so. The tools that
   used to write per-surface values (Create Spaces From Diagram, Set Attributes for Selected Spaces, Set as Interior Partition, the library "New" and "Clear"
   buttons, `object.zonal_set_prop`) write to the store or move the object to a collection instead.
-- **Import** (`ui.build_scene`, shared by `.osm`, gbXML, IDF, SDD and glTF) puts these values on the space's `Collection.zonal` (air loops on the zone's item),
+- **Import** (`importers.build_scene`, shared by `.osm`, gbXML, IDF, SDD and glTF) puts these values on the space's `Collection.zonal` (air loops on the zone's item),
   after creating the space collection (so a renamed `.001` collection gets the right values); it does not write them on the surfaces. `osm_reader` reads each zone's air loops.
-- **Export** reads the store only. `ui.default_space_overrides` drops any per-surface (object or mesh) value of these keys on an object that belongs
+- **Export** reads the store only. `exporters.default_space_overrides` drops any per-surface (object or mesh) value of these keys on an object that belongs
   to a space: it sets them to `None` under the `!space` key of the overrides, and `scene.object_faces` removes `None` keys after merging the object's own
   extras. Only objects without any space keep their own values (`set_space_attr` writes them there too). The same function forces `spaceName` =
   collection name, so a stale property cannot move a surface. The builder applies the store (`apply_store_spaces`).
   `airLoopHVACNames` is a property of the **thermal zone**, not of the space: OpenStudio's own glTF translator fills it from
   `thermalZone->airLoopHVACs()` (`GltfUserData.cpp`), and the builder calls `loop.addBranchForZone(zone)`. It is therefore the field `airLoops` (comma
   separated names) of the `ThermalZone` store item, applied by `osm_builder.attach_air_loops` in `apply_store_resources`. The export forces the zone
-  item's loops onto every surface of the zone (`ui.ZONE_ATTR_KEYS`); per-surface values are dropped. OpenStudio can connect a zone to only one
+  item's loops onto every surface of the zone (`exporters.ZONE_ATTR_KEYS`); per-surface values are dropped. OpenStudio can connect a zone to only one
   air loop in practice, so expect a single name.
 - **Standalone glTF export.** A glTF file has no collections, so `export_gltf_objects` temporarily writes `spaceName`, the space attributes and the zone's air loops onto
   the exported objects and restores them afterwards.
@@ -201,19 +202,19 @@ materials and schedules). `templates/MinimalTemplate.osm` is the bundled default
 flowchart LR
     A[.osm / .idf] -->|osm_reader.read_osm| C[read_model]
     B[gbXML] -->|GbXMLReverseTranslator.loadModel| C
-    C -->|dicts: objects + props| D[ui.build_scene]
+    C -->|dicts: objects + props| D[importers.build_scene]
     D --> E[Blender meshes in collections]
 ```
 
 `osm_reader.read_model` turns an OpenStudio model into JSON-serialisable dicts (`kind` = surface / subsurface / shading / partition, a world-space
-`polygon`, and `props` using the same keys as the export side, `schema.NODE_KEYS`). `ui.build_scene` creates one mesh per object inside a
+`polygon`, and `props` using the same keys as the export side, `schema.NODE_KEYS`). `importers.build_scene` creates one mesh per object inside a
 collection per space. gbXML has no pipeline of its own: it goes through the OpenStudio model in both directions, so import and export share all of the code above. SDD works the same way (`scene_to_sdd`, `read_sdd`); OpenStudio 3.11's SDD reverse translator only reads result SDDs, not the "Input" SDD it writes.
 
 ## Modeling tools
 
 | Feature | Blender side | Pure logic |
 | --- | --- | --- |
-| Draw Surface / Rectangle, Separate Faces, render modes, sidebar | `tools` | `tools_core` (`surface_type_from_normal`, `unique_name`, `scan_osm_names`), `tools_geometry` (snapping) |
+| Draw Surface / Rectangle, Separate Faces, render modes, sidebar | `draw_tool`, `separate`, `render_modes`, `sidebar` | `tools_core` (`surface_type_from_normal`, `unique_name`, `scan_osm_names`), `tools_geometry` (snapping) |
 | Surface Matching, Project Loose Geometry | `surface_ops` | `tools_geometry` (`match_surfaces`, `split_overlap`, `boolean_split_2d`, `project_polygon`) |
 | Properties dropdowns, name library, `.osm` template | `props` | `tools_core.scan_osm_names` |
 | Surface Search | `search` | `search_core` (`SearchCriteria`, `matches`, azimuth with north axis) |

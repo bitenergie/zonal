@@ -594,7 +594,7 @@ def test_register_unregister_cycle(bs, clean_scene):
 
 def test_update_in_place_keeps_collections(clean_scene):
     bpy = clean_scene
-    from zonal.blender.ui import build_scene
+    from zonal.blender.io.importers import build_scene
 
     scene = bpy.context.scene
     top = bpy.data.collections.new("My Building")

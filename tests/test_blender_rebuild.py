@@ -422,7 +422,7 @@ def shell_of(bpy):
 
 def test_exterior_shell_is_one_mesh_beside_the_rooms(clean_scene):
     from zonal.blender.data.scene import collect_scene
-    from zonal.blender.ui import default_space_overrides
+    from zonal.blender.io.exporters import default_space_overrides
 
     bpy = clean_scene
     a, b = make_space(bpy, SQUARE, name="a"), make_space(bpy, NEXT, name="b")
@@ -511,7 +511,7 @@ def test_flat_face_with_thin_parts_is_exported_whole(clean_scene):
 
 def test_window_without_a_wall_goes_to_the_nearest_exterior_wall(clean_scene):
     """1.5 m in front of the wall and turned: beyond the normal reach. The wall to the next room is not used."""
-    from zonal.blender import ui
+    from zonal.blender import preferences
 
     bpy = clean_scene
     a, b = make_space(bpy, SQUARE, name="a"), make_space(bpy, NEXT, name="b")
@@ -525,7 +525,7 @@ def test_window_without_a_wall_goes_to_the_nearest_exterior_wall(clean_scene):
     assert south.name in a.objects and wall.name in a.objects
     assert {round(v.co.y, 3) for v in south.data.vertices} == {0}
     assert wall.zonal.outsideBoundaryCondition != "Surface"
-    assert any("south window put on the nearest wall" in m for m in ui.LAST_MESSAGES)
+    assert any("south window put on the nearest wall" in m for m in preferences.LAST_MESSAGES)
     assert east.zonal.parentSurface is None and east.name not in {*a.objects.keys(), *b.objects.keys()}
 
 

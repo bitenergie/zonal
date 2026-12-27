@@ -99,8 +99,8 @@ def test_cut_mesh_then_create_spaces(clean_scene):
 @pytest.mark.parametrize("by, names", [("SPACE", 4), ("STOREY", 2), ("MODEL", 1)])
 def test_join(clean_scene, by, names):
     bpy = clean_scene
+    from zonal.blender.io.exporters import default_space_overrides
     from zonal.blender.panels.inspector import space_names
-    from zonal.blender.ui import default_space_overrides
 
     make_space(bpy, SQUARE, name="a", height=6.0)
     make_space(bpy, NEXT, name="b", height=6.0)
