@@ -54,6 +54,7 @@ class Room:
     roofs: list = field(default_factory=list)
     faces: list = field(default_factory=list)  # ("floor" | "ceiling" | "wall", polygon), set by `rebuild`
     parts: list = field(default_factory=list)
+    floors: list = field(default_factory=list)  # [(outline loops, height)] if a room with `roofs` has several
     dropped: list = field(default_factory=list)  # [(other room, area)] of parts left out: they were inside that room
 
 
@@ -474,9 +475,10 @@ def _strip_cuts(room, strips) -> list:
 
 
 def _cells(room, tol: float) -> list:
-    """``[(plan polygon, roof plane)]``: the floor divided at the roof edges."""
+    """``[(plan polygon, roof plane, floor height)]``: the floor divided at the roof edges and its steps."""
     segments = [((*a, 0.0), (*b, 0.0)) for lp in room.loops for a, b in zip(lp, lp[1:] + lp[:1])]
     segments += [((*a, 0.0), (*b, 0.0)) for poly, _ in room.roofs for a, b in zip(poly, poly[1:] + poly[:1])]
+    segments += [((*a, 0.0), (*b, 0.0)) for lps, _ in room.floors for lp in lps for a, b in zip(lp, lp[1:] + lp[:1])]
     verts, cells, skipped = faces_from_segments(segments, max(tol, 0.005))
     for _ in range(3):  # islands can be nested
         if not skipped or not (links := _links(segments, max(tol, 0.005))):
@@ -507,17 +509,30 @@ def _cells(room, tol: float) -> list:
         same = next((q for q in planes if all(abs(_at(q, p) - _at(plane, p)) <= 0.02 for p in poly)), None)
         if same is None:
             planes.append(plane)
-        out.append((poly, same or plane))
+        out.append((poly, same or plane, _floor_at(room, point)))
     return out
+
+
+def _floor_at(room, point) -> float:
+    """Height of the floor at a plan point."""
+    if not room.floors:
+        return room.z0
+    for loops, z in room.floors:
+        if sum(inside_xy(point, lp) for lp in loops) % 2:
+            return z
+    return min(
+        room.floors, key=lambda f: min(_seg_dist(point, a, b) for lp in f[0] for a, b in zip(lp, lp[1:] + lp[:1]))
+    )[1]
 
 
 def _roofed(room, tol: float) -> list:
     """Floor, ceilings and walls of a room under sloped roofs, all normals pointing out."""
     cells = _cells(room, tol)
     at: dict = {}  # plan point -> the heights the planes give there
-    for poly, plane in cells:
+    for poly, plane, z0 in cells:
         for p in poly:
-            at.setdefault(p, {})[plane] = max(room.z0, plane[0] * p[0] + plane[1] * p[1] + plane[2])
+            here = at.setdefault(p, {})
+            here[plane] = max(z0, _at(plane, p), here.get(plane, z0))
     for heights in at.values():  # planes meeting in a ridge: one height
         last = None
         for plane, z in sorted(heights.items(), key=lambda kv: kv[1]):
@@ -535,19 +550,24 @@ def _roofed(room, tol: float) -> list:
         return (p[0], p[1], z)
 
     corners = {p for lp in room.loops for p in lp}  # wall splits shared with the floor and the neighbour rooms
-    floor = merged([q for q, _ in cells])
-    faces = [("floor", [point(p, room.z0) for p in reversed(piece)]) for piece in flat_pieces(floor, tol)]
-    regions = {plane: merged([q for q, pl in cells if pl == plane]) for plane in sorted({pl for _, pl in cells})}
-    for plane, loops in regions.items():
-        for piece in flat_pieces(loops, tol):
+    faces = []
+    for z in sorted({z for *_, z in cells}):
+        for piece in flat_pieces(merged([q for q, _, own in cells if own == z]), tol):
+            faces.append(("floor", [point(p, z) for p in reversed(piece)]))
+    for plane in sorted({pl for _, pl, _ in cells}):
+        for piece in flat_pieces(merged([q for q, pl, _ in cells if pl == plane]), tol):
             faces.append(("ceiling", [point(p, _height(at, p, plane)) for p in piece]))
-    owner = {(a, b): plane for plane, loops in regions.items() for lp in loops for a, b in zip(lp, lp[1:] + lp[:1])}
-    for plane, loops in regions.items():
+    regions = {
+        key: merged([q for q, *own in cells if tuple(own) == key]) for key in sorted({(p, z) for _, p, z in cells})
+    }
+    owner = {(a, b): key for key, loops in regions.items() for lp in loops for a, b in zip(lp, lp[1:] + lp[:1])}
+    for (plane, z), loops in regions.items():
         for loop in loops:
-            for run in _runs(loop, owner, corners, tol):
-                a, b = run
-                other = owner.get((b, a)) or _facing(owner, a, b, tol)
-                faces += _wall(at, a, b, plane, other, room.z0, tol)
+            for a, b in _runs(loop, owner, corners, tol):
+                other, beyond = owner.get((b, a)) or _facing(owner, a, b, tol) or (None, z)
+                if beyond > z:  # a step up: the wall below the higher floor
+                    faces.append(("wall", [point(a, z), point(b, z), point(b, beyond), point(a, beyond)]))
+                faces += _wall(at, a, b, plane, other, max(z, beyond), tol)
     return faces
 
 
@@ -708,18 +728,23 @@ def rebuild(
         filling: Also make rooms for the enclosed areas of a storey without one; takes the results.
         blocks: Rooms with one floor and one ceiling height, even if their shell has steps.
     """
-    from .stepped_rooms import drop_doubles, steps, united
+    from .stepped_rooms import _BETTER, drop_doubles, floor_steps, overlap, raised_floors, steps, united
 
     rooms, skipped, stepped = [], {}, {}
+
+    def divided(name, better: float = _BETTER) -> list:
+        """The parts of a room with steps and level ceilings."""
+        return [
+            Room(name, loops, z0, z1, area_of(outline))
+            for outline, z0, z1 in steps(shells[name], block, (volumes or {}).get(name, 0.0), gap, better)
+            if (loops := _clean_loops(outline, tol, hole_area, segment))
+        ]
+
     for name, faces in shells.items():
         found = footprint(faces, tol, (areas or {}).get(name, 0.0), (volumes or {}).get(name, 0.0))
         block = None if isinstance(found, str) else found[:3]
         if name not in blocks and (block is None or not found[3]) and _is_boxy(faces):
-            parts = [
-                Room(name, loops, z0, z1, area_of(outline))
-                for outline, z0, z1 in steps(faces, block, (volumes or {}).get(name, 0.0), gap)
-                if (loops := _clean_loops(outline, tol, hole_area, segment))
-            ]
+            parts = divided(name)
             if len(parts) > 1:
                 stepped[name] = parts
                 rooms += parts
@@ -728,12 +753,40 @@ def rebuild(
             skipped[name] = found
             continue
         loops, z0, z1, roofs = found
+        if roofs and name not in blocks:
+            raised = raised_floors(faces, z0)
+            above = [
+                (poly, plane)
+                for poly, plane in roofs
+                if not any(all(abs(_at(plane, p) - z) <= _FLAT for p in poly) for z in raised)
+            ]
+            parts = [
+                Room(name, own, z, z1, area_of(outline), list(above))
+                for outline, z in floor_steps(faces, block, above, (volumes or {}).get(name, 0.0), gap)
+                if (own := _clean_loops(outline, tol, hole_area, segment))
+            ]
+            if len(parts) > 1:
+                stepped[name] = parts
+                rooms += parts
+                continue
+            z0, roofs = (parts[0].z0, above) if parts else (z0, roofs)
         area = area_of(loops)
         loops = _clean_loops(loops, tol, hole_area, segment)
         if loops:
             rooms.append(Room(name, loops, z0, z1, area, roofs))
         else:
             skipped[name] = "outline too small"
+    for room in [r for r in rooms if r.name not in stepped and r.name not in blocks and not r.roofs]:
+        # steps that are not certain count if the room would run into another one without them
+        block, others = (room.loops, room.z0, room.z1), [r for r in rooms if r is not room and not r.roofs]
+        if len({round(f[0][2], 1) for f in shells[room.name] if _is_level(f)}) < 3:
+            continue
+        if (common := overlap([block], others, tol)) <= 1.0:
+            continue
+        parts = divided(room.name, 0.0)
+        if len(parts) > 1 and overlap([(p.loops, p.z0, p.z1) for p in parts], others, tol) <= 0.5 * common:
+            stepped[room.name] = parts
+            rooms = [r for r in rooms if r is not room] + parts
     rooms, dropped = drop_doubles(stepped, rooms, tol)
     lowest = [min(p.z0 for p in parts) for parts in stepped.values()]
     levels = _levels([r.z0 for r in rooms if r.name not in stepped] + lowest, 0.3)

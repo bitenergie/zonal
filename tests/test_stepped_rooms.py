@@ -168,3 +168,56 @@ def test_part_inside_a_hole_is_no_double():
     solid = rb.Room("ring", [box(0, 0, 12, 12)], 0, 5)
     rooms, dropped = drop_doubles({"a": [inner, side]}, [solid, inner, side])
     assert list(dropped) == ["a"] and inner not in rooms
+
+
+def _under_a_shed_roof():
+    """10 x 6 m, the roof rises from 6 to 7 m; from x = 6 on the floor lies at 3 m, above another room."""
+    roof = lambda x: 6 + x / 10
+    return [
+        [(0, 0, 0), (0, 6, 0), (6, 6, 0), (6, 0, 0)],
+        [(6, 0, 3), (6, 6, 3), (10, 6, 3), (10, 0, 3)],
+        [(6, 0, 0), (6, 6, 0), (6, 6, 3), (6, 0, 3)],
+        [(0, 0, roof(0)), (10, 0, roof(10)), (10, 6, roof(10)), (0, 6, roof(0))],
+        [(0, 0, 0), (6, 0, 0), (6, 0, 3), (10, 0, 3), (10, 0, roof(10)), (0, 0, roof(0))],
+        [(0, 6, 0), (0, 6, roof(0)), (10, 6, roof(10)), (10, 6, 3), (6, 6, 3), (6, 6, 0)],
+        [(0, 0, 0), (0, 0, roof(0)), (0, 6, roof(0)), (0, 6, 0)],
+        [(10, 0, 3), (10, 6, 3), (10, 6, roof(10)), (10, 0, roof(10))],
+    ]
+
+
+def test_floor_steps_under_a_sloped_roof():
+    from zonal.core import rebuild_core as rb
+    from zonal.core.exterior_shell import extract  # noqa: F401  (imports the module the parts are used by)
+    from zonal.core.stepped_rooms import floor_area
+
+    below = [
+        [(6.2, 0, 0), (6.2, 6, 0), (10, 6, 0), (10, 0, 0)],
+        [(6.2, 0, 2.8), (10, 0, 2.8), (10, 6, 2.8), (6.2, 6, 2.8)],
+        [(6.2, 0, 0), (10, 0, 0), (10, 0, 2.8), (6.2, 0, 2.8)],
+        [(10, 0, 0), (10, 6, 0), (10, 6, 2.8), (10, 0, 2.8)],
+        [(10, 6, 0), (6.2, 6, 0), (6.2, 6, 2.8), (10, 6, 2.8)],
+        [(6.2, 6, 0), (6.2, 0, 0), (6.2, 0, 2.8), (6.2, 6, 2.8)],
+    ]
+    rooms, skipped = rb.rebuild({"hall": _under_a_shed_roof(), "below": below})
+    assert not skipped
+    hall, low = next(r for r in rooms if r.name == "hall"), next(r for r in rooms if r.name == "below")
+    assert len(hall.parts) == 2 and rb._is_closed(hall.faces)
+    assert {round(p[2], 3) for kind, f in hall.faces if kind == "floor" for p in f} == {0.0, 3.0}
+    assert abs(floor_area(hall.faces) - 60) < 1e-3
+    # the ceiling below meets the raised floor, the walls between them one line
+    assert {round(p[2], 3) for kind, f in low.faces if kind == "ceiling" for p in f} == {3.0}
+    step = [f for kind, f in hall.faces if kind == "wall" and max(p[2] for p in f) <= 3.0 + 1e-6]
+    edge = min(p[0] for lp in low.loops for p in lp)
+    assert step and all(abs(p[0] - edge) < 1e-6 for f in step for p in f)
+
+
+def test_floor_of_a_sloped_room_ignores_a_crumb_below():
+    from zonal.core import rebuild_core as rb
+
+    faces = [
+        [(0, 0, 3), (0, 6, 3), (10, 6, 3), (10, 0, 3)],
+        [(0, 0, 1), (0, 0.3, 1), (0.3, 0.3, 1), (0.3, 0, 1)],
+        [(0, 0, 6), (10, 0, 7), (10, 6, 7), (0, 6, 6)],
+    ]
+    rooms, _ = rb.rebuild({"attic": faces})
+    assert rooms[0].z0 == 3.0 and not rooms[0].parts

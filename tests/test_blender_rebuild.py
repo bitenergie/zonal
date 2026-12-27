@@ -622,3 +622,25 @@ def test_only_former_neighbours_are_matched_across_the_gap(clean_scene):
         ob.select_set(ob.users_collection[0] == a)
     bpy.ops.object.zonal_rebuild_rooms(fill=False)
     assert bpy.data.objects["west"].zonal.adjacentSurface is None
+
+
+def _facade_with_a_column(bpy, x0, x1):
+    """A room whose south wall is in three parts; the middle one, `x0` to `x1`, is adiabatic."""
+    a = make_space(bpy, SQUARE, name="a")
+    south = next(o for o in a.objects if all(v.co.y == 0 for v in o.data.vertices))
+    bpy.data.objects.remove(south)
+    for name, one, two in (("west bay", 0, x0), ("column", x0, x1), ("east bay", x1, 4)):
+        wall = add_surface(bpy, a, [(one, 0, 0), (two, 0, 0), (two, 0, 3), (one, 0, 3)], name)
+        wall.zonal.surfaceType = "Wall"
+        wall.zonal.outsideBoundaryCondition = "Adiabatic" if name == "column" else "Outdoors"
+    assert bpy.ops.object.zonal_rebuild_rooms(scope="ALL") == {"FINISHED"}
+    (south,) = (o for o in a.objects if all(abs(v.co.y) < 1e-6 for v in o.data.vertices))
+    return south.zonal.outsideBoundaryCondition
+
+
+def test_facade_does_not_become_adiabatic_because_of_a_column(clean_scene):
+    assert _facade_with_a_column(clean_scene, 1.9, 2.1) == "Outdoors"
+
+
+def test_wall_that_is_mostly_adiabatic_stays_so(clean_scene):
+    assert _facade_with_a_column(clean_scene, 0.5, 3.5) == "Adiabatic"

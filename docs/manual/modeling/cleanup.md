@@ -67,7 +67,8 @@ ceiling heights. Use it for imported models with gaps between rooms, holes, offs
 
 Walls closer than the *Gap Distance* end up on one line, halfway between the two rooms, with shared corners. A ceiling
 just below the next storey is raised to it, and other ceilings less than 2 cm apart get the same height. The new surfaces are then [matched](surface.md#surface-matching).
-Construction and boundary condition come from the nearest old surface facing the same way; windows and doors are put
+Construction and boundary condition come from the nearest old surface facing the same way (a mostly exterior wall stays
+exterior, even if a column in it is *Adiabatic*); windows and doors are put
 on the new walls, also on those of another room if their own has none there. They may lie up to the *Gap Distance*,
 and at least 1 m, away from that wall. If matching splits a wall, its windows and doors move to the piece they lie in.
 A wall that is below ground only in its lower part is split where the old ground walls end: the lower part stays
@@ -80,9 +81,9 @@ A window or door between two rooms is paired with the one on the other side; if 
 created. Different ones that overlap from both sides are trimmed first, see below.
 
 A room whose floor or ceiling has several levels, such as a hall with a lower side room, is built from parts with a
-floor and ceiling height each, joined to one closed room. Height differences up to 0.3 m are evened out. This needs a
-room with level floors and ceilings and vertical walls; if the parts do not make a closed room, it gets one floor and
-one ceiling height.
+floor and ceiling height each, joined to one closed room. Height differences up to 0.3 m are evened out. Under a
+sloped roof, only the floor may have several levels. This needs level floors and vertical walls; if the parts do not
+make a closed room, it gets one floor and one ceiling height.
 
 Some files count the air space of a high room twice, also as a part of the gallery beside it. A part of a stepped room
 that lies at least 85 % inside another room is left out, and *Show Errors and Warnings* says so.

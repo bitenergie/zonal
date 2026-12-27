@@ -8,7 +8,7 @@ from zonal.core import rebuild_core as rb
 from zonal.core.geometry import polygon_normal_unit
 from zonal.core.roof_gaps import close_roof_gaps
 from zonal.core.tools_geometry import area2d, boolean_split_2d, interior_point
-from zonal.core.wall_align import _foot_line, move_walls
+from zonal.core.wall_align import _foot_line, _touching, move_walls, stitch
 
 
 def shell(outline, z0=0.0, z1=3.0):
@@ -182,6 +182,32 @@ def test_walls_at_slightly_different_angles_are_stitched():
     rooms, _ = rb.rebuild({"a": shell(a), "b": shell(b)})
     first, second = ({(round(x, 2), round(y, 2)) for x, y in r.loops[0]} for r in rooms)
     assert len(first & second) == 2, (first, second)
+
+
+def ys(room):
+    return sorted({round(p[1], 3) for loop in room.loops for p in loop})
+
+
+def test_narrow_corridor_closes_on_both_sides():
+    south, corridor, north = box(0, -5, 10, -0.4), box(0, 0, 10, 1.5), box(0, 1.9, 10, 7)
+    rooms = [rb.Room(n, [lp], 0.0, 3.0, 0.0) for n, lp in (("s", south), ("c", corridor), ("n", north))]
+    stitch(rooms, 0.5)
+    assert ys(rooms[1]) == [-0.4, 1.9]  # half as wide again
+
+
+def test_lower_room_follows_a_neighbour_that_closed_up_to_the_upper_one():
+    upper = rb.Room("upper", [box(0, -4, 10, 0)], 3.0, 6.0, 0.0)
+    lower = rb.Room("lower", [box(0, -2.4, 10, -0.4)], 0.0, 3.0, 0.0)
+    beside = rb.Room("beside", [box(0, 0, 10, 1.5)], 0.0, 6.0, 0.0)
+    stitch([upper, lower, beside], 0.5)
+    assert ys(lower) == [-2.4, 0.0] and ys(beside) == [0.0, 1.5] and ys(upper) == [-4.0, 0.0]
+
+
+def test_length_of_an_outline_on_walls():
+    wall = [(4, 0, 0), (4, 2, 0), (4, 2, 3), (4, 0, 3)]
+    assert _touching([box(0, 0, 4, 4)], [wall], 0.0, 3.0) == pytest.approx(2.0)
+    assert _touching([box(0, 0, 3.9, 4)], [wall], 0.0, 3.0) == 0.0
+    assert _touching([box(0, 0, 4, 4)], [wall], 3.0, 6.0) == 0.0
 
 
 def outward(outline):

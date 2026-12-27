@@ -72,7 +72,8 @@ Wände, die näher als die *Spaltweite* liegen, kommen auf eine Linie in der Mit
 erhalten gemeinsame Ecken. Eine Decke knapp unter dem nächsten Geschoss wird bis dorthin angehoben, andere Decken
 mit weniger als 2 cm Höhenunterschied kommen auf dieselbe Höhe. Danach werden die
 neuen Oberflächen [zugeordnet](surface.md#surface-matching). Konstruktion und Randbedingung stammen von der nächsten
-alten Oberfläche mit gleicher Ausrichtung; Fenster und Türen werden auf die neuen Wände gesetzt, auch auf die eines
+alten Oberfläche mit gleicher Ausrichtung (eine überwiegend außen liegende Wand bleibt eine Außenwand, auch wenn eine
+Stütze in ihr *Adiabatic* ist); Fenster und Türen werden auf die neuen Wände gesetzt, auch auf die eines
 anderen Raums, wenn der eigene dort keine hat. Sie dürfen dabei bis zur *Spaltweite*, mindestens aber 1 m, von dieser
 Wand entfernt liegen. Teilt das Zuordnen eine Wand, wandern ihre Fenster und Türen zu dem Teil, in dem sie liegen.
 Eine Wand, die nur unten im Erdreich liegt, wird dort geteilt, wo die alten Wände gegen Erdreich enden: Der untere Teil
@@ -86,8 +87,8 @@ erzeugt. Verschiedene, die sich von beiden Seiten überlappen, werden vorher bes
 
 Ein Raum, dessen Boden oder Decke auf mehreren Höhen liegt, etwa ein Saal mit niedrigerem Nebenbereich, wird aus Teilen
 mit je einer Boden- und Deckenhöhe erzeugt und zu einem geschlossenen Raum verbunden. Höhenunterschiede bis 0,3 m
-werden ausgeglichen. Voraussetzung sind waagerechte Böden und Decken und senkrechte Wände; ergeben die Teile keinen
-geschlossenen Raum, erhält er eine Boden- und eine Deckenhöhe.
+werden ausgeglichen. Unter einem geneigten Dach kann nur der Boden mehrere Höhen haben. Voraussetzung sind waagerechte
+Böden und senkrechte Wände; ergeben die Teile keinen geschlossenen Raum, erhält er eine Boden- und eine Deckenhöhe.
 
 Manche Dateien zählen den Luftraum eines hohen Raums doppelt, nämlich auch als Teil der Galerie daneben. Ein Teil eines
 Raums mit mehreren Höhen, der zu mindestens 85 % in einem anderen Raum liegt, wird weggelassen; *Fehler und Warnungen

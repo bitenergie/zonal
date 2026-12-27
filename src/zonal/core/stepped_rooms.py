@@ -13,7 +13,7 @@ import numpy as np
 
 from .exterior_shell import _divide, _inside, _sides
 from .mesh2d_core import inside_xy
-from .rebuild_core import _FLAT, _is_level, _normal_z, _odd_loops, _oriented, flat_pieces
+from .rebuild_core import _FLAT, Room, _at, _is_level, _normal_z, _odd_loops, _oriented, _roofed, flat_pieces
 from .tools_geometry import _interior_point, _seg_dist, area2d, boolean_split_2d
 
 _STEP = 0.3  # m: smaller differences in height are no step
@@ -21,6 +21,7 @@ _LOW = 0.5  # m: lower parts are left out
 _SMALL = 1.0  # m2: smaller parts go to the part beside them
 _GUESSED = 0.5  # share of the plan whose floor or ceiling may be missing in the shell
 _BETTER = 0.05  # how much more of the shell the parts must have than one block
+_UNKNOWN = 0.2  # share of the plan of a room under a sloped roof whose floor may be missing in the shell
 _LEAST = 0.7  # share of the shell the parts must have where one block is not possible
 _SMALLEST, _LARGEST = 0.75, 1.3  # of the stated volume
 _DOUBLE = 0.85  # share of a part inside another room that makes it a duplicate
@@ -227,7 +228,7 @@ def _likeness(parts, samples, reach: float = 0.1) -> float:
     return float(areas[inside[0] != inside[1]].sum() / (areas.sum() or 1.0))
 
 
-def steps(faces, block, volume: float = 0.0, gap: float = 0.45) -> list:
+def steps(faces, block, volume: float = 0.0, gap: float = 0.45, better: float = _BETTER) -> list:
     """``[(outline loops, floor height, ceiling height)]`` of a room with steps, empty if one block is as good.
 
     Args:
@@ -235,6 +236,7 @@ def steps(faces, block, volume: float = 0.0, gap: float = 0.45) -> list:
         block: The room as one block in the same form, None if that is not possible.
         volume: Stated volume (0 = unknown), a rough check: Revit states it without slabs and walls.
         gap: Narrower parts go to the part beside them.
+        better: How much more of the shell the parts must have than the block.
     """
     level = [f for f in faces if _is_level(f)]
     if len({round(f[0][2], 1) for f in level}) < 3:
@@ -243,7 +245,7 @@ def steps(faces, block, volume: float = 0.0, gap: float = 0.45) -> list:
     plates = [p for p in plates if abs(area2d(p[0])) > 0.01]
     boxes = [(*map(min, zip(*p)), *map(max, zip(*p))) for p, *_ in plates]
     samples = _samples(faces)
-    best = (_likeness([block], samples) + _BETTER if block else _LEAST, [])
+    best = (_likeness([block], samples) + better if block else _LEAST, [])
     if best[0] >= 1.0:
         return []
     plan = _Plan([e for p, *_ in plates for e in _sides(p)])
@@ -269,6 +271,85 @@ def steps(faces, block, volume: float = 0.0, gap: float = 0.45) -> list:
         if len(found) > 1 and (like := _likeness(found, samples)) > best[0]:
             best = (like, found)
     return best[1]
+
+
+def raised_floors(faces, z0: float) -> set:
+    """Heights of level faces above the lowest floor that face down, if the normals of the shell can be trusted."""
+    level = [(f[0][2], _normal_z(f)) for f in faces if _is_level(f)]
+    if any(n > 0 for z, n in level if z - z0 <= _FLAT) or any(_normal_z(f) < -0.2 for f in faces if not _is_level(f)):
+        return set()
+    return {z for z, n in level if n < 0 and z - z0 > _STEP}
+
+
+def floor_steps(faces, block, roofs, volume: float = 0.0, gap: float = 0.45) -> list:
+    """``[(outline loops, floor height)]`` of a room under a sloped roof, one entry for each height of its floor.
+
+    Args:
+        faces: The room shell.
+        block: ``(outline loops, z0, z1)``: the room with its floor at the lowest point.
+        roofs: See `Room.roofs`, without the `raised_floors`.
+        volume: Stated volume (0 = unknown): the parts must come closer to it than the block.
+        gap: Narrower parts go to the part beside them.
+
+    Returns:
+        An empty list if the floor lies at the height of the block, or is not known well enough.
+    """
+    loops, z0, _ = block
+    plates = [([(p[0], p[1]) for p in f], f[0][2]) for f in faces if _is_level(f)]
+    plates = [p for p in plates if abs(area2d(p[0])) > 0.01]
+    if max((z for _, z in plates), default=z0) - z0 <= _STEP:
+        return []
+    sure = raised_floors(faces, z0)
+    plan = _Plan([e for p, _ in plates for e in _sides(p)] + [e for lp in loops for e in _sides(lp)])
+    tops, known, hits = [], [], []
+    for point in plan.inner:
+        inside = sum(inside_xy(point, lp) for lp in loops) % 2
+        here = [z for p, z in plates if inside_xy(point, p)] if inside else []
+        over = [_at(plane, point) for p, plane in roofs if inside_xy(point, p)] if inside else []
+        tops.append(max(over, default=None))
+        hits.append([(z, False) for z in here])
+        floor = min(here, default=None)
+        fits = floor is not None and (max(over) - floor >= _LOW if over else floor in sure)  # a roof can have gaps
+        known.append(((floor, math.inf),) if fits else None if inside else ())
+    inner = sum(size for size, column in zip(plan.size, known) if column != ())
+    if sum(size for size, column in zip(plan.size, known) if column is None) > _UNKNOWN * inner:
+        return []
+    plan.columns = [column or () for column in known]
+    _guess(plan, known, hits)
+    _flatten(plan)
+    plan.absorb(_SMALL, gap)
+    heights = sorted({column[0][0] for column in plan.columns if column})
+    if not heights or heights == [z0]:
+        return []
+    if volume:
+        cells = [(s, t, c[0][0]) for s, t, c in zip(plan.size, tops, plan.columns) if c and t is not None]
+        parts, whole = (
+            sum(s * max(t - z, 0.0) for s, t, z in ((s, t, f(z)) for s, t, z in cells)) for f in (float, lambda _: z0)
+        )
+        if abs(parts - volume) > abs(whole - volume):
+            return []
+    return [
+        (own, z)
+        for z in heights
+        for own in _separate(plan.outline([k for k, c in enumerate(plan.columns) if c and c[0][0] == z]))
+        if area2d(own[0]) >= _SMALL
+    ]
+
+
+def overlap(parts, others, tol: float = 1e-3) -> float:
+    """Plan area ``[(outline loops, z0, z1)]`` have in common with other rooms, over a height of at least `_LOW`."""
+
+    def box(loops):
+        xs, ys = zip(*loops[0])
+        return min(xs), min(ys), max(xs), max(ys)
+
+    total, boxes = 0.0, [(o, box(o.loops)) for o in others]
+    for loops, z0, z1 in parts:
+        x0, y0, x1, y1 = box(loops)
+        for o, (a0, b0, a1, b1) in boxes:
+            if min(z1, o.z1) - max(z0, o.z0) >= _LOW and x0 < a1 and a0 < x1 and y0 < b1 and b0 < y1:
+                total += _shared_area(loops, o.loops, tol)
+    return total
 
 
 def _separate(loops) -> list:
@@ -304,7 +385,7 @@ def drop_doubles(stepped, rooms, tol: float = 1e-3) -> tuple:
     """
     dropped: dict = {}
     for name, parts in stepped.items():
-        for part in list(parts):
+        for part in [p for p in parts if not p.roofs]:
             height = part.z1 - part.z0
             size = sum(area2d(lp) for lp in part.loops)
             for other in rooms:
@@ -356,6 +437,14 @@ def united(parts, tol: float = 1e-3) -> tuple:
         over = [p for p in parts if sum(inside_xy(point, lp) for lp in p.loops) % 2]
         plan.columns[k] = _joined([(p.z0, p.z1) for p in over])
     plan.absorb(0.05, 0.03)  # slivers between parts whose outlines were simplified differently
+    outline = plan.outline([k for k, column in enumerate(plan.columns) if column])
+    if parts[0].roofs:
+        heights = sorted({column[0][0] for column in plan.columns if column})
+        cells = {z: [k for k, c in enumerate(plan.columns) if c and c[0][0] == z] for z in heights}
+        low = min(parts, key=lambda p: p.z0)
+        room = Room(low.name, outline, low.z0, low.z1, roofs=low.roofs)
+        room.floors = [(plan.outline(ks), z) for z, ks in cells.items()]
+        return outline, _roofed(room, tol)
     faces = []
     for end, kind in ((0, "floor"), (1, "ceiling")):
         for z in sorted({pair[end] for column in plan.columns for pair in column}):
@@ -370,7 +459,7 @@ def united(parts, tol: float = 1e-3) -> tuple:
     for (low, high), edges in walls.items():
         for a, b in _straight(edges, corners, tol):
             faces.append(("wall", [(*a, low), (*b, low), (*b, high), (*a, high)]))
-    return plan.outline([k for k, column in enumerate(plan.columns) if column]), faces
+    return outline, faces
 
 
 def _straight(edges, corners, tol: float) -> list:

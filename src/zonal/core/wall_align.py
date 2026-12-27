@@ -375,8 +375,27 @@ def _bounds(room) -> tuple:
     return tuple(tuple(f(p[i] for lp in room.loops for p in lp) for i in (0, 1)) for f in (min, max))
 
 
-def _stitch_to(room, others, reach: float) -> None:
-    """Move the sides of a room onto the walls of `others` within `reach`, unless its area changes much."""
+def _touching(loops, walls, z0: float, z1: float) -> float:
+    """Length of the outline that lies on `walls`."""
+    index, length = _Walls(walls, 0.02), 0.0
+    for a, b in (side for lp in loops for side in zip(lp, lp[1:] + lp[:1])):
+        size = math.dist(a, b)
+        if size < 1e-6:
+            continue
+        t, count = ((b[0] - a[0]) / size, (b[1] - a[1]) / size), max(math.ceil(size / _STEP), 1)
+        for i in range(count):
+            at = size * (i + 0.5) / count
+            if index.near((a[0] + t[0] * at, a[1] + t[1] * at), t, z0, z1):
+                length += size / count
+    return length
+
+
+def _stitch_to(room, others, reach: float, follow: bool = False) -> None:
+    """Move the sides of a room onto the walls of `others` within `reach`, unless it shrinks much.
+
+    It may grow: closing both sides makes a narrow corridor half as wide again. With `follow` it moves only if
+    more of its outline then lies on these walls.
+    """
     low, high = _bounds(room)
     walls = [
         [(*a, other.z0), (*b, other.z0), (*b, other.z1), (*a, other.z1)]
@@ -390,8 +409,13 @@ def _stitch_to(room, others, reach: float) -> None:
         return
     index = _Walls(walls, reach)
     loops = [lp for lp in (_snap_loop(lp, index, room.z0, room.z1) for lp in room.loops) if len(lp) > 2]
-    before = area_of(room.loops)
-    if loops and abs(area_of(loops) - before) <= 0.25 * before:
+    before, after = area_of(room.loops), area_of(loops) if loops else 0.0
+    if after >= 0.75 * before and (after <= 1.25 * before or _crossings(loops) <= _crossings(room.loops)):
+        if (
+            follow
+            and _touching(loops, walls, room.z0, room.z1) < _touching(room.loops, walls, room.z0, room.z1) + _STEP
+        ):
+            return
         room.loops = loops
 
 
@@ -416,6 +440,10 @@ def stitch(rooms, reach: float, keep=frozenset()):
                 own = [(p, *_bounds(p)) for p in parts if p is not room]
                 _stitch_to(room, placed + own, reach)
         placed += [(p, *_bounds(p)) for p in parts]
+    # A room beside two others above each other has closed up to the nearer one: the other one follows.
+    for room in rooms:
+        if room.name not in keep:
+            _stitch_to(room, [(r, *_bounds(r)) for r in rooms if r is not room], reach, follow=True)
 
 
 # --- existing surfaces ---------------------------------------------------------------------------------

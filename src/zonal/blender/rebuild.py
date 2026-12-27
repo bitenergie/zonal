@@ -117,10 +117,11 @@ def _template(face, kind, originals, reach: float):
     """``(original surface a new face takes its data from, whether it lies within reach)``; same orientation.
 
     `originals` are ``(object, polygon, normal, centroid)``; nearby planes are preferred to near centres. Without a
-    surface of that orientation the result is ``(None, False)``.
+    surface of that orientation the result is ``(None, False)``. A wall that is mostly exterior does not become
+    adiabatic because of a column in it (same room on both sides in gbXML), which may be closest to its centre.
     """
     normal, centre = Vector(polygon_normal_unit(face)), Vector(polygon_centroid(face))
-    best = None
+    best, exterior, covered = None, None, {True: 0.0, False: 0.0}
     for ob, poly, n, c in originals:
         if _kind(n) != kind or (kind == "wall" and normal.dot(Vector(n)) < 0.9):
             continue
@@ -128,6 +129,14 @@ def _template(face, kind, originals, reach: float):
         key = (max(away - reach, 0.0), (centre - Vector(c)).length)
         if best is None or key < best[0]:
             best = key, ob
+        condition = ob.zonal.outsideBoundaryCondition
+        if kind == "wall" and key[0] == 0.0 and condition in {"Adiabatic", "DEFAULT", "Outdoors"}:
+            outside = condition != "Adiabatic"
+            covered[outside] += _overlap(_onto(poly, face), face, 1e-3)
+            if outside and (exterior is None or key < exterior[0]):
+                exterior = key, ob
+    if exterior and best[1].zonal.outsideBoundaryCondition == "Adiabatic" and covered[True] > covered[False]:
+        best = exterior
     return (best[1], best[0][0] == 0.0) if best else (None, False)
 
 
