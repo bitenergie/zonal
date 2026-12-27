@@ -45,11 +45,11 @@ Außenfläche ohne Öffnungen sein. *Fehler und Warnungen anzeigen* nennt die An
 [Modell prüfen](modeling/cleanup.md#check-model) listet die Oberflächen auf. Für ein echtes Dach oder eine Außenwand
 *Outdoors* einstellen.
 
-### gbXML: Böden und Decken vertauscht { #gbxml-facing }
+### gbXML: falsch herum liegende Oberflächen { #gbxml-facing }
 
-Manche gbXML-Dateien enthalten Böden, die in ihren Raum hinein zeigen, oder nennen eine Decke einen Boden. Enthält die
-Datei Raumhüllen, dreht der Import die ersten um und berichtigt bei den anderen den Typ; sonst bekäme ein solcher Raum
-beim Export zwei Böden. Oberflächen, bei denen die Hülle keine klare Antwort gibt, bleiben, wie sie sind. *Fehler und
+Manche gbXML-Dateien enthalten Böden, Decken und Wände, die in ihren Raum hinein zeigen, oder nennen eine Decke einen
+Boden. Enthält die Datei Raumhüllen, dreht der Import die ersten um und berichtigt bei den anderen den Typ. Sonst bekämen
+Wände die Sonne von der falschen Seite, und Räume könnten zwei Böden haben. Oberflächen, bei denen die Hülle keine klare Antwort gibt, bleiben, wie sie sind. *Fehler und
 Warnungen anzeigen* nennt die Anzahl.
 
 ### Fenster so groß wie ihre Wand { #full-size-windows }

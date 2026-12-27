@@ -44,10 +44,11 @@ overlap only in part. The other surface must be exterior in the file and have no
 *Show Errors and Warnings* gives the numbers, [Check Model](modeling/cleanup.md#check-model) lists the surfaces. Set
 *Outdoors* for a real roof or outer wall.
 
-### gbXML: floors and ceilings mixed up { #gbxml-facing }
+### gbXML: surfaces facing the wrong way { #gbxml-facing }
 
-Some gbXML files contain floors that face into their room, or call a ceiling a floor. If the file has room shells, the
-import turns the first over and corrects the type of the others; otherwise the export would give such a room two floors.
+Some gbXML files contain floors, ceilings and walls that face into their room, or call a ceiling a floor. If the file has
+room shells, the import turns the first over and corrects the type of the others. Otherwise walls would get the sun from
+the wrong side, and rooms could end up with two floors.
 Surfaces for which the shell gives no clear answer stay as they are. *Show Errors and Warnings* gives the numbers.
 
 ### Windows as large as their wall { #full-size-windows }

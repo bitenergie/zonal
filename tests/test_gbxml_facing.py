@@ -68,6 +68,47 @@ def test_only_a_roof_turned_over_leaves_the_ground(tmp_path, in_file, condition)
     assert roof["props"]["sunExposure"] == ("SunExposed" if condition == "Outdoors" else "NoSun")
 
 
+EAST = [(5, 0, 0), (5, 4, 0), (5, 4, 3), (5, 0, 3)]  # faces out of the room
+
+
+@pytest.mark.parametrize("points", [EAST, EAST[::-1]])
+def test_wall_ends_up_facing_out(points):
+    wall = thing(points, "Wall")
+    pane = thing(
+        [(5, 1, 1), (5, 2, 1), (5, 2, 2), (5, 1, 2)][:: 1 if points is EAST else -1], "FixedWindow", "subsurface"
+    )
+    pane["props"]["surfaceName"] = "surface"
+    types, turned, notes = run(wall, pane)
+    assert (
+        types == ["Wall", "FixedWindow"] and turned == [points is not EAST] * 2 and len(notes) == (points is not EAST)
+    )
+    assert polygon_normal_unit(wall["polygon"])[0] == polygon_normal_unit(pane["polygon"])[0] == pytest.approx(1)
+
+
+@pytest.mark.parametrize("swapped", [True, False])
+def test_shared_wall_is_turned_only_if_both_sides_are_wrong(swapped):
+    """Rooms side by side with their surfaces swapped, or two rooms that overlap."""
+    a = thing(EAST[::-1], "Wall", outsideBoundaryConditionObjectName="b")
+    b = {**thing(EAST, "Wall", outsideBoundaryConditionObjectName="a"), "name": "b", "space": "s"}
+    a["name"] = "a"
+    other = shell(box(5, 0, 9, 4)) if swapped else ROOM
+    notes = correct_facing(None, {"r": {"faces": ROOM}, "s": {"faces": other}}, [a, b])
+    assert [round(polygon_normal_unit(o["polygon"])[0]) for o in (a, b)] == ([1, -1] if swapped else [-1, 1])
+    assert len(notes) == swapped
+
+
+def test_wall_of_a_narrow_pier_is_not_turned():
+    """A slot of the room in front of the wall, the rest of the room close behind it."""
+    faces = [*shell(box(0, 0, 4.5, 4)), *shell(box(5, 0, 5.1, 4))]
+    assert run(thing(EAST[::-1], "Wall"), faces=ROOM)[1] == [True]
+    assert run(thing(EAST, "Wall"), faces=faces)[1] == [False]
+
+
+def test_wall_away_from_its_room_is_not_turned():
+    wall = [(x + 0.9, y, z) for x, y, z in EAST][::-1]  # the room begins 0.9 m in front of it
+    assert run(thing(wall, "Wall"))[1] == [False]
+
+
 def test_nothing_changes_where_the_shell_does_not_tell():
     far = [(x + 50, y, z) for x, y, z in ROOF]
     below_open_shell = [f for f in ROOM if any(p[2] != 3.0 for p in f)]  # without a roof

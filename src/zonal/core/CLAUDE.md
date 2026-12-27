@@ -19,8 +19,8 @@ Revit floors lie a little above the lowest point of the shell and need not follo
 ## Check Model (`model_check.py`)
 Read-only checks per room by plan samples (floor under roof, wall on floor edge), neighbours and openings; kinds and units in `KINDS`, texts in `blender/session.ZonalFinding`. Run it before and after a repair to judge the repair.
 
-## gbXML, floors and ceilings (`gbxml_facing.py`)
-Type and direction contradict each other in two ways: floor inside out (turn it) or ceiling called floor (rename it); only the room shell tells which. Shells can be open: a single parity ray says "inside" below the building, so `_inside` needs both directions to agree. The builder's `orient` always trusts the type.
+## gbXML, surfaces facing the wrong way (`gbxml_facing.py`)
+Type and direction contradict each other in two ways: floor inside out (turn it) or ceiling called floor (rename it); only the room shell tells which. Shells can be open: a single parity ray says "inside" below the building, so `_inside` needs both directions to agree. The builder's `orient` always trusts the type. Walls: turned only with no room within 1 m behind, a matched pair only if both sides are wrong (one side = overlapping rooms).
 
 ## gbXML, same room twice (`gbxml_same_room.py`)
 OpenStudio drops surfaces whose two `AdjacentSpaceId` are equal. Those on the boundary of the room shell come back as Adiabatic (custom property `gbxmlSameRoom` = type in the file); surfaces inside a room must stay out, or the room gets a second floor. `match_neighbours` then matches them with a room up to 0.45 m behind (another such surface, or one called Outdoors without openings) and splits partial overlaps, each surface in its own plane: matched pairs need not coincide.
