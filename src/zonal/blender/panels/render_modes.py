@@ -10,6 +10,7 @@ from ...core.tools_core import surface_type_from_normal
 from .. import preferences
 from ..data.surface_data import surface_type
 from ..icons import PanelIcon, ik
+from ..widgets import button_grid
 from .sidebar import _ZonalPanel
 
 SURFACE_COLORS = {
@@ -292,7 +293,7 @@ RENDER_MODES = (
 
 def draw_render_buttons(layout):
     """Render mode buttons (grid)."""
-    grid = layout.grid_flow(row_major=True, columns=2, even_columns=True, even_rows=True, align=True)
+    grid = button_grid(layout)
     for mode, label, icon in RENDER_MODES:
         grid.operator(
             "view3d.zonal_render_mode",

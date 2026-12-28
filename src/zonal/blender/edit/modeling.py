@@ -14,6 +14,7 @@ from ..data.displace import sync_subsurface_displace
 from ..data.surface_data import extras, surface_type
 from ..icons import ik
 from ..panels.props import library_names
+from ..widgets import button_grid
 from .surface_ops import _space_of, _world_polygon, is_joined, is_loose
 
 
@@ -594,13 +595,16 @@ class VIEW3D_PT_zonal_modeling_spaces(bpy.types.Panel):
     def draw(self, context):
         """Draw the space operators."""
         col = self.layout.column(align=True)
-        col.operator("object.zonal_spaces_from_diagram", **ik("model_diagram", "MOD_BUILD"))
-        col.operator("object.zonal_spaces_from_mesh", **ik("model_mesh_spaces", "MESH_CUBE"))
-        col.operator("object.zonal_cut_storeys", icon="MOD_BOOLEAN")
-        col.operator("object.zonal_cut_plane", icon="MOD_BEVEL")
+        grid = button_grid(col)
+        grid.operator("object.zonal_spaces_from_diagram", text="From Diagram", **ik("model_diagram", "MOD_BUILD"))
+        grid.operator("object.zonal_spaces_from_mesh", text="From Mesh", **ik("model_mesh_spaces", "MESH_CUBE"))
+        grid.operator("object.zonal_cut_storeys", icon="MOD_BOOLEAN")
+        grid.operator("object.zonal_cut_plane", icon="MOD_BEVEL")
+        grid.operator(
+            "object.zonal_set_space_attributes", text="Set Attributes", **ik("model_attributes", "PROPERTIES")
+        )
+        grid.operator("scene.zonal_zone_per_space", **ik("model_render_zone", "GROUP"))
         col.operator("object.zonal_join_geometry", icon="OUTLINER_OB_GROUP_INSTANCE")
-        col.operator("object.zonal_set_space_attributes", **ik("model_attributes", "PROPERTIES"))
-        col.operator("scene.zonal_zone_per_space", **ik("model_render_zone", "GROUP"))
 
 
 class VIEW3D_PT_zonal_modeling_shading(bpy.types.Panel):
@@ -614,11 +618,10 @@ class VIEW3D_PT_zonal_modeling_shading(bpy.types.Panel):
 
     def draw(self, context):
         """Draw the group buttons."""
-        lay = self.layout
-        row = lay.row(align=True)
+        grid = button_grid(self.layout)
         for group, label in (("SiteShading", "Site"), ("BuildingShading", "Building"), ("SpaceShading", "Space")):
-            row.operator("object.zonal_set_shading", text=label).group = group
-        lay.operator("object.zonal_set_partition", **ik("model_partition", "MOD_WIREFRAME"))
+            grid.operator("object.zonal_set_shading", text=label).group = group
+        grid.operator("object.zonal_set_partition", text="Interior Partition")  # no icon, like its neighbors
 
 
 class VIEW3D_MT_PIE_zonal_tools(bpy.types.Menu):

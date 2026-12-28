@@ -20,6 +20,7 @@ from ...core.geom.mesh2d_core import inside_xy, polygon_area_xy
 from ...core.geom.tools_geometry import _seg_dist
 from ..data.surface_data import clear_adjacency, value
 from ..icons import ik
+from ..widgets import button_grid
 from . import rebuild
 from .mesh_tools import _boundary_loops
 from .surface_ops import (
@@ -740,19 +741,16 @@ class OBJECT_OT_zonal_remove_short_segments(_CleanOp, bpy.types.Operator):
         return remove_short_segments(bm, self.tolerance, self.distance, self.keep_coplanar, _ANGLE["default"])
 
 
-OPERATORS = (
-    (OBJECT_OT_zonal_remove_holes, "cleanup_holes", "SELECT_SUBTRACT"),
+BUTTONS = (  # in the order of the panel, two per row; edit mode leaves out the room commands of `rebuild`
+    (rebuild.OBJECT_OT_zonal_rebuild_rooms, "cleanup_rebuild", "HOME"),
+    (rebuild.OBJECT_OT_zonal_exterior_shell, "cleanup_shell", "MESH_CUBE"),
+    (rebuild.OBJECT_OT_zonal_align_walls, "cleanup_align", "SNAP_EDGE"),
     (OBJECT_OT_zonal_join_coplanar, "cleanup_join", "MOD_DECIM"),
-    (OBJECT_OT_zonal_remove_self_intersections, "cleanup_intersections", "SELECT_DIFFERENCE"),
+    (rebuild.OBJECT_OT_zonal_close_roof_gaps, "cleanup_roofs", "HOME"),
     (OBJECT_OT_zonal_remove_short_segments, "cleanup_segments", "IPO_LINEAR"),
+    (OBJECT_OT_zonal_remove_self_intersections, "cleanup_intersections", "SELECT_DIFFERENCE"),
+    (OBJECT_OT_zonal_remove_holes, "cleanup_holes", "SELECT_SUBTRACT"),
 )
-
-
-def _draw_buttons(layout):
-    """The commands on single problems."""
-    col = layout.column(align=True)
-    for op, icon, fallback in OPERATORS:
-        col.operator(op.bl_idname, **ik(icon, fallback))
 
 
 class _CleanupPanel:
@@ -763,12 +761,10 @@ class _CleanupPanel:
 
     def draw(self, context):
         """Draw the buttons."""
-        if context.mode == "OBJECT":
-            self.layout.operator(rebuild.OBJECT_OT_zonal_rebuild_rooms.bl_idname, **ik("cleanup_rebuild", "HOME"))
-            self.layout.operator(rebuild.OBJECT_OT_zonal_align_walls.bl_idname, **ik("cleanup_align", "SNAP_EDGE"))
-            self.layout.operator(rebuild.OBJECT_OT_zonal_close_roof_gaps.bl_idname, **ik("cleanup_roofs", "HOME"))
-            self.layout.operator(rebuild.OBJECT_OT_zonal_exterior_shell.bl_idname, **ik("cleanup_shell", "MESH_CUBE"))
-        _draw_buttons(self.layout)
+        grid = button_grid(self.layout)
+        for op, icon, fallback in BUTTONS:
+            if context.mode == "OBJECT" or op not in rebuild.CLASSES:
+                grid.operator(op.bl_idname, **ik(icon, fallback))
 
 
 class VIEW3D_PT_zonal_modeling_cleanup(_CleanupPanel, bpy.types.Panel):
@@ -797,7 +793,7 @@ class VIEW3D_PT_zonal_mesh_cleanup(_CleanupPanel, bpy.types.Panel):
 
 CLASSES = (
     *rebuild.CLASSES,
-    *(op for op, _, _ in OPERATORS),
+    *(op for op, _, _ in BUTTONS if op not in rebuild.CLASSES),
     VIEW3D_PT_zonal_modeling_cleanup,
     VIEW3D_PT_zonal_mesh_cleanup,
 )

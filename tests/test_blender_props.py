@@ -197,3 +197,76 @@ def test_panels(clean_scene):
     bp.VIEW3D_PT_zonal_library.draw(SimpleNamespace(layout=lay), ctx)
     scene.zonal.template_path = "C:/x/t.osm"
     bp.VIEW3D_PT_zonal_library.draw(SimpleNamespace(layout=lay), ctx)
+
+
+class _Rows:
+    """Fake layout that records its props and operators in drawing order."""
+
+    enabled = True
+
+    def __init__(self, calls=None):
+        self.calls = [] if calls is None else calls
+
+    def row(self, **kw):
+        return _Rows(self.calls)
+
+    column = split = row
+
+    def panel(self, idname, **kw):
+        self.calls.append(idname)
+        return _Rows([]), None
+
+    def label(self, **kw):
+        pass
+
+    separator = template_list = label
+
+    def prop(self, data, name, **kw):
+        self.calls.append(name)
+
+    def operator(self, idname, **kw):
+        self.calls.append(idname.split(".zonal_")[1])
+        return SimpleNamespace()
+
+
+def test_boundary_is_the_first_section(clean_scene):
+    from zonal.blender.panels import props as bp
+
+    subs = [c.bl_label for c in bp.CLASSES if issubclass(c, bp._PropertiesSub)]
+    assert subs == ["Boundary", "Space", "Thermal Zone"]
+    layout = _Rows()
+    bp.draw_object_fields(layout, clean_scene.context, _mesh(clean_scene))
+    sections = [c for c in layout.calls if c.startswith("zonal_obj_")]
+    assert sections == ["zonal_obj_boundary", "zonal_obj_space", "zonal_obj_zone"]
+
+
+def test_select_button_follows_the_value(clean_scene):
+    bpy = clean_scene
+    from zonal.blender.panels import inspector as bi
+    from zonal.blender.panels import props as bp
+
+    ob = _mesh(bpy)
+    ob.zonal.spaceName = "Office"
+    ob.zonal.thermalZoneName = "Zone"
+    for key, buttons in (
+        ("spaceName", ["lib_add"]),
+        ("constructionName", ["lib_add", "lib_clear"]),
+        ("transmittanceScheduleName", ["lib_add", "lib_clear"]),
+        ("surfaceName", ["pick_object", "lib_clear"]),
+    ):
+        layout = _Rows()
+        bp._field(layout, ob, key)
+        assert layout.calls == [bp.attr_of(key), "select_members", *buttons]
+
+    layout = _Rows()
+    bp.draw_zone_fields(layout, bpy.context, ob)
+    setpoints = layout.calls[1:]  # after the ideal air loads
+    assert len(setpoints) == 16
+    for i in range(0, 16, 4):
+        assert setpoints[i + 1 : i + 4] == ["select_members", "zone_add", "zone_clear"]
+
+    insp = bpy.context.scene.zonal_inspector
+    insp.picker, insp.type = "TYPE", "ThermalZone"
+    layout = _Rows()
+    bi.VIEW3D_PT_zonal_inspector.draw(SimpleNamespace(layout=layout), bpy.context)
+    assert layout.calls == ["picker", "type", "object", "select_members", "model_add", "model_remove"]

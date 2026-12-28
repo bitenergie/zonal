@@ -18,5 +18,5 @@ Bleiben Wände geteilt, die eben sein sollten, erhöhen Sie die **Winkeltoleranz
 
 <video class="zonal-video" muted loop playsinline controls preload="metadata" src="../../img/workflows/mesh-2.mp4"></video>
 
-Auf [**Räume aus Mesh erstellen**](../../manual/modeling/spaces-groups.md#create-spaces-from-mesh) klicken
+Auf [**Räume aus Mesh**](../../manual/modeling/spaces-groups.md#create-spaces-from-mesh) klicken
 (*Modellierung > Räume & Gruppen*) und **OK** drücken.

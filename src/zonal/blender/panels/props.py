@@ -587,18 +587,18 @@ def attr_of(key: str) -> str:
 
 
 def _field(col, ob, key):
-    """Draw a surface or space property with its new, select, pick and clear buttons."""
+    """Draw a surface or space property with its select, new, pick and clear buttons."""
     cat = SPACE if key == "spaceName" else "schedule" if key in SCHEDULE_FIELDS else LIBRARY_FIELDS.get(key)
     attr = attr_of(key)
     row = field_row(col, ob.zonal.bl_rna.properties[attr].name)
     row.prop(ob.zonal, attr, text="")
     if cat:
+        tname = "Space" if cat == SPACE else inspector_schema.type_for_category(cat)
+        draw_select_button(row, tname, getattr(ob.zonal, attr))
         op = row.operator("object.zonal_lib_add", text="", **ik("lib_add", "ADD"))
         op.category = cat
         if key in SCHEDULE_FIELDS:
             op.key = key
-        tname = "Space" if cat == SPACE else inspector_schema.type_for_category(cat)
-        draw_select_button(row, tname, getattr(ob.zonal, attr))
     if key in POINTER_FIELDS:
         target = getattr(ob.zonal, attr)
         draw_select_button(row, "Surface", target.name if target is not None else "")
@@ -653,8 +653,8 @@ def draw_zone_fields(layout, context, ob):
     col.separator()
     for key in inspector_schema.ZONE_SETPOINTS:
         row = field(col, ob.zonal, zone_attr(key))
-        row.operator("object.zonal_zone_add", text="", **ik("lib_add", "ADD")).key = key
         draw_select_button(row, "ScheduleConstant", getattr(ob.zonal, zone_attr(key)))
+        row.operator("object.zonal_zone_add", text="", **ik("lib_add", "ADD")).key = key
         row.operator("object.zonal_zone_clear", text="", **ik("lib_clear", "REMOVE")).key = key
 
 
@@ -798,9 +798,9 @@ def draw_object_fields(layout, context, ob):
     if is_shading(ob):  # no zone, space attributes or boundary condition
         return
     for idname, label, drawer in (
+        ("zonal_obj_boundary", "Boundary", draw_boundary_fields),
         ("zonal_obj_space", "Space", draw_space_fields),
         ("zonal_obj_zone", "Thermal Zone", draw_zone_fields),
-        ("zonal_obj_boundary", "Boundary", draw_boundary_fields),
     ):
         header, body = layout.panel(idname, default_closed=False)
         header.label(text=label)
@@ -1022,9 +1022,9 @@ CLASSES = (
     SCENE_OT_zonal_reveal_template,
     SCENE_OT_zonal_remove_extra_template,
     VIEW3D_PT_zonal_properties,
+    VIEW3D_PT_zonal_properties_boundary,
     VIEW3D_PT_zonal_properties_space,
     VIEW3D_PT_zonal_properties_zone,
-    VIEW3D_PT_zonal_properties_boundary,
     VIEW3D_PT_zonal_library,
     ZONAL_UL_library,
     VIEW3D_PT_zonal_library_list,

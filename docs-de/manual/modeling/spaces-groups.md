@@ -16,6 +16,9 @@
   <figcaption>Der Abschnitt Räume & Gruppen.</figcaption>
 </figure>
 
+Einige Schaltflächen haben kürzere Namen: *Räume aus Plan*, *Räume aus Mesh* und *Attribute setzen* (*Attribute für
+ausgewählte Räume setzen*).
+
 ## Räume aus Plan erstellen
 
 Die ausgewählten horizontalen Flächen (einen 2D-Grundriss) zu Räumen extrudieren: eine Sammlung pro Raum und Geschoss, mit Boden,

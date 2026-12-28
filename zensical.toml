@@ -51,9 +51,9 @@ nav = [
     ] },
     { "Properties" = [
       "manual/properties/index.md",
+      { "Boundary" = "manual/properties/boundary.md" },
       { "Space" = "manual/properties/space.md" },
       { "Thermal Zone" = "manual/properties/thermal-zone.md" },
-      { "Boundary" = "manual/properties/boundary.md" },
     ] },
     { "Template & Library" = [
       "manual/library/index.md",

@@ -50,7 +50,7 @@ Linien, die sich kreuzen, brauchen zuerst **Alle Kanten schneiden**.
 <video class="zonal-video" muted loop playsinline controls preload="metadata" src="../img/workflows/drawing-4.mp4"></video>
 
 1. Zurück im Object Mode den Plan auswählen und auf
-   [**Räume aus Plan erstellen**](../manual/modeling/spaces-groups.md#create-spaces-from-diagram) klicken.
+   [**Räume aus Plan**](../manual/modeling/spaces-groups.md#create-spaces-from-diagram) klicken.
 2. **Geschosshöhe** und **Anzahl Geschosse** festlegen, dann **OK**.
 
 Löschen Sie vorher Flächen, die keine Räume sind (Treppen, Innenhöfe), oder geben Sie sie als *Verschattung* an. Sind die
@@ -78,7 +78,7 @@ die Ebene ihrer Wand, wählen Sie sie aus, klicken Sie auf **In lose Geometrie v
 <video class="zonal-video" muted loop playsinline controls preload="metadata" src="../img/workflows/drawing-7.mp4"></video>
 
 1. Oberflächen der Räume auswählen und auf
-   [**Attribute für ausgewählte Räume setzen**](../manual/modeling/spaces-groups.md#set-attributes-for-selected-spaces)
+   [**Attribute setzen**](../manual/modeling/spaces-groups.md#set-attributes-for-selected-spaces)
    klicken: Raumtyp, Thermische Zone, Stockwerk.
 2. Auf **[.osm exportieren](../manual/file.md)** klicken.
 

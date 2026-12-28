@@ -52,7 +52,7 @@ Other ways to draw the plan:
 <video class="zonal-video" muted loop playsinline controls preload="metadata" src="../img/workflows/zero-4.mp4"></video>
 
 1. In object mode, select the plan.
-2. Click [**Create Spaces From Diagram**](../manual/modeling/spaces-groups.md#create-spaces-from-diagram) (*Modeling >
+2. Click [**From Diagram**](../manual/modeling/spaces-groups.md#create-spaces-from-diagram) (*Modeling >
    Spaces & Groups*), set **Floor Height** and **Number of Floors**, and press **OK**.
 
 Each room becomes one collection per floor, with floor, roof and one wall per edge. To model by hand instead, use

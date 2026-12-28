@@ -47,7 +47,7 @@ Lines that cross each other need **Intersect All Edges** first.
 <video class="zonal-video" muted loop playsinline controls preload="metadata" src="../img/workflows/drawing-4.mp4"></video>
 
 1. Back in object mode, select the plan and click
-   [**Create Spaces From Diagram**](../manual/modeling/spaces-groups.md#create-spaces-from-diagram).
+   [**From Diagram**](../manual/modeling/spaces-groups.md#create-spaces-from-diagram).
 2. Set **Floor Height** and **Number of Floors**, then **OK**.
 
 Delete faces that are not rooms (stairs, courtyards) first, or give them as *Shading*. If the storeys differ, repeat
@@ -74,7 +74,7 @@ select them, click **Move to Loose Geometry** and then
 <video class="zonal-video" muted loop playsinline controls preload="metadata" src="../img/workflows/drawing-7.mp4"></video>
 
 1. Select surfaces of the spaces and click
-   [**Set Attributes for Selected Spaces**](../manual/modeling/spaces-groups.md#set-attributes-for-selected-spaces): space
+   [**Set Attributes**](../manual/modeling/spaces-groups.md#set-attributes-for-selected-spaces): space
    type, thermal zone, story.
 2. Click **[Export .osm](../manual/file.md)**.
 

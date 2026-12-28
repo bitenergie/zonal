@@ -53,7 +53,7 @@ Andere Wege, den Plan zu zeichnen:
 <video class="zonal-video" muted loop playsinline controls preload="metadata" src="../img/workflows/zero-4.mp4"></video>
 
 1. Im Object Mode den Plan auswählen.
-2. Auf [**Räume aus Plan erstellen**](../manual/modeling/spaces-groups.md#create-spaces-from-diagram) klicken
+2. Auf [**Räume aus Plan**](../manual/modeling/spaces-groups.md#create-spaces-from-diagram) klicken
    (*Modellierung > Räume & Gruppen*), **Geschosshöhe** und **Anzahl Geschosse** festlegen und **OK** drücken.
 
 Jeder Raum wird pro Geschoss zu einer Sammlung, mit Boden, Dach und einer Wand pro Kante. Wenn Sie von Hand modellieren

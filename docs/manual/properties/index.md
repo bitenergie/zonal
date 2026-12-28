@@ -39,12 +39,12 @@ Transmittance Schedule
 
 The buttons next to a field:
 
-New
-:   Create a named object and assign it.
-
 Select Objects
 :   Select everything that belongs to the named space, zone, story, ... or uses the construction or schedule. For a
     parent or adjacent surface: select that surface. ++shift++ adds to the selection.
+
+New
+:   Create a named object and assign it.
 
 Pick Surface
 :   Eyedropper: click a surface in the viewport.
@@ -56,6 +56,6 @@ Clear
 
 Not shown for shading surfaces.
 
+- [Boundary](boundary.md)
 - [Space](space.md)
 - [Thermal Zone](thermal-zone.md)
-- [Boundary](boundary.md)

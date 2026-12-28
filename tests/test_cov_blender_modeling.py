@@ -104,18 +104,87 @@ def test_dialogs_take_the_zone_default_from_the_preferences(clean_scene, monkeyp
     context.window_manager.invoke_props_dialog.assert_called_once_with(op)
 
 
-def test_panels_and_pie_list_the_tools(clean_scene):
+class _Layout:
+    """Fake layout that records its buttons as (operator, text, kind of layout)."""
+
+    def __init__(self, kind="panel", buttons=None):
+        self.kind, self.buttons = kind, [] if buttons is None else buttons
+
+    def column(self, align=False):
+        return _Layout("aligned" if align else "column", self.buttons)
+
+    def grid_flow(self, **kw):
+        assert kw["row_major"] and kw["columns"] == 2 and kw["even_columns"] and kw["align"]
+        return _Layout("grid", self.buttons)
+
+    def operator(self, idname, text=None, **kw):
+        self.buttons.append((idname, text, self.kind))
+        return SimpleNamespace()
+
+
+def _buttons(panel, mode="OBJECT"):
+    """The buttons of a panel as (operator without prefix, text): those of the grid and the full-width ones below it."""
+    layout = _Layout()
+    context = SimpleNamespace(mode=mode, scene=SimpleNamespace(zonal_match_scope="ALL"))
+    panel.draw(SimpleNamespace(layout=layout), context)
+    grid = [(i.split(".zonal_")[1], t) for i, t, kind in layout.buttons if kind == "grid"]
+    wide = [(i.split(".zonal_")[1], t) for i, t, kind in layout.buttons if kind == "aligned"]
+    assert len(grid) + len(wide) == len(layout.buttons)  # nothing outside: no gaps
+    assert [kind for _, _, kind in layout.buttons] == ["grid"] * len(grid) + ["aligned"] * len(wide)
+    return grid, wide
+
+
+def test_surface_and_subsurface_buttons(clean_scene, monkeypatch):
+    from zonal.blender.panels import sidebar
+
+    monkeypatch.setattr(sidebar, "field_row", lambda *a, **k: MagicMock())
+    assert _buttons(sidebar.VIEW3D_PT_zonal_modeling_matching) == (
+        [("match_surfaces", "Match"), ("match_surfaces", "Unmatch")],
+        [("match_surfaces", "Intersect"), ("separate_faces", None)],
+    )
+    assert _buttons(sidebar.VIEW3D_PT_zonal_modeling_loose) == (
+        [("project_loose", "Project Selected"), ("project_loose", "Project All")],
+        [("to_loose", None)],
+    )
+
+
+def test_spaces_and_shading_buttons(clean_scene):
     from zonal.blender.edit import modeling
 
-    layout = MagicMock()
-    modeling.VIEW3D_PT_zonal_modeling_spaces.draw(SimpleNamespace(layout=layout), None)
-    ids = [c.args[0] for c in layout.column.return_value.operator.call_args_list]
-    assert "object.zonal_spaces_from_diagram" in ids and "object.zonal_spaces_from_mesh" in ids
+    assert _buttons(modeling.VIEW3D_PT_zonal_modeling_spaces) == (
+        [
+            ("spaces_from_diagram", "From Diagram"),
+            ("spaces_from_mesh", "From Mesh"),
+            ("cut_storeys", None),
+            ("cut_plane", None),
+            ("set_space_attributes", "Set Attributes"),
+            ("zone_per_space", None),
+        ],
+        [("join_geometry", None)],
+    )
+    grid, wide = _buttons(modeling.VIEW3D_PT_zonal_modeling_shading)
+    assert [text for _, text in grid] == ["Site", "Building", "Space", "Interior Partition"] and not wide
 
-    layout = MagicMock()
-    modeling.VIEW3D_PT_zonal_modeling_shading.draw(SimpleNamespace(layout=layout), None)
-    assert layout.row.return_value.operator.call_count == 3
-    layout.operator.assert_called_once()
+
+def test_cleanup_buttons_in_object_and_edit_mode(clean_scene):
+    from zonal.blender.edit import cleanup
+
+    grid, wide = _buttons(cleanup.VIEW3D_PT_zonal_modeling_cleanup)
+    assert not wide and [op for op, _ in grid] == [
+        *("rebuild_rooms", "exterior_shell"),
+        *("align_walls", "join_coplanar"),
+        *("close_roof_gaps", "remove_short_segments"),
+        *("remove_self_intersections", "remove_holes"),
+    ]
+    grid, wide = _buttons(cleanup.VIEW3D_PT_zonal_mesh_cleanup, mode="EDIT_MESH")
+    assert not wide and [op for op, _ in grid] == [
+        *("join_coplanar", "remove_short_segments"),
+        *("remove_self_intersections", "remove_holes"),
+    ]
+
+
+def test_pie_lists_the_tools(clean_scene):
+    from zonal.blender.edit import modeling
 
     layout = MagicMock()
     modeling.VIEW3D_MT_PIE_zonal_tools.draw(SimpleNamespace(layout=layout), None)

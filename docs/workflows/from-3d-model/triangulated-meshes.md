@@ -17,5 +17,5 @@ If walls that should be flat stay split, raise **Angle Tolerance** in *Adjust La
 
 <video class="zonal-video" muted loop playsinline controls preload="metadata" src="../../img/workflows/mesh-2.mp4"></video>
 
-Click [**Create Spaces From Mesh**](../../manual/modeling/spaces-groups.md#create-spaces-from-mesh) (*Modeling > Spaces &
+Click [**From Mesh**](../../manual/modeling/spaces-groups.md#create-spaces-from-mesh) (*Modeling > Spaces &
 Groups*) and press **OK**.

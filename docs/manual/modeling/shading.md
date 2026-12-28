@@ -41,7 +41,7 @@ Space
 
 ## Set as Interior Partition
 
-Turn the selected objects into interior partition surfaces of their space.
+Turn the selected objects into interior partition surfaces of their space. The button is named *Interior Partition*.
 
 Space
 :   Space of the partitions (empty: each object's own).

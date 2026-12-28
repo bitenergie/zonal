@@ -16,6 +16,9 @@
   <figcaption>The Spaces & Groups section.</figcaption>
 </figure>
 
+Some buttons have shorter names: *From Diagram*, *From Mesh* and *Set Attributes* (*Set Attributes for
+Selected Spaces*).
+
 ## Create Spaces From Diagram
 
 Extrude the selected horizontal faces (a 2D floor plan) into spaces: one collection per space and floor, with a floor,

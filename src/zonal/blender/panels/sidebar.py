@@ -6,7 +6,7 @@ import bpy
 from bpy.props import EnumProperty
 
 from ..icons import PanelIcon, ik
-from ..widgets import field_row
+from ..widgets import button_grid, field_row
 
 
 class SCENE_OT_zonal_zone_per_space(bpy.types.Operator):
@@ -62,11 +62,16 @@ class VIEW3D_PT_zonal_modeling_matching(_ZonalPanel, bpy.types.Panel):
         """Draw the match scope, the matching modes and Separate Faces."""
         lay, sc = self.layout, context.scene
         field_row(lay, "Scope").prop(sc, "zonal_match_scope", expand=True)
-        row = lay.row(align=True)
-        for mode, label in (("MATCH", "Match"), ("UNMATCH", "Unmatch"), ("INTERSECT", "Intersect")):
-            op = row.operator("object.zonal_match_surfaces", text=label)
+        col = lay.column(align=True)
+        grid = button_grid(col)
+        for parent, mode, label in (
+            (grid, "MATCH", "Match"),
+            (grid, "UNMATCH", "Unmatch"),
+            (col, "INTERSECT", "Intersect"),
+        ):
+            op = parent.operator("object.zonal_match_surfaces", text=label)
             op.mode, op.scope = mode, sc.zonal_match_scope
-        lay.operator("object.zonal_separate_faces", **ik("model_separate_faces", "MOD_EXPLODE"))
+        col.operator("object.zonal_separate_faces", **ik("model_separate_faces", "MOD_EXPLODE"))
 
 
 class VIEW3D_PT_zonal_modeling_loose(_ZonalPanel, bpy.types.Panel):
@@ -78,17 +83,17 @@ class VIEW3D_PT_zonal_modeling_loose(_ZonalPanel, bpy.types.Panel):
 
     def draw(self, context):
         """Draw the loose geometry operators."""
-        lay = self.layout
-        lay.operator("object.zonal_to_loose", **ik("model_to_loose", "MESH_PLANE"))
-        row = lay.row(align=True)
-        op = row.operator(
+        col = self.layout.column(align=True)
+        grid = button_grid(col)
+        op = grid.operator(
             "object.zonal_project_loose", text="Project Selected", **ik("model_project_loose", "MOD_SHRINKWRAP")
         )
         op.scope = "SELECTED"
-        op = row.operator(
+        op = grid.operator(
             "object.zonal_project_loose", text="Project All", **ik("model_project_loose", "MOD_SHRINKWRAP")
         )
         op.scope = "ALL"
+        col.operator("object.zonal_to_loose", **ik("model_to_loose", "MESH_PLANE"))
 
 
 CLASSES = (

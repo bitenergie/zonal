@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 # --- style constants (one place for the add-on's look) -------------------------------------
-LABEL_FACTOR = 0.34  # share of the width of the left-aligned label column; the value gets the rest
+LABEL_FACTOR = 0.4  # share of the width of the left-aligned label column; the value gets the rest
 PRIMARY_SCALE = 1.3  # main action of a panel (Run, Search)
 BUTTON_SCALE = 1.0  # every other button
 
@@ -56,6 +56,11 @@ def draw_enum_row(layout, data, prop: str, text: str | None = None, *, icons_onl
     row = layout.row(align=True)
     row.prop(data, prop, expand=True, icon_only=icons_only, **({} if text is None else {"text": text}))
     return row
+
+
+def button_grid(layout):
+    """Two equal columns of buttons without gaps, filled row by row. Full-width buttons go below it in an aligned column."""
+    return layout.grid_flow(row_major=True, columns=2, even_columns=True, even_rows=True, align=True)
 
 
 def draw_legend(layout, entries, columns: int = 2):

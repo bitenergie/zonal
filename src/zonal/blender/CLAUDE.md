@@ -15,6 +15,7 @@ No tree view in Blender: Hierarchy is a `UIList` over `WindowManager.zonal.tree`
 Select buttons (`widgets.draw_select_button` -> `object.zonal_select_members`): `inspector.members_of(scene, type, name)` finds the objects of a space, zone, story, ...; `can_select` lists the types.
 
 ## Panels
+- Buttons: `widgets.button_grid(col)` (two per row, filled row by row: the order of the calls is the layout), full-width ones below it in the same aligned column, so there is no gap. Short button texts are `text=` overrides; the operators keep their `bl_label`.
 - `edit/draw_tool.py` (Draw Rectangle, snapping), `edit/separate.py`, `panels/sidebar.py`, `panels/render_modes.py` (editable legend `Scene.zonal_legend` / `zonal_color_overrides`), pie Ctrl+Shift+O (`modeling.py`), `props.py` (object props, library `UIList` with Kind dropdown, templates), `surface_ops.py` (match / intersect = `object.zonal_match_surfaces(mode=...)`, loose geometry; collection `Zonal - Loose Geometry` is never exported).
 - `mesh_tools.py` (edit mode): maths in `core/geom/mesh2d_core.py` in world XY, write back to local. `remove_doubles` after `edge_split` replaces edges: re-read the selection. `extrude_face_region(use_keep_orig=True)` already flips the floor.
 - `cleanup.py` (holes, join coplanar, self-intersections, short segments; maths in `core/geom/cleanup_core.py`): one bmesh function per command; object mode welds a space's surface objects, runs it and writes back (`_write_back`).

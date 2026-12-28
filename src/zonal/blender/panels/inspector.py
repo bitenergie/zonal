@@ -1268,11 +1268,10 @@ class VIEW3D_PT_zonal_inspector(PanelIcon, bpy.types.Panel):
         col.prop(insp, "type", text="")
         row = col.row(align=True)
         row.prop(insp, "object", text="", icon="DOWNARROW_HLT")
-        if tdef and tdef.backing == "store" and tdef.name not in S.NOT_CREATABLE:
-            row.operator("scene.zonal_model_add", text="", **ik("inspector_add", "ADD"))
         if can_select(insp.type):
             draw_select_button(row, insp.type, insp.object)
         if tdef and tdef.backing == "store" and tdef.name not in S.NOT_CREATABLE:
+            row.operator("scene.zonal_model_add", text="", **ik("inspector_add", "ADD"))
             row.operator("scene.zonal_model_remove", text="", **ik("inspector_remove", "REMOVE"))
             if tdef.name == "ScheduleConstant":
                 row.operator("scene.zonal_schedule_duplicate", text="", icon="DUPLICATE")

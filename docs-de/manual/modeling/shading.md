@@ -41,7 +41,7 @@ Raum
 
 ## Als Innentrennwand setzen
 
-Die ausgewählten Objekte in Innentrennwand-Oberflächen ihres Raums umwandeln.
+Die ausgewählten Objekte in Innentrennwand-Oberflächen ihres Raums umwandeln. Die Schaltfläche heißt *Innentrennwand*.
 
 Raum
 :   Raum der Trennwände (leer: der eigene Raum jedes Objekts).
