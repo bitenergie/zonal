@@ -1,0 +1,81 @@
+<?xml version="1.0"?>
+<measure>
+  <schema_version>3.1</schema_version>
+  <name>zonal_test_measure</name>
+  <uid>11111111-2222-4333-8444-555555555555</uid>
+  <version_id>5dfcd36d-7d87-4514-b7bf-90716b9f9c4f</version_id>
+  <version_modified>2026-12-28T21:33:40Z</version_modified>
+  <xml_checksum>2D42EA7A</xml_checksum>
+  <class_name>ZonalTestMeasure</class_name>
+  <display_name>Zonal Test Measure</display_name>
+  <description>Assigns a copy of a construction to every wall.</description>
+  <modeler_description>Only for the tests.</modeler_description>
+  <arguments>
+    <argument>
+      <name>construction</name>
+      <display_name>Construction</display_name>
+      <type>Choice</type>
+      <required>false</required>
+      <model_dependent>false</model_dependent>
+    </argument>
+    <argument>
+      <name>factor</name>
+      <display_name>Factor</display_name>
+      <type>Double</type>
+      <units>m</units>
+      <required>true</required>
+      <model_dependent>false</model_dependent>
+    </argument>
+    <argument>
+      <name>count</name>
+      <display_name>Count</display_name>
+      <type>Integer</type>
+      <required>true</required>
+      <model_dependent>false</model_dependent>
+      <default_value>3</default_value>
+    </argument>
+    <argument>
+      <name>flag</name>
+      <display_name>Flag</display_name>
+      <type>Boolean</type>
+      <required>true</required>
+      <model_dependent>false</model_dependent>
+      <default_value>true</default_value>
+      <choices>
+        <choice>
+          <value>true</value>
+          <display_name>true</display_name>
+        </choice>
+        <choice>
+          <value>false</value>
+          <display_name>false</display_name>
+        </choice>
+      </choices>
+    </argument>
+  </arguments>
+  <outputs />
+  <provenances />
+  <tags>
+    <tag>Envelope.Opaque</tag>
+  </tags>
+  <attributes>
+    <attribute>
+      <name>Measure Type</name>
+      <value>ModelMeasure</value>
+      <datatype>string</datatype>
+    </attribute>
+    <attribute>
+      <name>Measure Language</name>
+      <value>Ruby</value>
+      <datatype>string</datatype>
+    </attribute>
+  </attributes>
+  <files>
+    <file>
+      <filename>measure.rb</filename>
+      <filetype>rb</filetype>
+      <usage_type>script</usage_type>
+      <checksum>3D27B5BA</checksum>
+    </file>
+  </files>
+</measure>

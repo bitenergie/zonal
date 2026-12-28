@@ -6,7 +6,7 @@
     :   3D-Viewport
 
     Panel
-    :   Seitenleiste ‣ Zonal ‣ Skripte
+    :   Seitenleiste ‣ Zonal ‣ Skripte ‣ Klassische Skripte
 
 <figure markdown="span">
   ![Das Panel Skripte](../../img/panel-scripts.png){ width="320" }
@@ -16,6 +16,8 @@
 Python-Portierungen der ursprünglichen *Benutzerskripte* des OpenStudio-SketchUp-Plug-ins. Alle 39 Skripte des Plug-ins sind verfügbar,
 in denselben Ordnern. Sie arbeiten auf einem OpenStudio-Modell, daher muss außer dem Add-on nichts installiert werden. Der
 zusätzliche Ordner [IFC](ifc.md) liest IFC-Daten und benötigt das Add-on Bonsai.
+
+OpenStudio-Maßnahmen haben ein eigenes Unterpanel, siehe [Maßnahmen](measures.md).
 
 ## Das Panel verwenden
 

@@ -320,7 +320,7 @@ def blender_main():
         "library": blender_props.VIEW3D_PT_zonal_library,
         "search": blender_search.VIEW3D_PT_zonal_search,
         "inspector": blender_inspector.VIEW3D_PT_zonal_inspector,
-        "scripts": blender_scripts.VIEW3D_PT_zonal_scripts,
+        "scripts": blender_scripts.VIEW3D_PT_zonal_script_tools,
         "results": blender_results.VIEW3D_PT_zonal_results,
     }
     ORIG_OPTS = {cls: set(getattr(cls, "bl_options", set())) for cls in PANELS.values()}

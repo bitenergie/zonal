@@ -541,7 +541,10 @@ def test_panel_draw_variants(bs, clean_scene, fakes):
                 sub.draw(sfake, ctx)
         return fake.layout
 
-    panel.draw_header(SimpleNamespace(layout=MagicMock()), ctx)
+    parent = bs.VIEW3D_PT_zonal_script_tools
+    parent.draw_header(SimpleNamespace(layout=MagicMock()), ctx)
+    parent.draw(SimpleNamespace(layout=MagicMock()), ctx)
+    assert panel.poll(ctx)
     # several scripts, description, args (not model dependent), selection note, file output
     _set(bs, bpy, FAKE_CAT, "Everything")
     s.status = "st"

@@ -77,6 +77,13 @@ def _on_unit_system(self, context):
         us.system, us.length_unit = "METRIC", "METERS"
 
 
+def _on_measures_folder(self, context):
+    """Look for measures again when their folder changes."""
+    from .panels import measures
+
+    measures.forget_measures()
+
+
 def _on_path_changed(self, context):
     """Forget the cached backend status when the OpenStudio path changes."""
     global _status
@@ -100,8 +107,28 @@ class ZonalPreferences(bpy.types.AddonPreferences):
         name="OpenStudio Application",
         subtype="FILE_PATH",
         default="",
-        description="OpenStudioApp executable used by 'Open in OpenStudioApplication' "
-        "(e.g. C:\\openstudioapplication-<version>\\bin\\OpenStudioApp.exe)",
+        description="OpenStudioApp executable used by 'Open in OpenStudioApplication'; the OpenStudio "
+        "CLI next to it runs the measures (e.g. C:\\openstudioapplication-<version>\\bin\\OpenStudioApp.exe)",
+    )
+    measures_folder: StringProperty(
+        name="Measures Folder",
+        subtype="DIR_PATH",
+        update=_on_measures_folder,
+        description="Additional folder with OpenStudio measures. The folders OpenStudio/Measures and BCL in your user "
+        "folder are always searched",
+    )
+    backup_active_file: BoolProperty(
+        name="Back Up Before Measures",
+        default=True,
+        description="Save a copy of the .blend before a measure changes the active file: in the folder "
+        "'zonal_backups' next to it, or in the temp folder when the file was never saved",
+    )
+    backup_keep: IntProperty(
+        name="Backups to Keep",
+        default=5,
+        min=1,
+        max=100,
+        description="Older backups of the same .blend are deleted",
     )
 
     show_warnings: BoolProperty(
@@ -191,7 +218,7 @@ class ZonalPreferences(bpy.types.AddonPreferences):
     disable_user_scripts: BoolProperty(
         name="Disable OpenStudio Scripts",
         default=False,
-        description="Hide the Scripts panel's Run button (the scripts change the model)",
+        description="Hide the scripts and measures of the Scripts panel (they change the model)",
     )
     unit_system: EnumProperty(
         name="Unit System",
@@ -215,6 +242,11 @@ class ZonalPreferences(bpy.types.AddonPreferences):
         self.layout.prop(self, "auto_refresh_render")
         self.layout.prop(self, "warning_banner_max")
         self.layout.prop(self, "disable_user_scripts")
+        header, body = self.layout.panel("zonal_prefs_measures", default_closed=True)
+        header.label(text="Measures")
+        if body is not None:
+            for key in ("measures_folder", "backup_active_file", "backup_keep"):
+                body.prop(self, key)
         header, body = self.layout.panel("zonal_prefs_draw", default_closed=True)
         header.label(text="Draw Tools")
         if body is not None:

@@ -6,7 +6,7 @@
     :   3D Viewport
 
     Panel
-    :   Sidebar ‣ Zonal ‣ Scripts
+    :   Sidebar ‣ Zonal ‣ Scripts ‣ Classic Scripts
 
 <figure markdown="span">
   ![The Scripts panel](../../img/panel-scripts.png){ width="320" }
@@ -16,6 +16,8 @@
 Python ports of the original OpenStudio SketchUp plug-in *user scripts*. All 39 scripts of the plug-in are available,
 in the same folders. They work on an OpenStudio model, so nothing needs to be installed besides the add-on. The
 additional [IFC](ifc.md) folder reads IFC data and needs the Bonsai add-on.
+
+OpenStudio measures have their own sub panel, see [Measures](measures.md).
 
 ## Using the Panel
 

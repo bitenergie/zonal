@@ -88,6 +88,7 @@ nav = [
       { "Component Library" = "manual/scripts/component-library.md" },
       { "Template Generators" = "manual/scripts/templates.md" },
       { "IFC" = "manual/scripts/ifc.md" },
+      { "Measures" = "manual/scripts/measures.md" },
     ] },
     { "Preferences" = "manual/preferences.md" },
   ] },

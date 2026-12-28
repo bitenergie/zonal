@@ -20,7 +20,8 @@ OpenStudio-Installation
     `Python/openstudio.py` und `bin/`), dessen Python-Version zu der von Blender passt.
 
 OpenStudio Application
-:   Die ausführbare `OpenStudioApp`-Datei, die [In OpenStudioApplication öffnen](file.md#tools) verwendet.
+:   Die ausführbare `OpenStudioApp`-Datei, die [In OpenStudioApplication öffnen](file.md#tools) verwendet. Die
+    OpenStudio-CLI daneben führt die [Maßnahmen](scripts/measures.md) aus.
 
 Einheitensystem
 :   *SI* oder *IP* als Anzeigeeinheiten der aktuellen Szene. Exportierte Modelle sind immer in SI.
@@ -45,6 +46,17 @@ Darstellungsmodus automatisch aktualisieren
 
 OpenStudio-Skripte deaktivieren
 :   Das Panel [Skripte](scripts/index.md) deaktivieren.
+
+## Maßnahmen
+
+Maßnahmenordner
+:   Zusätzlicher Ordner mit [Maßnahmen](scripts/measures.md#finding-measures).
+
+Vor Maßnahmen sichern
+:   Eine Kopie der `.blend` speichern, bevor eine Maßnahme die aktive Datei ändert, siehe [Sicherungen](scripts/measures.md#backups).
+
+Aufzubewahrende Sicherungen
+:   Ältere Sicherungen derselben `.blend` werden gelöscht.
 
 ## Zeichenwerkzeuge
 

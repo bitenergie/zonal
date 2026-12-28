@@ -30,7 +30,7 @@ base.OUT = OUT = ROOT / "docs" / "img" / "scripts"
 TMP = Path(tempfile.mkdtemp(prefix="zonal_scripts_"))
 
 SCRIPTS = "VIEW3D_PT_zonal_scripts"
-PANELS = (SCRIPTS, f"{SCRIPTS}_variables", f"{SCRIPTS}_run")
+PANELS = ("VIEW3D_PT_zonal_script_tools", SCRIPTS, f"{SCRIPTS}_variables", f"{SCRIPTS}_run")
 LEGEND = ("VIEW3D_PT_zonal_render", "VIEW3D_PT_zonal_render_colors")
 ALTER = "Alter or Add Model Elements"
 VIZ = "Visualization"

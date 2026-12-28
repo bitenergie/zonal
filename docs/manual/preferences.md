@@ -20,7 +20,8 @@ OpenStudio Install
     `Python/openstudio.py` and `bin/`) whose Python version matches Blender's.
 
 OpenStudio Application
-:   The `OpenStudioApp` executable used by [Open in OpenStudioApplication](file.md#tools).
+:   The `OpenStudioApp` executable used by [Open in OpenStudioApplication](file.md#tools). The OpenStudio CLI next to
+    it runs the [measures](scripts/measures.md).
 
 Unit System
 :   *SI* or *IP* display units of the current scene. Exported models are always SI.
@@ -45,6 +46,17 @@ Auto-Update Render Mode
 
 Disable OpenStudio Scripts
 :   Disable the [Scripts](scripts/index.md) panel.
+
+## Measures
+
+Measures Folder
+:   Additional folder with [measures](scripts/measures.md#finding-measures).
+
+Back Up Before Measures
+:   Save a copy of the `.blend` before a measure changes the active file, see [Backups](scripts/measures.md#backups).
+
+Backups to Keep
+:   Older backups of the same `.blend` are deleted.
 
 ## Draw Tools
 

@@ -1092,6 +1092,7 @@ def mesh_spaces():
 # ---- from IFC (Bonsai enabled) --------------------------------------------------------
 
 SCRIPTS = (
+    "VIEW3D_PT_zonal_script_tools",
     "VIEW3D_PT_zonal_scripts",
     "VIEW3D_PT_zonal_scripts_run",
     "VIEW3D_PT_zonal_scripts_variables",

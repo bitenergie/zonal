@@ -57,6 +57,7 @@ P = {
 }
 # every Zonal sidebar panel that is registered now (so we can hide the rest and restore at the end)
 from bl_ext.user_default.zonal.blender.panels import inspector as m_insp
+from bl_ext.user_default.zonal.blender.panels import measures as m_meas
 from bl_ext.user_default.zonal.blender.panels import results as m_res
 from bl_ext.user_default.zonal.blender.panels import scripts as m_scr
 from bl_ext.user_default.zonal.blender.panels import search as m_search
@@ -70,11 +71,17 @@ OTHER = [
     m_search.VIEW3D_PT_zonal_search_run,
     m_insp.VIEW3D_PT_zonal_inspector,
     m_insp.VIEW3D_PT_zonal_inspector_props,
+    m_scr.VIEW3D_PT_zonal_script_tools,
     m_scr.VIEW3D_PT_zonal_scripts,
     m_scr.VIEW3D_PT_zonal_scripts_variables,
     m_scr.VIEW3D_PT_zonal_scripts_run,
     m_scr.VIEW3D_PT_zonal_scripts_io,
     m_scr.VIEW3D_PT_zonal_scripts_help,
+    m_meas.VIEW3D_PT_zonal_measures,
+    m_meas.VIEW3D_PT_zonal_measures_arguments,
+    m_meas.VIEW3D_PT_zonal_measures_run,
+    m_meas.VIEW3D_PT_zonal_measures_io,
+    m_meas.VIEW3D_PT_zonal_measures_help,
     m_res.VIEW3D_PT_zonal_results,
     m_res.VIEW3D_PT_zonal_results_heatmap,
     m_res.VIEW3D_PT_zonal_results_labels,
@@ -99,11 +106,17 @@ ORIGINAL = [
     m_search.VIEW3D_PT_zonal_search_run,
     m_insp.VIEW3D_PT_zonal_inspector,
     m_insp.VIEW3D_PT_zonal_inspector_props,
+    m_scr.VIEW3D_PT_zonal_script_tools,
     m_scr.VIEW3D_PT_zonal_scripts,
     m_scr.VIEW3D_PT_zonal_scripts_variables,
     m_scr.VIEW3D_PT_zonal_scripts_run,
     m_scr.VIEW3D_PT_zonal_scripts_io,
     m_scr.VIEW3D_PT_zonal_scripts_help,
+    m_meas.VIEW3D_PT_zonal_measures,
+    m_meas.VIEW3D_PT_zonal_measures_arguments,
+    m_meas.VIEW3D_PT_zonal_measures_run,
+    m_meas.VIEW3D_PT_zonal_measures_io,
+    m_meas.VIEW3D_PT_zonal_measures_help,
     m_res.VIEW3D_PT_zonal_results,
     m_res.VIEW3D_PT_zonal_results_heatmap,
     m_res.VIEW3D_PT_zonal_results_labels,

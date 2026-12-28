@@ -21,7 +21,7 @@ Existing OpenStudio models can be imported back into Blender to edit them.
 - **Inspector** for buildings, spaces, zones, stories, space types, construction sets and schedules, with templates from `.osm` / `.idf` files.
 - **Surface Search** and render modes (surface type, boundary condition, zone, story) to check a model visually.
 - **Results:** load an EnergyPlus `.sql` file and show heat maps and labels, animated over time.
-- **Scripts:** the OpenStudio user scripts of the SketchUp plug-in, ported to Python.
+- **Scripts:** the OpenStudio user scripts of the SketchUp plug-in, ported to Python, and OpenStudio measures.
 - glTF import / export is available separately (*File > Import / Export > OpenStudio glTF*).
 
 ## Requirements

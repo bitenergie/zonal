@@ -79,6 +79,10 @@ class ZonalScriptArg(bpy.types.PropertyGroup):
     choices_json: StringProperty()
     ext: StringProperty()
     read: BoolProperty()
+    # measures only (measures.py)
+    source_type: StringProperty()
+    required: BoolProperty()
+    model_dependent: BoolProperty()
 
     def value(self):
         """The value in the form the script expects."""
@@ -118,6 +122,11 @@ class ZonalScriptArg(bpy.types.PropertyGroup):
                 self.enum_value = v
 
 
+def choices_text(choices) -> str:
+    """The (id, label) pairs of a choice argument as JSON; Blender's enums need a non-empty id."""
+    return json.dumps([[i or sc.NONE_ID, label] for i, label in choices])
+
+
 def current_script(s):
     """The script selected in the panel, None if there is none."""
     return sc.get(s.category, s.script)
@@ -135,7 +144,7 @@ def rebuild_args(s, model=None, keep=False):
         a.key, a.label, a.type, a.ext, a.read = d.key, d.label, d.type, d.ext, d.read
         a.name = d.key
         if d.type == "choice":
-            a.choices_json = json.dumps([[i or sc.NONE_ID, label] for i, label in d.choices])
+            a.choices_json = choices_text(d.choices)
         a.set_value(old.get(d.key, d.default))
 
 
@@ -379,6 +388,53 @@ def _inspector_hand_offs(context, ctx):
             setattr(item, key, value)
 
 
+def replace_scene(op, context, src, model, name, adds=False) -> dict[str, int]:
+    """Remove the objects `src` was built from and import the changed model in their place.
+
+    Args:
+        op: The running operator, for warnings.
+        context: Blender context.
+        src: The `Source` of the run.
+        model: The changed model.
+        name: Name of the new collection when nothing is replaced.
+        adds: The geometry is only added: keep the scene wide data of what is already there.
+
+    Returns:
+        The number of created objects per kind.
+    """
+    from ...core.osm.osm_reader import read_model
+    from ..io.importers import build_scene
+
+    selected = _surface_names(model, src.handles)  # to select the same surfaces again afterwards
+    data = read_model(model)
+    scale = 1.0 / (context.scene.unit_settings.scale_length or 1.0)
+    for w in data.get("warnings", [])[:5]:
+        op.report({"WARNING"}, w)
+    previous, cols = {}, set()  # where the replaced objects are, so the result goes back there
+    for n in src.replace_objs:
+        ob = bpy.data.objects.get(n)
+        if ob is not None:
+            cols.update(ob.users_collection)
+            if ob.users_collection:
+                previous[n] = ob.users_collection[0]
+            bpy.data.objects.remove(ob, do_unlink=True)
+    before = set(context.scene.objects)
+    scene = context.scene
+    keep = {k: scene[k] for k in ("northAxis", "shadingControls") if adds and k in scene}
+    keep = {k: v.to_dict() if hasattr(v, "to_dict") else v for k, v in keep.items()}
+    counts = build_scene(context, data, scale, name, previous)
+    master = context.scene.collection
+    for c in cols:  # collections the result no longer uses (removed or renamed spaces)
+        if c != master and not c.objects and not c.children:
+            bpy.data.collections.remove(c)
+    if "northAxis" in keep and not data.get("northAxis"):
+        scene["northAxis"] = keep["northAxis"]
+    if "shadingControls" in keep:
+        scene["shadingControls"] = {**keep["shadingControls"], **(data.get("shadingControls") or {})}
+    _select(context, [o for o in context.scene.objects if o not in before and o.name in selected])
+    return counts
+
+
 class SCENE_OT_zonal_scripts_refresh(bpy.types.Operator):
     """Rebuild the variable list of the script."""
 
@@ -448,9 +504,6 @@ class SCENE_OT_zonal_run_script(bpy.types.Operator):
 
     def _run(self, context):
         """Run the script on its input model and bring the result back to the scene or an .osm file."""
-        from ...core.osm.osm_reader import read_model
-        from ..io.importers import build_scene
-
         s = context.scene.zonal_scripts
         script = current_script(s)
         if script is None:
@@ -522,35 +575,7 @@ class SCENE_OT_zonal_run_script(bpy.types.Operator):
             s.status = f"{script.name}: " + (", ".join(notes) or "done")
             self.report({"INFO"}, s.status)
             return {"FINISHED"}
-        # drop the objects the model was built from, then import the changed model
-        selected = _surface_names(model, src.handles)  # to select the same surfaces again afterwards
-        data = read_model(model)
-        scale = 1.0 / (context.scene.unit_settings.scale_length or 1.0)
-        for w in data.get("warnings", [])[:5]:
-            self.report({"WARNING"}, w)
-        previous, cols = {}, set()  # where the replaced objects are, so the result goes back there
-        for n in src.replace_objs:
-            ob = bpy.data.objects.get(n)
-            if ob is not None:
-                cols.update(ob.users_collection)
-                if ob.users_collection:
-                    previous[n] = ob.users_collection[0]
-                bpy.data.objects.remove(ob, do_unlink=True)
-        before = set(context.scene.objects)
-        scene = context.scene
-        # geometry that is only added must not reset the scene wide data of what is already there
-        keep = {k: scene[k] for k in ("northAxis", "shadingControls") if script.creates_geometry and k in scene}
-        keep = {k: v.to_dict() if hasattr(v, "to_dict") else v for k, v in keep.items()}
-        counts = build_scene(context, data, scale, script.name, previous)
-        master = context.scene.collection
-        for c in cols:  # collections the result no longer uses (removed or renamed spaces)
-            if c != master and not c.objects and not c.children:
-                bpy.data.collections.remove(c)
-        if "northAxis" in keep and not data.get("northAxis"):
-            scene["northAxis"] = keep["northAxis"]
-        if "shadingControls" in keep:
-            scene["shadingControls"] = {**keep["shadingControls"], **(data.get("shadingControls") or {})}
-        _select(context, [o for o in context.scene.objects if o not in before and o.name in selected])
+        counts = replace_scene(self, context, src, model, script.name, adds=script.creates_geometry)
         s.status = f"{script.name}: " + (", ".join(f"{n} {k}" for k, n in counts.items()) or "no geometry")
         self.report({"INFO"}, s.status)
         return {"FINISHED"}
@@ -570,13 +595,20 @@ def _draw_arg(layout, a):
     field(layout, a, prop, a.label)
 
 
-class VIEW3D_PT_zonal_scripts(PanelIcon, bpy.types.Panel):
-    """Run OpenStudio scripts on the model."""
+def scripts_disabled() -> bool:
+    """Whether the preferences switch scripts and measures off."""
+    from ..preferences import prefs
+
+    return prefs() is not None and prefs().disable_user_scripts
+
+
+class VIEW3D_PT_zonal_script_tools(PanelIcon, bpy.types.Panel):
+    """Parent of the scripts and measures panels."""
 
     zonal_icon = "panel_scripts"
     bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_label = "Scripts"
-    bl_idname = "VIEW3D_PT_zonal_scripts"
+    bl_idname = "VIEW3D_PT_zonal_script_tools"
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw_header(self, context):
@@ -584,17 +616,30 @@ class VIEW3D_PT_zonal_scripts(PanelIcon, bpy.types.Panel):
         self.layout.label(**ik("panel_scripts", "SCRIPT"))
 
     def draw(self, context):
+        """Only a note when scripts are disabled: the content is in the sub panels."""
+        if scripts_disabled():
+            self.layout.label(text="Scripts are disabled in the add-on preferences", icon="LOCKED")
+
+
+class VIEW3D_PT_zonal_scripts(bpy.types.Panel):
+    """Run OpenStudio scripts on the model."""
+
+    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
+    bl_label = "Classic Scripts"
+    bl_idname = "VIEW3D_PT_zonal_scripts"
+    bl_parent_id = "VIEW3D_PT_zonal_script_tools"
+
+    @classmethod
+    def poll(cls, context):
+        """Not while scripts are disabled."""
+        return not scripts_disabled()
+
+    def draw(self, context):
         """Draw the category and script selectors."""
         s, lay = context.scene.zonal_scripts, self.layout
         lay.use_property_split = False
         lay.use_property_decorate = False
         script = current_script(s)
-        from ..preferences import prefs
-
-        if prefs() is not None and prefs().disable_user_scripts:
-            lay.label(text="Scripts are disabled in the add-on preferences", icon="LOCKED")
-            return
-
         col = split_column(lay)
         field(col, s, "category", "Category")
         if len(sc.scripts(s.category)) > 1:
@@ -614,11 +659,7 @@ class _ScriptsSub:
     @classmethod
     def _script(cls, context):
         """The selected script, None while scripts are disabled."""
-        from ..preferences import prefs
-
-        if prefs() is not None and prefs().disable_user_scripts:
-            return None
-        return current_script(context.scene.zonal_scripts)
+        return None if scripts_disabled() else current_script(context.scene.zonal_scripts)
 
     def _begin(self, context):
         """Set up the layout.
@@ -746,6 +787,7 @@ CLASSES = (
     ZonalScriptsSettings,
     SCENE_OT_zonal_scripts_refresh,
     SCENE_OT_zonal_run_script,
+    VIEW3D_PT_zonal_script_tools,
     VIEW3D_PT_zonal_scripts,
     VIEW3D_PT_zonal_scripts_variables,
     VIEW3D_PT_zonal_scripts_run,
