@@ -6,7 +6,7 @@
     :   3D Viewport
 
     Panel
-    :   Sidebar ‣ Zonal ‣ Template & Library
+    :   Sidebar ‣ Zonal Data ‣ Template & Library
 
 <figure markdown="span">
   ![The Template & Library panel](../../img/panel-library.png){ width="320" }

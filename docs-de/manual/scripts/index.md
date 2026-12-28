@@ -6,7 +6,7 @@
     :   3D-Viewport
 
     Panel
-    :   Seitenleiste ‣ Zonal ‣ Skripte ‣ Klassische Skripte
+    :   Seitenleiste ‣ Zonal-Daten ‣ Skripte ‣ Klassische Skripte
 
 <figure markdown="span">
   ![Das Panel Skripte](../../img/panel-scripts.png){ width="320" }

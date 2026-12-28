@@ -2,7 +2,8 @@
 
 Jedes Panel, Werkzeug und jede Option, die Zonal zu Blender hinzufügt. Neu in Blender? Beginnen Sie mit [Erste Schritte](../get-started.md).
 
-Die meisten Panels befinden sich in der **Seitenleiste** (++n++) des 3D-Viewports, im Tab **Zonal**.
+Die meisten Panels befinden sich in der **Seitenleiste** (++n++) des 3D-Viewports, in den Tabs **Zonal** und **Zonal-Daten**.
+Welcher Tab welches Panel zeigt, legen Sie in den [Einstellungen](preferences.md#sidebar-panels) fest; unten stehen die Standardorte.
 
 <figure markdown="span">
   ![Ein vierstöckiges L-förmiges Gebäude im 3D-Viewport](../img/view-model.png)
@@ -29,10 +30,10 @@ Die meisten Panels befinden sich in der **Seitenleiste** (++n++) des 3D-Viewport
 | [Modellierung](modeling/index.md) | Seitenleiste ‣ Zonal ‣ Modellierung |
 | [Mesh-Werkzeuge](mesh-tools/index.md) | Seitenleiste ‣ Zonal ‣ Mesh-Werkzeuge (Edit Mode) |
 | [Eigenschaften](properties/index.md) | Seitenleiste ‣ Zonal ‣ Eigenschaften |
-| [Vorlage & Bibliothek](library/index.md) | Seitenleiste ‣ Zonal ‣ Vorlage & Bibliothek |
-| [Oberflächensuche](search/index.md) | Seitenleiste ‣ Zonal ‣ Oberflächensuche |
+| [Vorlage & Bibliothek](library/index.md) | Seitenleiste ‣ Zonal-Daten ‣ Vorlage & Bibliothek |
+| [Oberflächensuche](search/index.md) | Seitenleiste ‣ Zonal-Daten ‣ Oberflächensuche |
 | [OpenStudio-Inspektor](inspector/index.md) | Seitenleiste ‣ Zonal ‣ OpenStudio-Inspektor |
-| [Darstellung](rendering.md) | Seitenleiste ‣ Zonal ‣ Darstellung |
-| [Ergebnisse](results/index.md) | Seitenleiste ‣ Zonal ‣ Ergebnisse |
-| [Skripte](scripts/index.md) | Seitenleiste ‣ Zonal ‣ Skripte |
+| [Darstellung](rendering.md) | Viewport-Shading-Popover ‣ Zonal |
+| [Ergebnisse](results/index.md) | Seitenleiste ‣ Zonal-Daten ‣ Ergebnisse |
+| [Skripte](scripts/index.md) | Seitenleiste ‣ Zonal-Daten ‣ Skripte |
 | [Einstellungen](preferences.md) | Edit ‣ Preferences ‣ Add-ons ‣ Zonal |

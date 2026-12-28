@@ -6,7 +6,7 @@
     :   3D Viewport
 
     Panel
-    :   Sidebar ‣ Zonal ‣ Scripts ‣ Measures
+    :   Sidebar ‣ Zonal Data ‣ Scripts ‣ Measures
 
 Runs OpenStudio measures on the model of the scene or on an `.osm` file. Most measures are written in Ruby, so they run
 in the OpenStudio CLI: set the **OpenStudio Application** in the [preferences](../preferences.md). It must not be older

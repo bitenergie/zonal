@@ -23,6 +23,7 @@ from ...core.results_core import ObjectInfo, SqlResults, frame_times, key_kind, 
 from ..data.surface_data import surface_type
 from ..edit.surface_ops import is_loose
 from ..icons import PanelIcon, ik
+from ..tabs import ZonalTab
 
 PROP = "zonal_result"  # keyframed float custom prop on result objects
 LABEL_PROP = "zonal_result_label"  # marks label objects the add-on created
@@ -690,10 +691,9 @@ class ZONAL_UL_results_vars(bpy.types.UIList):
         row.label(text="" if kind == "other" else kind.capitalize())
 
 
-class _ResultsSub:
+class _ResultsSub(ZonalTab):
     """Sub-panel of Results: only shown once a result file is loaded."""
 
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_parent_id = "VIEW3D_PT_zonal_results"
 
     @classmethod
@@ -708,13 +708,13 @@ class _ResultsSub:
         return context.scene.zonal_results
 
 
-class VIEW3D_PT_zonal_results(PanelIcon, bpy.types.Panel):
+class VIEW3D_PT_zonal_results(PanelIcon, ZonalTab, bpy.types.Panel):
     """Load and show EnergyPlus results."""
 
     zonal_icon = "panel_results"
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_label = "Results"
     bl_idname = "VIEW3D_PT_zonal_results"
+    tab_key = "results"
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):

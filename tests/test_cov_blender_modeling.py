@@ -113,6 +113,8 @@ class _Layout:
     def column(self, align=False):
         return _Layout("aligned" if align else "column", self.buttons)
 
+    row = column
+
     def grid_flow(self, **kw):
         assert kw["row_major"] and kw["columns"] == 2 and kw["even_columns"] and kw["align"]
         return _Layout("grid", self.buttons)
@@ -140,7 +142,7 @@ def test_surface_and_subsurface_buttons(clean_scene, monkeypatch):
     monkeypatch.setattr(sidebar, "field_row", lambda *a, **k: MagicMock())
     assert _buttons(sidebar.VIEW3D_PT_zonal_modeling_matching) == (
         [("match_surfaces", "Match"), ("match_surfaces", "Unmatch")],
-        [("match_surfaces", "Intersect"), ("separate_faces", None)],
+        [("match_surfaces", "Intersect"), ("separate_faces", None), ("join_faces", None)],
     )
     assert _buttons(sidebar.VIEW3D_PT_zonal_modeling_loose) == (
         [("project_loose", "Project Selected"), ("project_loose", "Project All")],
@@ -160,7 +162,7 @@ def test_spaces_and_shading_buttons(clean_scene):
             ("set_space_attributes", "Set Attributes"),
             ("zone_per_space", None),
         ],
-        [("join_geometry", None)],
+        [],
     )
     grid, wide = _buttons(modeling.VIEW3D_PT_zonal_modeling_shading)
     assert [text for _, text in grid] == ["Site", "Building", "Space", "Interior Partition"] and not wide

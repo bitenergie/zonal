@@ -3,7 +3,7 @@
 !!! reference "Referenz"
 
     Panel
-    :   Seitenleiste ‣ Zonal ‣ Skripte
+    :   Seitenleiste ‣ Zonal-Daten ‣ Skripte
 
     Ordner
     :   Building Component Library

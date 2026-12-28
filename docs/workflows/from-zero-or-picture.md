@@ -9,7 +9,7 @@ rooms, 10 x 7 m.
 
 1. Start with *File > New > General*.
 2. With the pointer over the viewport, press ++a++ (select all), ++x++ and ++enter++ to delete the cube, light and camera.
-3. Press ++n++, open the **Zonal** tab and click **Default** in [**Template & Library**](../manual/library/index.md).
+3. Press ++n++, open the **Zonal Data** tab and click **Default** in [**Template & Library**](../manual/library/index.md).
 
 ## 2. Bring in a picture
 
@@ -82,7 +82,7 @@ You can also draw loose rectangles and use [**Project Selected**](../manual/mode
 <video class="zonal-video" muted loop playsinline controls preload="metadata" src="../img/workflows/zero-7.mp4"></video>
 
 1. In *Modeling > Surface*, set **Scope** to *Entire Model* and click [**Match**](../manual/modeling/surface.md#surface-matching).
-2. Check with [*Rendering > Boundary Condition*](../manual/rendering.md).
+2. Check with the [render mode](../manual/rendering.md) **Boundary Condition** (*Viewport Shading > Zonal*).
 3. Assign thermal zones, space types and constructions in the [Inspector](../manual/inspector/index.md).
 4. Click **Export .osm** (*Properties editor > Scene > Zonal*).
 

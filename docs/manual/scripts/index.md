@@ -6,7 +6,7 @@
     :   3D Viewport
 
     Panel
-    :   Sidebar ‣ Zonal ‣ Scripts ‣ Classic Scripts
+    :   Sidebar ‣ Zonal Data ‣ Scripts ‣ Classic Scripts
 
 <figure markdown="span">
   ![The Scripts panel](../../img/panel-scripts.png){ width="320" }

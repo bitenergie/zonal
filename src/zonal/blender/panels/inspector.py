@@ -33,6 +33,7 @@ from ..data import session, surface_data
 from ..data.surface_data import SPACE_ATTRS, surface_type
 from ..edit.surface_ops import _space_of, _surface_type, is_loose
 from ..icons import PanelIcon, icon_id, ik
+from ..tabs import ZonalTab
 from ..widgets import draw_select_button, field_row, split_column
 from ..widgets import field as draw_field
 from . import schedule_ui
@@ -1238,13 +1239,13 @@ def _draw_object_fields(layout, context, tname: str, ob):
         col.label(text="Unset values use OpenStudio's defaults", icon="INFO")
 
 
-class VIEW3D_PT_zonal_inspector(PanelIcon, bpy.types.Panel):
+class VIEW3D_PT_zonal_inspector(PanelIcon, ZonalTab, bpy.types.Panel):
     """View and edit OpenStudio objects."""
 
     zonal_icon = "panel_inspector"
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_label = "OpenStudio Inspector"
     bl_idname = "VIEW3D_PT_zonal_inspector"
+    tab_key = "inspector"
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
@@ -1280,10 +1281,9 @@ class VIEW3D_PT_zonal_inspector(PanelIcon, bpy.types.Panel):
             lay.label(text="Pick an object above" if has else "No objects of this type")
 
 
-class _InspectorSub:
+class _InspectorSub(ZonalTab):
     """Shared settings of the Inspector sub panels."""
 
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_parent_id = "VIEW3D_PT_zonal_inspector"
 
 

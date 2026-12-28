@@ -6,6 +6,7 @@ import bpy
 from bpy.props import EnumProperty
 
 from ..icons import PanelIcon, ik
+from ..tabs import ZonalTab
 from ..widgets import button_grid, field_row
 
 
@@ -33,25 +34,20 @@ class SCENE_OT_zonal_zone_per_space(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class _ZonalPanel:
-    """Location of the panels in the Zonal sidebar tab."""
-
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
-
-
-class VIEW3D_PT_zonal_modeling(PanelIcon, _ZonalPanel, bpy.types.Panel):
+class VIEW3D_PT_zonal_modeling(PanelIcon, ZonalTab, bpy.types.Panel):
     """Geometry modeling tools."""
 
     zonal_icon = "panel_modeling"
     bl_label = "Modeling"
     bl_idname = "VIEW3D_PT_zonal_modeling"
+    tab_key = "modeling"
 
     def draw(self, context):
         """Draw the Info Tool button."""
         self.layout.operator("view3d.zonal_info_tool", **ik("model_info", "INFO"))
 
 
-class VIEW3D_PT_zonal_modeling_matching(_ZonalPanel, bpy.types.Panel):
+class VIEW3D_PT_zonal_modeling_matching(ZonalTab, bpy.types.Panel):
     """Surface matching, separating and joining faces."""
 
     bl_label = "Surface"
@@ -71,13 +67,12 @@ class VIEW3D_PT_zonal_modeling_matching(_ZonalPanel, bpy.types.Panel):
         ):
             op = parent.operator("object.zonal_match_surfaces", text=label)
             op.mode, op.scope = mode, sc.zonal_match_scope
-        col.operator("object.zonal_separate_faces", **ik("model_separate_faces", "MOD_EXPLODE"))
-        row = lay.row(align=True)
+        row = col.row(align=True)
         row.operator("object.zonal_separate_faces", **ik("model_separate_faces", "MOD_EXPLODE"))
         row.operator("object.zonal_join_faces", icon="AUTOMERGE_ON")
 
 
-class VIEW3D_PT_zonal_modeling_loose(_ZonalPanel, bpy.types.Panel):
+class VIEW3D_PT_zonal_modeling_loose(ZonalTab, bpy.types.Panel):
     """Loose geometry and sub surface projection."""
 
     bl_label = "Subsurface"

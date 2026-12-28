@@ -3,7 +3,7 @@
 !!! reference "Reference"
 
     Panel
-    :   Sidebar ‣ Zonal ‣ Surface Search ‣ Orientation
+    :   Sidebar ‣ Zonal Data ‣ Surface Search ‣ Orientation
 
 Azimuth From, To
 :   Orientation range, clockwise from the north axis (north = 0°). A range may wrap around, such as 350° to 10°.

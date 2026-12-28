@@ -6,7 +6,7 @@ Keys act on the area under the mouse pointer. Details: [Get started](get-started
 
 | Key | Action | Key | Action |
 | --- | --- | --- | --- |
-| ++n++ | Sidebar (Zonal tab) | ++lmb++ / ++shift+lmb++ | Select / add, make active |
+| ++n++ | Sidebar (tabs Zonal and Zonal Data) | ++lmb++ / ++shift+lmb++ | Select / add, make active |
 | ++mmb++ | Orbit | ++a++ / ++alt+a++ / ++ctrl+i++ | All / none / invert |
 | ++shift+mmb++ | Pan | ++b++ | Box select |
 | mouse wheel | Zoom | ++l++ | Select linked |
@@ -34,7 +34,7 @@ Keys act on the area under the mouse pointer. Details: [Get started](get-started
 | Draw Rectangle | Defaults (*Clone to Loose Geometry*, *Auto Boundary*) draw **windows**. Untick both to draw real surfaces. ++ctrl++ snaps to the grid. |
 | Project | Loose rectangle **on the wall** (within *Tolerance*, 1 mm) becomes a sub surface; projecting again replaces it. Always a Fixed Window (choose another type in the redo panel); only the Draw Rectangle tool with *Auto Boundary* picks Door / Skylight automatically. |
 | Match | Facing, coplanar surfaces of **different** spaces get boundary `Surface`; partial overlaps are split; *Unmatch* clears. Run it once after all spaces exist and again after moving one. |
-| Colours | **Rendering** panel: Surface Type, Boundary Condition, Thermal Zone ... only a viewport aid, never exported. |
+| Colours | **Viewport Shading** popover, section **Zonal**: Surface Type, Boundary Condition, Thermal Zone ... only a viewport aid, never exported. |
 
 ## Common mistakes
 

@@ -14,6 +14,7 @@ from ...core.rooms.model_check import KINDS, Surface, check
 from ...i18n import pgettext
 from ..data import session
 from ..icons import ik
+from ..tabs import ZonalTab
 from ..widgets import PRIMARY_SCALE
 from .surface_ops import _surface_type, _world_polygon, is_loose, space_collection
 
@@ -151,12 +152,11 @@ class ZONAL_UL_findings(bpy.types.UIList):
         return [self.bitflag_filter_item if s else 0 for s in show], []
 
 
-class VIEW3D_PT_zonal_model_check(bpy.types.Panel):
+class VIEW3D_PT_zonal_model_check(ZonalTab, bpy.types.Panel):
     """Check Model and its results."""
 
     bl_idname = "VIEW3D_PT_zonal_model_check"
     bl_label = "Check Model"
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_parent_id = "VIEW3D_PT_zonal_modeling"
 
     @classmethod

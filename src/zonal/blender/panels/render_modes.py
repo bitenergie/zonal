@@ -10,8 +10,8 @@ from ...core.tools_core import surface_type_from_normal
 from .. import preferences
 from ..data.surface_data import surface_type
 from ..icons import PanelIcon, ik
+from ..tabs import ZonalTab
 from ..widgets import button_grid
-from .sidebar import _ZonalPanel
 
 SURFACE_COLORS = {
     "Wall": (0.95, 0.85, 0.45),
@@ -346,12 +346,13 @@ class VIEW3D_OT_zonal_reset_legend_colors(bpy.types.Operator):
         return {"FINISHED"}
 
 
-class VIEW3D_PT_zonal_render(PanelIcon, _ZonalPanel, bpy.types.Panel):
+class VIEW3D_PT_zonal_render(PanelIcon, ZonalTab, bpy.types.Panel):
     """Viewport render modes."""
 
     zonal_icon = "panel_render"
     bl_label = "Rendering"
     bl_idname = "VIEW3D_PT_zonal_render"
+    tab_key = "render"
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
@@ -359,7 +360,7 @@ class VIEW3D_PT_zonal_render(PanelIcon, _ZonalPanel, bpy.types.Panel):
         draw_render_buttons(self.layout)
 
 
-class VIEW3D_PT_zonal_render_colors(_ZonalPanel, bpy.types.Panel):
+class VIEW3D_PT_zonal_render_colors(ZonalTab, bpy.types.Panel):
     """Legend of the active render mode."""
 
     bl_label = "Colors"

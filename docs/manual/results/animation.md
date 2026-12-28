@@ -3,7 +3,7 @@
 !!! reference "Reference"
 
     Panel
-    :   Sidebar ‣ Zonal ‣ Results ‣ Animation
+    :   Sidebar ‣ Zonal Data ‣ Results ‣ Animation
 
 Start Frame
 :   Frame of the first sample.

@@ -31,7 +31,7 @@ Wenn Blender neu für Sie ist (oder Sie von SketchUp kommen), lesen Sie zuerst [
 1. **Werkzeugleiste**: die Werkzeuge (Auswählen, Verschieben, Rotieren, ...). Zonal ergänzt das **Werkzeug „Rechteck zeichnen“**.
 2. **3D-Viewport**: hier modellieren Sie. Tastenkürzel wirken auf den Bereich *unter dem Mauszeiger*.
 3. **Seitenleiste**: ++n++ drücken, während der Mauszeiger über dem Viewport steht. Ihre Tabs sind *Item* (Position und Größe des ausgewählten Objekts)
-   und **Zonal**, das alle Zonal-Panels enthält.
+   sowie die beiden Tabs mit den Zonal-Panels, **Zonal** (Modellierung) und **Zonal-Daten** (Bibliothek, Suche, Ergebnisse, Skripte).
 4. **Outliner**: der Modellbaum, wie der Outliner in SketchUp. Eine **Sammlung** (Collection) ist ein Ordner mit Objekten, und in Zonal ist eine Sammlung ein **Raum**.
 5. **Eigenschaften-Editor**: Szenen-, Objekt- und Render-Einstellungen. Die Schaltfläche **.osm exportieren** von Zonal befindet sich unter *Szene > Zonal*.
 6. **Timeline**: Animation, ignorieren Sie sie.
@@ -94,7 +94,7 @@ ein farbiger Kreis um den Mauszeiger markiert einen Klick: gelb für die linke T
 
 <video class="zonal-video" muted loop playsinline controls preload="metadata" src="img/start/video/02.mp4"></video>
 
-1. **Vorlage & Bibliothek** (Template & Library) öffnen und neben *Vorlage* auf **Standard** (Default) klicken. Das füllt die Namensbibliothek
+1. Auf den Tab **Zonal-Daten** (Zonal Data) klicken, **Vorlage & Bibliothek** (Template & Library) öffnen und neben *Vorlage* auf **Standard** (Default) klicken. Das füllt die Namensbibliothek
    mit Raumtypen, Konstruktionssätzen und Konstruktionen, aus denen Sie später wählen.
 2. Zum Ansehen **Bibliothek** (Library) öffnen und **Art** (Kind) auf *Construction Sets* stellen.
 
@@ -174,12 +174,13 @@ ausgewählte Oberfläche anzuwenden.
 
 <video class="zonal-video" muted loop playsinline controls preload="metadata" src="img/start/video/08.mp4"></video>
 
-1. Mit ++alt+a++ alles abwählen, dann **Darstellung** (Rendering) öffnen.
-2. Nacheinander **Oberflächentyp**, **Randbedingung** und **Thermische Zone** anklicken. Das Unterpanel **Farben** ist die Legende.
+1. Mit ++alt+a++ alles abwählen, dann das Popover **Viewport-Shading** öffnen (der Pfeil am rechten Ende der
+   Viewport-Kopfzeile) und zum Abschnitt **Zonal** gehen.
+2. Nacheinander **Oberflächentyp**, **Randbedingung** und **Thermische Zone** anklicken. Die Legende steht unter den Schaltflächen.
 
 Außerdem gibt es **Raumtyp**, **Gebäudestockwerk**, **Konstruktion** und **Normale**; **Aus** kehrt zu Blenders eigenen Farben zurück. Diese
 Modi ändern nie die exportierten Daten, sie helfen Ihnen, eine als Dach eingestufte Wand oder eine nicht gesetzte Randbedingung zu erkennen.
-Mit der **Oberflächensuche** wählen Sie zum Beispiel alle `Floor`-Oberflächen oder alle nach Norden zeigenden Wände aus.
+Mit der **Oberflächensuche** (Tab **Zonal-Daten**) wählen Sie zum Beispiel alle `Floor`-Oberflächen oder alle nach Norden zeigenden Wände aus.
 
 ### 9. Einen zweiten Raum hinzufügen und die Wände zuordnen
 
@@ -191,7 +192,7 @@ Aneinandergrenzende Räume teilen sich Wände. EnergyPlus muss wissen, dass zwei
 2. Wie in Schritt 4 einen Würfel hinzufügen, mit **Dimensions** `5`, `2`, `3` und **Location** Y `3`, Z `1.5`, sodass er die Wand des Büros
    berührt. Die Skalierung anwenden und auf **Flächen trennen** klicken.
 3. In **Modellierung > Oberfläche** den **Bereich** (Scope) auf *Gesamtes Modell* setzen und auf **Zuordnen** klicken.
-4. **Darstellung** öffnen und **Randbedingung** anklicken. Um die gemeinsame Wand zu sehen, mit ++h++ den ausgewählten Flur ausblenden, die
+4. Im Popover **Viewport-Shading** auf **Randbedingung** klicken. Um die gemeinsame Wand zu sehen, mit ++h++ den ausgewählten Flur ausblenden, die
    Ansicht mit ++mmb++ drehen und ihn mit ++alt+h++ wieder einblenden.
 
 Die gemeinsame Wand hat jetzt in beiden Räumen die Randbedingung `Surface` und verweist auf ihren Partner. Wände, die sich nur teilweise

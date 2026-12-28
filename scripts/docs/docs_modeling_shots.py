@@ -41,7 +41,7 @@ _register_class = bpy.utils.register_class
 def _record(cls):
     """Register a class and remember the 3D viewport panels."""
     _register_class(cls)
-    if issubclass(cls, bpy.types.Panel) and getattr(cls, "bl_category", "") == "Zonal":
+    if issubclass(cls, bpy.types.Panel) and getattr(cls, "bl_category", "") in ("Zonal", "Zonal Data"):
         PANELS.append(cls)
 
 
@@ -75,25 +75,33 @@ class UI:
         return bpy.context.temp_override(window=self.win, screen=self.win.screen, area=self.area, region=self.region)
 
     def panels(self, *open_ids):
-        """Show the add-on's sidebar with only the named panels expanded (fresh clones forget the old state)."""
+        """Show the add-on's sidebar with only the named panels expanded (fresh clones forget the old state).
+
+        They appear in the tab that shows the first of them, also those that no tab shows by default (Rendering).
+        """
+        shown = [c for c in PANELS if c.tab_key and c.bl_idname.removesuffix("_data") in open_ids and c.in_tab()]
+        tab = shown[0].bl_category if shown else "Zonal"
         for c in reversed(CLONES or PANELS):
             bpy.utils.unregister_class(c)
         CLONES.clear()
         self.n += 1
         for c in PANELS:
             options = set(getattr(c, "bl_options", set())) - {"DEFAULT_CLOSED"}
-            if c.bl_idname not in open_ids:
+            wanted = c.bl_idname.removesuffix("_data") in open_ids
+            if not wanted:
                 options.add("DEFAULT_CLOSED")
             attrs = {"bl_idname": f"{c.bl_idname}_{self.n}", "bl_options": options}
             if getattr(c, "bl_parent_id", ""):
                 attrs["bl_parent_id"] = f"{c.bl_parent_id}_{self.n}"
+            if wanted and c.bl_category == tab:
+                attrs["in_tab"] = classmethod(lambda cls: True)
             clone = type(f"{c.__name__}_{self.n}", (c,), attrs)
             bpy.utils.register_class(clone)
             CLONES.append(clone)
         self.area.tag_redraw()
         bar = next(r for r in self.area.regions if r.type == "UI")
         try:
-            bar.active_panel_category = "Zonal"
+            bar.active_panel_category = tab
         except Exception:  # the category exists only after the first redraw
             pass
 
@@ -509,9 +517,7 @@ def plan(outline, z=0.0):
 
 def walls(outline, height=3.0):
     """The walls standing on a counter-clockwise outline."""
-    return [
-        [(*a, 0.0), (*b, 0.0), (*b, height), (*a, height)] for a, b in zip(outline, outline[1:] + outline[:1])
-    ]
+    return [[(*a, 0.0), (*b, 0.0), (*b, height), (*a, height)] for a, b in zip(outline, outline[1:] + outline[:1])]
 
 
 def room_mesh(outline):
@@ -555,9 +561,7 @@ PLAN_VIEW = ((3, 2.5, 0), 13, 0, 0)
 
 
 def cleanup_holes(ui):
-    yield from cleanup_shots(
-        ui, "holes-column", column_room(2.7, 2.2, 3.3, 2.8), "zonal_remove_holes", view=ROOM_VIEW
-    )
+    yield from cleanup_shots(ui, "holes-column", column_room(2.7, 2.2, 3.3, 2.8), "zonal_remove_holes", view=ROOM_VIEW)
     out = [(0, 0), (6, 0), (6, 5), (0, 5)]
     hole = [(4, 3.4), (5, 3.4), (5, 4.2), (4, 4.2)]
     ring = [plan([out[i], out[(i + 1) % 4], hole[(i + 1) % 4], hole[i]]) for i in range(4)]
@@ -573,9 +577,7 @@ def cleanup_join(ui):
         tris += [[a, b, c], [a, c, d]]
     yield from cleanup_shots(ui, "join-triangles", mesh("Room", tris), "zonal_join_coplanar", view=ROOM_VIEW)
     outline = [(0, 0), (1.5, 0), (3, 0), (4.5, 0), (6, 0), (6, 2.5), (6, 5), (2, 5), (0, 5), (0, 1.5)]
-    yield from cleanup_shots(
-        ui, "join-vertices", mesh("Plan", [plan(outline)]), "zonal_join_coplanar", view=PLAN_VIEW
-    )
+    yield from cleanup_shots(ui, "join-vertices", mesh("Plan", [plan(outline)]), "zonal_join_coplanar", view=PLAN_VIEW)
 
 
 def cleanup_intersections(ui):

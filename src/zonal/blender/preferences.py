@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import bpy
-from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, StringProperty
+from bpy.props import BoolProperty, EnumProperty, FloatProperty, IntProperty, PointerProperty, StringProperty
 
 from .icons import ik
 
@@ -88,6 +88,49 @@ def _on_path_changed(self, context):
     """Forget the cached backend status when the OpenStudio path changes."""
     global _status
     _status = None
+
+
+# key: (name, tab that shows the panel by default, if any), in the order of the sidebar
+SIDEBAR_PANELS = {
+    "properties": ("Properties", "tab_zonal"),
+    "library": ("Template & Library", "tab_data"),
+    "mesh_tools": ("Mesh Tools", "tab_zonal"),
+    "modeling": ("Modeling", "tab_zonal"),
+    "render": ("Rendering", ""),  # also in the viewport shading popover
+    "search": ("Surface Search", "tab_data"),
+    "inspector": ("OpenStudio Inspector", "tab_zonal"),
+    "results": ("Results", "tab_data"),
+    "scripts": ("Scripts", "tab_data"),
+}
+
+
+def panel_shown(tab: str, key: str) -> bool:
+    """Whether a sidebar panel is shown in the tab `tab_zonal` or `tab_data`."""
+    p = prefs()
+    return SIDEBAR_PANELS[key][1] == tab if p is None else getattr(getattr(p, tab), key)
+
+
+def _on_tabs(self, context):
+    """Redraw the sidebars when a panel is switched on or off."""
+    for win in context.window_manager.windows:
+        for area in win.screen.areas:
+            if area.type == "VIEW_3D":
+                area.tag_redraw()
+
+
+def _tab_group(name: str, tab: str):
+    """Property group with one checkbox per sidebar panel, set to the defaults of a tab."""
+    props = {
+        key: BoolProperty(
+            name=label, default=default == tab, update=_on_tabs, description="Show the panel in this sidebar tab"
+        )
+        for key, (label, default) in SIDEBAR_PANELS.items()
+    }
+    return type(name, (bpy.types.PropertyGroup,), {"__annotations__": props})
+
+
+ZonalTabPanels = _tab_group("ZonalTabPanels", "tab_zonal")
+ZonalDataTabPanels = _tab_group("ZonalDataTabPanels", "tab_data")
 
 
 class ZonalPreferences(bpy.types.AddonPreferences):
@@ -228,8 +271,11 @@ class ZonalPreferences(bpy.types.AddonPreferences):
         description="Display units of the current scene. Exported models are always SI",
     )
 
+    tab_zonal: PointerProperty(type=ZonalTabPanels, name="Zonal")
+    tab_data: PointerProperty(type=ZonalDataTabPanels, name="Zonal Data")
+
     def draw(self, context):
-        """Draw the preferences, with collapsible groups for draw tools and geometry repair."""
+        """Draw the preferences, with collapsible groups for the sidebar, measures, draw tools and geometry repair."""
         self.layout.use_property_split = True
         self.layout.use_property_decorate = False
         self.layout.label(text="Zonal", **ik("logo"))
@@ -242,6 +288,16 @@ class ZonalPreferences(bpy.types.AddonPreferences):
         self.layout.prop(self, "auto_refresh_render")
         self.layout.prop(self, "warning_banner_max")
         self.layout.prop(self, "disable_user_scripts")
+        header, body = self.layout.panel("zonal_prefs_sidebar", default_closed=True)
+        header.label(text="Sidebar Panels")
+        if body is not None:
+            body.use_property_split = False
+            row = body.row()
+            for tab, label in (("tab_zonal", "Zonal"), ("tab_data", "Zonal Data")):
+                col = row.column(align=True)
+                col.label(text=label)
+                for key in SIDEBAR_PANELS:
+                    col.prop(getattr(self, tab), key)
         header, body = self.layout.panel("zonal_prefs_measures", default_closed=True)
         header.label(text="Measures")
         if body is not None:
@@ -285,6 +341,8 @@ def backend_status() -> tuple[bool, str]:
 
 CLASSES = (
     SCENE_OT_zonal_show_warnings,
+    ZonalTabPanels,
+    ZonalDataTabPanels,
     ZonalPreferences,
 )
 

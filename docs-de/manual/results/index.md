@@ -6,7 +6,7 @@
     :   3D-Viewport
 
     Panel
-    :   Seitenleiste ‣ Zonal ‣ Ergebnisse
+    :   Seitenleiste ‣ Zonal-Daten ‣ Ergebnisse
 
 <figure markdown="span">
   ![Das Panel Ergebnisse vor dem Laden einer Datei](../../img/panel-results.png){ width="320" }

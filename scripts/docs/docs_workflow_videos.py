@@ -116,15 +116,17 @@ def move_to(x, y):
 
 
 def panels(*open_ids, sidebar=True):
-    """Show the Zonal tab with only the named panels expanded (fresh clones forget the old state)."""
+    """Show the Zonal tabs with only the named panels expanded (fresh clones forget the old state).
+
+    They appear in the tab that shows the first of them (see `tab`), also those that no tab shows by default (Rendering).
+    """
     if not _PANELS["base"]:
-        found = [getattr(bpy.types, n) for n in dir(bpy.types)]
-        _PANELS["base"] = [
-            c
-            for c in found
-            if isinstance(c, type) and issubclass(c, bpy.types.Panel) and getattr(c, "bl_category", "") == "Zonal"
-        ]
-        _PANELS["base"].sort(key=_registration_order)
+        import importlib
+
+        ui, tabs = (importlib.import_module(f"bl_ext.user_default.zonal.blender.{m}") for m in ("ui", "tabs"))
+        _PANELS["base"] = [*tabs.sidebar_panels(ui.MODULES), *tabs._twins]
+    shown = [c for c in _PANELS["base"] if c.tab_key and c.__name__.removesuffix("_data") in open_ids and c.in_tab()]
+    _PANELS["tab"] = shown[0].bl_category if shown else "Zonal"
     for c in reversed(_PANELS["clones"] or _PANELS["base"]):
         bpy.utils.unregister_class(c)
     _PANELS["clones"] = []
@@ -132,11 +134,14 @@ def panels(*open_ids, sidebar=True):
     n = _PANELS["n"]
     for c in _PANELS["base"]:
         options = set(getattr(c, "bl_options", set())) - {"DEFAULT_CLOSED"}
-        if c.__name__ not in open_ids:
+        wanted = c.__name__.removesuffix("_data") in open_ids
+        if not wanted:
             options.add("DEFAULT_CLOSED")
         attrs = {"bl_idname": f"{c.__name__}_{n}", "bl_options": options}
         if getattr(c, "bl_parent_id", ""):
             attrs["bl_parent_id"] = f"{c.bl_parent_id.rsplit('_', 0)[0]}_{n}"
+        if wanted and c.bl_category == _PANELS["tab"]:
+            attrs["in_tab"] = classmethod(lambda cls: True)
         twin = type(f"{c.__name__}_{n}", (c,), attrs)
         bpy.utils.register_class(twin)
         _PANELS["clones"].append(twin)
@@ -145,20 +150,10 @@ def panels(*open_ids, sidebar=True):
     area().tag_redraw()
 
 
-def _registration_order(cls):
-    """Parents before children, then the add-on's own order."""
-    import importlib
-
-    main_panel = importlib.import_module("bl_ext.user_default.zonal.blender.panels.main")
-    depth = 1 if getattr(cls, "bl_parent_id", "") else 0
-    names = list(vars(main_panel))
-    return depth, getattr(cls, "bl_order", 0), names.index(cls.__name__) if cls.__name__ in names else len(names)
-
-
-def tab(name="Zonal"):
-    """Select a sidebar tab."""
+def tab(name=None):
+    """Select a sidebar tab, by default the one with the panels opened last."""
     try:
-        region("UI").active_panel_category = name
+        region("UI").active_panel_category = name or _PANELS.get("tab", "Zonal")
     except Exception:
         pass
     area().tag_redraw()

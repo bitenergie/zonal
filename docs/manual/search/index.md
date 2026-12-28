@@ -9,7 +9,7 @@
     :   Object Mode
 
     Panel
-    :   Sidebar ‣ Zonal ‣ Surface Search
+    :   Sidebar ‣ Zonal Data ‣ Surface Search
 
 <figure markdown="span">
   ![The Surface Search panel](../../img/panel-search.png){ width="320" }

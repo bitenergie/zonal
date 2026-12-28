@@ -3,7 +3,7 @@
 !!! reference "Referenz"
 
     Panel
-    :   Seitenleiste ‣ Zonal ‣ Oberflächensuche ‣ Ausrichtung
+    :   Seitenleiste ‣ Zonal-Daten ‣ Oberflächensuche ‣ Ausrichtung
 
 Azimut von, bis
 :   Ausrichtungsbereich, im Uhrzeigersinn von der Nordachse aus (Norden = 0°). Ein Bereich darf über Norden hinweg verlaufen, etwa 350° bis 10°.

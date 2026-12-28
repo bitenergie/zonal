@@ -3,7 +3,7 @@
 !!! reference "Reference"
 
     Panel
-    :   Sidebar ‣ Zonal ‣ Surface Search ‣ Options
+    :   Sidebar ‣ Zonal Data ‣ Surface Search ‣ Options
 
 Invert Search
 :   Select the objects of the class that do **not** match.

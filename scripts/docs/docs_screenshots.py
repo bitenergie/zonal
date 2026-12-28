@@ -114,6 +114,7 @@ def blender_main():
             blender_surface_ops,
             blender_sidebar,
             blender_render_modes,
+            blender_tabs,
         ) = (
             importlib.import_module(f"{pkg}.blender.{m}")
             for m in (
@@ -125,6 +126,7 @@ def blender_main():
                 "edit.surface_ops",
                 "panels.sidebar",
                 "panels.render_modes",
+                "tabs",
             )
         )
         user_args = list(globals()["ZONAL_ARGS"])
@@ -148,6 +150,7 @@ def blender_main():
 
     if not LIVE:
         import zonal
+        from zonal.blender import tabs as blender_tabs
         from zonal.blender.edit import surface_ops as blender_surface_ops
         from zonal.blender.panels import inspector as blender_inspector
         from zonal.blender.panels import props as blender_props
@@ -325,14 +328,18 @@ def blender_main():
     }
     ORIG_OPTS = {cls: set(getattr(cls, "bl_options", set())) for cls in PANELS.values()}
     orig_scale, orig_overlap = bpy.context.preferences.view.ui_scale, bpy.context.preferences.system.use_region_overlap
-    for cls in PANELS.values():
+    blender_tabs.unregister()  # each panel is shown alone, in its default tab (Rendering, which has none, in Zonal)
+    for key, cls in PANELS.items():
         cls.bl_options = set()  # start expanded
+        cls.bl_category = "Zonal Data" if key in ("library", "search", "results", "scripts") else "Zonal"
+        cls.in_tab = classmethod(lambda cls: True)
 
     def restore_live():
         """Restore panels, preferences and viewport after running in a live Blender."""
         _unreg_demo()
         for cls in PANELS.values():
             cls.bl_options = ORIG_OPTS[cls]
+            del cls.bl_category, cls.in_tab
         restore_panels()
         bpy.context.preferences.view.ui_scale = orig_scale
         bpy.context.preferences.system.use_region_overlap = orig_overlap
@@ -378,7 +385,7 @@ def blender_main():
             DEMO.append(d)
         space.show_region_ui = True
         try:
-            ui.active_panel_category = "Zonal"
+            ui.active_panel_category = PANELS[key].bl_category
         except Exception:
             pass
         redraw()
@@ -396,7 +403,7 @@ def blender_main():
         bpy.utils.register_class(PANELS[key])
         space.show_region_ui = True
         try:
-            ui.active_panel_category = "Zonal"
+            ui.active_panel_category = PANELS[key].bl_category
         except Exception:
             pass
         redraw()

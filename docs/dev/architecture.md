@@ -18,7 +18,7 @@ The package `src/zonal/` is split so that everything worth testing runs without 
 | `core/rooms/` | repair and checks of whole rooms | `rebuild_core`, `wall_align`, `stepped_rooms`, `exterior_shell`, `empty_areas`, `roof_gaps`, `near_wall`, `ground_level`, `storey_cut`, `model_check` |
 | `core/osm/` | OpenStudio models and file formats | `osm_builder`, `osm_reader`, `openstudio_env`, `gltf_reader`, `gbxml_facing`, `gbxml_ground`, `gbxml_same_room`, `daylighting`, `room_volume`, `epw` |
 | `core/inspector/` | types and fields of the Inspector | `inspector_schema`, `inspector_import`, `inspector_tree`, `schedule_rules` |
-| `blender/` | registration and File menu, preferences | `ui`, `preferences`, `icons`, `widgets` |
+| `blender/` | registration and File menu, preferences | `ui`, `preferences`, `tabs`, `icons`, `widgets` |
 | `blender/io/` | export and import of whole models | `exporters`, `importers` |
 | `blender/data/` | data on objects, collections and the session | `surface_data`, `scene`, `session`, `displace` |
 | `blender/edit/` | commands that create, change or check geometry | `modeling`, `draw_tool`, `separate`, `mesh_tools`, `cleanup`, `rebuild`, `storeys`, `cut_plane`, `surface_ops`, `model_check` |

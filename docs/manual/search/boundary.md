@@ -3,7 +3,7 @@
 !!! reference "Reference"
 
     Panel
-    :   Sidebar ‣ Zonal ‣ Surface Search ‣ Boundary
+    :   Sidebar ‣ Zonal Data ‣ Surface Search ‣ Boundary
 
 These filters apply to base surfaces only and are greyed out for other classes.
 

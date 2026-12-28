@@ -24,6 +24,7 @@ from ..data.surface_data import (
     zone_item,
 )
 from ..icons import PanelIcon, ik
+from ..tabs import ZonalTab
 from ..widgets import draw_select_button, field, field_row, split_column
 
 DEFAULT_TEMPLATE = Path(__file__).parents[2] / "templates" / "MinimalTemplate.osm"
@@ -808,30 +809,25 @@ def draw_object_fields(layout, context, ob):
             drawer(body, context, ob)
 
 
-class _SidebarPanel:
-    """Location of the panels in the Zonal sidebar tab."""
-
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
-
-
-class VIEW3D_PT_zonal_properties(PanelIcon, _SidebarPanel, bpy.types.Panel):
+class VIEW3D_PT_zonal_properties(PanelIcon, ZonalTab, bpy.types.Panel):
     """OpenStudio properties of the active object."""
 
     zonal_icon = "panel_properties"
     bl_label = "Properties"
     bl_idname = "VIEW3D_PT_zonal_properties"
+    tab_key = "properties"
 
     @classmethod
     def poll(cls, context):
         """Only for mesh objects."""
-        return context.object is not None and context.object.type == "MESH"
+        return cls.in_tab() and context.object is not None and context.object.type == "MESH"
 
     def draw(self, context):
         """Draw the surface fields."""
         draw_surface_fields(self.layout, context, context.object)
 
 
-class _PropertiesSub(_SidebarPanel):
+class _PropertiesSub(ZonalTab):
     """Shared settings of the sub panels of the Properties panel."""
 
     bl_parent_id = "VIEW3D_PT_zonal_properties"
@@ -876,12 +872,13 @@ class VIEW3D_PT_zonal_properties_boundary(_PropertiesSub, bpy.types.Panel):
         draw_boundary_fields(self.layout, context, context.object)
 
 
-class VIEW3D_PT_zonal_library(PanelIcon, _SidebarPanel, bpy.types.Panel):
+class VIEW3D_PT_zonal_library(PanelIcon, ZonalTab, bpy.types.Panel):
     """Templates and the name library."""
 
     zonal_icon = "panel_library"
     bl_label = "Template & Library"
     bl_idname = "VIEW3D_PT_zonal_library"
+    tab_key = "library"
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
@@ -960,7 +957,7 @@ class ZONAL_UL_library(bpy.types.UIList):
         return flt, order
 
 
-class VIEW3D_PT_zonal_library_list(_SidebarPanel, bpy.types.Panel):
+class VIEW3D_PT_zonal_library_list(ZonalTab, bpy.types.Panel):
     """Names available in the dropdowns."""
 
     bl_label = "Library"

@@ -3,7 +3,7 @@
 !!! reference "Referenz"
 
     Panel
-    :   Seitenleiste ‣ Zonal ‣ Oberflächensuche ‣ Optionen
+    :   Seitenleiste ‣ Zonal-Daten ‣ Oberflächensuche ‣ Optionen
 
 Suche invertieren
 :   Die Objekte der Klasse auswählen, die **nicht** passen.

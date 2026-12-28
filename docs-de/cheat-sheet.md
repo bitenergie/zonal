@@ -6,7 +6,7 @@ Tasten wirken auf den Bereich unter dem Mauszeiger. Details: [Erste Schritte](ge
 
 | Taste | Aktion | Taste | Aktion |
 | --- | --- | --- | --- |
-| ++n++ | Seitenleiste (Tab Zonal) | ++lmb++ / ++shift+lmb++ | Auswählen / hinzufügen, aktiv setzen |
+| ++n++ | Seitenleiste (Tabs Zonal und Zonal-Daten) | ++lmb++ / ++shift+lmb++ | Auswählen / hinzufügen, aktiv setzen |
 | ++mmb++ | Orbit | ++a++ / ++alt+a++ / ++ctrl+i++ | Alle / keine / invertieren |
 | ++shift+mmb++ | Verschieben (Pan) | ++b++ | Rahmenauswahl |
 | Mausrad | Zoom | ++l++ | Verbundene auswählen |
@@ -34,7 +34,7 @@ Tasten wirken auf den Bereich unter dem Mauszeiger. Details: [Erste Schritte](ge
 | Rechteck zeichnen | Die Standardwerte (*In lose Geometrie klonen*, *Automatische Randbedingung*) zeichnen **Fenster**. Entfernen Sie beide Haken, um echte Oberflächen zu zeichnen. ++ctrl++ rastet am Raster ein. |
 | Projizieren | Ein loses Rechteck **auf der Wand** (innerhalb der *Toleranz*, 1 mm) wird zu einer Teiloberfläche; erneutes Projizieren ersetzt sie. Immer ein Fixed Window (anderen Typ im Redo-Panel wählen); nur das Werkzeug „Rechteck zeichnen“ mit *Automatischer Randbedingung* wählt Door / Skylight automatisch. |
 | Zuordnen | Gegenüberliegende, koplanare Oberflächen **verschiedener** Räume erhalten die Randbedingung `Surface`; teilweise Überlappungen werden geteilt; *Zuordnung aufheben* löscht. Einmal ausführen, wenn alle Räume existieren, und erneut nach dem Verschieben eines Raums. |
-| Farben | Panel **Darstellung**: Oberflächentyp, Randbedingung, Thermische Zone ... nur eine Viewport-Hilfe, wird nie exportiert. |
+| Farben | Popover **Viewport-Shading**, Abschnitt **Zonal**: Oberflächentyp, Randbedingung, Thermische Zone ... nur eine Viewport-Hilfe, wird nie exportiert. |
 
 ## Häufige Fehler
 

@@ -3,7 +3,7 @@
 !!! reference "Reference"
 
     Panel
-    :   Sidebar ‣ Zonal ‣ Surface Search (bottom)
+    :   Sidebar ‣ Zonal Data ‣ Surface Search (bottom)
 
 Model
 :   Search the entire model and select the matches.

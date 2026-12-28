@@ -27,7 +27,7 @@ if Blender is new to you (or you come from SketchUp), read [Blender in five minu
 1. **Toolbar**: the tools (Select, Move, Rotate, ...). Zonal adds the **Draw Rectangle Tool**.
 2. **3D viewport**: where you model. Shortcut keys act on the area *under the mouse pointer*.
 3. **Sidebar**: press ++n++ with the pointer over the viewport. Its tabs are *Item* (position and size of the selected object)
-   and **Zonal**, which holds every Zonal panel.
+   and the two tabs with the Zonal panels, **Zonal** (modeling) and **Zonal Data** (library, search, results, scripts).
 4. **Outliner**: the model tree, like SketchUp's Outliner. A **collection** is a folder of objects, and in Zonal a collection is a **space**.
 5. **Properties editor**: scene, object and render settings. Zonal's **Export .osm** button is in *Scene > Zonal*.
 6. **Timeline**: animation, ignore it.
@@ -90,7 +90,7 @@ circle around the pointer marks a click: yellow for the left button, blue for th
 
 <video class="zonal-video" muted loop playsinline controls preload="metadata" src="img/start/video/02.mp4"></video>
 
-1. Open **Template & Library** and click **Default** next to *Template*. This fills the name library with space types, construction sets and
+1. Click the tab **Zonal Data**, open **Template & Library** and click **Default** next to *Template*. This fills the name library with space types, construction sets and
    constructions that you pick from later.
 2. To look at them, open **Library** and set **Kind** to *Construction Sets*.
 
@@ -167,11 +167,12 @@ The values under **Boundary** can stay on *Default*. Hold ++alt++ while changing
 
 <video class="zonal-video" muted loop playsinline controls preload="metadata" src="img/start/video/08.mp4"></video>
 
-1. Press ++alt+a++ to deselect everything, then open **Rendering**.
-2. Click **Surface Type**, **Boundary Condition** and **Thermal Zone** in turn. The **Colors** sub-panel is the legend.
+1. Press ++alt+a++ to deselect everything, then open the **Viewport Shading** popover (the arrow at the right end of the
+   viewport header) and go to its section **Zonal**.
+2. Click **Surface Type**, **Boundary Condition** and **Thermal Zone** in turn. The legend is below the buttons.
 
 There are also **Space Type**, **Building Story**, **Construction** and **Normal**; **Off** returns to Blender's own colours. These modes never
-change the exported data, they help you spot a wall typed as a roof or a boundary left unset. Use **Surface Search** to select, for example,
+change the exported data, they help you spot a wall typed as a roof or a boundary left unset. Use **Surface Search** (tab **Zonal Data**) to select, for example,
 all `Floor` surfaces, or all walls that face north.
 
 ### 9. Add a second space and match the walls
@@ -184,7 +185,7 @@ Rooms that touch share walls. EnergyPlus must know that two surfaces are the sam
 2. Add a cube, as in step 4, with **Dimensions** `5`, `2`, `3` and **Location** Y `3`, Z `1.5`, so it touches the office wall. Apply the scale
    and click **Separate Faces**.
 3. In **Modeling > Surface**, set **Scope** to *Entire Model* and click **Match**.
-4. Open **Rendering** and click **Boundary Condition**. To see the shared wall, press ++h++ to hide the selected corridor, turn the view with
+4. In the **Viewport Shading** popover, click **Boundary Condition**. To see the shared wall, press ++h++ to hide the selected corridor, turn the view with
    ++mmb++, then press ++alt+h++ to bring it back.
 
 The shared wall now has the boundary condition `Surface` in both spaces and points to its partner. Walls that only partly overlap are

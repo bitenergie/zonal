@@ -6,7 +6,7 @@
     :   3D Viewport
 
     Panel
-    :   Sidebar ‣ Zonal ‣ Results
+    :   Sidebar ‣ Zonal Data ‣ Results
 
 <figure markdown="span">
   ![The Results panel before a file is loaded](../../img/panel-results.png){ width="320" }
