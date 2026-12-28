@@ -42,8 +42,16 @@ def is_loose(ob) -> bool:
     return any((col := bpy.data.collections.get(n)) is not None and ob.name in col.objects for n in AUX_COLLECTIONS)
 
 
+def move_to_loose(ob) -> None:
+    """Relink an object to the Loose Geometry collection only."""
+    target = loose_collection(create=True)
+    for c in list(ob.users_collection):
+        c.objects.unlink(ob)
+    target.objects.link(ob)
+
+
 def is_joined(ob) -> bool:
-    """Whether the object is a copy made by "Join to New Collection"."""
+    """Whether the object is a copy made by "Join to New Collection" of earlier versions."""
     cols = (bpy.data.collections.get(n) for n in JOINED_COLLECTIONS.values())
     return any(col is not None and ob.name in col.objects for col in cols)
 
@@ -338,11 +346,8 @@ class OBJECT_OT_zonal_to_loose(bpy.types.Operator):
 
     def execute(self, context):
         """Relink the selected objects to the Loose Geometry collection only."""
-        target = loose_collection(create=True)
         for ob in context.selected_objects:
-            for c in list(ob.users_collection):
-                c.objects.unlink(ob)
-            target.objects.link(ob)
+            move_to_loose(ob)
         return {"FINISHED"}
 
 

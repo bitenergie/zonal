@@ -598,7 +598,6 @@ class VIEW3D_PT_zonal_modeling_spaces(bpy.types.Panel):
         col.operator("object.zonal_spaces_from_mesh", **ik("model_mesh_spaces", "MESH_CUBE"))
         col.operator("object.zonal_cut_storeys", icon="MOD_BOOLEAN")
         col.operator("object.zonal_cut_plane", icon="MOD_BEVEL")
-        col.operator("object.zonal_join_geometry", icon="OUTLINER_OB_GROUP_INSTANCE")
         col.operator("object.zonal_set_space_attributes", **ik("model_attributes", "PROPERTIES"))
         col.operator("scene.zonal_zone_per_space", **ik("model_render_zone", "GROUP"))
 

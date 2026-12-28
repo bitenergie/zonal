@@ -19,7 +19,7 @@ Die meisten Panels befinden sich in der **Seitenleiste** (++n++) des 3D-Viewport
 | Raumtyp, Thermische Zone, Gebäudestockwerk, Gebäudeeinheit, Konstruktionssatz | Einmal pro **Raum** gespeichert (an seiner Sammlung), nie pro Oberfläche |
 | Benannte Objekte (Zonen, Stockwerke, Konstruktionen, ...) | Die [Namensbibliothek](library/library.md) und der Speicher des [Inspektors](inspector/index.md) |
 | Zeichenhilfen | Meshes in der Sammlung `Zonal - Loose Geometry` (werden nie exportiert) |
-| Verbundene Kopien des Modells | Meshes in den Sammlungen `Zonal - Joined …` (werden nie exportiert) |
+| Verbundene Kopien des Modells (ältere Versionen) | Meshes in den Sammlungen `Zonal - Joined …` (werden nie exportiert) |
 
 ## Inhalt
 

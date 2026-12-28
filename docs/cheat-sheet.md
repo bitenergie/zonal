@@ -30,6 +30,7 @@ Keys act on the area under the mouse pointer. Details: [Get started](get-started
 | Active vs selected | The panels edit the **active** object (clicked last). Hold ++alt++ when you confirm a value to apply it to **all selected**; right-click a field > *Copy to Selected* also works. |
 | Space values | Thermal zone, space type, story, building unit and construction set belong to the **space** (collection): set once, valid for all its surfaces. |
 | Separate Faces | One object per face; `surfaceType` comes from the face direction. |
+| Join Faces | The reverse: one mesh per space, without its matches and surface types. |
 | Draw Rectangle | Defaults (*Clone to Loose Geometry*, *Auto Boundary*) draw **windows**. Untick both to draw real surfaces. ++ctrl++ snaps to the grid. |
 | Project | Loose rectangle **on the wall** (within *Tolerance*, 1 mm) becomes a sub surface; projecting again replaces it. Always a Fixed Window (choose another type in the redo panel); only the Draw Rectangle tool with *Auto Boundary* picks Door / Skylight automatically. |
 | Match | Facing, coplanar surfaces of **different** spaces get boundary `Surface`; partial overlaps are split; *Unmatch* clears. Run it once after all spaces exist and again after moving one. |

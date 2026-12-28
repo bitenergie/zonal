@@ -30,6 +30,7 @@ Tasten wirken auf den Bereich unter dem Mauszeiger. Details: [Erste Schritte](ge
 | Aktiv vs. ausgewählt | Die Panels bearbeiten das **aktive** Objekt (zuletzt angeklickt). Halten Sie ++alt++ beim Bestätigen eines Werts gedrückt, um ihn auf **alle ausgewählten** anzuwenden; Rechtsklick auf ein Feld > *Copy to Selected* funktioniert ebenfalls. |
 | Raumwerte | Thermische Zone, Raumtyp, Gebäudestockwerk, Gebäudeeinheit und Konstruktionssatz gehören zum **Raum** (Sammlung): einmal setzen, gilt für alle seine Oberflächen. |
 | Flächen trennen | Ein Objekt pro Fläche; `surfaceType` ergibt sich aus der Richtung der Fläche. |
+| Flächen verbinden | Die Umkehrung: ein Mesh pro Raum, ohne Zuordnungen und Oberflächentypen. |
 | Rechteck zeichnen | Die Standardwerte (*In lose Geometrie klonen*, *Automatische Randbedingung*) zeichnen **Fenster**. Entfernen Sie beide Haken, um echte Oberflächen zu zeichnen. ++ctrl++ rastet am Raster ein. |
 | Projizieren | Ein loses Rechteck **auf der Wand** (innerhalb der *Toleranz*, 1 mm) wird zu einer Teiloberfläche; erneutes Projizieren ersetzt sie. Immer ein Fixed Window (anderen Typ im Redo-Panel wählen); nur das Werkzeug „Rechteck zeichnen“ mit *Automatischer Randbedingung* wählt Door / Skylight automatisch. |
 | Zuordnen | Gegenüberliegende, koplanare Oberflächen **verschiedener** Räume erhalten die Randbedingung `Surface`; teilweise Überlappungen werden geteilt; *Zuordnung aufheben* löscht. Einmal ausführen, wenn alle Räume existieren, und erneut nach dem Verschieben eines Raums. |

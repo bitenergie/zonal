@@ -168,35 +168,6 @@ All other attributes, such as the space type and the construction set, are copie
 the plane is only cut, not split. If the plane leaves separate areas on one side, as with a U-shaped room, they stay
 together in one space.
 
-## Join to New Collection
-
-Copy the surfaces of the model and join them into one mesh per space, per storey or for the whole model, for example to
-export the shape to other programs. The surfaces themselves stay as they are.
-
-The copies are placed in the collection `Zonal - Joined Spaces`, `Zonal - Joined Storeys` or `Zonal - Joined Model`.
-They are not part of the energy model and are never exported to OpenStudio. Running the command again replaces the
-copies of the same name; rename a copy to keep it.
-
-One Mesh per
-:   *Space*, *Storey* or *Model*. A storey is made of the spaces with the same **building story**; spaces without one
-    are left out.
-
-Scope
-:   The entire model, or the spaces with a selected surface.
-
-Windows and Doors
-:   Copy the sub surfaces too. They lie on their walls, so switch this off for a closed volume.
-
-Interior Surfaces
-:   Copy the matched surfaces between spaces of the same mesh; both sides become one face. Switch it off to keep only the
-    outer shell.
-
-Shading Surfaces
-:   Copy the shading surfaces too.
-
-Merge Distance
-:   Vertices closer than this are merged, so the faces are connected. 0 keeps them separate.
-
 ## Set Attributes for Selected Spaces
 
 Assign values to every space that has a selected surface. Empty fields are left unchanged.

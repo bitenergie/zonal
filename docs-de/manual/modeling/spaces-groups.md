@@ -175,35 +175,6 @@ Alle anderen Eigenschaften wie Raumtyp und Konstruktionssatz werden übernommen.
 nicht geschlossen sind, wird nur geschnitten, nicht geteilt. Bleiben auf einer Seite getrennte Bereiche übrig, etwa bei
 einem U-förmigen Raum, gehören sie weiterhin zu einem Raum.
 
-## In neue Sammlung verbinden
-
-Die Oberflächen des Modells kopieren und zu einem Mesh pro Raum, pro Geschoss oder für das ganze Modell verbinden, zum
-Beispiel um die Form an andere Programme zu übergeben. Die Oberflächen selbst bleiben unverändert.
-
-Die Kopien liegen in der Sammlung `Zonal - Joined Spaces`, `Zonal - Joined Storeys` oder `Zonal - Joined Model`. Sie
-gehören nicht zum Energiemodell und werden nie nach OpenStudio exportiert. Ein erneuter Aufruf ersetzt die Kopien
-gleichen Namens; eine umbenannte Kopie bleibt erhalten.
-
-Ein Mesh pro
-:   *Raum*, *Geschoss* oder *Modell*. Ein Geschoss besteht aus den Räumen mit demselben **Gebäudestockwerk**; Räume ohne
-    Stockwerk werden ausgelassen.
-
-Bereich
-:   Das gesamte Modell oder die Räume mit einer ausgewählten Oberfläche.
-
-Fenster und Türen
-:   Auch die Teiloberflächen kopieren. Sie liegen auf ihren Wänden: für ein geschlossenes Volumen ausschalten.
-
-Innere Oberflächen
-:   Die zugeordneten Oberflächen zwischen Räumen desselben Meshs kopieren; aus beiden Seiten wird eine Fläche.
-    Ausschalten, um nur die Außenhülle zu behalten.
-
-Verschattungsflächen
-:   Auch die Verschattungsflächen kopieren.
-
-Verschmelzungsabstand
-:   Vertices, die näher beieinander liegen, werden verschmolzen, sodass die Flächen verbunden sind. 0 lässt sie getrennt.
-
 ## Attribute für ausgewählte Räume setzen
 
 Werte jedem Raum zuweisen, der eine ausgewählte Oberfläche hat. Leere Felder bleiben unverändert.

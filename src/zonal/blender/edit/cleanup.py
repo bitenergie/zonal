@@ -28,7 +28,7 @@ from .surface_ops import (
     _surface_type,
     _world_polygon,
     is_loose,
-    loose_collection,
+    move_to_loose,
     space_collection,
 )
 
@@ -450,10 +450,7 @@ def _rehost(subs, surfaces, old, tol, angle) -> int:
             continue
         _drop_adjacency(sub)
         sub.zonal.parentSurface = None
-        target = loose_collection(create=True)
-        for c in list(sub.users_collection):
-            c.objects.unlink(sub)
-        target.objects.link(sub)
+        move_to_loose(sub)
         lost += 1
     return lost
 
