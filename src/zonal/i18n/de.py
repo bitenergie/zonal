@@ -890,4 +890,11 @@ TRANSLATIONS: dict[str, str] = {
     'The selected objects': "Die ausgewählten Objekte",
     'Vertices closer than this are merged, so the faces are connected. 0: off': "Vertices, die näher beieinander liegen, werden verschmolzen, sodass die Flächen verbunden sind. 0: aus",
     'Windows and Doors': "Fenster und Türen",
+    'Allow or prevent selecting the objects of this storey in the viewport': "Auswahl der Objekte dieses Geschosses im Viewport erlauben oder verhindern",
+    'Lock or hide the building stories of the model': "Die Gebäudestockwerke des Modells sperren oder ausblenden",
+    'No building stories in the model': "Keine Gebäudestockwerke im Modell",
+    'Show or hide the objects of this storey in the viewport. Hidden storeys are still exported': "Objekte dieses Geschosses im Viewport ein- oder ausblenden. Ausgeblendete Geschosse werden trotzdem exportiert",
+    'Storey Selectable': "Geschoss auswählbar",
+    'Storey Visible': "Geschoss sichtbar",
+    'Storeys': "Geschosse",
 }

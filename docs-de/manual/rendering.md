@@ -57,3 +57,19 @@ Farben zurücksetzen
 :   Die bearbeiteten Farben des aktiven Modus verwerfen.
 
 Mit [Darstellungsmodus automatisch aktualisieren](preferences.md#general) folgen die Farben Ihren Änderungen.
+
+## Geschosse
+
+Das Dropdown **Geschosse** in der Kopfzeile des 3D-Viewports (Objektmodus), rechts neben dem proportionalen
+Bearbeiten, listet alle Gebäudestockwerke auf, das höchste zuerst, mit je zwei Schaltflächen:
+
+Pfeil
+:   Auswahl der Objekte des Geschosses erlauben oder verhindern, um an einem Geschoss zu arbeiten, ohne Oberflächen eines
+    anderen zu treffen.
+
+Auge
+:   Objekte des Geschosses ein- oder ausblenden. Ausgeblendete Geschosse werden trotzdem exportiert.
+
+Sind nur einige Objekte eines Geschosses ausgeblendet oder gesperrt, blendet der erste Klick auch die übrigen aus oder
+sperrt sie. Geschosse ohne Objekte sind ausgegraut. Das Stockwerk eines Raums wird unter
+[Räume & Gruppen](modeling/spaces-groups.md) gesetzt.

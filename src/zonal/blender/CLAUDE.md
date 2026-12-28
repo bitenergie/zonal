@@ -23,6 +23,7 @@ Select buttons (`widgets.draw_select_button` -> `object.zonal_select_members`): 
 - `model_check.py` (Check Model, checks in `core/rooms/model_check.py`): findings live in `WindowManager.zonal`, clicking one selects its objects.
 - `modeling.py`: spaces from diagram / mesh, selected space attributes, shading / partition, Info Tool.
 - `storeys.py` (Cut by Storey Height, maths in `core/rooms/storey_cut.py`: cuts spread to windows and matched partners before any object is changed; Join to New Collection). Collections in `tools_core.AUX_COLLECTIONS` (loose geometry, joined copies) are no spaces: `surface_ops.is_loose` is true for both.
+- `storey_list.py`: *Storeys* dropdown in the viewport header, right of proportional editing (wraps `VIEW3D_HT_header.draw_xform_template`; `append` only reaches the right end), hides (`hide_set`) or locks (`hide_select`) the objects of a building story; the state is read from the objects, nothing is stored.
 - `search.py` (`Scene.zonal_search`, over `core/search_core.py`).
 - `results.py`: keyframes float prop `zonal_result`; labels = Geometry Nodes group `Zonal_ValueLabel` (no handler). Modifier inputs `mod.properties.inputs.<id>.value` (`_set_input`); channelbag actions (`_fcurves`). Tests need `ZONAL_SAMPLE_SQL`.
 - `preferences.py`: `ZonalPreferences`, `load_openstudio`; warnings via `report_messages` (`LAST_MESSAGES`). Call `preferences.prefs()` through the module, so tests can patch it in one place.

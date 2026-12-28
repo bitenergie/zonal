@@ -22,7 +22,7 @@ The package `src/zonal/` is split so that everything worth testing runs without 
 | `blender/io/` | export and import of whole models | `exporters`, `importers` |
 | `blender/data/` | data on objects, collections and the session | `surface_data`, `scene`, `session`, `displace` |
 | `blender/edit/` | commands that create, change or check geometry | `modeling`, `draw_tool`, `separate`, `mesh_tools`, `cleanup`, `rebuild`, `storeys`, `surface_ops`, `model_check` |
-| `blender/panels/` | panels with their operators and lists | `main`, `sidebar`, `render_modes`, `inspector`, `schedule_ui`, `props`, `daylighting`, `search`, `results`, `scripts`, `text_templates` |
+| `blender/panels/` | panels with their operators and lists | `main`, `sidebar`, `render_modes`, `inspector`, `schedule_ui`, `props`, `daylighting`, `search`, `results`, `scripts`, `storey_list`, `text_templates` |
 
 `core/` never imports `openstudio` at import time: the bindings are loaded lazily through `openstudio_env.load`. numpy and, where faster, `mathutils` /
 `bpy` are allowed there. Everything in `blender/` imports `bpy`. The text below names modules without their folder.

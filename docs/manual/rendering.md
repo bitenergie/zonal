@@ -57,3 +57,17 @@ Reset Colors
 :   Forget the edited colours of the active mode.
 
 With [Auto-Update Render Mode](preferences.md#general) the colours follow your edits.
+
+## Storeys
+
+The **Storeys** dropdown in the header of the 3D viewport (Object Mode), right of proportional editing, lists every
+building story, the highest first, with two buttons each:
+
+Arrow
+:   Allow or prevent selecting the objects of the storey, to work on one storey without picking surfaces of another.
+
+Eye
+:   Show or hide the objects of the storey. Hidden storeys are still exported.
+
+If only some objects of a storey are hidden or locked, the first click hides or locks the rest too. Storeys without
+objects are greyed out. The story of a space is set in [Spaces & Groups](modeling/spaces-groups.md).

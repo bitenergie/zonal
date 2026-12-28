@@ -18,6 +18,7 @@ from .panels import (
     scripts,
     search,
     sidebar,
+    storey_list,
     text_templates,
 )
 
@@ -97,6 +98,7 @@ MODULES = (  # in this order: panels appear in the order they are registered, an
     inspector,
     results,
     scripts,
+    storey_list,
     text_templates,
     draw_tool,
 )
