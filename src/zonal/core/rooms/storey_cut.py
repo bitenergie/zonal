@@ -1,15 +1,38 @@
-"""Cutting spaces into storeys: levels, and the outline of a space at a level (pure maths, lengths in metres)."""
+"""Cutting spaces into storeys or by a plane: levels, and the outline of a space at a level (pure maths, metres)."""
 
 from __future__ import annotations
 
 import math
+import re
 
+from ..geom.geometry import cross, dot
 from ..geom.mesh2d_core import faces_from_segments
-from ..geom.tools_geometry import boolean_split_2d
+from ..geom.tools_geometry import _seg_cross, _seg_dist, area2d, basis, boolean_split_2d, point_in_polygon_2d
 from .rebuild_core import _odd_loops, _oriented, flat_pieces
 
 _EPS = 2e-3  # a level is looked at this far above and below: vertices this close count as on it
 _MIN_AREA = 0.01
+
+
+class CutFrame:
+    """Coordinates for cuts across a direction: `u` and `v` lie in the cut, the level is measured along `normal`."""
+
+    def __init__(self, normal=(0.0, 0.0, 1.0)):
+        self.normal = tuple(normal)
+        self.horizontal = abs(self.normal[2]) > 0.9999
+        self.u = (1.0, 0.0, 0.0) if self.horizontal else basis(self.normal)[0]
+        self.v = cross(self.normal, self.u)
+
+    def local(self, p) -> tuple:
+        """World point -> (u, v, level)."""
+        return dot(p, self.u), dot(p, self.v), dot(p, self.normal)
+
+    def world(self, p) -> tuple:
+        """(u, v, level) -> world point."""
+        return tuple(p[0] * a + p[1] * b + p[2] * c for a, b, c in zip(self.u, self.v, self.normal))
+
+
+UP = CutFrame()
 
 
 def level_z(k: int, base: float, height: float, ground: float = 0.0) -> float:
@@ -79,3 +102,33 @@ def level_pieces(faces, z: float, tol: float = 1e-3, cells: bool = False):
             both = boolean_split_2d(a, b, tol)
             out += both[0] if both else []
     return out
+
+
+def reaches(faces, z: float, outline, pieces=None, tol: float = _EPS) -> bool:
+    """Whether the polygon `outline` (2D, counter-clockwise, at the height `z`) meets a space or a mesh.
+
+    With the `pieces` a space occupies there it must overlap them: a plane that ends at the wall of a neighbour does
+    not reach into it. Without them, touching the section of the faces is enough.
+    """
+    if pieces is not None:
+        overlaps = (boolean_split_2d(p, outline) for p in pieces)
+        return any(sum(abs(area2d(q)) for q in both[0]) > _MIN_AREA for both in overlaps if both)
+    ring = list(zip(outline, outline[1:] + outline[:1]))
+    for at in (z - _EPS, z + _EPS):
+        for p, q in _section(faces, z, at):
+            a, b = p[:2], q[:2]
+            if point_in_polygon_2d(a, outline) or point_in_polygon_2d(b, outline):
+                return True
+            for c, d in ring:
+                if _seg_cross(a, b, c, d) or min(_seg_dist(a, c, d), _seg_dist(b, c, d), _seg_dist(c, a, b)) <= tol:
+                    return True
+    return False
+
+
+def next_storey(name: str, used) -> str:
+    """A building story name not in `used` that follows `name` ("Level 2" -> "Level 3")."""
+    m = re.search(r"\d+$", name)
+    stem, k = (name[: m.start()], int(m.group())) if m else (f"{name} " if name else "Story ", 1 if name else 0)
+    while f"{stem}{k + 1}" in used:
+        k += 1
+    return f"{stem}{k + 1}"

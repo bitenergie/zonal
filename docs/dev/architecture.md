@@ -21,7 +21,7 @@ The package `src/zonal/` is split so that everything worth testing runs without 
 | `blender/` | registration and File menu, preferences | `ui`, `preferences`, `icons`, `widgets` |
 | `blender/io/` | export and import of whole models | `exporters`, `importers` |
 | `blender/data/` | data on objects, collections and the session | `surface_data`, `scene`, `session`, `displace` |
-| `blender/edit/` | commands that create, change or check geometry | `modeling`, `draw_tool`, `separate`, `mesh_tools`, `cleanup`, `rebuild`, `storeys`, `surface_ops`, `model_check` |
+| `blender/edit/` | commands that create, change or check geometry | `modeling`, `draw_tool`, `separate`, `mesh_tools`, `cleanup`, `rebuild`, `storeys`, `cut_plane`, `surface_ops`, `model_check` |
 | `blender/panels/` | panels with their operators and lists | `main`, `sidebar`, `render_modes`, `inspector`, `schedule_ui`, `props`, `daylighting`, `search`, `results`, `scripts`, `storey_list`, `text_templates` |
 
 `core/` never imports `openstudio` at import time: the bindings are loaded lazily through `openstudio_env.load`. numpy and, where faster, `mathutils` /

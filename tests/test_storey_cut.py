@@ -40,3 +40,12 @@ def test_level_pieces_around_a_courtyard():
     faces = shell(box(0, 0, 4, 3), 0, 6) + [f[::-1] for f in shell(hole, 0, 6)]
     pieces = level_pieces(faces, 3.0)
     assert len(pieces) == 2 and sum(map(area2d, pieces)) == pytest.approx(11)
+
+
+def test_next_storey():
+    from zonal.core.rooms.storey_cut import next_storey
+
+    assert next_storey("Level 1", {"Level 1"}) == "Level 2"
+    assert next_storey("Story 1", {"Story 1", "Story 2"}) == "Story 3"
+    assert next_storey("Ground", {"Ground"}) == "Ground 2"
+    assert next_storey("", set()) == "Story 1"

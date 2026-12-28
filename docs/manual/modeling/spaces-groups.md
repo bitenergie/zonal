@@ -121,6 +121,53 @@ to the storey they are in.
 
 A space whose surfaces do not close at a level is only cut, not split. *File ‣ Show Errors and Warnings* lists these.
 
+## Cut by Plane
+
+Cut spaces, surfaces or a massing model along a plane at any angle, for example to divide a room, separate an attic or
+split a hall into two levels.
+
+1. Add a plane (++shift+a++ ‣ *Mesh ‣ Plane*) and move, turn and scale it to where the cut should be.
+2. Select the spaces to cut, then the plane last, so that it is the active object. One surface per space is enough. If
+   only the plane is selected, the entire model is cut.
+3. Run the command and adjust it in *Adjust Last Operation*.
+
+A space that is cut becomes two spaces with matched surfaces between them. The upper part is the new space (`Hall 1`);
+the other one keeps the name. Windows are cut with their wall, and so is the matched surface of a neighbouring space.
+
+Cutting Plane
+:   The object that gives the plane. Of a mesh with several faces, the active face is used. A surface of the model works
+    too.
+
+Scope
+:   The selected objects and their spaces, or the entire model without shading surfaces.
+
+Only Where the Plane Reaches
+:   Cut only the spaces and objects the face itself touches; these are cut all the way through. Switch it off to use the
+    plane without its edges.
+
+Split Spaces
+:   Switch it off to only cut the faces. Only the selected surfaces are cut then, not their whole space.
+
+Add Surfaces
+:   What closes the two parts. A steep plane makes **walls**, a flat one a **ceiling** below and a **floor** above. A type
+    that is switched off leaves that part open; the surface on the other side then becomes adiabatic.
+
+Update Building Story
+:   A part that starts more than 0.5 m above the floor of the original space gets the building story used by other spaces
+    on that level, else a new one (`Story 1` ‣ `Story 2`). Spaces divided by a wall keep their story.
+
+New Thermal Zone
+:   Give the new space its own thermal zone, named like the space, with the settings of the original zone. Switch it off to
+    keep both parts in one zone.
+
+Remove Plane
+:   Delete the plane afterwards. Switch it off to use it again; then move it to
+    [Loose Geometry](subsurface.md) before exporting. Surfaces of the model are never deleted.
+
+All other attributes, such as the space type and the construction set, are copied. A space whose surfaces do not close at
+the plane is only cut, not split. If the plane leaves separate areas on one side, as with a U-shaped room, they stay
+together in one space.
+
 ## Join to New Collection
 
 Copy the surfaces of the model and join them into one mesh per space, per storey or for the whole model, for example to

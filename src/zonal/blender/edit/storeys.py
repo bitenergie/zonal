@@ -12,8 +12,8 @@ from bpy.props import BoolProperty, EnumProperty, FloatProperty
 from ...core import schema
 from ...core.geom.geometry import point_in_polygon, polygon_centroid, polygon_normal_unit, seg_dist3
 from ...core.geom.tools_geometry import match_surfaces
-from ...core.rooms.storey_cut import cut_levels, level_pieces, storey_index, storey_name
-from ...core.tools_core import JOINED_COLLECTIONS, unique_name
+from ...core.rooms.storey_cut import UP, cut_levels, level_pieces, storey_index, storey_name
+from ...core.tools_core import JOINED_COLLECTIONS, surface_type_from_normal, unique_name
 from ..data.scene import displace_muted
 from ..data.surface_data import clear_adjacency, surface_type
 from ..preferences import report_messages
@@ -36,35 +36,36 @@ def _single(ob) -> bool:
     return ob.type == "MESH" and len(ob.data.polygons) == 1
 
 
-def _z_range(ob) -> tuple:
-    """Lowest and highest point of a mesh object in world space."""
+def _z_range(ob, frame=UP) -> tuple:
+    """Lowest and highest point of a mesh object in world space, along the direction of the frame."""
     co = np.empty(len(ob.data.vertices) * 3, dtype=np.float32)
     ob.data.vertices.foreach_get("co", co)
-    z = co.reshape(-1, 3) @ np.array(ob.matrix_world)[2, :3] + ob.matrix_world[2][3]
+    mw, n = np.array(ob.matrix_world), np.array(frame.normal)
+    z = co.reshape(-1, 3) @ (n @ mw[:3, :3]) + n @ mw[:3, 3]
     return float(z.min()), float(z.max())
 
 
-def _bisect(bm, levels, tol: float) -> None:
+def _bisect(bm, levels, tol: float, frame=UP) -> None:
     """Cut a mesh in world coordinates at every level."""
     for z in levels:
         geom = [*bm.verts, *bm.edges, *bm.faces]
-        bmesh.ops.bisect_plane(bm, geom=geom, dist=tol, plane_co=(0, 0, z), plane_no=(0, 0, 1))
+        bmesh.ops.bisect_plane(bm, geom=geom, dist=tol, plane_co=frame.world((0, 0, z)), plane_no=frame.normal)
 
 
-def _cut_surface(ob, levels, tol: float) -> list:
+def _cut_surface(ob, levels, tol: float, frame=UP) -> list:
     """The world polygons of a single-face object cut at the levels, from bottom to top."""
     bm = bmesh.new()
     try:
         bm.from_mesh(ob.data)
         bm.transform(ob.matrix_world)
-        _bisect(bm, levels, tol)
+        _bisect(bm, levels, tol, frame)
         polys = [[tuple(v.co) for v in f.verts] for f in bm.faces]
     finally:
         bm.free()
-    return sorted(polys, key=lambda p: min(v[2] for v in p))
+    return sorted(polys, key=lambda p: min(frame.local(v)[2] for v in p))
 
 
-def _cut_mesh(ob, levels, floors: bool, tol: float, scale: float) -> bool:
+def _cut_mesh(ob, levels, floors: bool, tol: float, scale: float, frame=UP) -> bool:
     """Cut a mesh of several faces in place, with a face across every enclosed volume if `floors`.
 
     False if a level has no closed outline to fill.
@@ -76,14 +77,14 @@ def _cut_mesh(ob, levels, floors: bool, tol: float, scale: float) -> bool:
     try:
         bm.from_mesh(ob.data)
         bm.transform(ob.matrix_world)
-        faces = [[tuple(c * scale for c in v.co) for v in f.verts] for f in bm.faces]
-        _bisect(bm, levels, tol)
+        faces = [[frame.local([c * scale for c in v.co]) for v in f.verts] for f in bm.faces]
+        _bisect(bm, levels, tol, frame)
         for z in levels if floors else ():
             pieces = level_pieces(faces, z * scale, cells=True)
             closed = closed and pieces is not None
             for piece in pieces or ():
-                bm.faces.new([bm.verts.new((x / scale, y / scale, z)) for x, y in piece])
-            near = [v for v in bm.verts if abs(v.co.z - z) <= tol]
+                bm.faces.new([bm.verts.new(frame.world((x / scale, y / scale, z))) for x, y in piece])
+            near = [v for v in bm.verts if abs(frame.local(v.co)[2] - z) <= tol]
             bmesh.ops.remove_doubles(bm, verts=near, dist=tol)
         bm.transform(ob.matrix_world.inverted())
         bm.to_mesh(ob.data)
@@ -126,13 +127,13 @@ def _spread(cuts: dict, objects) -> None:
                 todo.append(other.name)
 
 
-def _cut_surfaces(cuts: dict, objects, tol: float) -> tuple:
+def _cut_surfaces(cuts: dict, objects, tol: float, frame=UP) -> tuple:
     """Cut single-face objects at their levels: ``({name: [pieces]}, interior surfaces without a partner)``."""
     names = {o.name for o in bpy.data.objects}
     pieces, partners = {}, {}
     for name, levels in cuts.items():
         ob = bpy.data.objects[name]
-        polys = _cut_surface(ob, sorted(levels), tol)
+        polys = _cut_surface(ob, sorted(levels), tol, frame)
         if len(polys) < 2:
             continue
         if ob.zonal.outsideBoundaryCondition == "Surface" and ob.zonal.adjacentSurface is not None:
@@ -167,20 +168,30 @@ def _cut_surfaces(cuts: dict, objects, tol: float) -> tuple:
     return pieces, alone
 
 
-def _band(ob, levels, tol: float) -> int:
+def _band(ob, levels, tol: float, frame=UP) -> int:
     """The part of a cut space an object belongs to."""
     if ob.type != "MESH":
-        return bisect_right(levels, ob.matrix_world.translation.z + tol)
+        return bisect_right(levels, frame.local(ob.matrix_world.translation)[2] + tol)
     ob = ob.zonal.parentSurface or ob
-    low, high = _z_range(ob)
+    low, high = _z_range(ob, frame)
     middle = (low + high) / 2
     if high - low <= 2 * tol:  # on a level: a floor belongs to the storey above, a ceiling to the one below
-        middle += 3 * tol if _surface_type(ob, ob.data.polygons[0]) == "Floor" else -3 * tol
+        if frame.horizontal:
+            above = _surface_type(ob, ob.data.polygons[0]) == "Floor"
+        else:
+            above = frame.local(polygon_normal_unit(_world_polygon(ob, ob.data.polygons[0])))[2] < 0
+        middle += 3 * tol if above else -3 * tol
     return bisect_right(levels, middle)
 
 
-def _split_space(context, col, levels, regions, tol: float) -> tuple:
-    """Move everything above each level to a new space and close the parts: ``(parts, new surfaces)``."""
+_LABELS = {"Floor": "Floor", "RoofCeiling": "Ceiling", "Wall": "Wall"}
+
+
+def _split_space(context, col, levels, regions, tol: float, frame=UP, add=frozenset(_LABELS)) -> tuple:
+    """Move everything above each level to a new space and close the parts: ``(parts, new surfaces)``.
+
+    Only surfaces of the types in `add` are made; one whose other side is left out becomes adiabatic.
+    """
     parent = next((c for c in bpy.data.collections if col.name in c.children), context.scene.collection)
     parts = [col]
     for _ in levels:
@@ -195,7 +206,7 @@ def _split_space(context, col, levels, regions, tol: float) -> tuple:
     if SHELL_KEY in col:  # the shell of the whole room: "Rebuild Rooms" would restore it
         del col[SHELL_KEY]
     bands = [
-        (ob, _band(ob, levels, tol))
+        (ob, _band(ob, levels, tol, frame))
         for ob in col.objects
         if ob.type != "MESH" or (_single(ob) and surface_type(ob) not in schema.SHADING_TYPES)
     ]
@@ -207,9 +218,12 @@ def _split_space(context, col, levels, regions, tol: float) -> tuple:
     for k, (z, pieces) in enumerate(zip(levels, regions)):
         for piece in pieces:
             pair = []
-            for part, kind, label in ((parts[k], "RoofCeiling", "Ceiling"), (parts[k + 1], "Floor", "Floor")):
-                poly = [(x, y, z) for x, y in (piece if kind == "RoofCeiling" else piece[::-1])]
-                name = unique_name(f"{part.name} {label}", names)
+            for part, ring, side in ((parts[k], piece, 1), (parts[k + 1], piece[::-1], -1)):
+                kind = surface_type_from_normal(side * frame.normal[2])
+                if kind not in add:
+                    continue
+                poly = [frame.world((x, y, z)) for x, y in ring]
+                name = unique_name(f"{part.name} {_LABELS[kind]}", names)
                 names.add(name)
                 me = bpy.data.meshes.new(name)
                 me.from_pydata(poly, [], [list(range(len(poly)))])
@@ -218,7 +232,10 @@ def _split_space(context, col, levels, regions, tol: float) -> tuple:
                 part.objects.link(ob)
                 ob.zonal.surfaceType = kind
                 pair.append(ob)
-            _link_pair(*pair)
+            if len(pair) == 2:
+                _link_pair(*pair)
+            elif pair:  # would be exposed to the outdoors
+                pair[0].zonal.outsideBoundaryCondition = "Adiabatic"
             made += pair
     return parts, made
 

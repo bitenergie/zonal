@@ -125,6 +125,56 @@ Tageslichtobjekte kommen in das Geschoss, in dem sie liegen.
 Ein Raum, dessen Oberflächen auf einer Ebene nicht geschlossen sind, wird nur geschnitten, nicht geteilt. *Datei ‣ Fehler
 und Warnungen anzeigen* listet diese Räume auf.
 
+## Mit Ebene schneiden
+
+Räume, Oberflächen oder ein Volumenmodell entlang einer Ebene in beliebigem Winkel schneiden, zum Beispiel um einen Raum
+zu teilen, ein Dachgeschoss abzutrennen oder eine Halle in zwei Ebenen zu gliedern.
+
+1. Eine Ebene hinzufügen (++shift+a++ ‣ *Mesh ‣ Ebene*) und dorthin verschieben, drehen und skalieren, wo der Schnitt
+   liegen soll.
+2. Die Räume auswählen und zuletzt die Ebene, damit sie das aktive Objekt ist. Eine Oberfläche pro Raum genügt. Ist nur
+   die Ebene ausgewählt, wird das gesamte Modell geschnitten.
+3. Den Befehl ausführen und unter *Letzte Operation anpassen* einstellen.
+
+Aus einem geschnittenen Raum werden zwei Räume mit einander zugeordneten Oberflächen dazwischen. Der obere Teil ist der
+neue Raum (`Halle 1`), der andere behält den Namen. Fenster werden mit ihrer Wand geschnitten, ebenso die zugeordnete
+Oberfläche eines Nachbarraums.
+
+Schnittebene
+:   Das Objekt, das die Ebene vorgibt. Bei einem Mesh mit mehreren Flächen zählt die aktive Fläche. Auch eine Oberfläche
+    des Modells ist möglich.
+
+Bereich
+:   Die ausgewählten Objekte und ihre Räume oder das gesamte Modell ohne Verschattungsflächen.
+
+Nur im Bereich der Ebene
+:   Nur Räume und Objekte schneiden, die die Fläche selbst berührt; diese werden ganz durchgeschnitten. Ausschalten, um die
+    Ebene ohne ihre Ränder zu verwenden.
+
+Räume teilen
+:   Ausschalten, um die Flächen nur zu schneiden. Dann werden nur die ausgewählten Oberflächen geschnitten, nicht der ganze
+    Raum.
+
+Oberflächen hinzufügen
+:   Was die beiden Teile schließt. Eine steile Ebene ergibt **Wände**, eine flache unten eine **Decke** und oben einen
+    **Boden**. Ein ausgeschalteter Typ lässt diesen Teil offen; die Oberfläche auf der anderen Seite wird adiabatisch.
+
+Gebäudestockwerk anpassen
+:   Ein Teil, der mehr als 0,5 m über dem Boden des ursprünglichen Raums beginnt, erhält das Gebäudestockwerk anderer Räume
+    auf dieser Höhe, sonst ein neues (`Story 1` ‣ `Story 2`). Durch eine Wand geteilte Räume behalten ihr Stockwerk.
+
+Neue thermische Zone
+:   Dem neuen Raum eine eigene thermische Zone geben, benannt wie der Raum und mit den Einstellungen der ursprünglichen
+    Zone. Ausschalten, um beide Teile in einer Zone zu lassen.
+
+Ebene entfernen
+:   Die Ebene danach löschen. Ausschalten, um sie noch einmal zu verwenden; vor dem Export dann zur
+    [losen Geometrie](subsurface.md) verschieben. Oberflächen des Modells werden nie gelöscht.
+
+Alle anderen Eigenschaften wie Raumtyp und Konstruktionssatz werden übernommen. Ein Raum, dessen Oberflächen an der Ebene
+nicht geschlossen sind, wird nur geschnitten, nicht geteilt. Bleiben auf einer Seite getrennte Bereiche übrig, etwa bei
+einem U-förmigen Raum, gehören sie weiterhin zu einem Raum.
+
 ## In neue Sammlung verbinden
 
 Die Oberflächen des Modells kopieren und zu einem Mesh pro Raum, pro Geschoss oder für das ganze Modell verbinden, zum

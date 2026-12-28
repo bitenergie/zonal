@@ -6,7 +6,7 @@ import bpy
 
 from . import icons, preferences
 from .data import session
-from .edit import cleanup, draw_tool, mesh_tools, model_check, modeling, separate, storeys, surface_ops
+from .edit import cleanup, cut_plane, draw_tool, mesh_tools, model_check, modeling, separate, storeys, surface_ops
 from .io import exporters, importers
 from .panels import (
     daylighting,
@@ -91,6 +91,7 @@ MODULES = (  # in this order: panels appear in the order they are registered, an
     render_modes,
     modeling,
     storeys,
+    cut_plane,
     model_check,
     cleanup,
     daylighting,
