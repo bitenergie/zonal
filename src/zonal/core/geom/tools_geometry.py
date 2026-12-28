@@ -312,8 +312,14 @@ def _node(segs, tol):
     """Split segments at all mutual intersections / touching points; returns (vertices, edge set)."""
     splits = [[] for _ in segs]
     for i, (a, b) in enumerate(segs):
+        x0, x1 = min(a[0], b[0]) - tol, max(a[0], b[0]) + tol
+        y0, y1 = min(a[1], b[1]) - tol, max(a[1], b[1]) + tol
         for j in range(i + 1, len(segs)):
             c, d = segs[j]
+            if (
+                max(c[0], d[0]) < x0 or min(c[0], d[0]) > x1 or max(c[1], d[1]) < y0 or min(c[1], d[1]) > y1
+            ):  # too far apart
+                continue
             splits[i] += [p for p in (c, d) if _seg_dist(p, a, b) <= tol]
             splits[j] += [p for p in (a, b) if _seg_dist(p, c, d) <= tol]
             x = _seg_cross(a, b, c, d)
@@ -342,15 +348,16 @@ def _node(segs, tol):
     return verts, edges
 
 
-def _bounded_faces(verts, edges):
-    """Counter-clockwise face cycles (as point lists) of a planar straight-line graph."""
+def _cycles(verts, edges):
+    """All face cycles (vertex indices) of a planar straight-line graph: counter-clockwise around a bounded face,
+    clockwise around the outside of each connected part."""
     out: dict = {}
     for u, v in edges:
         out.setdefault(u, []).append(v)
         out.setdefault(v, []).append(u)
     for u, lst in out.items():
         lst.sort(key=lambda v, u=u: math.atan2(verts[v][1] - verts[u][1], verts[v][0] - verts[u][0]))
-    seen, faces = set(), []
+    seen, cycles = set(), []
     for u, nbrs in out.items():
         for v in nbrs:
             if (u, v) in seen:
@@ -361,10 +368,14 @@ def _bounded_faces(verts, edges):
                 cyc.append(a)
                 lst = out[b]
                 a, b = b, lst[lst.index(a) - 1]
-            pts = [verts[k] for k in cyc]
-            if area2d(pts) > 0:
-                faces.append(pts)
-    return faces
+            cycles.append(cyc)
+    return cycles
+
+
+def _bounded_faces(verts, edges):
+    """Counter-clockwise face cycles (as point lists) of a planar straight-line graph."""
+    faces = ([verts[k] for k in cyc] for cyc in _cycles(verts, edges))
+    return [pts for pts in faces if area2d(pts) > 0]
 
 
 def _pip2d(p, poly) -> bool:
@@ -629,3 +640,136 @@ def cut_polygon_by_polygon(p, q, tol: float = 1e-3, min_area: float = 1e-6):
             out += cut_polygon_by_polygon(piece, q, tol, min_area)
         return out
     return [p]
+
+
+def _plane_spans(poly, n, d0, d, tol):
+    """Intervals along the direction `d` where the plane (unit normal `n`, offset `d0`) meets a polygon.
+
+    An edge lying in the plane counts from either side, so a wall that ends at a roof meets it too."""
+    s = [dot(n, x) - d0 for x in poly]
+    spans = []
+    for level in (tol, -tol):
+        ts = []
+        for i, a in enumerate(poly):
+            j = (i + 1) % len(poly)
+            if (s[i] > level) != (s[j] > level):
+                k = min(1.0, max(0.0, s[i] / (s[i] - s[j])))
+                ta, tb = dot(a, d), dot(poly[j], d)
+                ts.append(ta + k * (tb - ta))
+        ts.sort()
+        spans += [x for x in zip(ts[::2], ts[1::2]) if x not in spans]
+    return spans
+
+
+def _without_bridges(verts, edges):
+    """The edges with a different face on each side: loose ends and links between loops divide nothing."""
+    face = {}
+    for k, cyc in enumerate(_cycles(verts, edges)):
+        face.update(((a, b), k) for a, b in zip(cyc, cyc[1:] + cyc[:1]))
+    return {(a, b) for a, b in edges if face[a, b] != face[b, a]}
+
+
+def _nearest_slit(p, sign, segs, tol):
+    """Horizontal segment from `p` to the nearest of `segs` on its left (`sign` -1) or right (1), else None."""
+    hits = []
+    for c, d in segs:
+        if (c[1] - p[1]) * (d[1] - p[1]) <= 0 and c[1] != d[1]:
+            x = c[0] + (p[1] - c[1]) / (d[1] - c[1]) * (d[0] - c[0])
+            if (x - p[0]) * sign > tol:
+                hits.append(x)
+    return (p, ((min if sign > 0 else max)(hits), p[1])) if hits else None
+
+
+def _pinched_loop(cyc, verts):
+    """(vertex, loop) of a hole that touches the outline of its face in one vertex, else None."""
+    last = {}
+    for i, k in enumerate(cyc):
+        if k in last:
+            for loop in (cyc[last[k] : i], cyc[i:] + cyc[: last[k]]):
+                if area2d([verts[m] for m in loop]) < 0:
+                    return k, loop
+        last[k] = i
+    return None
+
+
+def _open_holes(verts, edges, tol):
+    """Cuts from the holes of a planar graph to their surroundings, so that every face has one simple outline."""
+    segs = [(verts[a], verts[b]) for a, b in edges]
+    cycles = _cycles(verts, edges)
+    outer = sorted(
+        (c for c in cycles if area2d([verts[k] for k in c]) < 0), key=lambda c: area2d([verts[k] for k in c])
+    )
+    cuts = []
+    for cyc in outer[1:]:  # the first one runs around the whole polygon, the others around separate loops
+        pts = [verts[k] for k in cyc]
+        cuts += [_nearest_slit(min(pts), -1, segs, tol), _nearest_slit(max(pts), 1, segs, tol)]
+    if not cuts:
+        for cyc in cycles:
+            hit = _pinched_loop(cyc, verts) if area2d([verts[k] for k in cyc]) > 0 else None
+            if hit:
+                pts = [verts[k] for k in hit[1]]
+                left = min(pts) != verts[hit[0]]
+                cuts.append(_nearest_slit(min(pts) if left else max(pts), -1 if left else 1, segs, tol))
+    return [c for c in cuts if c]
+
+
+def cut_polygon_by_polygons(p, others, tol: float = 1e-3, min_area: float = 1e-6):
+    """Split planar polygon ``p`` along the lines where the polygons ``others`` pass through or end at it.
+
+    The lines count together: the walls of a shaft cut their outline out of a roof, and the two sides of a
+    gable roof cut a wall along a bent line, though none of them spans ``p`` alone. Lines that enclose nothing
+    are ignored. Holes cannot be represented, so the part around an enclosed piece is divided by extra cuts.
+    Returns the pieces wound like ``p``, largest first (``[p]`` if there is no cut).
+    """
+    p = [tuple(map(float, x)) for x in p]
+    n, d0 = _plane_of(p)
+    if n == (0.0, 0.0, 0.0):
+        return [p]
+    # frame along the longest edge: the extra cuts then run parallel to it
+    u = unit(max((sub(b, a) for a, b in zip(p, p[1:] + p[:1])), key=norm))
+    u = unit(sub(u, tuple(dot(u, n) * c for c in n)))
+    v = cross(n, u)
+    o = p[0]
+    ring = to2d(p, o, u, v)
+    border = list(zip(ring, ring[1:] + ring[:1]))
+    segs = []
+    for q in others:
+        nq, dq = _plane_of(q)
+        line = cross(n, nq)
+        s2 = dot(line, line)  # squared sine of the angle between the planes
+        if s2 < 1e-12:
+            continue
+        d, c = unit(line), dot(n, nq)
+        spans = _plane_spans(p, nq, dq, d, tol)
+        if not spans:
+            continue
+        ka, kb = (d0 - dq * c) / s2, (dq - d0 * c) / s2
+        base = tuple(ka * x + kb * y for x, y in zip(n, nq))  # the point of the line with parameter 0
+        for lo, hi in itertools.product(spans, _plane_spans(q, n, d0, d, tol)):
+            t1, t2 = max(lo[0], hi[0]), min(lo[1], hi[1])
+            if t2 - t1 <= tol:
+                continue
+            a, b = to2d([_along(base, d, t1), _along(base, d, t2)], o, u, v)
+            if not any(_seg_dist(a, *e) <= tol and _seg_dist(b, *e) <= tol for e in border):
+                segs.append((a, b))
+    if not segs:
+        return [p]
+    verts, edges = _node(border + segs, tol)
+    edges = _without_bridges(verts, edges)
+    for _ in range(len(verts)):  # each round opens at least one hole
+        cuts = _open_holes(verts, edges, tol)
+        if not cuts:
+            break
+        verts, edges = _node([(verts[a], verts[b]) for a, b in edges] + cuts, tol)
+    pieces = [f for f in _bounded_faces(verts, edges) if area2d(f) > min_area]
+    pieces = [f for f in (_drop_collinear(f, tol) for f in pieces) if len(f) > 2 and area2d(f) > min_area]
+    if len(pieces) < 2:
+        return [p]
+    pieces.sort(key=area2d, reverse=True)
+
+    def point(x):
+        """The 3D point; corners of `p` keep their exact place."""
+        k = min(range(len(ring)), key=lambda i: math.dist(x, ring[i]))
+        return p[k] if math.dist(x, ring[k]) <= tol else _to3d([x], o, u, v)[0]
+
+    return [[point(x) for x in f] for f in pieces]

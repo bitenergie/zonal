@@ -1,5 +1,7 @@
 """In-process Blender tests for blender_surface_ops (matching, loose geometry)."""
 
+import pytest
+
 from conftest import requires_bpy
 
 pytestmark = requires_bpy
@@ -265,6 +267,63 @@ def test_intersect_cuts_a_wall_where_a_slab_passes_through(clean_scene):
     assert all(o.zonal.surfaceType == "Wall" and o.zonal.spaceName == "A" for o in walls)
     # no boundary conditions are touched by an intersect
     assert not any(bc(o) for o in bpy.data.objects)
+
+
+def prism(bpy, space, x0, y0, x1, y1, z0, top):
+    """A room with vertical walls; `top` gives the roof height at (x, y)."""
+    plan = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+    obs = [
+        quad(bpy, f"{space} floor", [(*c, z0) for c in reversed(plan)], space, "Floor"),
+        quad(bpy, f"{space} roof", [(*c, top(*c)) for c in plan], space, "RoofCeiling"),
+    ]
+    for i, (a, b) in enumerate(zip(plan, plan[1:] + plan[:1])):
+        pts = [(*a, z0), (*b, z0), (*b, top(*b)), (*a, top(*a))]
+        obs.append(quad(bpy, f"{space} wall {i}", pts, space, "Wall"))
+    return obs
+
+
+def plan_areas(bpy, prefix):
+    """Areas in plan of the surfaces with this name, sorted."""
+    polys = [o.data.polygons[0] for o in bpy.data.objects if o.name.startswith(prefix)]
+    return sorted(round(p.area * abs(p.normal.z), 3) for p in polys)
+
+
+@pytest.mark.parametrize("slope", [0, 0.3, 1.2])
+@pytest.mark.parametrize(
+    ("shaft", "inside"),
+    [((3, 3, 5, 5), 4), ((3, 0, 5, 4), 8), ((7, 5, 14, 12), 9)],
+    ids=["enclosed", "at the eaves", "over a corner"],
+)
+def test_intersect_cuts_a_shaft_out_of_a_roof(clean_scene, slope, shaft, inside):
+    bpy = clean_scene
+    prism(bpy, "Hall", 0, 0, 10, 8, 0, lambda _x, y: 3 + slope * y)
+    prism(bpy, "Shaft", *shaft, 0, lambda _x, _y: 15)
+    select(bpy)
+    bpy.ops.object.zonal_match_surfaces(mode="INTERSECT", scope="ALL")
+    areas = plan_areas(bpy, "Hall roof")
+    assert inside in areas and abs(sum(areas) - 80) < 1e-2
+    assert all(o.data.polygons[0].normal.z > 0 for o in bpy.data.objects if o.name.startswith("Hall roof"))
+    # a second run finds nothing more to cut
+    before = len(bpy.data.objects)
+    bpy.ops.object.zonal_match_surfaces(mode="INTERSECT", scope="ALL")
+    assert len(bpy.data.objects) == before
+
+
+def test_intersect_shaft_through_the_ridge_of_a_gable_roof(clean_scene):
+    bpy = clean_scene
+    quad(bpy, "south", [(0, 0, 3), (10, 0, 3), (10, 4, 5), (0, 4, 5)], "Hall", "RoofCeiling")
+    quad(bpy, "north", [(0, 4, 5), (10, 4, 5), (10, 8, 3), (0, 8, 3)], "Hall", "RoofCeiling")
+    prism(bpy, "Shaft", 3, 3, 5, 5, 0, lambda _x, _y: 9)
+    select(bpy)
+    bpy.ops.object.zonal_match_surfaces(mode="INTERSECT", scope="ALL")
+    for side in ("south", "north"):
+        areas = plan_areas(bpy, side)
+        assert len(areas) == 2 and areas == [2, 38]
+    # the walls below the ridge are cut along the bent line of both roof sides
+    for i in (1, 3):
+        walls = [o.data.polygons[0] for o in bpy.data.objects if o.name.startswith(f"Shaft wall {i}")]
+        assert sorted(round(p.area, 3) for p in walls) == [8.5, 9.5]
+        assert [p.loop_total for p in walls] == [5, 5]
 
 
 def test_intersect_skips_surfaces_with_sub_surfaces(clean_scene):

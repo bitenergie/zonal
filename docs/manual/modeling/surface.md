@@ -30,6 +30,8 @@ Unmatch
 
 Intersect
 :   Only split surfaces, where one passes through another or overlaps it.
+    Several surfaces cut together: the walls of a shaft cut its outline out of a flat or sloped roof.
+    Surfaces with sub surfaces are not cut where another passes through.
 
 ### Adjust Last Operation
 

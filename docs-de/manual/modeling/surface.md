@@ -30,6 +30,8 @@ Zuordnung aufheben
 
 Schneiden
 :   Nur Oberflächen teilen, wo eine eine andere durchdringt oder überlappt.
+    Mehrere Oberflächen schneiden gemeinsam: Die Wände eines Schachts schneiden seinen Umriss aus einem flachen
+    oder geneigten Dach. Oberflächen mit Teiloberflächen werden nicht geschnitten, wo eine andere sie durchdringt.
 
 ### Letzte Operation anpassen
 

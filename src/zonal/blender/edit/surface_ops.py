@@ -11,7 +11,7 @@ from ...core.geom.geometry import polygon_area, polygon_normal_unit
 from ...core.geom.tools_geometry import (
     OverlapIndex,
     auto_subsurface_type,
-    cut_polygon_by_polygon,
+    cut_polygon_by_polygons,
     match_surfaces,
     project_polygon,
     split_overlap,
@@ -144,7 +144,7 @@ def _clone_surface(ob, poly, names):
 
 
 def _cut_crossing(context, want, tol: float) -> int:
-    """Split single-face base surfaces that another surface passes completely through (SketchUp's intersect).
+    """Split single-face base surfaces where other surfaces, alone or together, cut through (SketchUp's intersect).
 
     Returns the number of extra pieces created. Surfaces that carry sub surfaces are left alone.
     """
@@ -166,9 +166,7 @@ def _cut_crossing(context, want, tol: float) -> int:
         near = np.all(lo <= hi[i], axis=1) & np.all(hi >= lo[i], axis=1) & (np.abs(normals @ normals[i]) < 0.9999)
         near[i] = False
         cands = [j for j in np.nonzero(near)[0].tolist() if want(ob.name) or want(items[j][0].name)]
-        pieces = [poly]
-        for j in cands:
-            pieces = [x for piece in pieces for x in cut_polygon_by_polygon(piece, polys[j], tol)]
+        pieces = cut_polygon_by_polygons(poly, [polys[j] for j in cands], tol)
         if len(pieces) < 2:
             continue
         _set_world_polygon(ob, pieces[0])
