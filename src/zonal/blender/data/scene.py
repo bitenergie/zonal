@@ -48,13 +48,17 @@ def custom_props(id_block) -> dict:
 
 
 @contextlib.contextmanager
-def displace_muted(scene):
-    """The sub surface Displace modifier is a viewing aid only: switch it off while meshes are evaluated."""
+def displace_muted(scene, sync: bool = True):
+    """The sub surface Displace modifier is a viewing aid only: switch it off while meshes are evaluated.
+
+    `sync` also adds missing ones and removes stale ones.
+    """
     from .displace import DISPLACE_NAME, sync_subsurface_displace
 
     muted = []
     for ob in scene.objects:
-        sync_subsurface_displace(ob)
+        if sync:
+            sync_subsurface_displace(ob)
         mod = ob.modifiers.get(DISPLACE_NAME) if ob.type == "MESH" else None
         if mod is not None and mod.show_viewport:
             mod.show_viewport = False
@@ -123,14 +127,17 @@ def _stated_volumes(scene) -> dict[str, float]:
     return found
 
 
-def collect_scene(context, overrides: dict[str, dict], *, scale: float = 1.0, store_json: str = "") -> GltfScene:
+def collect_scene(
+    context, overrides: dict[str, dict], *, scale: float = 1.0, store_json: str = "", sync: bool = True
+) -> GltfScene:
     """Faces of the objects named in `overrides` (see `io.exporters.default_space_overrides`) plus scene extras.
 
     `store_json` is the Inspector store (`blender_inspector.export_json`), passed as the `zonalModel` scene extra.
+    `sync=False` leaves the scene as it is (see `displace_muted`).
     """
     scene = context.scene
     faces: list[Face] = []
-    with displace_muted(scene):
+    with displace_muted(scene, sync):
         context.view_layer.update()
         depsgraph = context.evaluated_depsgraph_get()
         for ob in scene.objects:

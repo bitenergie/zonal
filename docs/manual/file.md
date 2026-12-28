@@ -41,8 +41,8 @@ Revit writes some surfaces, often of the type *Air*, with the same room on both 
 room, for example as its only roof, it is imported as *Adiabatic*, without its openings; inside a room it is left out.
 If another room lies directly behind it, up to 45 cm away, the two surfaces are matched instead, and split where they
 overlap only in part. The other surface must be exterior in the file and have no openings.
-*Show Errors and Warnings* gives the numbers, [Check Model](modeling/cleanup.md#check-model) lists the surfaces. Set
-*Outdoors* for a real roof or outer wall.
+*Show Errors and Warnings* gives the numbers, [Check Model](modeling/cleanup.md#check-model) with
+*Compare With Imported gbXML* lists the surfaces. Set *Outdoors* for a real roof or outer wall.
 
 ### gbXML: ground and outdoors { #gbxml-ground }
 

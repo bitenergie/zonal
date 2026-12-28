@@ -26,34 +26,68 @@ The *room outline* is the outline of the floor. In a flat floor plan every face 
 
 ## Check Model { #check-model }
 
-*Object Mode only*, in the panel *Modeling ‣ Check Model* above *Cleanup*. Lists what is wrong with the rooms, and changes
-nothing. Use it after an import to decide which command to use, and again afterwards to see whether it helped.
+*Object Mode only*, in the panel *Modeling ‣ Check Model* above *Cleanup*. Lists what is wrong with the rooms, and on
+request what a file format makes of the model, and changes nothing. Use it after an import to decide which command to use, and again afterwards to see whether it helped.
 
 Click a row to select the surfaces it is about; the text below the list explains the problem and names a remedy. The
-filter field of the list looks in problems and room names.
+filter field of the list looks in problems and room names. Errors come first, then warnings, then notes, which do not
+count in *Rooms Without Problems*.
+
+Check For
+:   *Blender Model* checks the rooms as they are in Blender, which is fast. *OpenStudio*, *EnergyPlus*, *gbXML* and
+    *SDD* also build the model as the export would and ask OpenStudio about it, see
+    [File formats](#check-model-formats). No file is written.
+
+Compare With Imported gbXML
+:   Shown if the scene has room shells or surfaces with the same room on both sides from a gbXML file. Also lists where
+    the rooms differ from that file, marked *(gbXML)*. Off by default: the file is not updated when you edit or
+    repair the model, so each change would count as a difference.
+
+Gap Distance
+:   Walls up to this distance from the floor edge count as beside it, not as missing.
 
 | Problem | Meaning |
 | --- | --- |
+| Mesh With Several Faces | The checks of the rooms skip such a mesh, and what is missing in its room is not listed. Use [Separate Faces](surface.md). |
 | No Floor and No Roof | The room has walls only. |
-| Roof Missing, Floor Missing | A part of the floor has nothing above it, or the reverse. Their plan areas have to match, also under a sloped roof. The text says whether the room shell of the gbXML file or a neighboring room has the missing part. |
+| Roof Missing, Floor Missing | A part of the floor has nothing above it, or the reverse. Their plan areas have to match, also under a sloped roof. The text says whether a neighboring room, or the room shell of the gbXML file if you compare with it, has the missing part. |
 | Wall Missing | A floor edge without a wall within the *Gap Distance*. Length in metres. |
 | Gaps in the Floor | Narrow gaps between the pieces of a floor. |
 | Walls Beside the Floor Edge | Floor and walls end on different faces of a thick wall. |
 | Facing the Wrong Way | Floors that face up, or roofs and ceilings that face down. |
 | Surfaces on Top of Each Other | The room has two surfaces in the same place, so their area counts twice. |
 | Rooms Overlap | Two rooms take up the same place. |
-| Floor Area Differs | The room and its shell in the gbXML file cover different areas in plan, by more than 10 %. Strips along the walls, up to the *Gap Distance* plus 10 cm, do not count. |
+| Floor Area Differs (gbXML) | The room and its shell in the gbXML file cover different areas in plan, by more than 10 %. Strips along the walls, up to the *Gap Distance* plus 10 cm, do not count. |
 | Neighbors Not Matched | Surfaces of two rooms face each other without being [matched](surface.md#surface-matching). |
 | Matched Surfaces Do Not Fit | The two surfaces differ in size, or only one refers to the other. |
 | Opening Without Partner | A window or door in an interior surface has none on the other side. |
 | Opening Does Not Fit Its Wall | It has no wall, reaches beyond it or is larger. |
-| Same Room on Both Sides | See [gbXML](../file.md#gbxml-same-room): imported as *Adiabatic*, set *Outdoors* for a real outer surface. |
+| Same Room on Both Sides (gbXML) | See [gbXML](../file.md#gbxml-same-room): imported as *Adiabatic*, set *Outdoors* for a real outer surface. |
 
 Less than 2 % of the floor area or of the outline of a room is not listed. *Same Room on Both Sides* is not counted in
 *Rooms Without Problems*: the room is closed, only its boundary condition is yours to decide.
 
-Gap Distance
-:   Walls up to this distance from the floor edge count as beside it, not as missing.
+### File formats { #check-model-formats }
+
+These are listed in addition if *Check For* is a file format. Texts from OpenStudio are in English.
+
+| Problem | Checked for | Meaning |
+| --- | --- | --- |
+| Check Stopped | all | OpenStudio is missing or could not build the model; the text says why. |
+| Room May Be Open | all | The surfaces do not close the room, although the checks above found no reason. |
+| Surface Faces Into the Room | all | A wall with its outer side inwards. Flip its normals. |
+| Changed by the Export | all | The export repairs the surface or leaves it out. |
+| Invalid Object | all | OpenStudio finds a missing or wrong value. |
+| Same Surface Twice, Tiny Surface | all | Two surfaces with the same corners; less than 0.1 m². |
+| More Than 25 Corners | all | Only a note: shadows take long to calculate. |
+| No Construction | all but SDD | Neither the surface nor the [template](../library/index.md) gives one. EnergyPlus and the gbXML schema demand it. |
+| No Thermal Zone | all but gbXML | EnergyPlus leaves the room out. |
+| No Building Story | SDD | OpenStudio leaves the room out of the file. |
+| Construction Without Layers | EnergyPlus | The construction exists only as a name, for example from *Placeholder Constructions*. |
+| Matched Surfaces With Different Corners | EnergyPlus | EnergyPlus stops if the numbers of corners differ. |
+| No Weather File, No Design Days | EnergyPlus | Needed to run a simulation, not to write the file. |
+| Message of the Translator | all but OpenStudio | What OpenStudio says when it writes the file. |
+| Not in the File | SDD | OpenStudio does not write this surface, for example interior partitions. |
 
 ## Rebuild Rooms
 

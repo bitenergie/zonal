@@ -38,6 +38,14 @@ class ZonalFinding(bpy.types.PropertyGroup):
     kind: EnumProperty(
         name="Problem",
         items=[
+            (
+                "MULTI_FACE",
+                "Mesh With Several Faces",
+                (
+                    "The checks of the rooms skip it, and the export sets the type of each face by its tilt. "
+                    "Use Separate Faces"
+                ),
+            ),
             ("NO_LEVEL", "No Floor and No Roof", "The room has walls only"),
             (
                 "ROOF_MISSING",
@@ -78,7 +86,7 @@ class ZonalFinding(bpy.types.PropertyGroup):
             (
                 "FLOOR_AREA",
                 "Floor Area Differs",
-                "The floor area is not the one stated in the gbXML file (more than 10% apart)",
+                "The floor area is not the one of the room in the gbXML file (more than 10% apart)",
             ),
             (
                 "UNMATCHED",
@@ -105,6 +113,93 @@ class ZonalFinding(bpy.types.PropertyGroup):
                 "Same Room on Both Sides",
                 "The gbXML file has this room on both sides: imported as Adiabatic. Set Outdoors for an outer surface",
             ),
+            ("BUILD_FAILED", "Check Stopped", "OpenStudio could not check the model. The other problems still count"),
+            (
+                "NOT_CLOSED",
+                "Room May Be Open",
+                (
+                    "OpenStudio finds edges without a neighboring surface, so EnergyPlus may not find the volume. "
+                    "Close Roof Gaps or Rebuild Rooms can close the room"
+                ),
+            ),
+            (
+                "FLIPPED",
+                "Surface Faces Into the Room",
+                "The sun would reach it from the wrong side. Flip its normals in Edit Mode",
+            ),
+            (
+                "CORNERS",
+                "Matched Surfaces With Different Corners",
+                (
+                    "EnergyPlus stops if two matched surfaces differ in their number of corners. "
+                    "Unmatch them and use Intersect"
+                ),
+            ),
+            (
+                "NO_ZONE",
+                "No Thermal Zone",
+                (
+                    "EnergyPlus leaves out rooms without a thermal zone. "
+                    "Use Zone per Space or Set Attributes for Selected Spaces"
+                ),
+            ),
+            (
+                "NO_STOREY",
+                "No Building Story",
+                (
+                    "OpenStudio writes no room without a building story to an SDD file. "
+                    "Use Set Attributes for Selected Spaces or the script Assign Building Stories"
+                ),
+            ),
+            (
+                "NO_CONSTRUCTION",
+                "No Construction",
+                (
+                    "EnergyPlus and valid gbXML files need one for every surface. "
+                    "Set a construction, or load a template with a default construction set"
+                ),
+            ),
+            (
+                "NO_LAYERS",
+                "Construction Without Layers",
+                (
+                    "The construction is only a name, and EnergyPlus stops without its materials. "
+                    "Load a template that has it, or add layers in the OpenStudio Inspector"
+                ),
+            ),
+            ("INVALID", "Invalid Object", "OpenStudio finds a missing or wrong value in the object"),
+            (
+                "EXPORT_REPAIR",
+                "Changed by the Export",
+                "The file gets something else than the scene: repaired or left out. The scene stays as it is",
+            ),
+            ("TRANSLATOR", "Message of the Translator", "OpenStudio says this when it writes the file"),
+            (
+                "DUPLICATE",
+                "Same Surface Twice",
+                "Two surfaces have the same corners. Delete one, or use Rebuild Rooms",
+            ),
+            (
+                "TINY",
+                "Tiny Surface",
+                "Less than 0.1 m². Remove Short Segments or Join Coplanar Faces can remove it",
+            ),
+            (
+                "NO_WEATHER",
+                "No Weather File",
+                "EnergyPlus needs one to simulate a year. Set it in the OpenStudio Inspector",
+            ),
+            (
+                "NO_DESIGN_DAYS",
+                "No Design Days",
+                "EnergyPlus needs them to size heating and cooling systems. Add them in the OpenStudio Application",
+            ),
+            ("NOT_IN_FORMAT", "Not in the File", "OpenStudio does not write this surface to the file format"),
+            (
+                "MANY_CORNERS",
+                "More Than 25 Corners",
+                "Shadows and views take long to calculate. Remove Short Segments makes the outline simpler",
+            ),
         ],
     )
     size: FloatProperty()
@@ -112,12 +207,14 @@ class ZonalFinding(bpy.types.PropertyGroup):
         name="Cause",
         items=[
             ("NONE", "None", ""),
-            ("SHELL", "The room shell of the file has the missing part", ""),
+            ("SHELL", "The room shell of the imported gbXML file has the missing part", ""),
             ("NEIGHBOUR", "Only the neighboring room has a surface there", ""),
             ("UNKNOWN", "No surface found there, not in a neighboring room either", ""),
         ],
     )
     other: StringProperty()
+    severity: StringProperty(default="WARNING")  # "ERROR" | "WARNING" | "INFO"
+    message: StringProperty()  # text of the builder or of OpenStudio, in English
     objects: StringProperty()  # JSON list of names
 
 

@@ -49,9 +49,16 @@ class Surface:
         return _in_polygon(plan, self.points[:, :2])
 
 
+_ERRORS = {"NO_LEVEL", "ROOF_MISSING", "FLOOR_MISSING", "WALL_MISSING", "DOUBLED", "OVERLAP", "OPENING_WALL"}
+FROM_FILE = {"FLOOR_AREA", "SAME_ROOM"}  # found by comparing with the imported gbXML file
+
+
 @dataclass
 class Finding:
-    """A problem: `kind` (see `KINDS`), its room, size (m2 or m, 0 = none), objects to look at, cause and other room."""
+    """A problem: `kind` (see `KINDS`), its room, size (m2 or m, 0 = none), objects to look at, cause and other room.
+
+    `severity` is "ERROR", "WARNING" or "INFO" (no fault); `message` a text from the builder or OpenStudio.
+    """
 
     kind: str
     space: str
@@ -59,10 +66,17 @@ class Finding:
     objects: list = field(default_factory=list)
     cause: str = ""  # "SHELL" | "NEIGHBOUR" | "UNKNOWN": where a missing surface is
     other: str = ""
+    severity: str = ""
+    message: str = ""
+
+    def __post_init__(self):
+        if not self.severity:  # the same room on both sides: a decision for the user, the room is closed
+            self.severity = "ERROR" if self.kind in _ERRORS else "INFO" if self.kind == "SAME_ROOM" else "WARNING"
 
 
 # in the order of the list: what closes a room first
 KINDS = {
+    "MULTI_FACE": "",
     "NO_LEVEL": "",
     "ROOF_MISSING": "m²",
     "FLOOR_MISSING": "m²",

@@ -28,34 +28,69 @@ Der *Raumumriss* ist der Umriss des Bodens. In einem flachen Grundriss ist jede 
 ## Modell prüfen { #check-model }
 
 *Nur im Object Mode*, im Panel *Modellierung ‣ Modell prüfen* über *Bereinigen*. Listet auf, was an den Räumen nicht
-stimmt, und ändert nichts. Nach einem Import hilft es zu entscheiden, welcher Befehl nötig ist, und danach, ob er
+stimmt, auf Wunsch auch, was ein Dateiformat aus dem Modell macht, und ändert nichts. Nach einem Import hilft es zu entscheiden, welcher Befehl nötig ist, und danach, ob er
 geholfen hat.
 
 Ein Klick auf eine Zeile wählt die betroffenen Oberflächen aus; der Text unter der Liste erklärt das Problem und nennt
-eine Abhilfe. Das Filterfeld der Liste sucht in Problemen und Raumnamen.
+eine Abhilfe. Das Filterfeld der Liste sucht in Problemen und Raumnamen. Zuerst kommen Fehler, dann Warnungen, dann
+Hinweise, die bei *Räume ohne Probleme* nicht mitzählen.
+
+Prüfen für
+:   *Blender-Modell* prüft die Räume, wie sie in Blender sind; das geht schnell. *OpenStudio*, *EnergyPlus*, *gbXML* und
+    *SDD* erzeugen zusätzlich das Modell wie beim Export und befragen OpenStudio dazu, siehe
+    [Dateiformate](#check-model-formats). Es wird keine Datei gespeichert.
+
+Mit importierter gbXML vergleichen
+:   Erscheint, wenn die Szene aus einer gbXML-Datei Raumhüllen oder Oberflächen mit demselben Raum auf beiden Seiten
+    enthält. Listet auch auf, wo die Räume von dieser Datei abweichen, mit *(gbXML)* markiert. Standardmäßig aus: Die
+    Datei ändert sich nicht mit, wenn das Modell bearbeitet oder repariert wird, jede Änderung gälte also als
+    Abweichung.
+
+Spaltweite
+:   Wände bis zu diesem Abstand von der Bodenkante gelten als daneben, nicht als fehlend.
 
 | Problem | Bedeutung |
 | --- | --- |
+| Mesh mit mehreren Flächen | Die Raumprüfungen überspringen ein solches Mesh, und was in seinem Raum fehlt, wird nicht aufgeführt. [Flächen trennen](surface.md) verwenden. |
 | Kein Boden und kein Dach | Der Raum hat nur Wände. |
-| Dach fehlt, Boden fehlt | Über einem Teil des Bodens ist nichts, oder umgekehrt. Ihre Flächen im Grundriss müssen übereinstimmen, auch unter einem geneigten Dach. Der Text sagt, ob die Raumhülle der gbXML-Datei oder ein Nachbarraum das fehlende Stück hat. |
+| Dach fehlt, Boden fehlt | Über einem Teil des Bodens ist nichts, oder umgekehrt. Ihre Flächen im Grundriss müssen übereinstimmen, auch unter einem geneigten Dach. Der Text sagt, ob ein Nachbarraum das fehlende Stück hat, oder beim Vergleich mit der gbXML-Datei deren Raumhülle. |
 | Wand fehlt | Eine Bodenkante ohne Wand innerhalb der *Spaltweite*. Länge in Metern. |
 | Lücken im Boden | Schmale Lücken zwischen den Stücken eines Bodens. |
 | Wände neben der Bodenkante | Boden und Wände enden an verschiedenen Seiten einer dicken Wand. |
 | Falsch ausgerichtet | Böden, die nach oben zeigen, oder Dächer und Decken, die nach unten zeigen. |
 | Oberflächen übereinander | Der Raum hat zwei Oberflächen am selben Ort, ihre Fläche zählt also doppelt. |
 | Räume überschneiden sich | Zwei Räume liegen am selben Ort. |
-| Bodenfläche weicht ab | Der Raum und seine Hülle in der gbXML-Datei bedecken im Grundriss verschiedene Flächen, mehr als 10 % Abweichung. Streifen entlang der Wände bis zur *Spaltweite* plus 10 cm zählen nicht. |
+| Bodenfläche weicht ab (gbXML) | Der Raum und seine Hülle in der gbXML-Datei bedecken im Grundriss verschiedene Flächen, mehr als 10 % Abweichung. Streifen entlang der Wände bis zur *Spaltweite* plus 10 cm zählen nicht. |
 | Nachbarn nicht zugeordnet | Oberflächen zweier Räume liegen aneinander, sind aber nicht [zugeordnet](surface.md#surface-matching). |
 | Zugeordnete Oberflächen passen nicht | Sie sind verschieden groß, oder nur eine verweist auf die andere. |
 | Öffnung ohne Gegenstück | Ein Fenster oder eine Tür in einer inneren Oberfläche hat keines auf der anderen Seite. |
 | Öffnung passt nicht in ihre Wand | Sie hat keine Wand, ragt über sie hinaus oder ist größer. |
-| Gleicher Raum auf beiden Seiten | Siehe [gbXML](../file.md#gbxml-same-room): als *Adiabatic* importiert, für eine echte Außenfläche *Outdoors* einstellen. |
+| Gleicher Raum auf beiden Seiten (gbXML) | Siehe [gbXML](../file.md#gbxml-same-room): als *Adiabatic* importiert, für eine echte Außenfläche *Outdoors* einstellen. |
 
 Weniger als 2 % der Bodenfläche oder des Umrisses eines Raums werden nicht aufgeführt. *Gleicher Raum auf beiden
 Seiten* zählt bei *Räume ohne Probleme* nicht mit: Der Raum ist geschlossen, nur seine Randbedingung ist zu entscheiden.
 
-Spaltweite
-:   Wände bis zu diesem Abstand von der Bodenkante gelten als daneben, nicht als fehlend.
+### Dateiformate { #check-model-formats }
+
+Diese Probleme kommen hinzu, wenn unter *Prüfen für* ein Dateiformat gewählt ist. Texte von OpenStudio sind englisch.
+
+| Problem | Geprüft für | Bedeutung |
+| --- | --- | --- |
+| Prüfung abgebrochen | alle | OpenStudio fehlt oder konnte das Modell nicht erzeugen; der Text nennt den Grund. |
+| Raum eventuell offen | alle | Die Oberflächen schließen den Raum nicht, obwohl die Prüfungen oben keinen Grund fanden. |
+| Oberfläche zeigt in den Raum | alle | Eine Wand mit der Außenseite nach innen. Ihre Normalen umdrehen. |
+| Vom Export geändert | alle | Der Export repariert die Oberfläche oder lässt sie weg. |
+| Ungültiges Objekt | alle | OpenStudio findet einen fehlenden oder falschen Wert. |
+| Oberfläche doppelt, Winzige Oberfläche | alle | Zwei Oberflächen mit denselben Ecken; weniger als 0,1 m². |
+| Mehr als 25 Ecken | alle | Nur ein Hinweis: Schatten brauchen lange zum Berechnen. |
+| Keine Konstruktion | alle außer SDD | Weder die Oberfläche noch die [Vorlage](../library/index.md) gibt eine vor. EnergyPlus und das gbXML-Schema verlangen sie. |
+| Keine thermische Zone | alle außer gbXML | EnergyPlus lässt den Raum weg. |
+| Kein Gebäudestockwerk | SDD | OpenStudio lässt den Raum in der Datei weg. |
+| Konstruktion ohne Schichten | EnergyPlus | Die Konstruktion gibt es nur als Namen, etwa durch *Platzhalter-Konstruktionen*. |
+| Zugeordnete Oberflächen mit verschiedenen Ecken | EnergyPlus | EnergyPlus bricht ab, wenn die Zahl der Ecken verschieden ist. |
+| Keine Wetterdatei, Keine Auslegungstage | EnergyPlus | Nötig zum Simulieren, nicht zum Schreiben der Datei. |
+| Meldung des Übersetzers | alle außer OpenStudio | Was OpenStudio beim Schreiben der Datei meldet. |
+| Nicht in der Datei | SDD | OpenStudio schreibt diese Oberfläche nicht, etwa Innentrennwände. |
 
 ## Räume neu aufbauen { #rebuild-rooms }
 

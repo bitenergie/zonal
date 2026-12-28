@@ -7,6 +7,8 @@ This is the inverse of `openstudio::gltf::GltfForwardTranslator`. It needs the
 from __future__ import annotations
 
 import math
+import re
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC
 
@@ -1817,31 +1819,87 @@ def _write_workflow(osw_path, osm_name: str, epw_name: str | None):
     osw_path.write_text(json.dumps(data, indent=3), encoding="utf-8")
 
 
-def scene_to_gbxml(scene: GltfScene, gbxml_path, opts: BuildOptions | None = None) -> BuildReport:
-    """Build the model like `scene_to_osm`, then write it with OpenStudio's gbXML forward translator."""
-    model, report = build_model(scene, opts or BuildOptions())
+def _write_error(path, translator) -> RuntimeError:
+    """The error of a translator that could not write its file."""
+    errs = "; ".join(e.logMessage() for e in translator.errors())
+    return RuntimeError(f"could not write {path}" + (f": {errs}" if errs else ""))
+
+
+def write_gbxml(model, path) -> tuple:
+    """Write a gbXML file; returns ``(translator with its log, None)``."""
     import openstudio
 
     ft = openstudio.gbxml.GbXMLForwardTranslator()
-    if not ft.modelToGbXML(model, openstudio.path(str(gbxml_path))):
-        errs = "; ".join(e.logMessage() for e in ft.errors())
-        raise RuntimeError(f"could not write {gbxml_path}" + (f": {errs}" if errs else ""))
-    report.warnings.extend(w.logMessage() for w in ft.warnings())
-    return report
+    if not ft.modelToGbXML(model, openstudio.path(str(path))):
+        raise _write_error(path, ft)
+    return ft, None
 
 
-def scene_to_idf(scene: GltfScene, idf_path, opts: BuildOptions | None = None) -> BuildReport:
-    """Build the model like `scene_to_osm`, then write an EnergyPlus .idf with OpenStudio's forward translator."""
-    model, report = build_model(scene, opts or BuildOptions())
+def write_idf(model, path) -> tuple:
+    """Write an EnergyPlus .idf; returns ``(translator with its log, EnergyPlus workspace)``."""
     import openstudio
 
     ft = openstudio.energyplus.ForwardTranslator()
     workspace = ft.translateModel(model)
-    if not workspace.save(openstudio.path(str(idf_path)), True):
-        errs = "; ".join(e.logMessage() for e in ft.errors())
-        raise RuntimeError(f"could not write {idf_path}" + (f": {errs}" if errs else ""))
-    report.warnings.extend(w.logMessage() for w in ft.warnings())
+    if not workspace.save(openstudio.path(str(path)), True):
+        raise _write_error(path, ft)
+    return ft, workspace
+
+
+def write_sdd(model, path) -> tuple:
+    """Write a California SDD (.xml); returns ``(translator with its log, None)``."""
+    import openstudio
+
+    # OpenStudio 3.11's SDD translator crashes (access violation) on an empty OS:ClimateZones, which the builder adds
+    for cz in list(model.getObjectsByType(openstudio.IddObjectType("OS:ClimateZones"))):
+        cz.remove()
+    ft = openstudio.sdd.SddForwardTranslator()
+    if not ft.modelToSDD(model, openstudio.path(str(path))):
+        raise _write_error(path, ft)
+    return ft, None
+
+
+# the SDD translator says this of nearly every object that is no geometry; the log cuts a text off at a "[" in the name
+LEFT_OUT = re.compile(
+    r"Object of type '(OS:[\w:]+)'(?: and named '(?:[^']*$|(.*)'))?"
+    r"(?:$| was not translated\.$| does not currently map into SDD format\.$)",
+    re.DOTALL,
+)
+
+
+def translator_messages(translator) -> list[str]:
+    """Errors and warnings of a translator that wrote its file.
+
+    The SDD translator logs every object it has no place for, hundreds with a template: these are counted by type.
+    """
+    messages, left_out = [], Counter()
+    for m in (*translator.errors(), *translator.warnings()):
+        text = m.logMessage()
+        if match := LEFT_OUT.match(text):
+            left_out[match[1]] += 1
+        else:
+            messages.append(text)
+    if left_out:
+        counts = ", ".join(f"{n} {kind}" for kind, n in left_out.most_common())
+        messages.append(f"{left_out.total()} object(s) are not in the file: {counts}")
+    return messages
+
+
+def _scene_to(write, scene: GltfScene, path, opts: BuildOptions | None) -> BuildReport:
+    """Build the model like `scene_to_osm`, then write it with one of the `write_*` functions."""
+    model, report = build_model(scene, opts or BuildOptions())
+    report.warnings.extend(translator_messages(write(model, path)[0]))
     return report
+
+
+def scene_to_gbxml(scene: GltfScene, gbxml_path, opts: BuildOptions | None = None) -> BuildReport:
+    """Build the model like `scene_to_osm`, then write it with OpenStudio's gbXML forward translator."""
+    return _scene_to(write_gbxml, scene, gbxml_path, opts)
+
+
+def scene_to_idf(scene: GltfScene, idf_path, opts: BuildOptions | None = None) -> BuildReport:
+    """Build the model like `scene_to_osm`, then write an EnergyPlus .idf with OpenStudio's forward translator."""
+    return _scene_to(write_idf, scene, idf_path, opts)
 
 
 def scene_to_idf_untranslated(scene: GltfScene, idf_path, opts: BuildOptions | None = None) -> BuildReport:
@@ -1856,18 +1914,7 @@ def scene_to_idf_untranslated(scene: GltfScene, idf_path, opts: BuildOptions | N
 
 def scene_to_sdd(scene: GltfScene, sdd_path, opts: BuildOptions | None = None) -> BuildReport:
     """Build the model like `scene_to_osm`, then write a California SDD (.xml) with OpenStudio's SDD translator."""
-    model, report = build_model(scene, opts or BuildOptions())
-    import openstudio
-
-    # OpenStudio 3.11's SDD translator crashes (access violation) on an empty OS:ClimateZones, which the builder adds
-    for cz in list(model.getObjectsByType(openstudio.IddObjectType("OS:ClimateZones"))):
-        cz.remove()
-    ft = openstudio.sdd.SddForwardTranslator()
-    if not ft.modelToSDD(model, openstudio.path(str(sdd_path))):
-        errs = "; ".join(e.logMessage() for e in ft.errors())
-        raise RuntimeError(f"could not write {sdd_path}" + (f": {errs}" if errs else ""))
-    report.warnings.extend(w.logMessage() for w in ft.warnings())
-    return report
+    return _scene_to(write_sdd, scene, sdd_path, opts)
 
 
 def gltf_to_osm(gltf_path, osm_path, opts: BuildOptions | None = None) -> BuildReport:
