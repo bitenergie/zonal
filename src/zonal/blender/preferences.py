@@ -180,6 +180,12 @@ class ZonalPreferences(bpy.types.AddonPreferences):
         description="Report the translation warnings (first ten) in the status bar. "
         "All of them stay available through 'Show Errors and Warnings'",
     )
+    ask_export_after_save: BoolProperty(
+        name="Ask to Export After Saving",
+        default=False,
+        description="Open a dialog after every save of the .blend that repeats the last export of the scene, "
+        "or exports to a file next to the .blend",
+    )
     new_zone_for_space: BoolProperty(
         name="New Thermal Zone for Each New Space",
         default=True,
@@ -283,6 +289,7 @@ class ZonalPreferences(bpy.types.AddonPreferences):
         self.layout.prop(self, "openstudio_app_path")
         self.layout.prop(self, "unit_system")
         self.layout.prop(self, "show_warnings")
+        self.layout.prop(self, "ask_export_after_save")
         self.layout.prop(self, "new_zone_for_space")
         self.layout.prop(self, "center_far_imports")
         self.layout.prop(self, "auto_refresh_render")

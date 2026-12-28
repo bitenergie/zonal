@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 
 import bpy
-from bpy.props import BoolProperty, StringProperty
+from bpy.app.handlers import persistent
+from bpy.props import BoolProperty, PointerProperty, StringProperty
 from bpy_extras.io_utils import ExportHelper
 
 from ...core.osm.osm_builder import OPTIONAL_TEMPLATE_TYPES, TEMPLATE_TYPES, BuildOptions, BuildReport
@@ -188,6 +190,48 @@ def run_build(context, osm_path: str, overrides: dict, opts: BuildOptions, fmt: 
     return writer(faces, osm_path, opts)
 
 
+OPTION_KEYS = ("apply_unit_scale", "create_constructions", "match_surfaces", "pixel_shadows")
+_remembered: dict[int, dict] = {}  # Scene.session_uid -> its `ZonalLastExport` values, as undo takes them back
+
+
+class ZonalLastExport(bpy.types.PropertyGroup):
+    """The last export of the scene, repeated by the dialog after saving (`save_export`)."""
+
+    format: StringProperty()  # as in `run_build`; "" = never exported
+    filepath: StringProperty(subtype="FILE_PATH", options={"PATH_SUPPORTS_BLEND_RELATIVE"})
+    apply_unit_scale: BoolProperty(default=True)
+    create_constructions: BoolProperty(default=True)
+    match_surfaces: BoolProperty()
+    pixel_shadows: BoolProperty(default=True)
+
+
+def remember_export(scene, op, path: Path, fmt: str) -> None:
+    """Store format, file and options of an export on the scene.
+
+    A path below the folder of the .blend is stored relative to it, so it survives moving the project. *Selection Only*
+    exports are not remembered: the selection of a later repeat is another one, and exporting everything instead would
+    overwrite the partial file.
+    """
+    if op.use_selection or not scene.is_editable:
+        return
+    blend = bpy.data.filepath
+    inside = blend and path.is_relative_to(Path(blend).parent)
+    values = {"format": fmt, "filepath": bpy.path.relpath(str(path)) if inside else str(path)}
+    values |= {key: getattr(op, key) for key in OPTION_KEYS}
+    _remembered[scene.session_uid] = values
+    for key, value in values.items():
+        setattr(scene.zonal_export, key, value)
+
+
+@persistent
+def _undo_post(_scene=None):
+    """Keep the last export: its file exists whatever is undone."""
+    for scene in bpy.data.scenes:
+        for key, value in _remembered.get(scene.session_uid, {}).items():
+            if getattr(scene.zonal_export, key) != value:
+                setattr(scene.zonal_export, key, value)
+
+
 class _ExportOptions:
     """Options and pipeline shared by the .osm and gbXML exporters (`fmt` selects the writer)."""
 
@@ -220,7 +264,7 @@ class _ExportOptions:
 
     def execute(self, context):
         """Build the OpenStudio model from the scene and write it to the chosen file."""
-        out = Path(self.filepath)
+        out = Path(os.path.abspath(bpy.path.abspath(self.filepath)))
         try:
             overrides = export_targets(context, self.use_selection)
             if not overrides:
@@ -239,6 +283,7 @@ class _ExportOptions:
         except Exception as e:
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
+        remember_export(context.scene, self, out, self.writer_format())
         preferences.report_messages(self, report.warnings)
         self.report({"INFO"}, f"Wrote {out.name}: {report.summary()}")
         return {"FINISHED"}
@@ -435,6 +480,7 @@ class EXPORT_SCENE_OT_openstudio_gltf(bpy.types.Operator, ExportHelper):
 
 
 CLASSES = (
+    ZonalLastExport,
     EXPORT_SCENE_OT_openstudio_osm,
     EXPORT_SCENE_OT_openstudio_gbxml,
     EXPORT_SCENE_OT_openstudio_idf,
@@ -445,12 +491,20 @@ CLASSES = (
 
 
 def register():
-    """Register the classes."""
+    """Register the classes, the scene property and the undo handler."""
     for c in CLASSES:
         bpy.utils.register_class(c)
+    bpy.types.Scene.zonal_export = PointerProperty(type=ZonalLastExport)
+    for handlers in (bpy.app.handlers.undo_post, bpy.app.handlers.redo_post):
+        if _undo_post not in handlers:
+            handlers.append(_undo_post)
 
 
 def unregister():
-    """Unregister the classes."""
+    """Undo `register`."""
+    for handlers in (bpy.app.handlers.undo_post, bpy.app.handlers.redo_post):
+        if _undo_post in handlers:
+            handlers.remove(_undo_post)
+    del bpy.types.Scene.zonal_export
     for c in reversed(CLASSES):
         bpy.utils.unregister_class(c)

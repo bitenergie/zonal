@@ -954,4 +954,13 @@ TRANSLATIONS: dict[str, str] = {
     'Set the OpenStudio Application in the preferences': "Die OpenStudio Application in den Einstellungen festlegen",
     'Start a second Blender with the changed model. This one stays as it is': "Ein zweites Blender mit dem geänderten Modell starten. Dieses bleibt, wie es ist",
     'Update Active File': "Aktive Datei aktualisieren",
+    'Ask to Export After Saving': "Nach dem Speichern Export anbieten",
+    'EnergyPlus (.idf)': "EnergyPlus (.idf)",
+    'Export Model?': "Modell exportieren?",
+    'Export the scene to the format and file of the last export, or to a new one': "Die Szene in Format und Datei des letzten Exports oder in eine neue Datei exportieren",
+    'Format': "Format",
+    'Open a dialog after every save of the .blend that repeats the last export of the scene, or exports to a file next to the .blend': "Nach jedem Speichern der .blend einen Dialog öffnen, der den letzten Export der Szene wiederholt oder in eine Datei neben der .blend exportiert",
+    'SDD (.xml)': "SDD (.xml)",
+    'This file exists and will be overwritten': "Diese Datei ist vorhanden und wird überschrieben",
+    'gbXML (.xml)': "gbXML (.xml)",
 }

@@ -32,6 +32,9 @@ Show Warnings After Export / Import
 Warnings Shown in Status Bar
 :   How many warnings are reported there.
 
+Ask to Export After Saving
+:   Open the dialog [Export Model?](file.md#export-after-saving) after every save. Off by default.
+
 New Thermal Zone for Each New Space
 :   Every space gets a thermal zone of its name: default of *Create Spaces From Diagram*, and applied on export to
     spaces without a zone.

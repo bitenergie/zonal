@@ -32,6 +32,9 @@ Warnungen nach Export / Import anzeigen
 In der Statusleiste angezeigte Warnungen
 :   Wie viele Warnungen dort gemeldet werden.
 
+Nach dem Speichern Export anbieten
+:   Nach jedem Speichern den Dialog [Modell exportieren?](file.md#export-after-saving) öffnen. Standardmäßig aus.
+
 Neue Thermische Zone für jeden neuen Raum
 :   Jeder Raum erhält eine gleichnamige Thermische Zone: Standard von *Räume aus Plan erstellen*, beim Export angewendet auf
     Räume ohne Zone.

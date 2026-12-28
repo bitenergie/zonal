@@ -109,7 +109,7 @@ def test_prefs_draw(clean_scene):
         tab_zonal, tab_data = "zonal", "data"
 
     preferences.ZonalPreferences.draw(Fake, None)
-    assert len(Fake.layout.calls) == 45  # two lists with a title and nine panels each
+    assert len(Fake.layout.calls) == 46  # two lists with a title and nine panels each
     for tab in ("zonal", "data"):
         assert [("prop", (tab, key)) in Fake.layout.calls for key in preferences.SIDEBAR_PANELS] == [True] * 9
     preferences._status = (False, "bad")

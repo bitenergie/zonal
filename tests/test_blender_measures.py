@@ -33,6 +33,7 @@ def bm(clean_scene, monkeypatch, tmp_path):
         sub_parallel=0.98,
         auto_refresh_render=False,
         center_far_imports=False,
+        ask_export_after_save=False,
     )
     monkeypatch.setattr(measures.preferences, "prefs", lambda: prefs)
     monkeypatch.setattr(mc, "default_folders", list)
