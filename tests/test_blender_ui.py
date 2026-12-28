@@ -103,7 +103,7 @@ def test_prefs_draw(clean_scene):
         layout = L()
 
     preferences.ZonalPreferences.draw(Fake, None)
-    assert len(Fake.layout.calls) == 24
+    assert len(Fake.layout.calls) == 25
     preferences._status = (False, "bad")
     Fake.layout = L()
     preferences.ZonalPreferences.draw(Fake, None)

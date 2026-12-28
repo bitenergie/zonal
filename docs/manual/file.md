@@ -103,6 +103,23 @@ Accurate Shadows
 Untranslated
 :   IDF only. Write the OpenStudio (`OS:`) objects as IDF text, without the EnergyPlus translation.
 
+## Export After Saving { #export-after-saving }
+
+With *Ask to Export After Saving* in the [Preferences](preferences.md), the dialog *Export Model?* opens after every save
+of the `.blend`, but not after *Save Copy*. Click *Export*, or close the dialog to only save.
+
+Format
+:   `.osm`, gbXML, `.idf` or SDD. The extension of the file follows the format. SDD files get `_sdd` in their name, so
+    they do not replace a gbXML file, which also ends in `.xml`.
+
+File
+:   A note appears if the file exists: exporting overwrites it, also if it is the file you imported.
+
+The dialog starts with the format, file and options of the last export of the scene, or with an `.osm` next to the
+`.blend`. They are written to the `.blend` with the next save. Files in the folder of the `.blend` are still found after you
+move the whole folder. Exports with *Selection Only* and *Open in OpenStudioApplication* are not remembered; the dialog
+always exports the whole scene.
+
 ## Tools
 
 A collapsed sub-panel below the buttons.
