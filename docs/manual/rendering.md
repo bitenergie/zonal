@@ -6,7 +6,9 @@
     :   3D Viewport
 
     Panel
-    :   Sidebar ‣ Zonal ‣ Rendering, or the viewport shading popover ‣ Zonal
+    :   Viewport Shading popover ‣ Zonal (the arrow at the right end of the viewport header)
+
+        The sidebar panel *Rendering* is off by default, see [Sidebar Panels](preferences.md#sidebar-panels).
 
     Pie Menu
     :   ++ctrl+shift+o++

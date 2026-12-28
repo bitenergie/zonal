@@ -22,6 +22,7 @@ from ...core import measures_core as mc
 from ...core import scripts_core as sc
 from .. import preferences
 from ..icons import ik
+from ..tabs import ZonalTab
 from ..widgets import BUTTON_SCALE, field, field_row, split_column
 from . import scripts
 
@@ -457,10 +458,9 @@ def _weather_hand_off(path: str) -> sc.ScriptContext:
 # --- UI --------------------------------------------------------------------------------------
 
 
-class VIEW3D_PT_zonal_measures(bpy.types.Panel):
+class VIEW3D_PT_zonal_measures(ZonalTab, bpy.types.Panel):
     """Run OpenStudio measures on the model."""
 
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_label = "Measures"
     bl_idname = "VIEW3D_PT_zonal_measures"
     bl_parent_id = "VIEW3D_PT_zonal_script_tools"
@@ -491,10 +491,9 @@ class VIEW3D_PT_zonal_measures(bpy.types.Panel):
             lay.label(text="Set the OpenStudio Application in the preferences", icon="ERROR")
 
 
-class _MeasuresSub:
+class _MeasuresSub(ZonalTab):
     """Shared settings of the Measures sub panels."""
 
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_parent_id = "VIEW3D_PT_zonal_measures"
 
     @classmethod

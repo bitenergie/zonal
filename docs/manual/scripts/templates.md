@@ -3,7 +3,7 @@
 !!! reference "Reference"
 
     Panel
-    :   Sidebar ‣ Zonal ‣ Scripts
+    :   Sidebar ‣ Zonal Data ‣ Scripts
 
     Folder
     :   On Demand Template Generators

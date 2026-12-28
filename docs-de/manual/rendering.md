@@ -6,7 +6,9 @@
     :   3D-Viewport
 
     Panel
-    :   Seitenleiste ‣ Zonal ‣ Darstellung oder das Viewport-Shading-Popover ‣ Zonal
+    :   Viewport-Shading-Popover ‣ Zonal (der Pfeil am rechten Ende der Viewport-Kopfzeile)
+
+        Das Panel *Darstellung* der Seitenleiste ist standardmäßig aus, siehe [Panels der Seitenleiste](preferences.md#sidebar-panels).
 
     Pie-Menü
     :   ++ctrl+shift+o++

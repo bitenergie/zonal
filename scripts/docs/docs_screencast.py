@@ -34,6 +34,9 @@ props_area = next(a for a in screen.areas if a.type == "PROPERTIES")
 space = area3d.spaces.active
 r3d = space.region_3d
 
+from bl_ext.user_default.zonal.blender import preferences as m_prefs
+from bl_ext.user_default.zonal.blender import tabs as m_tabs
+from bl_ext.user_default.zonal.blender import ui as m_ui
 from bl_ext.user_default.zonal.blender.edit import modeling as m_modeling
 from bl_ext.user_default.zonal.blender.panels import main as m_main
 from bl_ext.user_default.zonal.blender.panels import props as m_props
@@ -154,10 +157,14 @@ DEMO = []  # registered clones (own bl_idname => fresh, expanded panel state)
 
 
 def demo_clone(cls):
-    """A copy of a panel class under a new id, so it starts with a fresh collapsed state."""
+    """A copy of a panel class under a new id, so it starts with a fresh collapsed state. A sidebar panel is always
+    shown, in its default tab (Rendering, which has none, in Zonal)."""
     attrs = {"bl_idname": getattr(cls, "bl_idname", cls.__name__) + "_demo", "bl_options": set()}
     if getattr(cls, "bl_parent_id", ""):
         attrs["bl_parent_id"] = cls.bl_parent_id + "_demo"
+    if key := getattr(cls, "tab_key", ""):
+        attrs["bl_category"] = "Zonal Data" if m_prefs.SIDEBAR_PANELS[key][1] == "tab_data" else "Zonal"
+        attrs["in_tab"] = classmethod(lambda cls: True)
     return type(cls.__name__ + "_demo", (cls,), attrs)
 
 
@@ -174,6 +181,7 @@ def set_panels(keys, extra=()):
     """Show only these Zonal sidebar panels, expanded. Blender remembers the collapsed state per panel id,
     so each panel is shown through a clone with a new id. Use `yield from set_panels(...)`."""
     _unreg_demo()
+    m_tabs.unregister()
     for c in reversed(ORIGINAL):
         try:
             bpy.utils.unregister_class(c)
@@ -185,11 +193,17 @@ def set_panels(keys, extra=()):
         DEMO.append(d)
     redraw()
     yield 0.4
+    if DEMO:
+        try:
+            next(r for r in area3d.regions if r.type == "UI").active_panel_category = DEMO[0].bl_category
+        except Exception:  # the sidebar is closed
+            pass
 
 
 def restore_panels():
     """Remove the clones and register the original panels again, in their original order."""
     _unreg_demo()
+    m_tabs.unregister()
     for c in reversed(ORIGINAL):
         try:
             bpy.utils.unregister_class(c)
@@ -200,6 +214,7 @@ def restore_panels():
             bpy.utils.register_class(c)
         except ValueError:
             pass
+    m_tabs.register(m_ui.MODULES)
     try:
         bpy.utils.register_class(m_main.SCENE_PT_zonal)
     except ValueError:

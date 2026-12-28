@@ -6,7 +6,7 @@
     :   3D-Viewport
 
     Panel
-    :   Seitenleiste ‣ Zonal ‣ Vorlage & Bibliothek
+    :   Seitenleiste ‣ Zonal-Daten ‣ Vorlage & Bibliothek
 
 <figure markdown="span">
   ![Das Panel Vorlage & Bibliothek](../../img/panel-library.png){ width="320" }

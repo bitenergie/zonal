@@ -20,6 +20,7 @@ from ...core.osm import daylighting as core
 from ...core.tools_core import unique_name
 from ..edit.surface_ops import _space_of, _surface_type, _world_polygon, is_loose
 from ..icons import ik
+from ..tabs import ZonalTab
 from .inspector import empty_kind, empty_props, ensure_item, field_values, get_item
 
 LABELS = {
@@ -434,10 +435,9 @@ def _draw_overlay():
         batch_for_shader(shader, "LINES", {"pos": lines}).draw(shader)
 
 
-class VIEW3D_PT_zonal_modeling_daylighting(bpy.types.Panel):
+class VIEW3D_PT_zonal_modeling_daylighting(ZonalTab, bpy.types.Panel):
     """Create daylighting objects."""
 
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_label = "Daylighting"
     bl_idname = "VIEW3D_PT_zonal_modeling_daylighting"
     bl_parent_id = "VIEW3D_PT_zonal_modeling"

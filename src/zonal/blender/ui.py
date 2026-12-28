@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import bpy
 
-from . import icons, preferences
+from . import icons, preferences, tabs
 from .data import session
 from .edit import cleanup, cut_plane, draw_tool, mesh_tools, model_check, modeling, separate, storeys, surface_ops
 from .io import exporters, importers
@@ -119,6 +119,7 @@ def register():
     """Register every module and add the File menu entries."""
     for m in MODULES:
         m.register()
+    tabs.register(MODULES)
     for f in EXPORT_MENU:
         bpy.types.TOPBAR_MT_file_export.append(f)
     for f in IMPORT_MENU:
@@ -131,6 +132,7 @@ def unregister():
         bpy.types.TOPBAR_MT_file_import.remove(f)
     for f in EXPORT_MENU:
         bpy.types.TOPBAR_MT_file_export.remove(f)
+    tabs.unregister()
     for m in reversed(MODULES):
         m.unregister()
     icons.unregister()

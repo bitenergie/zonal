@@ -6,7 +6,7 @@
     :   3D-Viewport
 
     Panel
-    :   Seitenleiste ‣ Zonal ‣ Skripte ‣ Maßnahmen
+    :   Seitenleiste ‣ Zonal-Daten ‣ Skripte ‣ Maßnahmen
 
 Führt OpenStudio-Maßnahmen (*Measures*) auf dem Modell der Szene oder auf einer `.osm`-Datei aus. Die meisten Maßnahmen sind in Ruby
 geschrieben und laufen daher in der OpenStudio-CLI: Legen Sie die **OpenStudio Application** in den

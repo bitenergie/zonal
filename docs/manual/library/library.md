@@ -3,7 +3,7 @@
 !!! reference "Reference"
 
     Panel
-    :   Sidebar ‣ Zonal ‣ Template & Library ‣ Library
+    :   Sidebar ‣ Zonal Data ‣ Template & Library ‣ Library
 
 The names that the drop-downs of the add-on offer.
 

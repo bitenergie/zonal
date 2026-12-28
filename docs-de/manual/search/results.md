@@ -3,7 +3,7 @@
 !!! reference "Referenz"
 
     Panel
-    :   Seitenleiste ‣ Zonal ‣ Oberflächensuche (unten)
+    :   Seitenleiste ‣ Zonal-Daten ‣ Oberflächensuche (unten)
 
 Modell
 :   Das gesamte Modell durchsuchen und die Treffer auswählen.

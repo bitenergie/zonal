@@ -2,7 +2,8 @@
 
 Every panel, tool and option that Zonal adds to Blender. New to Blender? Start with [Get started](../get-started.md).
 
-Most panels are in the 3D viewport **Sidebar** (++n++), in the **Zonal** tab.
+Most panels are in the 3D viewport **Sidebar** (++n++), in the tabs **Zonal** and **Zonal Data**. The
+[Preferences](preferences.md#sidebar-panels) set which tab shows which panel; the locations below are the defaults.
 
 <figure markdown="span">
   ![A four-storey L-shaped building in the 3D viewport](../img/view-model.png)
@@ -29,10 +30,10 @@ Most panels are in the 3D viewport **Sidebar** (++n++), in the **Zonal** tab.
 | [Modeling](modeling/index.md) | Sidebar ‣ Zonal ‣ Modeling |
 | [Mesh Tools](mesh-tools/index.md) | Sidebar ‣ Zonal ‣ Mesh Tools (Edit Mode) |
 | [Properties](properties/index.md) | Sidebar ‣ Zonal ‣ Properties |
-| [Template & Library](library/index.md) | Sidebar ‣ Zonal ‣ Template & Library |
-| [Surface Search](search/index.md) | Sidebar ‣ Zonal ‣ Surface Search |
+| [Template & Library](library/index.md) | Sidebar ‣ Zonal Data ‣ Template & Library |
+| [Surface Search](search/index.md) | Sidebar ‣ Zonal Data ‣ Surface Search |
 | [OpenStudio Inspector](inspector/index.md) | Sidebar ‣ Zonal ‣ OpenStudio Inspector |
-| [Rendering](rendering.md) | Sidebar ‣ Zonal ‣ Rendering |
-| [Results](results/index.md) | Sidebar ‣ Zonal ‣ Results |
-| [Scripts](scripts/index.md) | Sidebar ‣ Zonal ‣ Scripts |
+| [Rendering](rendering.md) | Viewport Shading popover ‣ Zonal |
+| [Results](results/index.md) | Sidebar ‣ Zonal Data ‣ Results |
+| [Scripts](scripts/index.md) | Sidebar ‣ Zonal Data ‣ Scripts |
 | [Preferences](preferences.md) | Edit ‣ Preferences ‣ Add-ons ‣ Zonal |

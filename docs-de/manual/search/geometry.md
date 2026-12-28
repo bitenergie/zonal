@@ -3,7 +3,7 @@
 !!! reference "Referenz"
 
     Panel
-    :   Seitenleiste ‣ Zonal ‣ Oberflächensuche ‣ Geometrie
+    :   Seitenleiste ‣ Zonal-Daten ‣ Oberflächensuche ‣ Geometrie
 
 Nur nicht konvexe Oberflächen
 :   Nur Oberflächen mit mindestens einer einspringenden Ecke.

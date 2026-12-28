@@ -28,6 +28,7 @@ from bpy.props import (
 
 from ...core import scripts_core as sc
 from ..icons import PanelIcon, ik
+from ..tabs import ZonalTab
 from ..widgets import BUTTON_SCALE, field, field_row, split_column
 
 _items_cache: dict = {}  # Blender keeps only a pointer to enum item lists: hold them here
@@ -602,13 +603,13 @@ def scripts_disabled() -> bool:
     return prefs() is not None and prefs().disable_user_scripts
 
 
-class VIEW3D_PT_zonal_script_tools(PanelIcon, bpy.types.Panel):
+class VIEW3D_PT_zonal_script_tools(PanelIcon, ZonalTab, bpy.types.Panel):
     """Parent of the scripts and measures panels."""
 
     zonal_icon = "panel_scripts"
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_label = "Scripts"
     bl_idname = "VIEW3D_PT_zonal_script_tools"
+    tab_key = "scripts"
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw_header(self, context):
@@ -621,10 +622,9 @@ class VIEW3D_PT_zonal_script_tools(PanelIcon, bpy.types.Panel):
             self.layout.label(text="Scripts are disabled in the add-on preferences", icon="LOCKED")
 
 
-class VIEW3D_PT_zonal_scripts(bpy.types.Panel):
+class VIEW3D_PT_zonal_scripts(ZonalTab, bpy.types.Panel):
     """Run OpenStudio scripts on the model."""
 
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_label = "Classic Scripts"
     bl_idname = "VIEW3D_PT_zonal_scripts"
     bl_parent_id = "VIEW3D_PT_zonal_script_tools"
@@ -650,10 +650,9 @@ class VIEW3D_PT_zonal_scripts(bpy.types.Panel):
             field_row(col, "IFC File").prop(s, "ifc_path", text="", placeholder="Bonsai project")
 
 
-class _ScriptsSub:
+class _ScriptsSub(ZonalTab):
     """Shared settings of the Scripts sub panels."""
 
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_parent_id = "VIEW3D_PT_zonal_scripts"
 
     @classmethod

@@ -3,7 +3,7 @@
 !!! reference "Reference"
 
     Panel
-    :   Sidebar ‣ Zonal ‣ Surface Search ‣ Geometry
+    :   Sidebar ‣ Zonal Data ‣ Surface Search ‣ Geometry
 
 Only Non-Convex Surfaces
 :   Only surfaces with at least one reflex corner.

@@ -9,7 +9,7 @@ zeichnen einen kleinen Plan mit drei Räumen nach, 10 x 7 m.
 
 1. Beginnen Sie mit *File > New > General*.
 2. Mit dem Mauszeiger über dem Viewport ++a++ (alles auswählen), ++x++ und ++enter++ drücken, um Würfel, Licht und Kamera zu löschen.
-3. ++n++ drücken, den Tab **Zonal** öffnen und in [**Vorlage & Bibliothek**](../manual/library/index.md) auf **Standard** klicken.
+3. ++n++ drücken, den Tab **Zonal-Daten** öffnen und in [**Vorlage & Bibliothek**](../manual/library/index.md) auf **Standard** klicken.
 
 ## 2. Ein Bild einfügen
 
@@ -86,7 +86,7 @@ verwenden, oder [**Set Window to Wall Ratio**](../manual/scripts/alter-model.md#
 
 1. Unter *Modellierung > Oberfläche* den **Bereich** auf *Gesamtes Modell* stellen und auf
    [**Zuordnen**](../manual/modeling/surface.md#surface-matching) klicken.
-2. Mit [*Darstellung > Randbedingung*](../manual/rendering.md) prüfen.
+2. Mit dem [Darstellungsmodus](../manual/rendering.md) **Randbedingung** (*Viewport-Shading > Zonal*) prüfen.
 3. Thermische Zonen, Raumtypen und Konstruktionen im [Inspektor](../manual/inspector/index.md) zuweisen.
 4. Auf **.osm exportieren** klicken (*Properties-Editor > Scene > Zonal*).
 

@@ -3,7 +3,7 @@
 !!! reference "Referenz"
 
     Panel
-    :   Seitenleiste ‣ Zonal ‣ Vorlage & Bibliothek ‣ Bibliothek
+    :   Seitenleiste ‣ Zonal-Daten ‣ Vorlage & Bibliothek ‣ Bibliothek
 
 Die Namen, die die Auswahllisten des Add-ons anbieten.
 

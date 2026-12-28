@@ -139,7 +139,7 @@ def start_shots():
         scene.zonal_library_category = next(i.identifier for i in items if "Construction Set" in i.name)
     except Exception as e:
         log(f"library kind {e}")
-    yield from panel("02-template-panel")
+    yield from panel("02-template-panel", "Zonal Data")
 
     # --- 3 the space = a collection ---------------------------------------------------------------
     bpy.data.collections.remove(bpy.data.collections["Collection"])

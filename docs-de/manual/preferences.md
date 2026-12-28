@@ -47,6 +47,18 @@ Darstellungsmodus automatisch aktualisieren
 OpenStudio-Skripte deaktivieren
 :   Das Panel [Skripte](scripts/index.md) deaktivieren.
 
+## Panels der Seitenleiste { #sidebar-panels }
+
+Zwei Listen, eine pro Tab der Seitenleiste: **Zonal** und **Zonal-Daten**. Schalten Sie die Panels ein, die ein Tab zeigen
+soll; ein Panel kann in beiden Tabs oder in keinem stehen, und ein Tab ohne Panels verschwindet.
+
+| Tab | Panels im Standard |
+| --- | --- |
+| Zonal | Eigenschaften, Mesh-Werkzeuge, Modellierung, OpenStudio-Inspektor |
+| Zonal-Daten | Vorlage & Bibliothek, Oberflächensuche, Ergebnisse, Skripte (mit Maßnahmen) |
+
+*Darstellung* steht in keinem Tab, da die [Darstellungsmodi](rendering.md) auch im Viewport-Shading-Popover sind.
+
 ## Maßnahmen
 
 Maßnahmenordner

@@ -47,6 +47,18 @@ Auto-Update Render Mode
 Disable OpenStudio Scripts
 :   Disable the [Scripts](scripts/index.md) panel.
 
+## Sidebar Panels
+
+Two lists, one per tab of the sidebar: **Zonal** and **Zonal Data**. Switch on the panels a tab shows; a panel can be in
+both tabs or in none, and a tab without panels disappears.
+
+| Tab | Panels by default |
+| --- | --- |
+| Zonal | Properties, Mesh Tools, Modeling, OpenStudio Inspector |
+| Zonal Data | Template & Library, Surface Search, Results, Scripts (with Measures) |
+
+*Rendering* is in neither tab, because the [render modes](rendering.md) are also in the Viewport Shading popover.
+
 ## Measures
 
 Measures Folder

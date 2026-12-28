@@ -17,6 +17,7 @@ from mathutils import Vector
 from ...core.geom import mesh2d_core as m2
 from ...core.geom.skeleton_core import RoofError, roof_faces
 from ..icons import ik
+from ..tabs import ZonalTab
 
 
 def _objects(context):
@@ -788,15 +789,13 @@ class MESH_OT_zonal_roof_builder(_EditOp, bpy.types.Operator):
 # --- panels ----------------------------------------------------------------------------------------
 
 
-class _MeshPanel:
+class _MeshPanel(ZonalTab):
     """Panel location: the Zonal tab, mesh edit mode only."""
-
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
 
     @classmethod
     def poll(cls, context):
         """Only in mesh edit mode."""
-        return context.mode == "EDIT_MESH"
+        return cls.in_tab() and context.mode == "EDIT_MESH"
 
 
 class VIEW3D_PT_zonal_mesh_tools(_MeshPanel, bpy.types.Panel):
@@ -804,6 +803,7 @@ class VIEW3D_PT_zonal_mesh_tools(_MeshPanel, bpy.types.Panel):
 
     bl_label = "Mesh Tools"
     bl_idname = "VIEW3D_PT_zonal_mesh_tools"
+    tab_key = "mesh_tools"
 
     def draw(self, context):
         """The subpanels hold the buttons."""

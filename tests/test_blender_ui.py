@@ -99,11 +99,19 @@ def test_prefs_draw(clean_scene):
         def panel(self, *a, **kw):
             return self, self
 
+        def row(self, *a, **kw):
+            return self
+
+        column = row
+
     class Fake:
         layout = L()
+        tab_zonal, tab_data = "zonal", "data"
 
     preferences.ZonalPreferences.draw(Fake, None)
-    assert len(Fake.layout.calls) == 24
+    assert len(Fake.layout.calls) == 45  # two lists with a title and nine panels each
+    for tab in ("zonal", "data"):
+        assert [("prop", (tab, key)) in Fake.layout.calls for key in preferences.SIDEBAR_PANELS] == [True] * 9
     preferences._status = (False, "bad")
     Fake.layout = L()
     preferences.ZonalPreferences.draw(Fake, None)

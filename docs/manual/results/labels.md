@@ -3,7 +3,7 @@
 !!! reference "Reference"
 
     Panel
-    :   Sidebar ‣ Zonal ‣ Results ‣ Labels
+    :   Sidebar ‣ Zonal Data ‣ Results ‣ Labels
 
 The checkbox in the header adds animated text labels (Geometry Nodes).
 

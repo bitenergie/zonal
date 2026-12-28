@@ -3,7 +3,7 @@
 !!! reference "Referenz"
 
     Panel
-    :   Seitenleiste ‣ Zonal ‣ Oberflächensuche ‣ Randbedingung
+    :   Seitenleiste ‣ Zonal-Daten ‣ Oberflächensuche ‣ Randbedingung
 
 Diese Filter gelten nur für Basisoberflächen und sind für andere Klassen ausgegraut.
 

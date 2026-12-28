@@ -3,7 +3,7 @@
 !!! reference "Reference"
 
     Panel
-    :   Sidebar ‣ Zonal ‣ Results ‣ Heatmap
+    :   Sidebar ‣ Zonal Data ‣ Results ‣ Heatmap
 
 The checkbox in the header colours the objects by their value with a shared material.
 

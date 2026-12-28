@@ -3,7 +3,7 @@
 !!! reference "Referenz"
 
     Panel
-    :   Seitenleiste ‣ Zonal ‣ Ergebnisse ‣ Animation
+    :   Seitenleiste ‣ Zonal-Daten ‣ Ergebnisse ‣ Animation
 
 Start-Frame
 :   Frame des ersten Messwerts.

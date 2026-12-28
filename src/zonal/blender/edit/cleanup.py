@@ -20,6 +20,7 @@ from ...core.geom.mesh2d_core import inside_xy, polygon_area_xy
 from ...core.geom.tools_geometry import _seg_dist
 from ..data.surface_data import clear_adjacency, value
 from ..icons import ik
+from ..tabs import ZonalTab
 from . import rebuild
 from .mesh_tools import _boundary_loops
 from .surface_ops import (
@@ -755,10 +756,9 @@ def _draw_buttons(layout):
         col.operator(op.bl_idname, **ik(icon, fallback))
 
 
-class _CleanupPanel:
+class _CleanupPanel(ZonalTab):
     """Location in the Zonal tab."""
 
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_label = "Cleanup"
 
     def draw(self, context):

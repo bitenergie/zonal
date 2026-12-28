@@ -9,7 +9,7 @@
     :   Object Mode
 
     Panel
-    :   Seitenleiste ‣ Zonal ‣ Oberflächensuche
+    :   Seitenleiste ‣ Zonal-Daten ‣ Oberflächensuche
 
 <figure markdown="span">
   ![Das Panel Oberflächensuche](../../img/panel-search.png){ width="320" }

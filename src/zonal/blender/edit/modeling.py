@@ -14,6 +14,7 @@ from ..data.displace import sync_subsurface_displace
 from ..data.surface_data import extras, surface_type
 from ..icons import ik
 from ..panels.props import library_names
+from ..tabs import ZonalTab
 from .surface_ops import _space_of, _world_polygon, is_joined, is_loose
 
 
@@ -582,10 +583,9 @@ class VIEW3D_OT_zonal_info_tool(bpy.types.Operator):
         return {"RUNNING_MODAL"}
 
 
-class VIEW3D_PT_zonal_modeling_spaces(bpy.types.Panel):
+class VIEW3D_PT_zonal_modeling_spaces(ZonalTab, bpy.types.Panel):
     """Create spaces and set their attributes."""
 
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_label = "Spaces & Groups"
     bl_idname = "VIEW3D_PT_zonal_modeling_spaces"
     bl_parent_id = "VIEW3D_PT_zonal_modeling"
@@ -603,10 +603,9 @@ class VIEW3D_PT_zonal_modeling_spaces(bpy.types.Panel):
         col.operator("scene.zonal_zone_per_space", **ik("model_render_zone", "GROUP"))
 
 
-class VIEW3D_PT_zonal_modeling_shading(bpy.types.Panel):
+class VIEW3D_PT_zonal_modeling_shading(ZonalTab, bpy.types.Panel):
     """Shading surfaces and interior partitions."""
 
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_label = "Shading"
     bl_idname = "VIEW3D_PT_zonal_modeling_shading"
     bl_parent_id = "VIEW3D_PT_zonal_modeling"

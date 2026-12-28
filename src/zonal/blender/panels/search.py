@@ -25,6 +25,7 @@ from ..data import session
 from ..data.surface_data import BOUNDARY_CONDITIONS, SUN_EXPOSURE, WIND_EXPOSURE, value
 from ..edit.surface_ops import _space_of, _surface_type, _world_polygon, is_loose
 from ..icons import PanelIcon, ik
+from ..tabs import ZonalTab
 from ..widgets import PRIMARY_SCALE, draw_range, field, field_row, split_column
 from .props import category_names
 
@@ -360,13 +361,13 @@ class OBJECT_OT_zonal_search_report(bpy.types.Operator):
             col.label(text=f"… {len(names) - 40} more")
 
 
-class VIEW3D_PT_zonal_search(PanelIcon, bpy.types.Panel):
+class VIEW3D_PT_zonal_search(PanelIcon, ZonalTab, bpy.types.Panel):
     """Find and select surfaces by their properties."""
 
     zonal_icon = "panel_search"
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_label = "Surface Search"
     bl_idname = "VIEW3D_PT_zonal_search"
+    tab_key = "search"
     bl_options = {"DEFAULT_CLOSED"}
 
     def draw(self, context):
@@ -377,10 +378,9 @@ class VIEW3D_PT_zonal_search(PanelIcon, bpy.types.Panel):
             field(col, s, prop)
 
 
-class _SearchSub:
+class _SearchSub(ZonalTab):
     """Shared settings of the search sub panels."""
 
-    bl_space_type, bl_region_type, bl_category = "VIEW_3D", "UI", "Zonal"
     bl_parent_id = "VIEW3D_PT_zonal_search"
     bl_options = {"DEFAULT_CLOSED"}
 

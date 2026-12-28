@@ -3,7 +3,7 @@
 !!! reference "Referenz"
 
     Panel
-    :   Seitenleiste ‣ Zonal ‣ Ergebnisse ‣ Beschriftungen
+    :   Seitenleiste ‣ Zonal-Daten ‣ Ergebnisse ‣ Beschriftungen
 
 Das Kontrollkästchen in der Kopfzeile fügt animierte Textbeschriftungen hinzu (Geometry Nodes).
 
