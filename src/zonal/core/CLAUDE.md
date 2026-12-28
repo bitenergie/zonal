@@ -34,6 +34,12 @@ Their neighbours move, matching accepts 1 mm: `rebuild._match_across` matches th
 
 ## Check Model (`model_check.py`)
 Read-only checks per room by plan samples (floor under roof, wall on floor edge), neighbours and openings; kinds and units in `KINDS`, texts in `blender/data/session.ZonalFinding`. Run it before and after a repair to judge the repair.
+Shells and `same_room` describe the imported file, edits never update them: passed only with *Compare With Imported gbXML* (`FROM_FILE` kinds).
+
+## Check Model for a file format (`format_check.py`)
+`check_format` builds the model in memory (`write_gbxml/idf/sdd` of `osm_builder`, temp folder) and never raises. It gets the room findings, to not repeat them; `_SKIPPED` / `_SAME` say which messages have a finding of their own.
+OpenStudio 3.11 traps: `findSurfacesWithIncorrectOrientation` compares surfaces with each other and names the wrong ones if most are flipped (`_outwards` decides); `isEnclosedVolume` copes with T-junctions; `validityReport` only at Draft (Final: false HVAC errors), and `fieldIdentifier` raises outside scope Field; the log cuts texts off at a `[` in a name; the SDD translator logs nearly every object as an error (`LEFT_OUT`).
+`XMLValidator.gbxmlValidator` must not be used: its schema file is deleted before `validate`, which then crashes the process (6.01 crashes at once). With the 7.03 schema from gbxml.org, OpenStudio's files are valid except for surfaces without `constructionIdRef`: that is *No Construction*.
 
 ## gbXML, ground and outdoors (`gbxml_ground.py`)
 OpenStudio reads `exposedToSun` and the direction, not `surfaceType`; `correct_ground` goes by the type and runs before `correct_facing`. Ground walls with openings stay Outdoors.

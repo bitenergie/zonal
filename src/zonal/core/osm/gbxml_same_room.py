@@ -233,7 +233,8 @@ def same_room_surfaces(path, shells: dict, objects: list) -> tuple[list, list]:
     notes = []
     if added:
         notes.append(
-            f"{len(added)} surface(s) have the same room on both sides in the file: imported as Adiabatic, see Check Model"
+            f"{len(added)} surface(s) have the same room on both sides in the file: imported as Adiabatic, "
+            "listed by Check Model with Compare With Imported gbXML"
         )
     if openings:
         notes.append(f"{openings} opening(s) in these surfaces were left out")

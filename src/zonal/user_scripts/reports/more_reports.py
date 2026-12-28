@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from ...core.osm.format_check import doubled, many_corners, tiny
 from ...core.scripts_core import ArgDef, UserScript, register
 from ..alter.model_edits import _opt
 
@@ -147,36 +148,25 @@ class OsmDiagnostic(UserScript):
         report(
             "info",
             "Surfaces with more than 25 vertices",
-            [s for s in model.getSurfaces() if len(s.vertices()) > 25],
+            many_corners(model.getSurfaces()),
             False,
         )
         report(
             "warning",
             "Surfaces with area less than 0.1 m^2",
-            [s for s in model.getSurfaces() if s.grossArea() < 0.1],
+            tiny(model.getSurfaces()),
             rm_warn,
         )
         report(
             "warning",
             "Sub surfaces with area less than 0.1 m^2",
-            [s for s in model.getSubSurfaces() if s.grossArea() < 0.1],
+            tiny(model.getSubSurfaces()),
             rm_warn,
         )
 
         # same geometry twice in one surface group (sub surfaces first, so they are removed before base surfaces)
-        similar = {}
-        for group in model.getPlanarSurfaceGroups():
-            planar = [c.to_PlanarSurface().get() for c in group.children() if c.to_PlanarSurface().is_initialized()]
-            subs = [
-                sub
-                for p in planar
-                for sub in (p.to_Surface().get().subSurfaces() if p.to_Surface().is_initialized() else [])
-            ]
-            allp = subs + planar
-            for i, p1 in enumerate(allp):
-                if any(p1.equalVertices(p2) or p1.reverseEqualVertices(p2) for p2 in allp[i + 1 :]):
-                    similar[p1.handle().__str__()] = p1
-        report("warning", "Surfaces with similar geometry in the same group", list(similar.values()), rm_err)
+        similar = [first for first, _ in doubled(model)]
+        report("warning", "Surfaces with similar geometry in the same group", similar, rm_err)
 
         dup = []
         for s in list(model.getSurfaces()) + list(model.getSubSurfaces()):

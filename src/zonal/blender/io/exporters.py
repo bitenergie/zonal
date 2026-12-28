@@ -161,12 +161,15 @@ def build_options(
     )
 
 
-def scene_faces(context, overrides: dict, scale: float):
-    """The scene as faces for `osm_builder`, read directly from the Blender meshes (no glTF file)."""
+def scene_faces(context, overrides: dict, scale: float, *, sync: bool = True):
+    """The scene as faces for `osm_builder`, read directly from the Blender meshes (no glTF file).
+
+    `sync=False` leaves the scene as it is (see `data.scene.displace_muted`).
+    """
     from ..data.scene import collect_scene
     from ..panels.inspector import export_json  # lazy: blender_inspector imports blender_props
 
-    return collect_scene(context, overrides, scale=scale, store_json=export_json(context.scene))
+    return collect_scene(context, overrides, scale=scale, store_json=export_json(context.scene), sync=sync)
 
 
 def run_build(context, osm_path: str, overrides: dict, opts: BuildOptions, fmt: str = "osm") -> BuildReport:

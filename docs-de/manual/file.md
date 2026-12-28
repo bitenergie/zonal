@@ -42,7 +42,7 @@ Raum abschließt, etwa als sein einziges Dach, wird sie als *Adiabatic* importie
 Raums wird sie weggelassen. Liegt direkt dahinter, bis 45 cm entfernt, ein anderer Raum, werden die beiden Oberflächen
 stattdessen zugeordnet und geteilt, wo sie sich nur zum Teil überdecken. Die andere Oberfläche muss in der Datei eine
 Außenfläche ohne Öffnungen sein. *Fehler und Warnungen anzeigen* nennt die Anzahl,
-[Modell prüfen](modeling/cleanup.md#check-model) listet die Oberflächen auf. Für ein echtes Dach oder eine Außenwand
+[Modell prüfen](modeling/cleanup.md#check-model) listet die Oberflächen mit *Mit importierter gbXML vergleichen* auf. Für ein echtes Dach oder eine Außenwand
 *Outdoors* einstellen.
 
 ### gbXML: Erdreich und Außenluft { #gbxml-ground }
