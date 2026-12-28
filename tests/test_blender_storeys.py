@@ -1,6 +1,4 @@
-"""In-process Blender tests for blender/edit/storeys.py (cut by storey height, joined copies)."""
-
-import pytest
+"""In-process Blender tests for blender/edit/storeys.py (cut by storey height)."""
 
 from conftest import requires_bpy
 from test_blender_cleanup import SQUARE, add_surface, assert_closed, make_space, polygons
@@ -94,65 +92,3 @@ def test_cut_mesh_then_create_spaces(clean_scene):
     assert len(ob.data.polygons) == 11 and {round(v.co.z, 4) for v in ob.data.vertices} == {0, 3, 6}
     assert bpy.ops.object.zonal_spaces_from_mesh() == {"FINISHED"}
     assert sorted(c.name for c in bpy.data.collections) == ["Story 1 Space 1", "Story 2 Space 1"]
-
-
-@pytest.mark.parametrize("by, names", [("SPACE", 4), ("STOREY", 2), ("MODEL", 1)])
-def test_join(clean_scene, by, names):
-    bpy = clean_scene
-    from zonal.blender.io.exporters import default_space_overrides
-    from zonal.blender.panels.inspector import space_names
-
-    make_space(bpy, SQUARE, name="a", height=6.0)
-    make_space(bpy, NEXT, name="b", height=6.0)
-    bpy.ops.object.zonal_match_surfaces(mode="MATCH", scope="ALL")
-    bpy.ops.object.zonal_cut_storeys(scope="ALL")
-    before = set(bpy.data.objects.keys())
-    spaces = space_names(bpy.context.scene)
-    for _ in range(2):  # the second run replaces the copies
-        assert bpy.ops.object.zonal_join_geometry(by=by) == {"FINISHED"}
-        made = [bpy.data.objects[n] for n in set(bpy.data.objects.keys()) - before]
-        assert len(made) == names
-    assert before <= set(bpy.data.objects.keys())
-    # coincident interior faces become one, and vertices are shared
-    faces = {"SPACE": 24, "STOREY": 22, "MODEL": 20}[by]
-    assert sum(len(o.data.polygons) for o in made) == faces
-    assert space_names(bpy.context.scene) == spaces  # no new spaces, never exported
-    assert not set(default_space_overrides(bpy.context.scene.objects)) & {o.name for o in made}
-    bpy.ops.object.zonal_join_geometry(by=by, interior=False)
-    made = [bpy.data.objects[n] for n in set(bpy.data.objects.keys()) - before]
-    assert sum(len(o.data.polygons) for o in made) == {"SPACE": 24, "STOREY": 20, "MODEL": 16}[by]
-
-
-def test_join_selection_openings_and_missing_story(clean_scene):
-    bpy = clean_scene
-    a = make_space(bpy, SQUARE, name="a")
-    make_space(bpy, NEXT, name="b")
-    window = add_surface(bpy, a, [(0, 1, 1), (0, 1, 2), (0, 2, 2), (0, 2, 1)], "window")
-    window.zonal.surfaceType = "FixedWindow"
-    select(bpy, wall_at(a, 0))
-    bpy.ops.object.zonal_join_geometry(scope="SELECTED", openings=False)
-    col = bpy.data.collections["Zonal - Joined Spaces"]
-    assert [(o.name, len(o.data.polygons)) for o in col.objects] == [("a Joined", 6)]
-    select(bpy, wall_at(a, 0))
-    bpy.ops.object.zonal_join_geometry(scope="SELECTED")
-    assert len(col.objects["a Joined"].data.polygons) == 7
-    bpy.ops.object.zonal_join_geometry(by="STOREY")
-    assert "Zonal - Joined Storeys" not in bpy.data.collections
-
-
-def test_join_keeps_materials_transforms_and_the_source(clean_scene):
-    bpy = clean_scene
-    a = make_space(bpy, SQUARE, name="a")
-    red, blue = bpy.data.materials.new("red"), bpy.data.materials.new("blue")
-    floor = next(o for o in a.objects if o.data.vertices[0].co.z == 0 and o.data.polygons[0].normal.z < -0.9)
-    for o in a.objects:
-        o.data.materials.append(blue if o is floor else red)
-    floor.scale.x, floor.location.x = -1, 4  # mirrored: covers the same area
-    bpy.context.view_layer.update()
-    before = polygons(a)
-    bpy.ops.object.zonal_join_geometry()
-    me = bpy.data.objects["a Joined"].data
-    assert len(me.vertices) == 8 and polygons(a) == before
-    (down,) = [p for p in me.polygons if abs(p.normal.z) > 0.9 and p.center.z < 1e-6]
-    assert me.materials[down.material_index] == blue
-    assert {me.materials[p.material_index] for p in me.polygons if p != down} == {red}

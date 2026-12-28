@@ -1,4 +1,4 @@
-"""Cut by Storey Height and Join to New Collection (imports bpy); maths of the cut in `core/rooms/storey_cut.py`."""
+"""Cut by Storey Height (imports bpy); maths of the cut in `core/rooms/storey_cut.py`."""
 
 from __future__ import annotations
 
@@ -13,8 +13,7 @@ from ...core import schema
 from ...core.geom.geometry import point_in_polygon, polygon_centroid, polygon_normal_unit, seg_dist3
 from ...core.geom.tools_geometry import match_surfaces
 from ...core.rooms.storey_cut import UP, cut_levels, level_pieces, storey_index, storey_name
-from ...core.tools_core import JOINED_COLLECTIONS, surface_type_from_normal, unique_name
-from ..data.scene import displace_muted
+from ...core.tools_core import surface_type_from_normal, unique_name
 from ..data.surface_data import clear_adjacency, surface_type
 from ..preferences import report_messages
 from .rebuild import SHELL_KEY, _spaces
@@ -398,170 +397,7 @@ class OBJECT_OT_zonal_cut_storeys(bpy.types.Operator):
         return {"FINISHED"}
 
 
-# --- join ------------------------------------------------------------------------------------------
-
-
-def _joined(depsgraph, objects, distance: float) -> tuple:
-    """``(bmesh, materials)`` with the faces of all objects in world space, modifiers applied.
-
-    Creates no data in the file: that would make Blender evaluate the scene again for every mesh.
-    """
-    materials: list = []
-    bm = bmesh.new()
-    for ob in objects:
-        slots = [s.material for s in ob.material_slots] or [None]
-        for m in slots:
-            if m not in materials:
-                materials.append(m)
-        ev = ob.evaluated_get(depsgraph)
-        me = ev.to_mesh()
-        try:
-            me.transform(ob.matrix_world)
-            if ob.matrix_world.is_negative:
-                me.flip_normals()
-            index = np.zeros(len(me.polygons), dtype=np.int32)
-            me.polygons.foreach_get("material_index", index)
-            table = np.array([materials.index(m) for m in slots], dtype=np.int32)
-            me.polygons.foreach_set("material_index", table[np.minimum(index, len(slots) - 1)])
-            bm.from_mesh(me)
-        finally:
-            ev.to_mesh_clear()
-    if distance > 0:
-        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=distance)
-    return bm, materials
-
-
-class OBJECT_OT_zonal_join_geometry(bpy.types.Operator):
-    """Copy the geometry of spaces, storeys or the model into joined meshes."""
-
-    bl_idname = "object.zonal_join_geometry"
-    bl_label = "Join to New Collection"
-    bl_description = (
-        "Copy the surfaces of every space, every storey or the whole model and join each into one mesh in a new "
-        "collection. The surfaces stay as they are; the joined copies are never exported"
-    )
-    bl_options = {"REGISTER", "UNDO"}
-
-    by: EnumProperty(
-        name="One Mesh per",
-        default="SPACE",
-        items=[
-            ("SPACE", "Space", ""),
-            ("STOREY", "Storey", "Spaces with the same building story"),
-            ("MODEL", "Model", "Everything in one mesh"),
-        ],
-    )
-    scope: EnumProperty(
-        name="Scope",
-        default="ALL",
-        items=[("SELECTED", "Selection", "Spaces with a selected surface"), ("ALL", "Entire Model", "")],
-    )
-    openings: BoolProperty(name="Windows and Doors", default=True, description="Copy the sub surfaces too")
-    interior: BoolProperty(
-        name="Interior Surfaces",
-        default=True,
-        description="Copy matched surfaces whose two sides are both in the mesh. Off: only the outer shell remains",
-    )
-    shading: BoolProperty(name="Shading Surfaces", default=False, description="Copy the shading surfaces too")
-    distance: FloatProperty(
-        name="Merge Distance",
-        default=1e-3,
-        min=0.0,
-        precision=4,
-        unit="LENGTH",
-        description="Vertices closer than this are merged, so the faces are connected. 0: off",
-    )
-
-    @classmethod
-    def poll(cls, context):
-        """Object mode with meshes."""
-        return context.mode == "OBJECT" and any(o.type == "MESH" for o in context.scene.objects)
-
-    def invoke(self, context, event):
-        """Open the options dialog."""
-        return context.window_manager.invoke_props_dialog(self)
-
-    def _groups(self, context) -> tuple:
-        """``({name: objects}, objects left out)``."""
-        from ..panels.search import _story_of
-
-        scene, groups, left = context.scene, {}, 0
-        picked = {_space_of(o) for o in context.selected_objects if o.type == "MESH" and not is_loose(o)} - {""}
-        for ob in scene.objects:
-            if ob.type != "MESH" or not ob.data.polygons or is_loose(ob):
-                continue
-            kind, space = surface_type(ob), _space_of(ob)
-            if self.scope == "SELECTED" and space not in picked and not (space == "" and ob.select_get()):
-                continue
-            if kind in schema.SHADING_TYPES and not self.shading:
-                continue
-            if kind in schema.SUBSURFACE_TYPES and not self.openings:
-                continue
-            key = {"SPACE": space, "STOREY": _story_of(scene, ob)}.get(self.by, "Model")
-            if key:
-                groups.setdefault(key, []).append(ob)
-            else:
-                left += 1
-        if not self.interior:
-            for obs in groups.values():
-                own = {o.name for o in obs}
-                obs[:] = [
-                    o
-                    for o in obs
-                    if o.zonal.outsideBoundaryCondition != "Surface"
-                    or (other := o.zonal.adjacentSurface) is None
-                    or other.name not in own
-                ]
-        return {k: v for k, v in groups.items() if v}, left
-
-    def execute(self, context):
-        """Join every group and select the results."""
-        groups, left = self._groups(context)
-        if not groups:
-            hint = "No space has a building story" if self.by == "STOREY" and left else "Nothing to join"
-            self.report({"WARNING"}, hint)
-            return {"FINISHED"}  # not cancelled: the redo panel then offers the other options
-        with displace_muted(context.scene):
-            context.view_layer.update()
-            depsgraph = context.evaluated_depsgraph_get()
-            joined = {k: _joined(depsgraph, groups[k], self.distance) for k in sorted(groups)}
-        target = JOINED_COLLECTIONS[self.by]
-        col = bpy.data.collections.get(target) or bpy.data.collections.new(target)
-        if col not in context.scene.collection.children_recursive:
-            context.scene.collection.children.link(col)
-        for o in context.selected_objects:
-            o.select_set(False)
-        made = []
-        for key, (bm, materials) in joined.items():
-            name = f"{key} Joined"
-            if (old := col.objects.get(name)) is not None:  # the copy of an earlier run
-                data = old.data
-                bpy.data.objects.remove(old, do_unlink=True)
-                if not data.users:
-                    bpy.data.meshes.remove(data)
-            me = bpy.data.meshes.new(name)
-            bm.to_mesh(me)
-            bm.free()
-            for m in materials if materials != [None] else ():
-                me.materials.append(m)
-            ob = bpy.data.objects.new(name, me)
-            col.objects.link(ob)
-            made.append(ob)
-        context.view_layer.update()
-        for ob in made:
-            if ob.name in context.view_layer.objects:
-                ob.select_set(True)
-                context.view_layer.objects.active = ob
-        if left:
-            what = "building story" if self.by == "STOREY" else "space"
-            self.report({"WARNING"}, f"{left} object(s) without a {what} left out")
-        self.report(
-            {"INFO"}, f"Joined {sum(map(len, groups.values()))} objects into {len(made)} mesh(es) in '{target}'"
-        )
-        return {"FINISHED"}
-
-
-CLASSES = (OBJECT_OT_zonal_cut_storeys, OBJECT_OT_zonal_join_geometry)
+CLASSES = (OBJECT_OT_zonal_cut_storeys,)
 
 
 def register():

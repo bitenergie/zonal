@@ -595,16 +595,12 @@ class VIEW3D_PT_zonal_modeling_spaces(bpy.types.Panel):
     def draw(self, context):
         """Draw the space operators."""
         col = self.layout.column(align=True)
-        grid = button_grid(col)
-        grid.operator("object.zonal_spaces_from_diagram", text="From Diagram", **ik("model_diagram", "MOD_BUILD"))
-        grid.operator("object.zonal_spaces_from_mesh", text="From Mesh", **ik("model_mesh_spaces", "MESH_CUBE"))
-        grid.operator("object.zonal_cut_storeys", icon="MOD_BOOLEAN")
-        grid.operator("object.zonal_cut_plane", icon="MOD_BEVEL")
-        grid.operator(
-            "object.zonal_set_space_attributes", text="Set Attributes", **ik("model_attributes", "PROPERTIES")
-        )
-        grid.operator("scene.zonal_zone_per_space", **ik("model_render_zone", "GROUP"))
-        col.operator("object.zonal_join_geometry", icon="OUTLINER_OB_GROUP_INSTANCE")
+        col.operator("object.zonal_spaces_from_diagram", **ik("model_diagram", "MOD_BUILD"))
+        col.operator("object.zonal_spaces_from_mesh", **ik("model_mesh_spaces", "MESH_CUBE"))
+        col.operator("object.zonal_cut_storeys", icon="MOD_BOOLEAN")
+        col.operator("object.zonal_cut_plane", icon="MOD_BEVEL")
+        col.operator("object.zonal_set_space_attributes", **ik("model_attributes", "PROPERTIES"))
+        col.operator("scene.zonal_zone_per_space", **ik("model_render_zone", "GROUP"))
 
 
 class VIEW3D_PT_zonal_modeling_shading(bpy.types.Panel):

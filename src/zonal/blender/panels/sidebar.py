@@ -52,14 +52,14 @@ class VIEW3D_PT_zonal_modeling(PanelIcon, _ZonalPanel, bpy.types.Panel):
 
 
 class VIEW3D_PT_zonal_modeling_matching(_ZonalPanel, bpy.types.Panel):
-    """Surface matching and face separation."""
+    """Surface matching, separating and joining faces."""
 
     bl_label = "Surface"
     bl_idname = "VIEW3D_PT_zonal_modeling_matching"
     bl_parent_id = "VIEW3D_PT_zonal_modeling"
 
     def draw(self, context):
-        """Draw the match scope, the matching modes and Separate Faces."""
+        """Draw the match scope, the matching modes, Separate Faces and Join Faces."""
         lay, sc = self.layout, context.scene
         field_row(lay, "Scope").prop(sc, "zonal_match_scope", expand=True)
         col = lay.column(align=True)
@@ -72,6 +72,9 @@ class VIEW3D_PT_zonal_modeling_matching(_ZonalPanel, bpy.types.Panel):
             op = parent.operator("object.zonal_match_surfaces", text=label)
             op.mode, op.scope = mode, sc.zonal_match_scope
         col.operator("object.zonal_separate_faces", **ik("model_separate_faces", "MOD_EXPLODE"))
+        row = lay.row(align=True)
+        row.operator("object.zonal_separate_faces", **ik("model_separate_faces", "MOD_EXPLODE"))
+        row.operator("object.zonal_join_faces", icon="AUTOMERGE_ON")
 
 
 class VIEW3D_PT_zonal_modeling_loose(_ZonalPanel, bpy.types.Panel):

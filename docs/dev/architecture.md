@@ -214,7 +214,7 @@ collection per space. gbXML has no pipeline of its own: it goes through the Open
 
 | Feature | Blender side | Pure logic |
 | --- | --- | --- |
-| Draw Surface / Rectangle, Separate Faces, render modes, sidebar | `draw_tool`, `separate`, `render_modes`, `sidebar` | `tools_core` (`surface_type_from_normal`, `unique_name`, `scan_osm_names`), `tools_geometry` (snapping) |
+| Draw Surface / Rectangle, Separate / Join Faces, render modes, sidebar | `draw_tool`, `separate`, `render_modes`, `sidebar` | `tools_core` (`surface_type_from_normal`, `unique_name`, `scan_osm_names`), `tools_geometry` (snapping) |
 | Surface Matching, Project Loose Geometry | `surface_ops` | `tools_geometry` (`match_surfaces`, `split_overlap`, `boolean_split_2d`, `project_polygon`) |
 | Properties dropdowns, name library, `.osm` template | `props` | `tools_core.scan_osm_names` |
 | Surface Search | `search` | `search_core` (`SearchCriteria`, `matches`, azimuth with north axis) |

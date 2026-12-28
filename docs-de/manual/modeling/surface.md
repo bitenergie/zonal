@@ -63,7 +63,7 @@ Konstruktionen zurücksetzen
 
 ## Flächen trennen
 
-Jedes ausgewählte Mesh mit mehreren Flächen durch ein Objekt pro Fläche ersetzen (`name`, `name.001`, ...). Benutzerdefinierte Eigenschaften werden kopiert,
+Jedes ausgewählte Mesh mit mehreren Flächen durch ein Objekt pro Fläche ersetzen (`name`, `name 1`, ...). Benutzerdefinierte Eigenschaften werden kopiert,
 und ein fehlender Oberflächentyp wird aus der Neigung der Fläche gesetzt.
 
 Oberflächentyp setzen
@@ -78,3 +78,39 @@ Oberflächentyp setzen
   ![Nach Flächen trennen: Jede Fläche ist ein eigenes Objekt mit einem Oberflächentyp. Eine Wand ist ausgewählt.](../../img/modeling/separate-faces-2.webp)
   <figcaption>Nach Flächen trennen: Jede Fläche ist ein eigenes Objekt mit einem Oberflächentyp. Eine Wand ist ausgewählt.</figcaption>
 </figure>
+
+## Flächen verbinden
+
+Die Umkehrung von *Flächen trennen*: Die ausgewählten Oberflächen zu einem Mesh pro Raum verbinden, zum Beispiel um die
+Form eines Raums als Ganzes zu bearbeiten. *Flächen trennen* macht daraus wieder einzelne Oberflächen.
+
+Das Mesh tritt an die Stelle der aktiven Oberfläche (sonst der ersten) und behält deren Sammlung, übergeordnetes Objekt
+und Transformation sowie die Materialien; die Nummer am Ende des Namens entfällt (`Room 1` ‣ `Room`).
+Verschattungsflächen und innere Trennflächen werden getrennt nach Typ verbunden. Ein Raum mit nur einer ausgewählten
+Oberfläche bleibt unverändert, ebenso Objekte mit Modifiern oder Shape Keys und [lose Geometrie](subsurface.md).
+
+Ein Objekt kann nur einen Wert pro Eigenschaft haben:
+
+- Der Oberflächentyp wird gelöscht, damit *Flächen trennen* ihn wieder aus der Neigung jeder Fläche setzt.
+  Verschattungsflächen und Trennflächen behalten ihren.
+- Werte, die auf allen Oberflächen gleich sind, bleiben erhalten. Andere, etwa verschiedene Konstruktionen, werden
+  entfernt; eine Warnung nennt sie.
+- Zuordnungen zu Oberflächen anderer Räume werden auf beiden Seiten aufgehoben. Nach dem Trennen neu zuordnen.
+
+### Letzte Operation anpassen
+
+Vertices verschmelzen
+:   Die Flächen an ihren gemeinsamen Kanten verbinden. Flächen, die aufeinander liegen oder kleiner als der Abstand sind,
+    gehen verloren; eine Warnung nennt ihre Anzahl.
+
+Verschmelzungsabstand
+:   Vertices, die näher beieinander liegen, werden verschmolzen.
+
+Teiloberflächen verbinden
+:   Fenster und Türen der verbundenen Oberflächen, ausgewählt oder nicht, werden Flächen des Meshs. Sie verlieren ihren
+    Oberflächentyp und liegen auf den Flächen ihrer Wände.
+
+Teiloberflächen zur losen Geometrie verschieben
+:   Die Fenster und Türen zur [losen Geometrie](subsurface.md) verschieben, von wo sie wieder auf die Wände projiziert
+    werden können. Ausschalten, um sie ohne übergeordnete Oberfläche in ihrem Raum zu lassen; der Export findet ihre Wand
+    dann über die Lage. Ohne Wirkung, wenn die Teiloberflächen verbunden werden.
