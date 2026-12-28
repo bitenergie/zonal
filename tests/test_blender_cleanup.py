@@ -212,3 +212,100 @@ def test_u_shaped_wall(clean_scene, floor_and_roof):
     assert bpy.ops.object.zonal_remove_short_segments(distance=0.2) == {"FINISHED"}
     assert len(col.objects) == (6 if floor_and_roof else 4)
     assert {(x, y) for p in polygons(col) for x, y, _z in p} == {(0, 0), (4, 0), (4, 3), (0, 3)}
+
+
+SPLIT = [(0, 0), (2, 0), (4, 0), (4, 3), (0, 3)]  # two coplanar walls: "wall" and "wall.001"
+
+
+def add_window(bpy, col, points, parent):
+    window = add_surface(bpy, col, points, "window")
+    window.zonal.surfaceType = "FixedWindow"
+    window.zonal.parentSurface = parent
+    return window
+
+
+def in_wall(x0, x1, y=0.0):
+    return [(x0, y, 1), (x1, y, 1), (x1, y, 2), (x0, y, 2)]
+
+
+@pytest.mark.parametrize("points", [in_wall(2.5, 3), in_wall(3, 4.02), in_wall(2.5, 3, -0.05)])
+def test_join_moves_windows_to_the_joined_wall(clean_scene, points):
+    bpy = clean_scene
+    col = make_space(bpy, SPLIT)
+    walls = [col.objects["wall"], col.objects["wall.001"]]
+    windows = [add_window(bpy, col, points, w) for w in walls]
+    bpy.ops.object.zonal_join_coplanar()
+    left = next(o for o in col.objects if o.name in ("wall", "wall.001"))
+    assert len(col.objects) == 6 + 2
+    assert all(w.zonal.parentSurface == left for w in windows)
+
+
+def test_join_leaves_windows_of_other_walls_alone(clean_scene):
+    bpy = clean_scene
+    col = make_space(bpy, SPLIT)
+    side = col.objects["wall.002"]  # x = 4
+    window = add_window(bpy, col, [(4.05, 1, 1), (4.05, 2, 1), (4.05, 2, 2), (4.05, 1, 2)], side)
+    bpy.ops.object.zonal_join_coplanar()
+    assert window.zonal.parentSurface == side and window.name in col.objects
+
+
+def test_join_slightly_bent_walls_keeps_the_window(clean_scene):
+    bpy = clean_scene
+    col = make_space(bpy, [(0, 0), (2, -0.03), (4, 0), (4, 3), (0, 3)])
+    window = add_window(bpy, col, in_wall(1.8, 1.95, -0.028), col.objects["wall"])
+    bpy.ops.object.zonal_join_coplanar(angle=0.1)
+    assert len(col.objects) == 7
+    assert window.zonal.parentSurface is not None
+
+
+def test_join_wall_pieces_around_a_window(clean_scene):
+    bpy = clean_scene
+    col = make_space(bpy, SQUARE)
+    bpy.data.objects.remove(col.objects["wall"])  # y = 0
+    outer, inner = [(0, 0), (4, 0), (4, 3), (0, 3)], [(1, 1), (3, 1), (3, 2), (1, 2)]
+    for k in range(4):
+        piece = [outer[k], outer[(k + 1) % 4], inner[(k + 1) % 4], inner[k]]
+        wall = add_surface(bpy, col, [(x, 0, z) for x, z in piece], "piece")
+    window = add_window(bpy, col, in_wall(1, 3), wall)
+    bpy.ops.object.zonal_join_coplanar()
+    assert window.zonal.parentSurface.name.startswith("piece")
+    host = window.zonal.parentSurface
+    assert host.data.polygons[0].normal.y == pytest.approx(-1)
+    col.objects.unlink(window)
+    assert len(col.objects) == 6
+    assert_closed(col)
+
+
+def test_join_keeps_a_wall_with_a_cut_opening(clean_scene):
+    bpy = clean_scene
+    col = make_space(bpy, SPLIT)
+    bpy.data.objects.remove(col.objects["wall.002"])  # x = 4
+    outline = [(0, 0), (3, 0), (3, 3), (0, 3), (0, 0), (1, 1), (1, 2), (2, 2), (2, 1), (1, 1)]
+    points = [(4, y, z) for y, z in outline]
+    wall = add_surface(bpy, col, points, "cut")
+    window = add_window(bpy, col, [(4, 1, 1), (4, 2, 1), (4, 2, 2), (4, 1, 2)], wall)
+    bpy.ops.object.zonal_join_coplanar()
+    assert [tuple(v.co) for v in wall.data.vertices] == points
+    assert window.zonal.parentSurface == wall
+    assert len(col.objects) == 7
+
+
+def test_join_keeps_the_place_of_child_objects(clean_scene):
+    from mathutils import Matrix
+
+    bpy = clean_scene
+    col = make_space(bpy, SPLIT)
+    windows = []
+    for name, x in (("wall", 0.5), ("wall.001", 2.5)):
+        wall = col.objects[name]
+        wall.data.transform(Matrix.Translation((-5, -5, 0)))
+        wall.location = (5, 5, 0)
+        window = add_window(bpy, col, [(a - 5, b - 5, c) for a, b, c in in_wall(x, x + 0.5)], wall)
+        window.parent = wall
+        windows.append(window)
+    bpy.context.view_layer.update()
+    before = [w.matrix_world.copy() for w in windows]
+    bpy.ops.object.zonal_join_coplanar()
+    bpy.context.view_layer.update()
+    assert [w.matrix_world for w in windows] == before
+    assert len({w.zonal.parentSurface.name for w in windows}) == 1

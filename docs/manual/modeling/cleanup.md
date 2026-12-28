@@ -253,7 +253,8 @@ Area Threshold
 ## Join Coplanar Faces
 
 Joins coplanar walls, floors and roofs and removes collinear vertices from the room outline. Surfaces with a different
-surface type, boundary condition or construction are not joined.
+surface type, boundary condition or construction are not joined. Windows and doors stay as they are and move to the
+joined wall. Wall pieces around a window become one wall; a wall with a cut opening is left unchanged.
 
 Angle Tolerance
 :   Faces that meet at a smaller angle count as coplanar.

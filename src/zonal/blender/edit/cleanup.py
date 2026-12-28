@@ -297,6 +297,13 @@ def _property_key(ob) -> tuple:
     return _surface_type(ob, ob.data.polygons[0]), value(ob, "outsideBoundaryCondition"), value(ob, "constructionName")
 
 
+def _outline_loops(poly, tol) -> list:
+    """Loops of point indices of a face outline in any plane: more than one = it touches itself (a slit to a hole)."""
+    normal = polygon_normal_unit(poly)
+    axis = max(range(3), key=lambda k: abs(normal[k]))
+    return cc.keyhole_loops([[c for k, c in enumerate(p) if k != axis] for p in poly], tol)
+
+
 def _build(items, tol, max_hole):
     """A welded bmesh of ``[(object, world polygon)]``: ``(bm, holes cut from keyholed outlines, used items)``.
 
@@ -305,8 +312,10 @@ def _build(items, tol, max_hole):
     """
     used, outlines, holes = [], [], []
     for ob, poly in items:
-        loops = cc.keyhole_loops(poly, tol) if max(p[2] for p in poly) - min(p[2] for p in poly) <= tol else []
+        loops = _outline_loops(poly, tol)
         if len(loops) > 1:
+            if max(p[2] for p in poly) - min(p[2] for p in poly) > tol:
+                continue  # a wall with a cut opening
             inner = [[poly[i][:2] for i in lp] for lp in loops[1:]]
             if not max_hole or any(abs(polygon_area_xy(h)) >= max_hole for h in inner):
                 continue
@@ -342,6 +351,42 @@ def _mark_seams(bm, items):
         e.seam = len({keys[f[source]] for f in e.link_faces}) > 1
 
 
+def _fill_openings(bm, openings, tol) -> list:
+    """Close the holes between the target faces that a sub surface fills exactly: the vertex loops of the new faces.
+
+    Without them a wall made of pieces around its window cannot become one face.
+    """
+    target, source = bm.faces.layers.int[_TARGET], bm.faces.layers.int[_SOURCE]
+    verts = list(bm.verts)
+    rings = []
+    for poly in openings:
+        ring = [next((v for v in verts if math.dist(v.co, p) <= 2 * tol), None) for p in poly]
+        if None in ring or len(set(ring)) != len(ring) or bm.faces.get(ring) is not None:
+            continue
+        edges = [bm.edges.get((a, b)) for a, b in zip(ring, ring[1:] + ring[:1])]
+        if any(e is None or len(e.link_faces) != 1 for e in edges):
+            continue
+        normal = polygon_normal_unit(poly)
+        around = [e.link_faces[0] for e in edges]
+        if any(abs(sum(a * b for a, b in zip(normal, f.normal))) < 0.999 for f in around):
+            continue
+        loop = next(lp for lp in edges[0].link_loops)
+        if loop.vert is ring[0]:  # the new face runs against its neighbours
+            ring.reverse()
+        fill = bm.faces.new(ring)
+        fill[target], fill[source] = 1, around[0][source]
+        fill.normal_update()
+        rings.append(ring)
+    return rings
+
+
+def _remove_fillers(bm, rings) -> int:
+    """Delete the faces of `_fill_openings` that were not joined with the faces around them: their number."""
+    left = [f for ring in rings if all(v.is_valid for v in ring) and (f := bm.faces.get(ring)) is not None]
+    bmesh.ops.delete(bm, geom=left, context="FACES_ONLY")
+    return len(left)
+
+
 def _same_polygon(a, b, tol) -> bool:
     """Same vertices (in any order of the start)."""
     return len(a) == len(b) and all(any(math.dist(p, q) <= 2 * tol for q in b) for p in a)
@@ -374,21 +419,32 @@ def _drop_adjacency(ob):
     return True
 
 
-def _rehost(subs, surfaces, tol) -> int:
-    """Give the sub surfaces a parent that still contains them; the others become loose geometry (returned count)."""
+def _contains(base, points, tol, off) -> bool:
+    """Whether the points lie in the polygon, at most `off` away from its plane."""
+    normal = polygon_normal_unit(base)
+    for p in points:
+        d = sum(n * (a - b) for n, a, b in zip(normal, p, base[0]))
+        if abs(d) > off or not point_in_polygon([a - d * n for a, n in zip(p, normal)], base, normal, tol):
+            return False
+    return True
+
+
+def _rehost(subs, surfaces, old, tol, angle) -> int:
+    """Give the sub surfaces a parent that still contains them; the others become loose geometry (returned count).
+
+    A sub surface that did not lie exactly on its parent before (`old`: parent name -> polygon) goes to the surface
+    its parent was joined into. `angle` is the largest bend between joined surfaces.
+    """
     lost = 0
-    for sub in subs:
+    for sub, parent in subs:
         poly = _world_polygon(sub, sub.data.polygons[0])
-        host = None
-        for ob, base in surfaces:
-            normal = polygon_normal_unit(base)
-            if all(
-                abs(sum(n * (a - b) for n, a, b in zip(normal, p, base[0]))) <= 10 * tol
-                and point_in_polygon(p, base, normal, 10 * tol)
-                for p in poly
-            ):
-                host = ob
-                break
+        host = next((ob for ob, base in surfaces if _contains(base, poly, 10 * tol, 10 * tol)), None)
+        if host is None:
+            for ob, base in surfaces:
+                off = max(10 * tol, math.sin(angle) * max(math.dist(base[0], p) for p in base))
+                if _contains(base, old[parent], 10 * tol, off):
+                    host = ob
+                    break
         if host is not None:
             sub.zonal.parentSurface = host
             continue
@@ -402,17 +458,25 @@ def _rehost(subs, surfaces, tol) -> int:
     return lost
 
 
-def _write_back(scene, bm, items, tol) -> dict:
+def _remove_surface(ob):
+    """Delete a surface object; objects parented to it keep their place."""
+    children = [(c, c.matrix_world.copy()) for c in ob.children]
+    me = ob.data
+    for c, mw in children:
+        c.parent = None
+        c.matrix_world = mw
+    bpy.data.objects.remove(ob, do_unlink=True)
+    if not me.users:
+        bpy.data.meshes.remove(me)
+
+
+def _write_back(scene, bm, items, tol, angle=0.0) -> dict:
     """Store the faces of the cleaned mesh in the surface objects: counts of what happened."""
     source = bm.faces.layers.int[_SOURCE]
     polys = [[tuple(v.co) for v in f.verts] for f in bm.faces]
     origins = [_origin(p, f[source], items, tol) for p, f in zip(polys, bm.faces)]
-    old_names = {ob.name for ob, _ in items}
-    subs = [
-        o
-        for o in scene.objects
-        if o.type == "MESH" and (p := o.zonal.parentSurface) is not None and p.name in old_names
-    ]
+    old = {ob.name: poly for ob, poly in items}
+    subs = [(o, p.name) for o in scene.objects if o.type == "MESH" and (p := o.zonal.parentSurface) and p.name in old]
     names = {o.name for o in bpy.data.objects}
     stats = {"changed": 0, "removed": 0, "unmatched": 0, "lost": 0}
     surfaces, used, touched = [], set(), set()
@@ -422,6 +486,7 @@ def _write_back(scene, bm, items, tol) -> dict:
     for k in kept:
         used.add(origins[k])
         surfaces.append((items[origins[k]][0], polys[k]))
+    unchanged = {ob.name for ob, _ in surfaces}
     for k in order:
         if k in kept:
             continue
@@ -441,12 +506,9 @@ def _write_back(scene, bm, items, tol) -> dict:
     for ob in gone:
         stats["unmatched"] += _drop_adjacency(ob)
     if stats["changed"] or gone:
-        stats["lost"] = _rehost(subs, surfaces, tol)
+        stats["lost"] = _rehost([s for s in subs if s[1] not in unchanged], surfaces, old, tol, angle)
     for ob in gone:
-        me = ob.data
-        bpy.data.objects.remove(ob, do_unlink=True)
-        if not me.users:
-            bpy.data.meshes.remove(me)
+        _remove_surface(ob)
         stats["removed"] += 1
     return stats
 
@@ -472,6 +534,8 @@ class _CleanOp:
     tolerance: FloatProperty(name="Tolerance", default=1e-3, min=1e-6, unit="LENGTH")
 
     max_hole = 0.0  # holes of keyholed outlines below this area may be cut
+    angle = 0.0  # largest bend between joined surfaces
+    fill_openings = False  # treat holes filled by a sub surface as part of the surface around them
 
     @classmethod
     def poll(cls, context):
@@ -508,9 +572,22 @@ class _CleanOp:
         bm, holes, used = _build(items, self.tolerance, self.max_hole)
         try:
             _mark_seams(bm, used)
+            rings = []
+            if self.fill_openings:
+                names = {ob.name for ob, _ in used}
+                openings = [
+                    _world_polygon(o, o.data.polygons[0])
+                    for o in context.scene.objects
+                    if o.type == "MESH"
+                    and len(o.data.polygons) == 1
+                    and (p := o.zonal.parentSurface) is not None
+                    and p.name in names
+                ]
+                rings = _fill_openings(bm, openings, self.tolerance)
             n = self.clean(bm, holes)
+            n -= len(rings) - _remove_fillers(bm, rings)
             if n:
-                for k, v in _write_back(context.scene, bm, used, self.tolerance).items():
+                for k, v in _write_back(context.scene, bm, used, self.tolerance, self.angle).items():
                     stats[k] = stats.get(k, 0) + v
         finally:
             bm.free()
@@ -610,6 +687,7 @@ class OBJECT_OT_zonal_join_coplanar(_CleanOp, bpy.types.Operator):
         "type, boundary condition or construction stay apart"
     )
     done = "{} face(s) and vertex(es) removed"
+    fill_openings = True
 
     angle: FloatProperty(name="Angle Tolerance", **_ANGLE)
 

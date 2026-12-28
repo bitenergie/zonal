@@ -269,6 +269,8 @@ Flächenschwellwert
 
 Verbindet koplanare Wände, Böden und Dächer und entfernt kollineare Vertices aus dem Raumumriss. Oberflächen mit
 unterschiedlichem Oberflächentyp, unterschiedlicher Randbedingung oder Konstruktion werden nicht verbunden.
+Fenster und Türen bleiben unverändert und wandern zur verbundenen Wand. Wandstücke um ein Fenster werden zu einer Wand;
+eine Wand mit ausgeschnittener Öffnung bleibt unverändert.
 
 Winkeltoleranz
 :   Flächen, die sich in einem kleineren Winkel treffen, gelten als koplanar.
