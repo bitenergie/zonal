@@ -63,7 +63,7 @@ Schema keys (`surfaceType`, `spaceName`, `thermalZoneName`, `outsideBoundaryCond
 Scene extra `daylighting` (world 4x4 matrices) and ThermalZone store fields carry the links; `apply_daylighting` runs after `finalize_zones`. OpenStudio angles are `Rz(phi) Ry(theta) Rx(psi)`, view = local +Y. Don't use `aimAt` (GlareSensor writes radians into degree fields).
 
 ## Templates
-`BuildOptions.template_osm` (+ `template_types`) clones the model minus spaces/zones/stories, keeping space types, construction sets, constructions, materials, schedules. `extra_templates=[(path, [types])]` merges categories (`SpaceType`, `DefaultConstructionSet`, `Construction`, `Schedule`) via `clone`; first file wins on name clashes. `BuildOptions.excluded` = removed library names (`drop_excluded`; `named` returns None for them, callers must handle it). `.idf` templates are translated on each use (cached by mtime). Default: `templates/MinimalTemplate.osm`.
+`BuildOptions.template_osm` (+ `template_types`) clones the model minus spaces/zones/stories and shading controls (they are scene data), keeping space types, construction sets, constructions, materials, schedules. `extra_templates=[(path, [types])]` merges categories (`SpaceType`, `DefaultConstructionSet`, `Construction`, `Schedule`) via `clone`; first file wins on name clashes. `BuildOptions.excluded` = removed library names (`drop_excluded`; `named` returns None for them, callers must handle it). `.idf` templates are translated on each use (cached by mtime). Default: `templates/MinimalTemplate.osm`.
 
 ## Other formats
 - Property keys are named after `reference/openstudio_gltf/schemas/*.extras.schema.json`.

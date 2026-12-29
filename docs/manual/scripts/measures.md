@@ -53,6 +53,10 @@ Output
 After *Update Active File* that `.osm` is also the main [template](../library/index.md) of the scene, so that new
 constructions, schedules and space types are exported again. Do not delete it while the scene uses it.
 
+Other files a measure writes, such as tables, databases or images, are kept with both outputs: in a new folder in
+`zonal_measures`, named after the `.blend`, the measure and the time. Some measures write a lot (the Radiance measure
+over 100 MB per run). Zonal never deletes these folders.
+
 ## Backups { #backups }
 
 Before *Update Active File* changes the scene, a copy of the `.blend` is saved in the folder `zonal_backups` next to it

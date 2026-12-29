@@ -233,3 +233,20 @@ def test_script_edit_keeps_shading_controls_through_scene(clean_scene, tmp_path)
     source = bs._scene_model(bpy.context)  # scene -> model (direct), as scripts do
     assert len(source.model.getShadingControls()) == 1
     assert len(source.model.getShadingControls()[0].subSurfaces()) == 4
+
+
+@requires_bpy
+def test_template_does_not_double_the_control(clean_scene, tmp_path):
+    """The model as its own template, as after a measure with *Update Active File*."""
+    bpy = clean_scene
+    m, name = _model_with_shading_control()
+    material = m.getShadingControls()[0].shadingMaterial().get().nameString()
+    src, out = tmp_path / "in.osm", tmp_path / "out.osm"
+    assert m.save(openstudio.path(str(src)), True)
+    assert bpy.ops.import_scene.openstudio_osm(filepath=str(src)) == {"FINISHED"}
+    bpy.context.scene.zonal.template_path = str(src)
+    assert bpy.ops.export_scene.openstudio_osm(filepath=str(out)) == {"FINISHED"}
+    m2 = _load(out)
+    (control,) = m2.getShadingControls()
+    assert control.nameString() == name and len(control.subSurfaces()) == len(m.getSubSurfaces())
+    assert [b.nameString() for b in m2.getBlinds()] == [material]

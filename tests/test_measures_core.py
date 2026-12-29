@@ -143,6 +143,18 @@ def test_backups(tmp_path):
     assert second.exists() and newest.exists() and all(p.exists() for p in others)
 
 
+def test_keep_files(tmp_path):
+    step = tmp_path / "work" / "run" / "000_m"
+    (step / "empty").mkdir(parents=True)
+    kept = tmp_path / "zonal_measures" / "house_m"
+    assert mc.keep_files(tmp_path / "work", kept) is None and not kept.parent.exists()
+    for folder in ("house_m", "house_m_2"):
+        (step / "out").mkdir(parents=True)
+        (step / "out" / "a.csv").write_text("1")
+        assert mc.keep_files(tmp_path / "work", kept) == kept.with_name(folder)
+        assert (kept.with_name(folder) / "out" / "a.csv").read_text() == "1" and not step.exists()
+
+
 def test_read_result_explains_failures(tmp_path):
     r = mc.read_result(tmp_path, 1, "x\nLoadError: cannot load such file -- openstudio/extension/core\n")
     assert r.status == "Fail" and r.osm is None and "'openstudio/extension/core'" in r.messages[0][1]

@@ -1,5 +1,6 @@
 """In-process tests of the Measures panel with the `bpy` module; real runs need an OpenStudio Application."""
 
+import shutil
 import subprocess
 from pathlib import Path
 from types import SimpleNamespace
@@ -186,6 +187,21 @@ def test_run_updates_active_file_with_backup(bm, chosen, clean_scene, tmp_path):
 
     model = scripts._scene_model(bpy.context).model
     assert model.getConstructionByName("Measure Wall 2").is_initialized()
+
+
+@needs_cli
+def test_files_of_the_measure_are_kept(bm, chosen, clean_scene, tmp_path):
+    folder = tmp_path / "measures" / "zonal_test_measure"
+    shutil.copytree(MEASURES / "zonal_test_measure", folder)
+    rb = folder / "measure.rb"
+    line = "runner.registerFinalCondition"
+    rb.write_text(rb.read_text(encoding="utf-8").replace(line, f"File.write('table.csv', 'a,b')\n    {line}"), "utf-8")
+    bm.prefs.measures_folder = str(folder.parent)
+    bm.forget_measures()
+    set_factor(chosen, "1")
+    assert clean_scene.ops.scene.zonal_run_measure() == {"FINISHED"}
+    (table,) = (tmp_path / "zonal_measures").glob("house_zonal_test_measure_*/table.csv")
+    assert table.read_text() == "a,b"
 
 
 @needs_cli

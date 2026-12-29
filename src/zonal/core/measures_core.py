@@ -13,6 +13,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from collections.abc import Iterable
@@ -440,6 +441,25 @@ def read_result(work: Path, code: int, log: str) -> RunResult:
         messages.insert(0, ("ERROR", _explain(log)))
     ok = status not in ("NA", "Fail")
     return RunResult("Success" if ok else status, messages, osm if ok else None, log)
+
+
+def keep_files(work: Path, folder: Path) -> Path | None:
+    """Move what the measure of the finished run in `work` wrote besides the model (tables, databases, images).
+
+    Args:
+        work: Work folder of the `MeasureRun`.
+        folder: Where to put the files; a number is added if it exists.
+
+    Returns:
+        The new folder, None if the measure wrote no files.
+    """
+    for step in sorted((work / "run").glob("000_*")):  # the measure runs in the folder "<step>_<measure>"
+        if any(p.is_file() for p in step.rglob("*")):
+            target = free_path(folder)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.move(step, target)
+            return target
+    return None
 
 
 def hvac_count(model) -> int:

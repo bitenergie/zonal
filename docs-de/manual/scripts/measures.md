@@ -54,6 +54,10 @@ Ausgabe
 Nach *Aktive Datei aktualisieren* ist diese `.osm` auch die Haupt-[Vorlage](../library/index.md) der Szene, damit neue Konstruktionen,
 Zeitpläne und Raumtypen wieder exportiert werden. Löschen Sie sie nicht, solange die Szene sie verwendet.
 
+Weitere Dateien, die eine Maßnahme schreibt, etwa Tabellen, Datenbanken oder Bilder, bleiben bei beiden Ausgaben erhalten: in einem
+neuen Ordner in `zonal_measures`, benannt nach der `.blend`, der Maßnahme und der Zeit. Manche Maßnahmen schreiben viel (die
+Radiance-Maßnahme über 100 MB pro Lauf). Zonal löscht diese Ordner nie.
+
 ## Sicherungen { #backups }
 
 Bevor *Aktive Datei aktualisieren* die Szene ändert, wird eine Kopie der `.blend` im Ordner `zonal_backups` daneben gespeichert (im

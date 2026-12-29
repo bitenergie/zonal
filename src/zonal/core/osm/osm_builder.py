@@ -277,6 +277,7 @@ class _Builder:
             "BuildingStory",
             "BuildingUnit",
             "ShadingSurfaceGroup",
+            "ShadingControl",  # the scene has the definitions: a second one would get the name "... 1"
             "AirLoopHVAC",
             "PlantLoop",
         ]

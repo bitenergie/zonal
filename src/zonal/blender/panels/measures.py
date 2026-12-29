@@ -384,6 +384,7 @@ class SCENE_OT_zonal_run_measure(bpy.types.Operator):
                 s.status = f"{title}: not applicable, nothing changed"
                 self.report({"WARNING"}, s.status)
                 return {"CANCELLED"}
+            self._keep_files()
             model = scripts._load_model(str(result.osm))
             new_weather = self._weather.restore(model)
             s.status = self._to_file(s, model) if s.output == "FILE" else self._to_scene(context, model, new_weather)
@@ -396,6 +397,17 @@ class SCENE_OT_zonal_run_measure(bpy.types.Operator):
         finally:
             self._clean_up()
             scripts._redraw_all(context)
+
+    def _keep_files(self):
+        """Save the files the measure wrote, which would be deleted with the work folder."""
+        stamp = datetime.now().strftime(mc.STAMP)
+        try:
+            kept = mc.keep_files(self._work, _work_folder("zonal_measures") / f"{_stem()}_{self._measure.name}_{stamp}")
+        except OSError as e:  # e.g. a full disk: the changed model is still worth having
+            self.report({"WARNING"}, f"Could not keep the files of the measure: {e}")
+            return
+        if kept is not None:
+            self.report({"INFO"}, f"Files of the measure: {kept}")
 
     def _write_log(self, result):
         """Keep messages and CLI output in a text of the file."""
