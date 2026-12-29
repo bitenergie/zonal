@@ -7,8 +7,8 @@ A command file for the recorder loads this and records the named clips:
         yield from record("zero-1", "zero-2")
 
 Every clip builds its own start scene (not recorded), so clips can be re-recorded alone and in any order. The
-click positions belong to a 1600x900 window at UI scale 1.2. Demo files (DXF, image, gbXML, OBJ, IFC) come from
-scripts/docs/docs_workflow_assets.py and are expected in ASSETS. The `ifc-*` clips need Bonsai enabled,
+click positions belong to a 1600x900 window at UI scale 1.2. Demo files (DXF, image, gbXML, OBJ) come from
+scripts/docs/docs_workflow_assets.py and are expected in ASSETS, like the IFC file of the `ifc-*` clips. The `ifc-*` clips need Bonsai enabled,
 all others need it disabled (it replaces the toolbar and the Properties editor).
 
 Encode with: python scripts/docs/encode_start_videos.py <work dir> --out docs/img/workflows
@@ -19,6 +19,7 @@ from pathlib import Path
 
 import bmesh
 import bpy
+import numpy as np
 from mathutils import Euler, Matrix, Vector
 
 # The recorder's helpers (move, click, key, ...) are globals of the namespace this file is executed in.
@@ -80,6 +81,7 @@ def record(*names):
     """Record the named clips one after the other."""
     for name in names:
         yield from settle()
+        yield from tidy_popover()
         yield 7.5  # Screencast Keys forgets the previous keys by the clock
         yield from CLIPS[name]()
         if S["clip"]:
@@ -201,6 +203,9 @@ def fresh(*open_ids, sidebar=True, template=False):
     with over():
         bpy.ops.wm.tool_set_by_id(name="builtin.select_box")
         bpy.ops.scene.zonal_clear_template()
+        bpy.context.scene.zonal_library.clear()
+        for name in ("zonal_library_category", "zonal_match_scope"):
+            bpy.context.scene.property_unset(name)
         if template:
             bpy.ops.scene.zonal_load_template("EXEC_DEFAULT", use_default=True)
     bpy.context.scene.cursor.location = (0, 0, 0)
@@ -293,6 +298,26 @@ def hide_roofs(above=0.5):
 # ---- recorded actions -----------------------------------------------------------------
 
 
+def tidy_popover():
+    """Collapse the long sections of the Viewport Shading popover once per session, so that Zonal is in sight."""
+    if _PANELS.get("popover") or "bl_ext.user_default.bonsai" in bpy.context.preferences.addons:
+        return
+    yield from click(*SHADING_POPOVER, after=0.8)
+    for y in (573, 310, 122):  # Options, Color, Lighting
+        yield from click(1160, y, after=0.5)
+    _PANELS["popover"] = True
+    yield from settle()
+
+
+def render_modes(*modes, after=1.8):
+    """Viewport Shading popover: click render modes, then leave it."""
+    yield from click(*SHADING_POPOVER, after=0.8)
+    for mode in modes:
+        yield from click(*MODES[mode], after=after)
+    yield from move(760, 500)
+    yield from wait(0.6)
+
+
 def look(co, **kw):
     """Click a 3D point in the viewport."""
     yield from click(*project(co), **kw)
@@ -311,6 +336,13 @@ def orbit(dx=-220, dy=20, seconds=1.6, start_at=(760, 500)):
 
 # ---- shared clicks --------------------------------------------------------------------
 
+
+def side(pos):
+    """A sidebar position in object mode: the Properties panel appears above the others once a mesh is active."""
+    ob = bpy.context.view_layer.objects.active
+    return pos[0], pos[1] + (32 if ob and ob.type == "MESH" else 0)
+
+
 # Buttons of the Zonal sidebar with the named sub-panel open (and only that one inside its parent panel).
 SPACES = ("VIEW3D_PT_zonal_modeling", "VIEW3D_PT_zonal_modeling_spaces")
 SURFACE = ("VIEW3D_PT_zonal_modeling", "VIEW3D_PT_zonal_modeling_matching")
@@ -318,13 +350,17 @@ SHADING = ("VIEW3D_PT_zonal_modeling", "VIEW3D_PT_zonal_modeling_shading")
 LOOSE = ("VIEW3D_PT_zonal_modeling", "VIEW3D_PT_zonal_modeling_loose")
 CLEANUP = ("VIEW3D_PT_zonal_modeling", "VIEW3D_PT_zonal_modeling_cleanup")
 MESH2D = ("VIEW3D_PT_zonal_mesh_tools", "VIEW3D_PT_zonal_mesh_2d")
-MESHCLEAN = ("VIEW3D_PT_zonal_mesh_tools", "VIEW3D_PT_zonal_mesh_cleanup")
-RENDER = ("VIEW3D_PT_zonal_render",)
-FROM_DIAGRAM, FROM_MESH = (1144, 431), (1144, 455)
-SCOPE_ALL, MATCH = (1225, 371), (1041, 400)
-SITE_SHADING = (1041, 501)
-REBUILD, ALIGN, ROOF_GAPS = (1157, 281), (1157, 310), (1157, 339)
-HOLES, JOIN, SELF_INTERSECT, SHORT = (1144, 368), (1144, 392), (1144, 416), (1144, 440)
+FROM_DIAGRAM, FROM_MESH, SET_ATTRIBUTES = (1065, 278), (1200, 278), (1065, 328)
+SCOPE_ALL, MATCH, INTERSECT = (1229, 217), (1064, 247), (1131, 271)
+SITE_SHADING = (1064, 308)
+PROJECT_ALL, TO_LOOSE = (1200, 247), (1131, 272)
+REBUILD, ALIGN, ROOF_GAPS, SELF_INTERSECT = (1064, 368), (1064, 393), (1064, 419), (1064, 444)
+JOIN, SHORT, HOLES = (1200, 393), (1200, 419), (1200, 444)
+SHADING_POPOVER = (1290, 46)  # arrow at the right end of the viewport header
+# render modes in its section Zonal, the sections above collapsed (see `tidy_popover`)
+MODES = {"SURFACE_TYPE": (1226, 251), "BOUNDARY": (1368, 251), "ZONE": (1226, 302), "SPACE_TYPE": (1368, 302)}
+DIAGRAM_FLOORS, DIAGRAM_OK, MESH_OK = (1178, 217), (1012, 309), (1147, 339)
+ATTRIBUTES_TYPE, ATTRIBUTES_OK = (1179, 149), (1013, 328)
 MENU_DELAY = 1.0
 
 
@@ -344,13 +380,351 @@ def browse(filename=None, confirm=None, directory=None):
     yield from wait(1.0)
 
 
+# ---- preferences (a picture) ----------------------------------------------------------
+
+
+def preferences_shot(path):
+    """Picture of the Zonal preferences for docs/manual/preferences.md. Run it last: it rearranges the window.
+
+    Cropped below the add-on's file path, which shows the user name.
+    """
+    prefs = bpy.context.preferences
+    yield from settle()
+    with over():
+        if bpy.types.WM_OT_sk_screencast_keys.is_running():
+            bpy.ops.wm.sk_screencast_keys("INVOKE_DEFAULT")  # the operator toggles: off
+        bpy.ops.screen.area_split(direction="VERTICAL", factor=0.76)
+    page = max((a for a in win().screen.areas if a.type == "VIEW_3D"), key=lambda a: a.width)
+    page.ui_type = "PREFERENCES"
+    prefs.view.ui_scale = 1.0
+    prefs.active_section = "ADDONS"
+    bpy.context.window_manager.addon_search = "Zonal"
+    yield 1.0
+    top = win().height - page.y - page.height
+    yield from click(page.x + 245, top + 624, after=0.8)  # Sidebar Panels
+    yield from move(page.x + 500, top + 500)
+    yield from wheel("WHEELDOWNMOUSE", 20, 0.05)
+    yield 0.5
+    capture(path)
+    x0, y0, x1, y1 = 172, 140, 988, 803  # the Zonal box
+    img = bpy.data.images.load(str(path), check_existing=False)
+    w, h = img.size
+    px = np.empty(w * h * 4, dtype=np.float32)
+    img.pixels.foreach_get(px)
+    cut = px.reshape(h, w, 4)[h - y1 : h - y0, x0:x1]
+    bpy.data.images.remove(img)
+    out = bpy.data.images.new("preferences", x1 - x0, y1 - y0)
+    out.pixels.foreach_set(cut.ravel())
+    out.filepath_raw, out.file_format = str(path), "PNG"
+    out.save()
+    bpy.data.images.remove(out)
+
+
+# ---- get started (docs/get-started.md) ------------------------------------------------
+
+# Record these first in a session, in order: the Add and Apply menus reopen at the entry used last.
+PROPERTY_SECTIONS = tuple(f"VIEW3D_PT_zonal_properties_{s}" for s in ("space", "zone", "boundary"))
+ITEM_TAB, ZONAL_TAB_BELOW_ITEM = (1298, 122), (1298, 368)  # Item exists while an object is active
+SEPARATE_FACES = (1064, 295)
+FIRST_PANEL, SECOND_PANEL = (1068, 110), (1068, 142)
+SELECT_TOOL = (33, 123)
+START_VIEW = dict(target=(0, 0, 1.5), distance=17.0, tilt=62.0, turn=30.0)
+
+
+def cube_room(name, lo, hi, faces=True):
+    """A room made as on the page: a cube in a collection, optionally split into its faces."""
+    ob = box("Cube", lo, hi, name)
+    select(ob)
+    if faces:
+        with over():
+            bpy.ops.object.zonal_separate_faces()
+        select()
+    return ob
+
+
+def first_room(window=False, zone=False):
+    """The office of the first steps."""
+    cube_room("Office", (-2.5, -2, 0), (2.5, 2, 3))
+    if window:
+        select(mesh("Window", [[(-1.2, -2, 1.0), (1.2, -2, 1.0), (1.2, -2, 2.2), (-1.2, -2, 2.2)]]))
+        with over():
+            bpy.ops.object.zonal_to_loose()
+            bpy.ops.object.zonal_project_loose(scope="ALL")
+        for o in list(bpy.data.collections["Zonal - Loose Geometry"].objects):
+            bpy.data.objects.remove(o)
+        bpy.data.collections.remove(bpy.data.collections["Zonal - Loose Geometry"])
+    if zone:
+        bpy.data.collections["Office"].zonal.thermalZone = "Office Zone"
+    bpy.context.view_layer.update()
+    collection("Office")
+    select()
+
+
+def wheel(kind, turns, pause=0.15):
+    """Turn the mouse wheel."""
+    for _ in range(turns):
+        event(kind)
+        yield from wait(pause)
+
+
+def dimensions(x, y, z):
+    """Item tab: type the dimensions."""
+    yield from click(1100, 488, after=0.5)
+    yield from type_text(f"{x}\t{y}\t{z}", 0.25)
+    yield from wait(0.4)
+    yield from key("RET", after=0.8)
+
+
+@clip("01")
+def start_clean():
+    """Delete the default collection and open the Zonal tab."""
+    fresh(sidebar=False)
+    collection("Collection")
+    with over():
+        bpy.ops.mesh.primitive_cube_add(size=2)
+        bpy.ops.object.light_add(type="POINT", location=(4, 1, 6))
+        bpy.ops.object.camera_add(location=(7.4, -6.9, 5), rotation=(1.11, 0, 0.82))
+    select()
+    view((0, 0, 0), 18)
+    area().spaces.active.show_region_ui = True
+    yield from wait(0.5)
+    tab("View")
+    yield from wait(0.5)
+    area().spaces.active.show_region_ui = False
+    yield from wait(0.5)
+    start("01")
+    yield from wait(0.8)
+    yield from click(1425, 99, button="RIGHTMOUSE", after=1.0)
+    yield from click(1217, 248, after=1.2)  # Delete Hierarchy
+    yield from move(660, 420)
+    yield from key("N", unicode="n", after=1.0)
+    yield from click(*ZONAL_TAB, after=1.0)
+    yield from rest()
+
+
+@clip("02")
+def start_template():
+    """Load the template and look into the library."""
+    fresh()
+    view((0, 0, 0), 18)
+    yield from wait(0.6)
+    start("02")
+    yield from wait(0.5)
+    yield from click(*DATA_TAB, after=1.0)
+    yield from click(*FIRST_PANEL, after=1.0)
+    yield from click(1074, 174, after=1.5)  # Default
+    yield from click(1048, 240, after=1.0)  # Library
+    yield from click(1182, 275, after=1.0)  # Kind
+    yield from click(1160, 432, after=1.5)  # Construction Set
+    yield from rest()
+
+
+@clip("03")
+def start_space():
+    """A new collection named Office."""
+    fresh(template=True)
+    view((0, 0, 0), 18)
+    yield from wait(0.6)
+    start("03")
+    yield from wait(0.6)
+    yield from click(1450, 130, button="RIGHTMOUSE", after=1.0)
+    yield from click(1363, 127, after=1.2)  # New Collection
+    yield from double_click(1433, 99, after=0.8)
+    yield from key("A", ctrl=True, after=0.4)
+    yield from type_text("Office", 0.15)
+    yield from wait(0.5)
+    yield from key("RET", after=0.8)
+    yield from click(1420, 99, after=1.0)
+    yield from rest()
+
+
+@clip("04")
+def start_cube():
+    """Add a cube, give it its size and apply the scale."""
+    fresh(template=True)
+    collection("Office")
+    view((0, 0, 0), 18)
+    yield from wait(0.6)
+    start("04")
+    yield from move(560, 330)
+    yield from wait(0.6)
+    yield from key("A", shift=True, after=1.0)
+    yield from move(443, 360)  # Mesh
+    yield from wait(0.7)
+    yield from move(630, 362)
+    yield from click(658, 382, after=1.2)  # Cube
+    yield from click(*ITEM_TAB, after=0.8)
+    yield from dimensions(5, 4, 3)
+    yield from click(1100, 217, after=0.5)  # Location Z
+    yield from type_text("1.5", 0.2)
+    yield from key("RET", after=1.0)
+    yield from move(640, 560)
+    yield from key("HOME", after=1.8)
+    yield from wheel("WHEELDOWNMOUSE", 6)
+    yield from wait(0.5)
+    yield from key("A", ctrl=True, after=1.0)
+    yield from click(492, 568, after=1.0)  # Scale
+    yield from rest()
+
+
+@clip("05")
+def start_separate():
+    """Separate Faces."""
+    fresh(SURFACE[1], template=True)
+    select(cube_room("Office", (-2.5, -2, 0), (2.5, 2, 3), faces=False))
+    view(**START_VIEW)
+    yield from wait(0.6)
+    _PANELS["tab"] = "Item"
+    start("05")
+    yield from wait(0.6)
+    yield from click(*ZONAL_TAB_BELOW_ITEM, after=0.8)
+    yield from click(*SECOND_PANEL, after=1.0)  # Modeling
+    yield from click(*side(SEPARATE_FACES), after=2.0)
+    for co in ((1.0, -2, 1.5), (0.5, 0, 3), (2.5, 0.3, 1.2)):
+        yield from look(co, after=1.0)
+    yield from rest()
+
+
+@clip("06")
+def start_window():
+    """Draw a window with the Draw Rectangle tool."""
+    fresh(*SURFACE, template=True)
+    first_room()
+    view(**START_VIEW)
+    tab()
+    yield from wait(0.6)
+    start("06")
+    yield from move(430, 640)
+    yield from drag(540, 640, seconds=1.4, after=0.6)
+    yield from wheel("WHEELUPMOUSE", 3, 0.2)
+    yield from wait(0.5)
+    yield from draw_rectangle_tool()
+    a, b = project((-1.2, -2, 1.0)), project((1.2, -2, 2.2))
+    yield from click(*a, after=0.8)
+    yield from move(*b, 1.2)
+    yield from wait(0.6)
+    yield from click(*b, after=1.5)
+    yield from rest()
+
+
+@clip("07")
+def start_properties():
+    """Thermal zone and construction set of the space."""
+    fresh(*SURFACE, *PROPERTY_SECTIONS, template=True)
+    first_room(window=True)
+    view((0, 0, 1.5), 14, 72, 14)
+    tab()
+    with over():
+        bpy.ops.wm.tool_set_by_id(name="zonal.draw_rectangle")
+    yield from wait(0.6)
+    start("07")
+    yield from wait(0.4)
+    yield from click(*SELECT_TOOL, after=0.8)
+    yield from look((-1.8, -2, 2.4), after=1.0)
+    yield from click(*SECOND_PANEL, after=0.6)  # close Modeling
+    yield from click(*FIRST_PANEL, after=1.0)  # open Properties
+    yield from click(1232, 410, after=1.2)  # add a thermal zone
+    yield from click(1340, 375, after=0.5)
+    yield from key("A", ctrl=True, after=0.3)
+    yield from type_text("Office Zone", 0.12)
+    yield from key("RET", after=0.8)
+    yield from click(1179, 409, after=1.5)  # OK
+    yield from click(1140, 505, after=1.0)  # Construction Set
+    yield from type_text("CZ4", 0.2)
+    yield from key("DOWN_ARROW", after=0.6)
+    yield from key("RET", after=1.0)
+    yield from rest()
+
+
+@clip("08")
+def start_colours():
+    """The render modes in the Viewport Shading popover."""
+    fresh(template=True)
+    first_room(window=True, zone=True)
+    view((0, 0, 1.5), 15, 65, 20)
+    tab()
+    yield from wait(0.6)
+    start("08")
+    yield from wait(0.4)
+    yield from move(640, 700)
+    yield from key("A", alt=True, after=0.8)
+    yield from render_modes("SURFACE_TYPE", "BOUNDARY", "ZONE", "SURFACE_TYPE", after=2.0)
+    yield from rest()
+
+
+@clip("09")
+def start_second_space():
+    """A second room and the shared wall."""
+    fresh(*SURFACE, template=True)
+    first_room(window=True, zone=True)
+    view((0, 1.5, 1.5), 19, 62, 30)
+    colors("SURFACE_TYPE")
+    tab()
+    yield from wait(0.6)
+    start("09")
+    yield from wait(0.4)
+    yield from move(1450, 110)
+    yield from wheel("WHEELUPMOUSE", 8, 0.12)  # to the top of the Outliner
+    yield from click(1420, 75, button="RIGHTMOUSE", after=1.0)  # Scene Collection
+    yield from click(1318, 72, after=0.8)  # New Collection, its name is edited at once
+    yield from move(1400, 90)  # the text field takes keys only after a redraw
+    yield from wait(1.0)
+    yield from key("A", ctrl=True, after=0.3)
+    yield from type_text("Corridor", 0.1)
+    yield from key("RET", after=0.8)
+    yield from move(560, 330)
+    yield from key("A", shift=True, after=0.8)
+    yield from move(630, 332)
+    yield from click(658, 352, after=1.0)  # Mesh > Cube, where the menu was left
+    yield from click(*ITEM_TAB, after=0.6)
+    yield from dimensions(5, 2, 3)
+    yield from click(1100, 193, after=0.4)  # Location Y, then Z
+    yield from type_text("3\t1.5", 0.2)
+    yield from key("RET", after=0.8)
+    yield from move(640, 640)
+    yield from key("A", ctrl=True, after=0.8)
+    yield from click(492, 568, after=1.0)
+    yield from click(*ZONAL_TAB_BELOW_ITEM, after=0.8)
+    yield from click(*side(SEPARATE_FACES), after=1.5)
+    yield from click(*side(SCOPE_ALL), after=0.6)
+    yield from click(*side(MATCH), after=1.8)
+    yield from render_modes("BOUNDARY")
+    yield from move(330, 700)
+    yield from key("H", unicode="h", after=1.0)
+    yield from drag(930, 700, seconds=2.0, after=1.5)
+    yield from key("H", alt=True, after=1.0)
+    yield from drag(440, 700, seconds=1.6, after=1.0)
+    yield from rest()
+
+
+@clip("10")
+def start_export():
+    """Export from the Scene tab of the Properties editor."""
+    fresh(*SURFACE, template=True)
+    (ASSETS / "two-rooms.osm").unlink(missing_ok=True)
+    first_room(window=True, zone=True)
+    cube_room("Corridor", (-2.5, 2, 0), (2.5, 4, 3))
+    with over():
+        bpy.ops.object.zonal_match_surfaces(mode="MATCH", scope="ALL")
+    select(bpy.data.collections["Office"].objects[0])
+    view((0, 1.5, 1.5), 19, 62, 30)
+    colors("BOUNDARY")
+    tab()
+    yield from wait(0.6)
+    start("10")
+    yield from wait(0.5)
+    yield from click(1333, 352, after=1.0)  # Scene
+    yield from export("two-rooms.osm")
+    yield from rest()
+
+
 # ---- from zero or a picture -----------------------------------------------------------
 
 # The plan of scripts/docs/docs_workflow_assets.py, centred on the origin like the picture: rooms as (x0, y0, x1, y1).
 ROOMS = [(-5, -3.5, 1, 0), (-5, 0, 1, 3.5), (1, -3.5, 5, 3.5)]
 TOP = dict(target=(0, 0, 0), distance=21.0, tilt=0.0, turn=0.0, ortho=True)
 HOUSE = dict(target=(0, 0, 1), distance=24.0, tilt=52.0, turn=32.0)
-ZONAL_TAB = (1298, 316)
+ZONAL_TAB, DATA_TAB = (1298, 316), (1298, 390)
 
 
 def picture():
@@ -448,8 +822,8 @@ def zero_start():
     yield from key("X", unicode="x", after=MENU_DELAY)
     yield from key("RET", after=1.2)
     yield from key("N", unicode="n", after=1.0)
-    yield from click(*ZONAL_TAB, after=0.8)
-    yield from click(1074, 206, after=1.5)
+    yield from click(*DATA_TAB, after=0.8)
+    yield from click(1074, 174, after=1.5)  # Default
     yield from rest()
 
 
@@ -504,8 +878,8 @@ def zero_spaces():
     yield from wait(0.6)
     start("zero-4")
     yield from wait(0.5)
-    yield from click(*FROM_DIAGRAM, after=1.5)
-    yield from click(1090, 430, after=1.8)  # OK in the dialog
+    yield from click(*side(FROM_DIAGRAM), after=1.5)
+    yield from click(*DIAGRAM_OK, after=1.8)  # OK in the dialog
     yield from orbit(-170, -110, start_at=(700, 560))
     yield from rest()
 
@@ -546,23 +920,23 @@ def zero_shading():
         yield from key(axis, unicode=axis.lower(), after=0.4)
         yield from type_text(distance, 0.25)
         yield from key("RET", after=0.8)
-    yield from click(1041, 405, after=1.8)  # Shading ‣ Site
+    yield from click(*side(SITE_SHADING), after=1.8)
     yield from rest()
 
 
 @clip("zero-7")
 def zero_export():
     """Match the walls, check the boundary conditions and export."""
-    fresh("VIEW3D_PT_zonal_modeling", "VIEW3D_PT_zonal_modeling_matching", "VIEW3D_PT_zonal_render")
+    fresh(*SURFACE)
     (ASSETS / "house.osm").unlink(missing_ok=True)
     building()
     view(**HOUSE)
     tab()
     yield from wait(0.6)
     start("zero-7")
-    yield from click(*SCOPE_ALL)
-    yield from click(*MATCH, after=1.8)
-    yield from click(1210, 562, after=1.8)  # Rendering ‣ Boundary Condition
+    yield from click(*side(SCOPE_ALL))
+    yield from click(*side(MATCH), after=1.8)
+    yield from render_modes("BOUNDARY")
     yield from orbit()
     yield from click(1470, 715, after=1.2)  # Scene ‣ Zonal ‣ Export .osm
     yield from browse(filename="house.osm")
@@ -575,8 +949,8 @@ def zero_export():
 
 FILE_MENU, IMPORT = (48, 15), (88, 386)
 IMPORT_OBJ, IMPORT_GBXML, IMPORT_DXF = (383, 457), (408, 769), (380, 817)
-INTERSECT_EDGES, L_TRIM, CENTER_EDGE, MAKE_FACES = (1142, 281), (1199, 304), (1142, 328), (1142, 352)
-EXTEND_EDGES = (1142, 376)
+# edit mode, with the Properties panel above
+L_TRIM, CENTER_EDGE, MAKE_FACES, EXTEND_EDGES = (1200, 272), (1144, 297), (1144, 321), (1144, 345)
 DRAWING = dict(target=(5, 3.5, 0), distance=21.0, tilt=0.0, turn=0.0, ortho=True)  # the DXF starts at (0, 0)
 
 
@@ -606,6 +980,7 @@ def drawing(*open_ids, centre=False, faces=False):
         bpy.ops.mesh.select_all(action="SELECT")
         if centre or faces:
             bpy.ops.mesh.zonal_center_edges(max_distance=0.35, delete_originals=True)
+        bpy.ops.ed.undo_push(message="Drawing")  # F9 repeats a command from the last undo step
     view(**DRAWING)
     tab()
 
@@ -710,11 +1085,11 @@ def drawing_extrude():
     yield from wait(0.6)
     start("drawing-4")
     yield from wait(0.5)
-    yield from click(*FROM_DIAGRAM, after=1.5)
-    yield from click(1256, 338, after=0.5)  # Number of Floors
+    yield from click(*side(FROM_DIAGRAM), after=1.5)
+    yield from click(*DIAGRAM_FLOORS, after=0.5)  # Number of Floors
     yield from type_text("2\n", 0.3)
     yield from wait(0.8)
-    yield from click(1090, 430, after=1.8)
+    yield from click(*DIAGRAM_OK, after=1.8)
     yield from orbit(-170, -110, start_at=(700, 560))
     yield from rest()
 
@@ -722,17 +1097,17 @@ def drawing_extrude():
 @clip("drawing-5")
 def drawing_match():
     """Intersect and match the whole model."""
-    fresh("VIEW3D_PT_zonal_modeling", "VIEW3D_PT_zonal_modeling_matching", "VIEW3D_PT_zonal_render")
+    fresh(*SURFACE)
     cad_building(2)
     hide_roofs(above=5)
     view((5, 3.5, 3), 29, 58, 32)
     tab()
     yield from wait(0.6)
     start("drawing-5")
-    yield from click(*SCOPE_ALL)
-    yield from click(1222, 400, after=1.5)  # Intersect
-    yield from click(*MATCH, after=1.8)
-    yield from click(1210, 562, after=1.8)  # Rendering > Boundary Condition
+    yield from click(*side(SCOPE_ALL))
+    yield from click(*side(INTERSECT), after=1.5)
+    yield from click(*side(MATCH), after=1.8)
+    yield from render_modes("BOUNDARY")
     yield from orbit()
     yield from rest()
 
@@ -753,8 +1128,8 @@ def drawing_windows():
     yield from wait(0.6)
     start("drawing-6")
     yield from wait(1.0)
-    yield from click(1143, 341, after=1.5)  # Move to Loose Geometry
-    yield from click(1210, 370, after=1.8)  # Project All
+    yield from click(*side(TO_LOOSE), after=1.5)
+    yield from click(*side(PROJECT_ALL), after=1.8)
     yield from move(640, 300)
     yield from key("A", alt=True, after=1.0)
     yield from rest()
@@ -776,13 +1151,13 @@ def drawing_attributes():
     start("drawing-7")
     yield from move(640, 430)
     yield from key("A", unicode="a", after=0.8)
-    yield from click(1144, 479, after=1.2)  # Set Attributes for Selected Spaces
-    yield from click(1260, 298, after=0.8)  # Space Type
+    yield from click(*side(SET_ATTRIBUTES), after=1.2)
+    yield from click(*ATTRIBUTES_TYPE, after=0.8)  # Space Type
     yield from type_text("ClosedOffice", 0.15)
     yield from wait(0.6)
     yield from key("DOWN_ARROW", after=0.6)
     yield from key("RET", after=0.8)
-    yield from click(1091, 478, after=1.5)  # OK
+    yield from click(*ATTRIBUTES_OK, after=1.5)  # OK
     colors("SPACE_TYPE")
     yield from wait(1.5)
     yield from export("drawing.osm")
@@ -823,6 +1198,7 @@ BLOCK = dict(target=(6, 2, 1), distance=27.0, tilt=58.0, turn=30.0)
 def model_gbxml():
     """Import a gbXML file."""
     demo_gbxml("offices.xml", offices)
+    (ASSETS / "gaps.xml").unlink(missing_ok=True)  # written again by its clip; the first file is picked
     fresh(sidebar=False)
     view(**BLOCK)
     yield from wait(0.5)
@@ -836,7 +1212,7 @@ def model_gbxml():
 def model_check():
     """Check the imported model with the Rendering modes."""
     demo_gbxml("offices.xml", offices)
-    fresh(*RENDER)
+    fresh()
     with over():
         bpy.ops.import_scene.openstudio_gbxml(filepath=str(ASSETS / "offices.xml"))
     select()
@@ -845,9 +1221,7 @@ def model_check():
     yield from wait(0.6)
     start("model-2")
     yield from wait(0.8)
-    yield from click(1074, 242, after=1.8)  # Surface Type
-    yield from click(1210, 242, after=1.8)  # Boundary Condition
-    yield from click(1074, 292, after=1.8)  # Thermal Zone
+    yield from render_modes("SURFACE_TYPE", "BOUNDARY", "ZONE")
     yield from orbit()
     yield from rest()
 
@@ -882,8 +1256,8 @@ def model_spaces():
     yield from wait(0.6)
     start("model-4")
     yield from wait(0.5)
-    yield from click(*FROM_MESH, after=1.8)
-    yield from click(1090, 454, after=1.8)  # OK in the dialog
+    yield from click(*side(FROM_MESH), after=1.8)
+    yield from click(*MESH_OK, after=1.8)  # OK in the dialog
     colors("SURFACE_TYPE")
     yield from wait(1.0)
     yield from orbit()
@@ -916,7 +1290,7 @@ def tidy(name, shown, button, result=None):
     yield from wait(1.5)
     yield from move(640, 430)
     yield from key("A", unicode="a", after=1.0)
-    yield from click(*button, after=1.5)
+    yield from click(*side(button), after=1.5)
     if result:
         result()
     yield from move(640, 620)
@@ -1053,7 +1427,7 @@ def mesh_join():
     yield from move(640, 430)
     yield from key("TAB", after=2.0)  # show the triangles
     yield from key("TAB", after=0.8)
-    yield from click(*JOIN, after=1.5)
+    yield from click(*side(JOIN), after=1.5)
     yield from move(640, 430)
     yield from key("TAB", after=2.0)
     yield from orbit()
@@ -1076,8 +1450,8 @@ def mesh_spaces():
     yield from wait(0.6)
     start("mesh-2")
     yield from wait(0.8)
-    yield from click(*FROM_MESH, after=1.8)
-    yield from click(1090, 454, after=1.8)
+    yield from click(*side(FROM_MESH), after=1.8)
+    yield from click(*MESH_OK, after=1.8)
     colors("SURFACE_TYPE")
     yield from wait(1.0)
     yield from orbit()
@@ -1093,20 +1467,19 @@ SCRIPTS = (
     "VIEW3D_PT_zonal_scripts_variables",
     "VIEW3D_PT_zonal_scripts_io",
 )
-CATEGORY, SCRIPT, IFC_FIELD = (1190, 305), (1190, 329), (1140, 353)
-# Run sits lower for scripts that change the scene (Output row)
-RUN_REPORT, RUN = (1151, 497), (1151, 521)
-# entries of the open Script list
+CATEGORY, SCRIPT, IFC_FIELD = (1199, 271), (1199, 295), (1175, 319)
+# script: (its entry in the open Script list, height of Run below its variables)
 PICK = {
-    "Check Report": (1165, 356),
-    "Constructions": (1165, 382),
-    "Space Boundaries": (1165, 460),
-    "Spaces": (1165, 486),
-    "Spaces from Building Elements": (1165, 512),
-    "Storeys, Zones and Site": (1165, 538),
-    "Windows and Doors": (1165, 590),
+    "Check Report": (322, 433),
+    "Constructions": (348, 362),
+    "Space Boundaries": (426, 601),
+    "Spaces": (452, 601),
+    "Spaces from Building Elements": (478, 693),  # after scrolling down
+    "Storeys, Zones and Site": (504, 530),
+    "Windows and Doors": (556, 577),
 }
-HOUSE_IFC = dict(target=(4, 2, 1), distance=17.0, tilt=60.0, turn=32.0)
+IFC_FILE = ASSETS / "AC20-Institute-Var-2.ifc"  # KIT, Institute for Automation and Applied Informatics
+INSTITUTE = dict(target=(21, 8, 3.5), distance=54.0, tilt=62.0, turn=30.0)
 
 
 def ifc_scene(script="Check Report"):
@@ -1115,17 +1488,22 @@ def ifc_scene(script="Check Report"):
     settings = bpy.context.scene.zonal_scripts
     settings.category = "IFC"
     settings.script = script
-    settings.ifc_path = str(ASSETS / "house.ifc")
-    view(**HOUSE_IFC)
+    settings.ifc_path = str(IFC_FILE)
+    view(**INSTITUTE)
     tab()
 
 
-def run_script(name=None, after=2.0, button=RUN):
-    """Choose a script in the list (if named) and press Run."""
-    if name:
+def run_script(name, after=2.0, choose=True, scroll=False):
+    """Choose a script in the list and press Run."""
+    entry, run = PICK[name]
+    if choose:
         yield from click(*SCRIPT, after=1.0)
-        yield from click(*PICK[name], after=1.0)
-    yield from click(*button, after=after)
+        yield from click(1184, entry, after=1.0)
+    if scroll:
+        yield from move(1100, 600)
+        yield from wheel("WHEELDOWNMOUSE", 12, 0.07)
+        yield from wait(0.5)
+    yield from click(1150, run, after=after)
 
 
 @clip("ifc-1")
@@ -1141,7 +1519,7 @@ def ifc_file():
     yield from click(*CATEGORY, after=1.0)
     yield from key("I", unicode="i", after=1.2)
     yield from click(*IFC_FIELD, after=0.6)
-    yield from type_text(str(ASSETS / "house.ifc") + "\n", 0.05)
+    yield from type_text(str(IFC_FILE) + "\n", 0.05)
     yield from rest()
 
 
@@ -1152,7 +1530,7 @@ def ifc_report():
     yield from wait(0.6)
     start("ifc-2")
     yield from wait(0.8)
-    yield from run_script(after=3.0, button=RUN_REPORT)
+    yield from run_script("Check Report", after=3.0, choose=False)
     yield from rest()
 
 
@@ -1200,7 +1578,7 @@ def ifc_elements():
     ifc_scene()
     yield from wait(0.6)
     start("ifc-6")
-    yield from run_script("Spaces from Building Elements", after=3.0)
+    yield from run_script("Spaces from Building Elements", after=3.0, scroll=True)
     colors("SURFACE_TYPE")
     yield from wait(1.0)
     yield from orbit(150, 0)  # the window is in the south wall

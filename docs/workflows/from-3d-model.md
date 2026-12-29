@@ -22,7 +22,7 @@ carries.
 
 <video class="zonal-video" muted loop playsinline controls preload="metadata" src="../img/workflows/model-2.mp4"></video>
 
-1. Click through the [Rendering modes](../manual/rendering.md): **Surface Type**, **Boundary Condition**, **Thermal Zone**.
+1. Click through the [Rendering modes](../manual/rendering.md) (*Viewport Shading > Zonal*): **Surface Type**, **Boundary Condition**, **Thermal Zone**.
 2. Open [**Show Errors and Warnings**](../manual/file.md#tools) (*Scene > Zonal > Tools*) to read what the translator changed.
 3. Edit what is wrong and **Export .osm** (or back to gbXML).
 

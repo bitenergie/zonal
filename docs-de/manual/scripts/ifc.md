@@ -70,13 +70,15 @@ Dämmung noch hinterlüftet ist).
 
 ## Beispiele
 
-Die Bilder zeigen die Skripte vor und nach dem Ausführen an einem kleinen IFC-Haus mit zwei Räumen.
+Die Bilder zeigen die Skripte vor und nach dem Ausführen an einem Bürogebäude mit 82 Räumen auf 5 Ebenen
+(`AC20-Institute-Var-2.ifc` vom KIT, Institut für Automation und angewandte Informatik). Es hat keine
+Verschattungseinrichtungen, daher verwendet *Shading* ein kleines Haus.
 
 ### Space Boundaries
 
 <figure markdown="span">
-  ![Die IFC-Wände, -Decken, das Fenster und die Tür.](../../img/scripts/ifc-boundaries-1.webp)
-  <figcaption>Die IFC-Wände, -Decken, das Fenster und die Tür.</figcaption>
+  ![Die IFC-Wände, -Decken, -Fenster und -Türen.](../../img/scripts/ifc-boundaries-1.webp)
+  <figcaption>Die IFC-Wände, -Decken, -Fenster und -Türen.</figcaption>
 </figure>
 
 <figure markdown="span">
@@ -92,8 +94,8 @@ Die Bilder zeigen die Skripte vor und nach dem Ausführen an einem kleinen IFC-H
 </figure>
 
 <figure markdown="span">
-  ![Ein Raum pro IfcSpace, die Dächer ausgeblendet.](../../img/scripts/ifc-spaces-2.webp)
-  <figcaption>Ein Raum pro <code>IfcSpace</code>, die Dächer ausgeblendet.</figcaption>
+  ![Ein Raum pro IfcSpace, die oberen Geschosse ausgeblendet.](../../img/scripts/ifc-spaces-2.webp)
+  <figcaption>Ein Raum pro <code>IfcSpace</code>, die oberen Geschosse ausgeblendet.</figcaption>
 </figure>
 
 ### Spaces from Building Elements
@@ -104,20 +106,20 @@ Die Bilder zeigen die Skripte vor und nach dem Ausführen an einem kleinen IFC-H
 </figure>
 
 <figure markdown="span">
-  ![Die zwischen den Bauteilen gefundenen Räume mit Fenster und Türen.](../../img/scripts/ifc-elements-2.webp)
-  <figcaption>Die zwischen den Bauteilen gefundenen Räume mit Fenster und Türen.</figcaption>
+  ![Die zwischen den Bauteilen gefundenen Räume mit Fenstern und Türen, die oberen Geschosse ausgeblendet.](../../img/scripts/ifc-elements-2.webp)
+  <figcaption>Die zwischen den Bauteilen gefundenen Räume mit Fenstern und Türen, die oberen Geschosse ausgeblendet.</figcaption>
 </figure>
 
 ### Wall Centre Lines
 
 <figure markdown="span">
-  ![Die IFC-Bauteile von oben.](../../img/scripts/ifc-centre-lines-1.webp)
-  <figcaption>Die IFC-Bauteile von oben.</figcaption>
+  ![Die IFC-Bauteile des Erdgeschosses von oben.](../../img/scripts/ifc-centre-lines-1.webp)
+  <figcaption>Die IFC-Bauteile des Erdgeschosses von oben.</figcaption>
 </figure>
 
 <figure markdown="span">
-  ![Die Planlinien der Wände (ausgewählt).](../../img/scripts/ifc-centre-lines-2.webp)
-  <figcaption>Die Planlinien der Wände (ausgewählt).</figcaption>
+  ![Die Planlinien der Erdgeschosswände (ausgewählt).](../../img/scripts/ifc-centre-lines-2.webp)
+  <figcaption>Die Planlinien der Erdgeschosswände (ausgewählt).</figcaption>
 </figure>
 
 ### Storeys, Zones and Site
@@ -128,8 +130,8 @@ Die Bilder zeigen die Skripte vor und nach dem Ausführen an einem kleinen IFC-H
 </figure>
 
 <figure markdown="span">
-  ![Die Räume gehören zum IFC-Geschoss.](../../img/scripts/ifc-storeys-2.webp)
-  <figcaption>Die Räume gehören zum IFC-Geschoss.</figcaption>
+  ![Die Räume gehören zu den IFC-Geschossen.](../../img/scripts/ifc-storeys-2.webp)
+  <figcaption>Die Räume gehören zu den IFC-Geschossen.</figcaption>
 </figure>
 
 ### Windows and Doors

@@ -70,18 +70,20 @@ neither insulation nor ventilated).
 
 ## Examples
 
-The pictures show the scripts before and after they run, on a small IFC house with two rooms.
+The pictures show the scripts before and after they run, on an office building with 82 rooms on 5 levels
+(`AC20-Institute-Var-2.ifc` by KIT, Institute for Automation and Applied Informatics). It has no shading devices, so
+*Shading* uses a small house.
 
 ### Space Boundaries
 
 <figure markdown="span">
-  ![The IFC walls, slabs, window and door.](../../img/scripts/ifc-boundaries-1.webp)
-  <figcaption>The IFC walls, slabs, window and door.</figcaption>
+  ![The IFC walls, slabs, windows and doors.](../../img/scripts/ifc-boundaries-1.webp)
+  <figcaption>The IFC walls, slabs, windows and doors.</figcaption>
 </figure>
 
 <figure markdown="span">
-  ![Surfaces, window and doors from the space boundaries.](../../img/scripts/ifc-boundaries-2.webp)
-  <figcaption>Surfaces, window and doors from the space boundaries.</figcaption>
+  ![Surfaces, windows and doors from the space boundaries.](../../img/scripts/ifc-boundaries-2.webp)
+  <figcaption>Surfaces, windows and doors from the space boundaries.</figcaption>
 </figure>
 
 ### Spaces
@@ -92,8 +94,8 @@ The pictures show the scripts before and after they run, on a small IFC house wi
 </figure>
 
 <figure markdown="span">
-  ![One space per IfcSpace, the roofs hidden.](../../img/scripts/ifc-spaces-2.webp)
-  <figcaption>One space per <code>IfcSpace</code>, the roofs hidden.</figcaption>
+  ![One space per IfcSpace, the upper storeys hidden.](../../img/scripts/ifc-spaces-2.webp)
+  <figcaption>One space per <code>IfcSpace</code>, the upper storeys hidden.</figcaption>
 </figure>
 
 ### Spaces from Building Elements
@@ -104,20 +106,20 @@ The pictures show the scripts before and after they run, on a small IFC house wi
 </figure>
 
 <figure markdown="span">
-  ![The rooms found between the elements, with window and doors.](../../img/scripts/ifc-elements-2.webp)
-  <figcaption>The rooms found between the elements, with window and doors.</figcaption>
+  ![The rooms found between the elements, with windows and doors, the upper storeys hidden.](../../img/scripts/ifc-elements-2.webp)
+  <figcaption>The rooms found between the elements, with windows and doors, the upper storeys hidden.</figcaption>
 </figure>
 
 ### Wall Centre Lines
 
 <figure markdown="span">
-  ![The IFC elements, seen from above.](../../img/scripts/ifc-centre-lines-1.webp)
-  <figcaption>The IFC elements, seen from above.</figcaption>
+  ![The IFC elements of the ground floor, seen from above.](../../img/scripts/ifc-centre-lines-1.webp)
+  <figcaption>The IFC elements of the ground floor, seen from above.</figcaption>
 </figure>
 
 <figure markdown="span">
-  ![The plan lines of the walls (selected).](../../img/scripts/ifc-centre-lines-2.webp)
-  <figcaption>The plan lines of the walls (selected).</figcaption>
+  ![The plan lines of the ground floor walls (selected).](../../img/scripts/ifc-centre-lines-2.webp)
+  <figcaption>The plan lines of the ground floor walls (selected).</figcaption>
 </figure>
 
 ### Storeys, Zones and Site
@@ -128,8 +130,8 @@ The pictures show the scripts before and after they run, on a small IFC house wi
 </figure>
 
 <figure markdown="span">
-  ![The spaces belong to the IFC storey.](../../img/scripts/ifc-storeys-2.webp)
-  <figcaption>The spaces belong to the IFC storey.</figcaption>
+  ![The spaces belong to the IFC storeys.](../../img/scripts/ifc-storeys-2.webp)
+  <figcaption>The spaces belong to the IFC storeys.</figcaption>
 </figure>
 
 ### Windows and Doors
@@ -140,8 +142,8 @@ The pictures show the scripts before and after they run, on a small IFC house wi
 </figure>
 
 <figure markdown="span">
-  ![The window and the doors are added.](../../img/scripts/ifc-windows-2.webp)
-  <figcaption>The window and the doors are added.</figcaption>
+  ![The windows and doors are added.](../../img/scripts/ifc-windows-2.webp)
+  <figcaption>The windows and doors are added.</figcaption>
 </figure>
 
 ### Shading

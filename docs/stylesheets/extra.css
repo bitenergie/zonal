@@ -137,25 +137,17 @@ body[data-md-color-scheme="slate"][data-md-color-primary="custom"] {
   border-radius: 50%; font-weight: 800; font-size: .85rem; color: #fff; background: linear-gradient(135deg, var(--zonal-a), var(--zonal-b));
   box-shadow: 0 4px 12px color-mix(in srgb, var(--zonal-a) 50%, transparent); }
 
-/* video in a window frame */
-.zonal-window { border-radius: 14px; overflow: hidden; border: 1px solid var(--zonal-line); margin: 1rem 0 1.5rem;
-  background: var(--md-default-bg-color); box-shadow: 0 30px 60px -28px color-mix(in srgb, var(--zonal-a) 70%, #000), 0 6px 18px rgba(0,0,0,.12); }
-.zonal-window::before { content: ""; display: block; height: 2.1rem;
-  background: radial-gradient(circle .32rem at 1.1rem 50%, #ff5f57 98%, transparent), radial-gradient(circle .32rem at 2.1rem 50%, #febc2e 98%, transparent), radial-gradient(circle .32rem at 3.1rem 50%, #28c840 98%, transparent),
-    color-mix(in srgb, var(--md-default-fg-color) 6%, var(--md-default-bg-color)); border-bottom: 1px solid var(--zonal-line); }
-.md-typeset .zonal-window .zonal-video { display: block; margin: 0; border-radius: 0; box-shadow: none; }
-
 /* showcase: image cards, zoom on hover, caption below */
 .zonal-gallery > ul { grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr)) !important; }
 .zonal-gallery > ul > li { padding: 0 !important; overflow: hidden; display: flex; flex-direction: column; }
-.zonal-gallery > ul > li > p:first-child { margin: 0; overflow: hidden; background: #f3f5f8; }
+.zonal-gallery > ul > li > p:first-child { margin: 0; overflow: hidden; background: #3d3d3d; }
 .zonal-gallery > ul > li > p:first-child img { width: 100%; display: block; border-radius: 0; transition: transform .7s cubic-bezier(.2,.8,.2,1); }
 .zonal-gallery > ul > li:hover > p:first-child img { transform: scale(1.06); }
 .zonal-gallery > ul > li > p:not(:first-child) { margin: 0; padding: .85rem 1.1rem 1.1rem; font-size: .72rem; line-height: 1.55; border-top: 1px solid var(--zonal-line); }
 
 /* scroll-in animation where the browser supports it */
 @supports (animation-timeline: view()) {
-  .md-content:has(.zonal-hero) .grid.cards > ul > li, .md-content:has(.zonal-hero) .zonal-window, .md-content:has(.zonal-hero) table {
+  .md-content:has(.zonal-hero) .grid.cards > ul > li, .md-content:has(.zonal-hero) table {
     animation: zonal-rise linear both; animation-timeline: view(); animation-range: entry 0% entry 45%; }
   @keyframes zonal-rise { from { opacity: 0; transform: translateY(2.2rem) scale(.97); } to { opacity: 1; transform: none; } }
 }

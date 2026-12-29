@@ -2,7 +2,8 @@
 
 Verwenden Sie dies für BIM-Modelle. Die IFC-Skripte lesen die IFC-Daten und bauen Räume, Oberflächen, Fenster, Stockwerke
 und Konstruktionen auf. Sie benötigen das Add-on **Bonsai** (es bringt `ifcopenshell` mit); Zonal liest das Projekt nur, es
-verändert es nie. Die Videos verwenden ein kleines Haus mit zwei Räumen.
+verändert es nie. Die Videos verwenden ein Bürogebäude mit 82 Räumen
+(`AC20-Institute-Var-2.ifc`, KIT).
 
 ## 1. Die Datei wählen
 
@@ -46,6 +47,9 @@ Um zu steuern, wo die Oberfläche in der Wand liegt, ändern Sie unter **Variabl
 ### Spaces from Building Elements
 
 <video class="zonal-video" muted loop playsinline controls preload="metadata" src="../img/workflows/ifc-6.mp4"></video>
+
+Dieses Skript hat viele Variablen: die Seitenleiste nach unten scrollen, um **Ausführen** zu erreichen. Es durchsucht
+das ganze Gebäude, was hier etwa 40 Sekunden dauert; das Video überspringt die Wartezeit.
 
 ## 5. Das Gebäude vervollständigen
 

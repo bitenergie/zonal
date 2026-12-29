@@ -2,7 +2,8 @@
 
 Use this for BIM models. The IFC scripts read the IFC data and build spaces, surfaces, windows, stories and
 constructions. They need the **Bonsai** add-on (it ships `ifcopenshell`); Zonal only reads the project, it never changes
-it. The videos use a small house with two rooms.
+it. The videos use an office building with 82 rooms
+(`AC20-Institute-Var-2.ifc`, KIT).
 
 ## 1. Choose the file
 
@@ -46,6 +47,9 @@ mid, core centre, outside face). A preset follows SIA 380.
 ### Spaces from Building Elements
 
 <video class="zonal-video" muted loop playsinline controls preload="metadata" src="../img/workflows/ifc-6.mp4"></video>
+
+This script has many variables: scroll the sidebar down to reach **Run**. It searches
+the whole building, which takes about 40 seconds here; the video skips the wait.
 
 ## 5. Complete the building
 

@@ -262,5 +262,5 @@ The bindings always run in-process; there is no CLI subprocess backend. The whee
 | `src/zonal/` | the add-on (see above), `blender_manifest.toml`, `templates/`, `icons/`, `wheels/` (git-ignored) |
 | `tests/test_*.py` | pytest unit tests, no Blender needed |
 | `tests/blender_*_smoke.py` | headless end-to-end checks run with `blender -b --factory-startup --python ...` |
-| `scripts/` | `build.py` (extension zip), `fetch_wheels.py`, `make_icons.py`, `docs_*.py` / `process_*.py` / `encode_screencast.py` (screenshots and screencasts for the docs), `serve_repo.py` / `make_repo.py` (extension repository), `dev_reload.py` |
+| `scripts/` | `build.py` (extension zip), `fetch_wheels.py`, `make_icons.py`, `docs/` (pictures, videos and build of the docs), `serve_repo.py` / `make_repo.py` (extension repository), `dev_reload.py` |
 | `docs/` | this site (Zensical) |

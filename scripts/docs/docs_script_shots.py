@@ -2,7 +2,8 @@
 
 The whole 3D viewport is captured with the Scripts panel open into docs/img/scripts/<name>-1.webp (before) and
 -2.webp (after). Scripts whose change does not show in the scene have no pictures. Starts a *GUI* Blender, which quits
-when done. The IFC shots use ifcopenshell of the uv venv and the building of tests/ifc_factory.py. Set
+when done. The IFC shots use ifcopenshell of the uv venv and `AC20-Institute-Var-2.ifc` (KIT) in the demo folder; only
+the one for Shading uses the small building of tests/ifc_factory.py, because that file has no shading devices. Set
 BLENDER_USER_RESOURCES to an empty scratch directory so the real profile is never touched (and TEMP too). Events
 are simulated to widen the sidebar, so keep the mouse off the window:
 
@@ -12,12 +13,15 @@ are simulated to widen the sidebar, so keep the mouse off the window:
 Opening a .blend file skips the splash screen. Names after `--` limit the run to those shot groups.
 """
 
+import math
+import os
 import sys
 import tempfile
 import traceback
 from pathlib import Path
 
 import bpy
+from mathutils import Euler, Vector
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts" / "docs"))
@@ -27,7 +31,10 @@ import docs_modeling_shots as base  # (registers the add-on)
 from docs_modeling_shots import clear, face, room, select, window
 
 base.OUT = OUT = ROOT / "docs" / "img" / "scripts"
-TMP = Path(tempfile.mkdtemp(prefix="zonal_scripts_"))
+# a neutral folder: its path is visible in the pictures
+TMP = Path(os.environ.get("PUBLIC", tempfile.gettempdir())) / "zonal-demo"
+TMP.mkdir(exist_ok=True)
+INSTITUTE = TMP / "AC20-Institute-Var-2.ifc"  # KIT, Institute for Automation and Applied Informatics
 
 SCRIPTS = "VIEW3D_PT_zonal_scripts"
 PANELS = ("VIEW3D_PT_zonal_script_tools", SCRIPTS, f"{SCRIPTS}_variables", f"{SCRIPTS}_run")
@@ -53,6 +60,30 @@ def normal_z(ob):
 def height(ob):
     """World height of the object's highest vertex."""
     return max((ob.matrix_world @ v.co).z for v in ob.data.vertices)
+
+
+def lowest(ob):
+    """World height of the object's lowest vertex."""
+    return min((ob.matrix_world @ v.co).z for v in ob.data.vertices)
+
+
+def open_top(above):
+    """Hide everything above a storey height, and the ceilings of the storey below it, to see its rooms."""
+    bpy.context.view_layer.update()
+    for o in meshes():
+        low = lowest(o)
+        ceiling = bool(o.data.polygons) and normal_z(o) > 0.5
+        o.hide_set(low > above - 0.4 or (ceiling and low > above - 1.0))
+
+
+def hide_twins(tilt, turn):
+    """Of each matched wall pair hide the one that faces away from the camera: both lie in one plane and flicker."""
+    to_camera = Euler((math.radians(tilt), 0, math.radians(turn)), "XYZ").to_matrix() @ Vector((0, 0, 1))
+    for o in meshes():
+        if o.zonal.outsideBoundaryCondition != "Surface" or abs(normal_z(o)) > 0.5:
+            continue
+        if (o.matrix_world.to_3x3() @ o.data.polygons[0].normal).dot(to_camera) < 0:
+            o.hide_set(True)
 
 
 def hide_roofs(above=1.0):
@@ -378,6 +409,7 @@ def wizard(ui):
 
 
 def _six_rooms():
+    bpy.ops.scene.zonal_clear_template()  # names left by the wizard
     bpy.ops.scene.zonal_load_template("EXEC_DEFAULT", use_default=True)
     from zonal.blender.panels.props import library_names
 
@@ -450,14 +482,7 @@ def story_layers(ui):
 # ---- IFC ------------------------------------------------------------------------------
 
 
-def _ifc_file(boundaries):
-    from ifc_factory import IfcFactory
-
-    path = TMP / f"house_{int(boundaries)}.ifc"
-    return IfcFactory("IFC4").build(boundaries=boundaries).write(path)
-
-
-def _ifc_preview(path, classes=("IfcWall", "IfcSlab", "IfcWindow", "IfcDoor")):
+def _ifc_preview(path, classes=("IfcWall", "IfcSlab", "IfcColumn", "IfcWindow", "IfcDoor")):
     """The IFC elements as plain meshes, to show what a script reads."""
     import ifcopenshell
     import ifcopenshell.geom
@@ -478,8 +503,6 @@ def _ifc_preview(path, classes=("IfcWall", "IfcSlab", "IfcWindow", "IfcDoor")):
             me.update()
             ob = bpy.data.objects.new(f"IFC {element.Name}", me)
             col.objects.link(ob)
-            if cls == "IfcSlab" and element.Name == "roof":
-                ob.hide_set(True)
     return col
 
 
@@ -491,61 +514,69 @@ def _remove_preview():
         bpy.data.collections.remove(col)
 
 
-HOUSE_VIEW = ((3.5, 1.5, 0.8), 17, 48, 22)
+INSTITUTE_VIEW = ((21, 8, 3.5), 50, 60, 30)
 
 
-def _ifc_geometry(ui, name, script, *, boundaries):
-    """Before: the IFC elements; after: the model the script makes from them."""
-    path = _ifc_file(boundaries)
-    _ifc_preview(path)
+def _ifc_setup(script):
+    """Choose an IFC script and the example file."""
     setup(IFC, script)
-    bpy.context.scene.zonal_scripts.ifc_path = path
+    bpy.context.scene.zonal_scripts.ifc_path = str(INSTITUTE)
+
+
+def _ifc_geometry(ui, name, script, *, cut=None):
+    """Before: the IFC elements; after: the model the script makes from them, opened at the height `cut`."""
+    _ifc_preview(str(INSTITUTE))
+    _ifc_setup(script)
     select()
-    yield from shot(ui, f"{name}-1", HOUSE_VIEW, "OFF")
+    yield from shot(ui, f"{name}-1", INSTITUTE_VIEW, "OFF")
     _remove_preview()
     run()
-    hide_roofs()
+    if cut:
+        open_top(cut)
+        hide_twins(*INSTITUTE_VIEW[2:])
     select()
-    yield from shot(ui, f"{name}-2", HOUSE_VIEW, "SURFACE_TYPE")
+    yield from shot(ui, f"{name}-2", INSTITUTE_VIEW, "SURFACE_TYPE")
 
 
 def ifc_boundaries(ui):
-    yield from _ifc_geometry(ui, "ifc-boundaries", "Space Boundaries", boundaries=True)
+    yield from _ifc_geometry(ui, "ifc-boundaries", "Space Boundaries")
 
 
 def ifc_spaces(ui):
-    yield from _ifc_geometry(ui, "ifc-spaces", "Spaces", boundaries=False)
+    yield from _ifc_geometry(ui, "ifc-spaces", "Spaces", cut=6.0)
 
 
 def ifc_elements(ui):
-    yield from _ifc_geometry(ui, "ifc-elements", "Spaces from Building Elements", boundaries=False)
+    yield from _ifc_geometry(ui, "ifc-elements", "Spaces from Building Elements", cut=6.0)
 
 
 def ifc_centre_lines(ui):
-    path = _ifc_file(False)
-    _ifc_preview(path)
-    setup(IFC, "Wall Centre Lines")
-    bpy.context.scene.zonal_scripts.ifc_path = path
+    """One storey (the ground floor) from above."""
+    view = ((21, 8, 0), 52, 0, 0)
+    _ifc_preview(str(INSTITUTE))
+    bpy.context.view_layer.update()
+    for o in meshes():
+        o.hide_set(not (-0.5 < lowest(o) < 2.0 and height(o) < 3.5))
+    _ifc_setup("Wall Centre Lines")
     select()
-    yield from shot(ui, "ifc-centre-lines-1", ((3.5, 1.5, 0), 15, 0, 0), "OFF")
+    yield from shot(ui, "ifc-centre-lines-1", view, "OFF")
     _remove_preview()
     run()
-    select(*meshes())  # the thin lines show up when selected
-    yield from shot(ui, "ifc-centre-lines-2", ((3.5, 1.5, 0), 15, 0, 0), "OFF")
+    for o in meshes():
+        o.hide_set(abs(lowest(o)) > 0.5)
+    select(*[o for o in meshes() if not o.hide_get()])  # the thin lines show up when selected
+    yield from shot(ui, "ifc-centre-lines-2", view, "OFF")
 
 
 def _ifc_on_spaces(ui, name, script, mode, *, legend=False, clear_fields={}):  # noqa: B006
     """Scripts that complete the scene model made by Spaces."""
-    path = _ifc_file(False)
-    setup(IFC, "Spaces")
-    bpy.context.scene.zonal_scripts.ifc_path = path
+    _ifc_setup("Spaces")
     run()
     for col in bpy.data.collections:
         for field, value in clear_fields.items():
             setattr(col.zonal, field, value)
-    setup(IFC, script)
-    bpy.context.scene.zonal_scripts.ifc_path = path
-    yield from pair(ui, name, HOUSE_VIEW, mode, legend=legend)
+    _ifc_setup(script)
+    yield from pair(ui, name, INSTITUTE_VIEW, mode, legend=legend, roofs=True)
 
 
 def ifc_storeys(ui):
@@ -651,4 +682,5 @@ def step(gen=shots()):
     return None
 
 
-bpy.app.timers.register(step, first_interval=2.0, persistent=True)
+if __name__ == "__main__":  # docs_panel_shots.py imports the helpers
+    bpy.app.timers.register(step, first_interval=2.0, persistent=True)

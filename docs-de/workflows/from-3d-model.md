@@ -23,7 +23,7 @@ Mesh-Objekt.
 
 <video class="zonal-video" muted loop playsinline controls preload="metadata" src="../img/workflows/model-2.mp4"></video>
 
-1. Die [Darstellungsmodi](../manual/rendering.md) durchklicken: **Oberflächentyp**, **Randbedingung**, **Thermische Zone**.
+1. Die [Darstellungsmodi](../manual/rendering.md) (*Viewport-Shading > Zonal*) durchklicken: **Oberflächentyp**, **Randbedingung**, **Thermische Zone**.
 2. [**Fehler und Warnungen anzeigen**](../manual/file.md#tools) öffnen (*Szene > Zonal > Werkzeuge*), um zu lesen, was der
    Übersetzer geändert hat.
 3. Fehlerhaftes bearbeiten und **.osm exportieren** (oder zurück nach gbXML).

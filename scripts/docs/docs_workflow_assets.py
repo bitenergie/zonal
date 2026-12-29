@@ -1,16 +1,14 @@
-"""Demo files for scripts/docs/docs_workflow_videos.py: a floor plan (DXF and PNG), two OBJ models and an IFC.
+"""Demo files for scripts/docs/docs_workflow_videos.py: a floor plan (DXF and PNG) and two OBJ models.
 
     uv run python scripts/docs/docs_workflow_assets.py C:\\Users\\Public\\zonal-demo
 
-All geometry is made up here, so the videos show no third-party models.
+All geometry is made up here. The `ifc-*` clips also need `AC20-Institute-Var-2.ifc` (KIT) in the same folder.
 """
 
 import struct
 import sys
 import zlib
 from pathlib import Path
-
-ROOT = Path(__file__).resolve().parents[2]
 
 # the floor plan in metres: outer walls 0.3 m thick, two inner walls 0.2 m
 OUTER = [(0.0, 0.0), (10.0, 0.0), (10.0, 7.0), (0.0, 7.0)]
@@ -108,14 +106,6 @@ def grid_triangles(face, n=2):
     return out
 
 
-def write_ifc(path):
-    """The two-room house of the test suite, with space boundaries and layered walls."""
-    sys.path.insert(0, str(ROOT / "tests"))
-    from ifc_factory import IfcFactory
-
-    IfcFactory("IFC4").build().write(path)
-
-
 def main():
     """Write all files into the folder given on the command line."""
     out = Path(sys.argv[1])
@@ -124,7 +114,6 @@ def main():
     write_png(out / "floor-plan.png")
     write_obj(out / "building.obj", "Building", box_faces(0, 0, 5, 4) + box_faces(5, 0, 9, 3))
     write_obj(out / "triangulated.obj", "Office", [t for f in box_faces(0, 0, 6, 5) for t in grid_triangles(f)])
-    write_ifc(out / "house.ifc")
     print("assets written to", out)
 
 

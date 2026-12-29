@@ -141,8 +141,9 @@ class UI:
                 yield 0.4
 
     def shot(self, name):
-        self.area.tag_redraw()
-        yield 1.2
+        for _ in range(4):  # the sidebar icons load over several redraws
+            self.area.tag_redraw()
+            yield 0.4
         tmp = Path(tempfile.mkdtemp(prefix="zonal_model_")) / f"{name}.png"
         with self.ov():
             res = bpy.ops.screen.screenshot_area(filepath=str(tmp))

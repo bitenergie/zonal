@@ -98,43 +98,67 @@ OpenStudio / EnergyPlus in one click. Existing OpenStudio models can be imported
 
 ## See it in action
 
-A complete model in 40 seconds: a space, a window, a second space, matching and export.
+What Zonal does with real building models. Every picture is Blender's 3D viewport.
 New to Blender? The [Get started](get-started.md) page walks through every click.
 
-<div class="zonal-window">
-<video class="zonal-video" autoplay loop muted playsinline controls preload="metadata" src="img/walkthrough.mp4"></video>
+<div class="grid cards zonal-gallery" markdown>
+
+-   ![An office building: left the IFC elements, right the energy model](img/showcase/feature-ifc.webp)
+
+    **IFC import.** Left the BIM model, right the energy model made from it: spaces, windows, constructions and adjacency. [Workflow](workflows/from-ifc.md)
+
+-   ![The same rooms before and after Rebuild Rooms](img/showcase/feature-cleanup.webp)
+
+    **Cleanup.** An imported gbXML file before (left) and after (right) *Rebuild Rooms*: gaps closed, walls straightened, shared walls matched. [Cleanup](manual/modeling/cleanup.md)
+
+-   ![Rooms with illuminance maps, daylighting controls and glare sensors](img/showcase/feature-daylighting.webp)
+
+    **Daylighting.** Illuminance maps (cyan), daylighting controls (yellow) and glare sensors (magenta), added to all selected rooms at once. [Daylighting](manual/modeling/daylighting.md)
+
+-   ![Zone temperatures as a heatmap with value labels](img/showcase/feature-results.webp)
+
+    **Results.** Zone temperatures of an EnergyPlus run on a July afternoon, as a heatmap with labels. Play the timeline to see them change. [Results](manual/results/index.md)
+
+-   ![An open storey coloured by boundary condition](img/showcase/feature-matching.webp)
+
+    **Surface matching.** Green walls and floors are matched with the room next door, blue ones face the outside. [Surface matching](manual/modeling/surface.md#surface-matching)
+
+-   ![One building in four render modes](img/showcase/feature-modes.webp)
+
+    **Render modes.** One model, from left to right by *surface type*, *boundary condition*, *building story* and *thermal zone*. [Rendering](manual/rendering.md)
+
 </div>
 
 ## Showcase
 
-Every building below was made inside Blender with Zonal: standard floor-plan scripts for the shape, then
-Match Surfaces, window-to-wall ratio, overhangs and site shading. Colours show the render modes.
+Two imported buildings, and four made with the [shape generators](manual/scripts/building-shapes.md), Match, window-to-wall ratio,
+overhangs and site shading. The colours are the [render modes](manual/rendering.md).
 
 <div class="grid cards zonal-gallery" markdown>
 
+-   ![Four-storey office building with a curved roof](img/showcase/institute.webp)
+
+    **Institute building from IFC**, 82 rooms on 5 levels with 206 windows, made by the script *Space Boundaries*. Model: AC20-Institute-Var-2, KIT.
+
+-   ![Large office building without its roof](img/showcase/headquarters.webp)
+
+    **Headquarters from gbXML**, a gbXML sample file after *Rebuild Rooms*, roofs hidden.
+
 -   ![Courtyard building coloured by surface type](img/showcase/courtyard.webp)
 
-    **Courtyard**, 3 storeys, coloured by *surface type* (roof, wall, window).
+    **Courtyard**, 4 storeys with overhangs, coloured by *surface type*.
 
--   ![U-shaped building with overhangs and a neighbouring block](img/showcase/u-shape.webp)
+-   ![U-shaped building between two neighbouring blocks](img/showcase/u-shape.webp)
 
-    **U-shape with a neighbour**, 4 storeys, window overhangs, site shading block, coloured by *boundary condition*.
+    **U-shape with neighbours**, 4 storeys, window overhangs and site shading, coloured by *boundary condition*.
 
 -   ![H-shaped building coloured by thermal zone](img/showcase/h-shape.webp)
 
     **H-shape**, 3 storeys, coloured by *thermal zone*: perimeter and core zones are generated per floor.
 
--   ![Twelve-storey tower between two neighbouring blocks](img/showcase/tower.webp)
+-   ![Twelve-storey tower between neighbouring blocks](img/showcase/tower.webp)
 
     **Tower in context**, 12 storeys, 45 % window-to-wall ratio, shading from neighbouring buildings.
-
--   ![T-shaped building with overhangs](img/showcase/t-shape.webp)
-
-    **T-shape**, 3 storeys with overhangs by projection factor.
-
--   ![L-shaped building coloured by boundary condition](img/view-render-boundary.png)
-
-    **L-shape**, 4 storeys, the model used throughout the [Reference manual](manual/index.md).
 
 </div>
 

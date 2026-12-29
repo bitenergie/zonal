@@ -99,43 +99,67 @@ lassen sich zur Bearbeitung zurück nach Blender importieren.
 
 ## In Aktion
 
-Ein komplettes Modell in 40 Sekunden: ein Raum, ein Fenster, ein zweiter Raum, Zuordnung und Export.
+Was Zonal mit echten Gebäudemodellen macht. Jedes Bild ist Blenders 3D-Viewport.
 Neu in Blender? Die Seite [Erste Schritte](get-started.md) führt durch jeden Klick.
 
-<div class="zonal-window">
-<video class="zonal-video" autoplay loop muted playsinline controls preload="metadata" src="img/walkthrough.mp4"></video>
+<div class="grid cards zonal-gallery" markdown>
+
+-   ![Ein Bürogebäude: links die IFC-Bauteile, rechts das Energiemodell](img/showcase/feature-ifc.webp)
+
+    **IFC-Import.** Links das BIM-Modell, rechts das daraus erzeugte Energiemodell: Räume, Fenster, Konstruktionen und Angrenzungen. [Arbeitsablauf](workflows/from-ifc.md)
+
+-   ![Dieselben Räume vor und nach „Räume neu aufbauen“](img/showcase/feature-cleanup.webp)
+
+    **Bereinigen.** Eine importierte gbXML-Datei vor (links) und nach (rechts) *Räume neu aufbauen*: Lücken geschlossen, Wände begradigt, gemeinsame Wände zugeordnet. [Bereinigen](manual/modeling/cleanup.md)
+
+-   ![Räume mit Beleuchtungsstärkekarten, Tageslichtsteuerungen und Blendungssensoren](img/showcase/feature-daylighting.webp)
+
+    **Tageslicht.** Beleuchtungsstärkekarte (cyan), Tageslichtsteuerung (gelb) und Blendungssensor (magenta), in allen ausgewählten Räumen auf einmal hinzugefügt. [Tageslicht](manual/modeling/daylighting.md)
+
+-   ![Zonentemperaturen als Heatmap mit Wertbeschriftungen](img/showcase/feature-results.webp)
+
+    **Ergebnisse.** Zonentemperaturen einer EnergyPlus-Simulation an einem Julinachmittag, als Heatmap mit Beschriftungen. Beim Abspielen der Zeitleiste ändern sie sich. [Ergebnisse](manual/results/index.md)
+
+-   ![Ein offenes Geschoss, eingefärbt nach Randbedingung](img/showcase/feature-matching.webp)
+
+    **Oberflächen zuordnen.** Grüne Wände und Böden sind dem Nachbarraum zugeordnet, blaue grenzen an die Außenluft. [Oberflächen zuordnen](manual/modeling/surface.md#surface-matching)
+
+-   ![Ein Gebäude in vier Darstellungsmodi](img/showcase/feature-modes.webp)
+
+    **Darstellungsmodi.** Ein Modell, von links nach rechts nach *Oberflächentyp*, *Randbedingung*, *Gebäudestockwerk* und *Thermischer Zone*. [Darstellung](manual/rendering.md)
+
 </div>
 
 ## Beispiele
 
-Jedes der folgenden Gebäude wurde in Blender mit Zonal erstellt: Standard-Grundrissskripte für die Form, dann
-Oberflächen zuordnen, Fensterflächenanteil, Dachüberstände und Verschattung durch die Umgebung. Die Farben zeigen die Darstellungsmodi.
+Zwei importierte Gebäude und vier, die mit den [Formgeneratoren](manual/scripts/building-shapes.md), Zuordnen, Fensterflächenanteil,
+Überständen und Verschattung der Umgebung entstanden sind. Die Farben sind die [Darstellungsmodi](manual/rendering.md).
 
 <div class="grid cards zonal-gallery" markdown>
 
+-   ![Viergeschossiges Bürogebäude mit gewölbtem Dach](img/showcase/institute.webp)
+
+    **Institutsgebäude aus IFC**, 82 Räume auf 5 Ebenen mit 206 Fenstern, erzeugt mit dem Skript *Space Boundaries*. Modell: AC20-Institute-Var-2, KIT.
+
+-   ![Großes Bürogebäude ohne Dach](img/showcase/headquarters.webp)
+
+    **Firmensitz aus gbXML**, eine gbXML-Beispieldatei nach *Räume neu aufbauen*, Dächer ausgeblendet.
+
 -   ![Innenhofgebäude, eingefärbt nach Oberflächentyp](img/showcase/courtyard.webp)
 
-    **Innenhof**, 3 Geschosse, eingefärbt nach *Oberflächentyp* (Dach, Wand, Fenster).
+    **Innenhof**, 4 Geschosse mit Überständen, eingefärbt nach *Oberflächentyp*.
 
--   ![U-förmiges Gebäude mit Überständen und einem Nachbarblock](img/showcase/u-shape.webp)
+-   ![U-förmiges Gebäude zwischen zwei Nachbarblöcken](img/showcase/u-shape.webp)
 
-    **U-Form mit Nachbar**, 4 Geschosse, Fensterüberstände, Verschattungsblock der Umgebung, eingefärbt nach *Randbedingung*.
+    **U-Form mit Nachbarn**, 4 Geschosse, Fensterüberstände und Verschattung der Umgebung, eingefärbt nach *Randbedingung*.
 
 -   ![H-förmiges Gebäude, eingefärbt nach Thermischer Zone](img/showcase/h-shape.webp)
 
     **H-Form**, 3 Geschosse, eingefärbt nach *Thermischer Zone*: Rand- und Kernzonen werden je Geschoss erzeugt.
 
--   ![Zwölfgeschossiges Hochhaus zwischen zwei Nachbarblöcken](img/showcase/tower.webp)
+-   ![Zwölfgeschossiges Hochhaus zwischen Nachbarblöcken](img/showcase/tower.webp)
 
     **Hochhaus im Kontext**, 12 Geschosse, 45 % Fensterflächenanteil, Verschattung durch Nachbargebäude.
-
--   ![T-förmiges Gebäude mit Überständen](img/showcase/t-shape.webp)
-
-    **T-Form**, 3 Geschosse mit Überständen nach Projektionsfaktor.
-
--   ![L-förmiges Gebäude, eingefärbt nach Randbedingung](img/view-render-boundary.png)
-
-    **L-Form**, 4 Geschosse, das im gesamten [Referenzhandbuch](manual/index.md) verwendete Modell.
 
 </div>
 
