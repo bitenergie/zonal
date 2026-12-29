@@ -138,12 +138,25 @@ def side_by_side(left, right, line=4):
 
 
 def institute():
-    """The IFC office building as an energy model."""
+    """The IFC office building after Rebuild Rooms: exterior surfaces at the outer face, interior walls at mid wall."""
     clear()
-    scripts.setup("IFC", "Space Boundaries")
+    scripts.setup("IFC", "Space Boundaries", preset="SIA")
     bpy.context.scene.zonal_scripts.ifc_path = str(IFC_FILE)
     scripts.run()
+    rebuild()
+    for o in meshes():
+        if scripts.normal_z(o) > 0.5 and o.zonal.outsideBoundaryCondition == "DEFAULT":  # a new roof
+            o.zonal.outsideBoundaryCondition = "Outdoors"
     select()
+
+
+def open_storey(above, tilt, turn):
+    """Open the model at a storey height and show one side of each matched pair: both lie in one plane and flicker."""
+    scripts.open_top(above)
+    scripts.hide_twins(tilt, turn)
+    for o in meshes():
+        if o.zonal.outsideBoundaryCondition == "Surface" and scripts.normal_z(o) > 0.5:  # the floor above it stays
+            o.hide_set(True)
 
 
 def generated(shape, wwr, overhang=0.0, blocks=(), **params):
@@ -178,7 +191,7 @@ def rebuild():
     for o in meshes():
         o.hide_set(False)
     select(*meshes())
-    bpy.ops.object.zonal_rebuild_rooms(scope="ALL")
+    print("  rebuild:", bpy.ops.object.zonal_rebuild_rooms(scope="ALL"))
     bpy.context.view_layer.update()
 
 
@@ -239,7 +252,7 @@ def feature_cleanup(ui):
 def feature_daylighting(ui):
     """Illuminance maps, daylighting controls and glare sensors in the rooms of one storey."""
     institute()
-    scripts.open_top(6.0)
+    open_storey(6.0, 42, 24)
     floors = [o for o in meshes("Floor") if o.visible_get() and abs(scripts.height(o) - 3.0) < 0.2]
     for kind in ("IlluminanceMap", "DaylightingControl", "GlareSensor"):
         select(*floors)
@@ -264,7 +277,7 @@ def feature_results(ui):
     s.sql_path = path
     bpy.ops.scene.zonal_results_load()
     s.active = [v.name for v in s.variables].index("Zone Mean Air Temperature")
-    s.frames_per_step, s.text_size, s.label_offset = 1.0, 1.2, 0.3
+    s.frames_per_step, s.text_size, s.label_offset = 1.0, 0.9, 0.3
     s.manual_range, s.range_min, s.range_max = True, 24.0, 32.0
     view = bpy.context.scene.view_settings
     view.view_transform = "Standard"  # the colours of the heatmap as they are
@@ -273,7 +286,7 @@ def feature_results(ui):
             col.zonal.thermalZone = f"{col.name} Thermal Zone"
     print(bpy.ops.scene.zonal_results_apply(), s.status)
     bpy.context.scene.frame_set(137)
-    scripts.open_top(6.0)
+    open_storey(6.0, 42, 24)
     label = bpy.data.materials["Zonal Result Label"].node_tree  # white by default: too faint on yellow
     next(n for n in label.nodes if n.type == "EMISSION").inputs["Color"].default_value = (0.01, 0.01, 0.01, 1)
     ui.space.shading.type = "MATERIAL"
@@ -288,7 +301,7 @@ def feature_results(ui):
 def feature_matching(ui):
     """Boundary conditions of one storey: interior walls are matched in pairs."""
     institute()
-    scripts.open_top(9.0)
+    open_storey(9.0, 44, -28)
     ui.colors("BOUNDARY")
     frame_all(ui, 44, -28, 1.05)
     save("feature-matching", (yield from grab(ui)))
@@ -315,6 +328,8 @@ def feature_modes(ui):
 def show_institute(ui):
     institute()
     if os.environ.get("ZONAL_OSM"):
+        scripts.setup("IFC", "Constructions")  # the layers, for the simulation
+        scripts.run()
         bpy.ops.export_scene.openstudio_osm(filepath=os.environ["ZONAL_OSM"])
     ui.colors("SURFACE_TYPE")
     frame_all(ui, 68, 32, 1.08)
