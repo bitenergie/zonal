@@ -795,7 +795,7 @@ TRANSLATIONS: dict[str, str] = {
     'Area Threshold': "Flächenschwellwert",
     'Cleanup': "Bereinigen",
     'Join Coplanar Faces': "Koplanare Flächen verbinden",
-    'Join coplanar walls, floors and roofs of rooms and remove collinear vertices. Surfaces with a different type, boundary condition or construction stay apart': "Koplanare Wände, Böden und Dächer von Räumen verbinden und kollineare Vertices entfernen. Oberflächen mit unterschiedlichem Typ, unterschiedlicher Randbedingung oder Konstruktion bleiben getrennt",
+    'Join coplanar walls, floors and roofs of rooms and remove collinear vertices. Surfaces with a different type, boundary condition, construction or adjacent room stay apart': "Koplanare Wände, Böden und Dächer von Räumen verbinden und kollineare Vertices entfernen. Oberflächen mit unterschiedlichem Typ, unterschiedlicher Randbedingung oder Konstruktion oder mit verschiedenen Nachbarräumen bleiben getrennt",
     'Keep Coplanar Walls': "Koplanare Wände behalten",
     'Keep the coplanar walls in the result instead of joining them': "Die koplanaren Wände im Ergebnis behalten, statt sie zu verbinden",
     'Remove Holes': "Löcher entfernen",

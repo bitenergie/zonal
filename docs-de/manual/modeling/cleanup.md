@@ -304,6 +304,8 @@ Flächenschwellwert
 
 Verbindet koplanare Wände, Böden und Dächer und entfernt kollineare Vertices aus dem Raumumriss. Oberflächen mit
 unterschiedlichem Oberflächentyp, unterschiedlicher Randbedingung oder Konstruktion werden nicht verbunden.
+Zugeordnete Oberflächen werden nur verbunden, wenn sie an denselben Raum grenzen und sich die Oberflächen auf der anderen
+Seite genauso verbinden lassen; wählen Sie deshalb beide Räume aus. Sie bleiben einander zugeordnet.
 Fenster und Türen bleiben unverändert und wandern zur verbundenen Wand. Wandstücke um ein Fenster werden zu einer Wand;
 eine Wand mit ausgeschnittener Öffnung bleibt unverändert.
 
@@ -333,8 +335,8 @@ Koplanare Wände behalten
 
 ## Was mit den Oberflächen geschieht
 
-Eine Oberfläche, die erhalten bleibt, behält Namen und Einstellungen. Geänderte oder entfernte Oberflächen sind nicht
-mehr zugeordnet: Führen Sie [**Zuordnen**](surface.md#surface-matching) erneut aus. Fenster und Türen wandern zu der
+Eine Oberfläche, die erhalten bleibt, behält Namen und Einstellungen. Geänderte oder entfernte Oberflächen, die nicht
+mehr zu ihrem Gegenstück passen, sind nicht mehr zugeordnet: Führen Sie [**Zuordnen**](surface.md#surface-matching) erneut aus. Fenster und Türen wandern zu der
 Oberfläche, die sie jetzt enthält. Passen sie auf keine Oberfläche mehr, werden sie in die Sammlung für
 [lose Geometrie](subsurface.md) verschoben.
 

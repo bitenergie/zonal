@@ -309,3 +309,79 @@ def test_join_keeps_the_place_of_child_objects(clean_scene):
     bpy.context.view_layer.update()
     assert [w.matrix_world for w in windows] == before
     assert len({w.zonal.parentSurface.name for w in windows}) == 1
+
+
+def match(a, b):
+    for x, y in ((a, b), (b, a)):
+        x.zonal.outsideBoundaryCondition = "Surface"
+        x.zonal.adjacentSurface = y
+
+
+def surface_at(col, *centre):
+    """The surface whose corners have this mean."""
+    for ob in col.objects:
+        points = [v.co for v in ob.data.vertices]
+        if all(abs(sum(p[k] for p in points) / len(points) - centre[k]) < 1e-3 for k in range(3)):
+            return ob
+    return None
+
+
+def test_join_keeps_walls_to_different_rooms_apart(clean_scene):
+    bpy = clean_scene
+    col = make_space(bpy, SPLIT)
+    left = make_space(bpy, [(0, -3), (2, -3), (2, 0), (0, 0)], name="Left")
+    right = make_space(bpy, [(2, -3), (4, -3), (4, 0), (2, 0)], name="Right")
+    pairs = [(surface_at(col, x, 0, 1.5), surface_at(other, x, 0, 1.5)) for x, other in ((1, left), (3, right))]
+    for a, b in pairs:
+        match(a, b)
+    bpy.ops.object.zonal_join_coplanar()
+    assert len(col.objects) == 7
+    assert all(a.zonal.adjacentSurface == b and b.zonal.adjacentSurface == a for a, b in pairs)
+
+
+@pytest.mark.parametrize("both", [True, False])
+def test_join_keeps_both_sides_of_a_wall_alike(clean_scene, both):
+    bpy = clean_scene
+    col = make_space(bpy, SPLIT)
+    other = make_space(bpy, [(0, -3), (4, -3), (4, -0.2), (2, -0.2), (0, -0.2)], name="Other")  # behind a thick wall
+    for x in (1, 3):
+        match(surface_at(col, x, 0, 1.5), surface_at(other, x, -0.2, 1.5))
+    if not both:
+        for ob in other.objects:
+            ob.select_set(False)
+    bpy.ops.object.zonal_join_coplanar()
+    assert (len(col.objects), len(other.objects)) == ((6, 6) if both else (7, 7))
+    for x in (2,) if both else (1, 3):
+        a, b = surface_at(col, x, 0, 1.5), surface_at(other, x, -0.2, 1.5)
+        assert a.zonal.adjacentSurface == b and b.zonal.adjacentSurface == a
+        assert a.zonal.outsideBoundaryCondition == b.zonal.outsideBoundaryCondition == "Surface"
+    assert_closed(col)
+
+
+def test_join_leaves_a_wall_on_top_of_another_matched(clean_scene):
+    bpy = clean_scene
+    col = make_space(bpy, SPLIT)
+    big = col.objects["wall.002"]  # x = 4
+    small = add_surface(bpy, col, [(4, 1, 1), (4, 2, 1), (4, 2, 2), (4, 1, 2)], "small")
+    partner = add_surface(bpy, make_space(bpy, [(9, 0), (12, 0), (12, 3), (9, 3)], name="Other"), [], "x")
+    bpy.data.objects.remove(partner)
+    partner = add_surface(bpy, bpy.data.collections["Other"], [(4, 1, 2), (4, 2, 2), (4, 2, 1), (4, 1, 1)], "partner")
+    match(small, partner)
+    window = add_window(bpy, col, [(4, 1.2, 1.2), (4, 1.8, 1.2), (4, 1.8, 1.8), (4, 1.2, 1.8)], small)
+    bpy.ops.object.zonal_join_coplanar()
+    assert small.zonal.adjacentSurface == partner and partner.zonal.adjacentSurface == small
+    assert window.zonal.parentSurface == small and big.name in col.objects
+    assert len(col.objects) == 6 + 2
+
+
+def test_join_does_not_put_a_window_on_the_wall_around_it(clean_scene):
+    bpy = clean_scene
+    col = make_space(bpy, SQUARE)
+    bpy.data.objects.remove(col.objects["wall"])  # y = 0
+    arch = [(0, 0), (1, 0), (1, 2), (3, 2), (3, 0), (4, 0), (4, 3), (0, 3)]
+    add_surface(bpy, col, [(x, 0, z) for x, z in arch], "arch").zonal.constructionName = "Brick"
+    parts = [add_surface(bpy, col, [(x, 0, 0), (x + 1, 0, 0), (x + 1, 0, 2), (x, 0, 2)], "part") for x in (1, 2)]
+    window = add_window(bpy, col, [(0.995, 0, 0.1), (3.005, 0, 0.1), (3.005, 0, 1.9), (0.995, 0, 1.9)], parts[1])
+    bpy.ops.object.zonal_join_coplanar()
+    assert window.zonal.parentSurface.name.startswith("part")
+    assert len(col.objects) == 7 + 1

@@ -287,7 +287,8 @@ Area Threshold
 ## Join Coplanar Faces
 
 Joins coplanar walls, floors and roofs and removes collinear vertices from the room outline. Surfaces with a different
-surface type, boundary condition or construction are not joined. Windows and doors stay as they are and move to the
+surface type, boundary condition or construction are not joined. Matched surfaces are only joined if they face the same
+room and the surfaces on the other side can be joined alike, so select both rooms; they stay matched. Windows and doors stay as they are and move to the
 joined wall. Wall pieces around a window become one wall; a wall with a cut opening is left unchanged.
 
 Angle Tolerance
@@ -316,7 +317,8 @@ Keep Coplanar Walls
 
 ## What Happens to the Surfaces
 
-A surface that stays keeps its name and settings. Surfaces that changed or disappeared are unmatched: run
+A surface that stays keeps its name and settings. Surfaces that changed or disappeared are unmatched if they no
+longer fit their partner: run
 [**Match**](surface.md#surface-matching) again. Windows and doors move to the surface that now contains them. Those
 that no longer fit on any surface are moved to the [Loose Geometry](subsurface.md) collection.
 
