@@ -138,7 +138,7 @@ overhangs and site shading. The colours are the [render modes](manual/rendering.
 
 -   ![Four-storey office building with a curved roof](img/showcase/institute.webp)
 
-    **Institute building from IFC**, 82 rooms on 5 levels with 206 windows, made by the script *Space Boundaries* (SIA 380 preset) and *Rebuild Rooms*. Model: AC20-Institute-Var-2, KIT.
+    **Institute building from IFC**, 82 rooms on 5 levels with 206 windows, made by the script *Space Boundaries* and *Rebuild Rooms*. Model: AC20-Institute-Var-2, KIT.
 
 -   ![Large office building without its roof](img/showcase/headquarters.webp)
 

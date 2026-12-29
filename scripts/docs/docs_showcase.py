@@ -140,7 +140,7 @@ def side_by_side(left, right, line=4):
 def institute():
     """The IFC office building after Rebuild Rooms: exterior surfaces at the outer face, interior walls at mid wall."""
     clear()
-    scripts.setup("IFC", "Space Boundaries", preset="SIA")
+    scripts.setup("IFC", "Space Boundaries")
     bpy.context.scene.zonal_scripts.ifc_path = str(IFC_FILE)
     scripts.run()
     rebuild()

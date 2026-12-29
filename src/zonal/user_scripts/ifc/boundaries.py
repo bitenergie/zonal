@@ -358,28 +358,28 @@ class SpaceBoundaries(IfcScript):
         """Position choices and processing options."""
         return [
             ArgDef(
-                "preset",
-                "Position Preset",
-                "choice",
-                default="CUSTOM",
-                choices=(("CUSTOM", "Custom"), (core.SIA, "SIA 380")),
-                description="SIA: outer face of exterior elements, middle of interior walls, top of interior slabs",
-            ),
-            ArgDef(
                 "exterior",
                 "Exterior Surfaces At",
                 "choice",
-                default="INSIDE",
+                default="OUTSIDE",
                 choices=core.POSITIONS,
-                description="Position of surfaces without a space behind them (custom preset)",
+                description="Position of surfaces without a space behind them",
             ),
             ArgDef(
                 "interior",
-                "Interior Surfaces At",
+                "Interior Walls At",
                 "choice",
-                default="INSIDE",
+                default="MID",
                 choices=core.POSITIONS,
-                description="Position of surfaces between two spaces (custom preset)",
+                description="Position of walls between two spaces",
+            ),
+            ArgDef(
+                "slabs",
+                "Interior Slabs At",
+                "choice",
+                default="TOP",
+                choices=core.SLAB_POSITIONS,
+                description="Position of floors and ceilings between two spaces",
             ),
             ArgDef("merge", "Merge Split Boundaries", "bool", True),
             ArgDef("earth", "Detect Ground Contact", "bool", True),
@@ -388,10 +388,10 @@ class SpaceBoundaries(IfcScript):
 
     def run_ifc(self, model, data: IfcData, args, ctx) -> bool:
         """Convert the boundaries and build the geometry."""
-        sia = args["preset"] == core.SIA
         options = core.Options(
-            exterior=core.SIA if sia else args["exterior"],
-            interior=core.SIA if sia else args["interior"],
+            exterior=args["exterior"],
+            interior=args["interior"],
+            slabs=args["slabs"],
             merge=bool(args["merge"]),
             earth=bool(args["earth"]),
         )

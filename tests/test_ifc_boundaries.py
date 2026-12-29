@@ -22,13 +22,20 @@ from zonal.user_scripts.ifc import boundary_core as C
 from zonal.user_scripts.ifc import source
 
 SCHEMAS = ["IFC2X3", "IFC4", "IFC4X3"]
-MODES = ["INSIDE", "MID", "CORE", "OUTSIDE", "SIA"]
+MODES = ["INSIDE", "MID", "CORE", "OUTSIDE", "DEFAULT"]  # DEFAULT: outside, mid, slabs at the top
 NAME = "Space Boundaries"
+
+
+def at(mode, **options):
+    """Options with the exterior and interior surfaces at the position `mode`."""
+    if mode == "DEFAULT":
+        return C.Options("OUTSIDE", "MID", slabs="TOP", **options)
+    return C.Options(mode, mode, **options)
 
 
 def convert(factory_or_file, mode="INSIDE", **options):
     data = source.IfcData(getattr(factory_or_file, "file", factory_or_file))
-    return B.convert(data, C.Options(mode, mode, **options))
+    return B.convert(data, at(mode, **options))
 
 
 def build(conversion):
@@ -120,7 +127,7 @@ BOXES = {
     # core: plaster 0.015 + half of the 0.2 concrete from the inside
     "CORE": ((-0.115, 4.05, -0.115, 3.115, -0.1, 2.8), (4.05, 7.215, -0.115, 3.115, -0.1, 2.8)),
     "OUTSIDE": ((-0.315, 4.1, -0.315, 3.315, -0.2, 2.9), (4.0, 7.415, -0.315, 3.315, -0.2, 2.9)),
-    "SIA": ((-0.315, 4.05, -0.315, 3.315, -0.2, 2.9), (4.05, 7.415, -0.315, 3.315, -0.2, 2.9)),
+    "DEFAULT": ((-0.315, 4.05, -0.315, 3.315, -0.2, 2.9), (4.05, 7.415, -0.315, 3.315, -0.2, 2.9)),
 }
 
 
@@ -141,7 +148,7 @@ def test_box_rooms_closed_at_every_position(factory, mode):
         )
     inner = [s for s in conversion.surfaces if s.condition == "Surface"]
     assert len(inner) == 2
-    if mode in ("MID", "CORE", "SIA"):  # the two sides meet in the middle of the wall
+    if mode in ("MID", "CORE", "DEFAULT"):  # the two sides meet in the middle of the wall
         a, b = (np.round(np.array(s.polygon), 6) for s in inner)
         assert sorted(map(tuple, a)) == sorted(map(tuple, b))
 
@@ -171,7 +178,7 @@ def test_synthetic_surfaces_and_extras(factory):
 
 def test_file_not_modified(factory):
     before = factory.file.to_string()
-    convert(factory, "SIA")
+    convert(factory, "DEFAULT")
     assert factory.file.to_string() == before
 
 
@@ -465,14 +472,18 @@ def test_script(tmp_path):
     script = sc.get("IFC", NAME)
     assert script.creates_geometry and not script.reads_scene
     keys = [a.key for a in script.arguments(None)]
-    assert keys == ["preset", "exterior", "interior", "merge", "earth", "zones", "make_materials", "make_constructions"]
+    assert keys == ["exterior", "interior", "slabs", "merge", "earth", "zones", "make_materials", "make_constructions"]
     path = IfcFactory("IFC4").build().write(tmp_path / "a.ifc")
     ok, model, ctx = run_script({"ifc_path": path})
     assert ok, [m.text for m in ctx.messages]
     assert len(model.getSpaces()) == 2 and len(model.getSurfaces()) == 12
-    ok, model, _ctx = run_script({"ifc_path": path, "preset": "SIA", "zones": False})
+    top = max(v.z() for s in model.getSurfaces() for v in s.vertices())
+    assert top == pytest.approx(2.9)  # by default at the outside face of the roof
+    ok, model, _ctx = run_script(
+        {"ifc_path": path, "exterior": "INSIDE", "interior": "INSIDE", "slabs": "INSIDE", "zones": False}
+    )
     assert ok and not model.getThermalZones()
-    assert max(v.z() for s in model.getSurfaces() for v in s.vertices()) == pytest.approx(2.9)
+    assert max(v.z() for s in model.getSurfaces() for v in s.vertices()) == pytest.approx(2.7)
     empty = IfcFactory("IFC4").build(boundaries=False).write(tmp_path / "b.ifc")
     ok, model, ctx = run_script({"ifc_path": empty})
     assert not ok and not model.getSpaces()
@@ -620,7 +631,7 @@ def test_repeated_boundary_keeps_the_external_one(order):
     assert surface.condition == "Ground" and surface.boundary.id == order.index("EXTERNAL") + 1
 
 
-@pytest.mark.parametrize(("mode", "height"), [("SIA", 3.0), ("MID", 3.009)])
+@pytest.mark.parametrize(("mode", "height"), [("DEFAULT", 3.0), ("MID", 3.009)])
 def test_slab_pair_meets_when_the_space_solids_overlap(mode, height):
     low, up = plain_room(1, 0, 0, 0, 4, 6, 3.018), plain_room(2, 0, 0, 3.0, 4, 6, 6)
     slab = C.Element(20, "slab", thickness=0.33)
@@ -629,7 +640,7 @@ def test_slab_pair_meets_when_the_space_solids_overlap(mode, height):
         C.Boundary(1, low, flat + (0, 0, 3.018), element=slab, external="INTERNAL"),
         C.Boundary(2, up, flat[::-1] + (0, 0, 3.0), element=slab, external="INTERNAL"),
     ]
-    surfaces = C.process(boundaries, options=C.Options(mode, mode, earth=False))
+    surfaces = C.process(boundaries, options=at(mode, earth=False))
     assert [s.condition for s in surfaces] == ["Surface", "Surface"]
     assert [p[2] for s in surfaces for p in s.polygon] == pytest.approx([height] * 8)
 
@@ -663,7 +674,7 @@ def box_boundaries(space, x0, y0, z0, x1, y1, z1, elements, partners=()):
     ]
 
 
-@pytest.mark.parametrize(("mode", "level"), [("INSIDE", None), ("MID", 2.65), ("CORE", 2.65), ("SIA", 2.8)])
+@pytest.mark.parametrize(("mode", "level"), [("INSIDE", None), ("MID", 2.65), ("CORE", 2.65), ("DEFAULT", 2.8)])
 def test_stacked_rooms_meet_in_the_slab(mode, level):
     wall = C.Element(1, "wall", thickness=0.3)
     slab = C.Element(2, "slab", thickness=0.3)
@@ -671,7 +682,7 @@ def test_stacked_rooms_meet_in_the_slab(mode, level):
     low, high = C.Space(1, "low"), C.Space(2, "high")
     boundaries = box_boundaries(low, 0, 0, 0, 4, 3, 2.5, {**sides, "floor": slab, "roof": slab}, ("roof",))
     boundaries += box_boundaries(high, 0, 0, 2.8, 4, 3, 5.3, {**sides, "floor": slab, "roof": slab}, ("floor",))
-    surfaces = C.process(boundaries, options=C.Options(mode, mode, earth=False))
+    surfaces = C.process(boundaries, options=at(mode, earth=False))
     pair = [s for s in surfaces if s.condition == "Surface"]
     assert sorted(s.type for s in pair) == ["Floor", "RoofCeiling"]
     heights = {s.space.name: {round(p[2], 6) for p in s.polygon} for s in pair}
@@ -702,11 +713,11 @@ def suspended_ceiling(between=False):
     return boundaries, covering, slab
 
 
-@pytest.mark.parametrize("mode", ["INSIDE", "MID", "SIA"])
+@pytest.mark.parametrize("mode", ["INSIDE", "MID", "DEFAULT"])
 def test_suspended_ceiling_pairs_with_the_slab_above(mode):
     boundaries, covering, slab = suspended_ceiling()
     log = C.Log()
-    surfaces = C.process(boundaries, options=C.Options(mode, mode, earth=False), log=log)
+    surfaces = C.process(boundaries, options=at(mode, earth=False), log=log)
     pair = sorted((s for s in surfaces if s.condition == "Surface"), key=lambda s: s.type)
     assert [(s.type, s.space.name, s.boundary.element) for s in pair] == [
         ("Floor", "high", slab),
@@ -823,7 +834,7 @@ def load(path):
 
 @functools.cache
 def converted(path, mode="INSIDE", merge=True):
-    return B.convert(load(path), C.Options(mode, mode, merge=merge))
+    return B.convert(load(path), at(mode, merge=merge))
 
 
 @pytest.mark.parametrize("path", real_files(), ids=lambda p: getattr(p, "name", "none"))
@@ -871,8 +882,8 @@ def test_real_file(path):
 def test_real_file_positions(path, mode):
     if path.suffix.lower() == ".ifcxml" or not load(path).by_type("IfcRelSpaceBoundary"):
         pytest.skip("nothing to position")
-    if len(load(path).by_type("IfcRelSpaceBoundary")) > 600 and mode != "SIA":
-        pytest.skip("large file: only the SIA position")
+    if len(load(path).by_type("IfcRelSpaceBoundary")) > 600 and mode != "DEFAULT":
+        pytest.skip("large file: only the default position")
     conversion = converted(path, mode)
     check_consistency(conversion)
     check_translation(conversion)

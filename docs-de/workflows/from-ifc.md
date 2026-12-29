@@ -41,8 +41,9 @@ sie als zusätzliche Vorlage, die der Export liest. Ohne sie haben die Oberfläc
 
 <video class="zonal-video" muted loop playsinline controls preload="metadata" src="../img/workflows/ifc-4.mp4"></video>
 
-Um zu steuern, wo die Oberfläche in der Wand liegt, ändern Sie unter **Variablen** die *Außen- / Innenposition*
-(Innenseite, Mitte, Kernmitte, Außenseite). Eine Voreinstellung folgt SIA 380.
+Um zu steuern, wo die Oberfläche in der Wand liegt, ändern Sie unter **Variablen** die Positionen
+(Innenseite, Mitte, Kernmitte, Außenseite; bei Decken auch Oberseite). Standardmäßig liegen äußere Oberflächen an der
+Außenseite, Innenwände in der Mitte und Innendecken an der Oberseite.
 
 ### Spaces from Building Elements
 

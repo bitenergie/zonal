@@ -41,8 +41,9 @@ Run **one** of these (each adds a new collection):
 
 <video class="zonal-video" muted loop playsinline controls preload="metadata" src="../img/workflows/ifc-4.mp4"></video>
 
-To control where the surface sits in the wall, change the *exterior / interior position* under **Variables** (inside face,
-mid, core centre, outside face). A preset follows SIA 380.
+To control where the surface sits in the wall, change the positions under **Variables** (inside face, mid, core centre,
+outside face; slabs also top face). By default exterior surfaces are at the outside face, interior walls at mid and
+interior slabs at the top face.
 
 ### Spaces from Building Elements
 

@@ -44,7 +44,7 @@ POSITIONS = (
     ("CORE", "Core centre"),
     ("OUTSIDE", "Outside face"),
 )
-SIA = "SIA"
+SLAB_POSITIONS = (("TOP", "Top face"), *POSITIONS)
 
 MIN_AREA = 1e-4  # m2: smaller boundaries are ignored
 DUPLICATE_MOVE = 0.05  # m: only boundaries moved further than this can repeat others
@@ -181,8 +181,9 @@ class Options:
     """Choices of a run.
 
     Attributes:
-        exterior: Position of surfaces without a partner space: a key of `POSITIONS`, or `SIA`.
+        exterior: Position of surfaces without a partner space: a key of `POSITIONS`.
         interior: Position of surfaces between spaces.
+        slabs: Position of floors and ceilings between spaces: a key of `SLAB_POSITIONS`, None = `interior`.
         merge: Merge over split coplanar boundaries.
         earth: Detect boundaries against the ground.
     """
@@ -191,6 +192,7 @@ class Options:
     interior: str = "INSIDE"
     merge: bool = True
     earth: bool = True
+    slabs: str | None = None
 
 
 @dataclass(eq=False)
@@ -1600,20 +1602,22 @@ def core_distance(element: Element, normal: np.ndarray) -> float:
     return along if element.direction @ normal > 0 else total - along
 
 
+def position_of(b: Boundary, options: Options) -> str:
+    """The key of `SLAB_POSITIONS` that applies to a boundary."""
+    if b.partner is None:
+        return options.exterior
+    return (options.slabs or options.interior) if abs(b.normal[2]) > 0.707 else options.interior
+
+
 def position_distance(b: Boundary, options: Options) -> float:
     """How far (m, outwards) the surface is moved from the space face."""
     element = b.offset_element or b.element
     if element is None or element.kind in ("virtual", "opening") or (b.virtual and b.offset_element is None):
         return 0.0
-    interior = b.partner is not None
-    mode = options.interior if interior else options.exterior
+    mode = position_of(b, options)
     t = element.thickness
-    if mode == SIA:
-        if not interior:
-            return t
-        if abs(b.normal[2]) > 0.707:
-            return 0.0 if b.normal[2] < 0 else t  # both on the top face of the slab
-        return t / 2
+    if mode == "TOP":
+        return 0.0 if b.normal[2] < 0 else t
     if mode == "MID":
         return t / 2
     if mode == "OUTSIDE":
@@ -1624,14 +1628,15 @@ def position_distance(b: Boundary, options: Options) -> float:
 
 
 def offsets_of(boundaries: list[Boundary], options: Options) -> dict[int, float]:
-    """`id(boundary)` -> offset; the two sides of an interior pair are made to meet for Mid, Core centre and SIA."""
+    """`id(boundary)` -> offset; the two sides of an interior pair are made to meet for Mid, Core centre and Top."""
     out = {id(b): position_distance(b, options) for b in boundaries}
-    if options.interior not in ("MID", "CORE", SIA):
-        return out
     done = set()
     for a in boundaries:
         b = a.partner
         if b is None or id(a) in done or id(b) not in out or a.normal @ b.normal > -PARALLEL:
+            continue
+        mode = position_of(a, options)
+        if mode not in ("MID", "CORE", "TOP"):
             continue
         done |= {id(a), id(b)}
         pa = float(centroid(a.outer) @ a.normal)
@@ -1640,7 +1645,7 @@ def offsets_of(boundaries: list[Boundary], options: Options) -> dict[int, float]
         t = max((x.thickness for x in (a.element, b.element) if x is not None), default=0.0)
         if q - pa < -HOST_TOL or abs(target_a - target_b) > max(COINCIDE_REACH, t) + HOST_TOL:
             continue
-        if options.interior == SIA and abs(a.normal[2]) > 0.707:
+        if mode == "TOP":
             common = pa if a.normal[2] < 0 else q  # the floor surface stays on top of the slab
         else:
             common = (target_a + target_b) / 2

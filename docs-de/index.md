@@ -139,7 +139,7 @@ Zwei importierte Gebäude und vier, die mit den [Formgeneratoren](manual/scripts
 
 -   ![Viergeschossiges Bürogebäude mit gewölbtem Dach](img/showcase/institute.webp)
 
-    **Institutsgebäude aus IFC**, 82 Räume auf 5 Ebenen mit 206 Fenstern, erzeugt mit dem Skript *Space Boundaries* (Voreinstellung SIA 380) und *Räume neu aufbauen*. Modell: AC20-Institute-Var-2, KIT.
+    **Institutsgebäude aus IFC**, 82 Räume auf 5 Ebenen mit 206 Fenstern, erzeugt mit dem Skript *Space Boundaries* und *Räume neu aufbauen*. Modell: AC20-Institute-Var-2, KIT.
 
 -   ![Großes Bürogebäude ohne Dach](img/showcase/headquarters.webp)
 
