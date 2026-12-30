@@ -119,14 +119,16 @@ def _touched(self, context):
     changed(self.id_data)
 
 
-def _search(category: str):
-    """Search callback for the names of a schedule or a zone."""
+def _search(category: str, kinds: tuple[str, ...] = ()):
+    """Search callback for the names of a schedule, a zone or a performance curve of one of the `kinds`."""
 
     def search(self, context, edit_text):
         """Suggest the names of the library and the Inspector."""
         from ..panels.props import category_names
 
-        return category_names(context.scene, category) if category in ("schedule", "zone") else []
+        if category == "curve":
+            return [c.name for c in self.id_data.zonal_curves if c.kind in kinds]
+        return category_names(context.scene, category)
 
     return search
 
@@ -142,11 +144,18 @@ def _properties(f: C.HvacField) -> dict:
     }
     limits = {k: v for k, v in (("min", f.min), ("max", f.max)) if v is not None}
     if f.kind in (K.FLOAT, K.AUTOCALC):
-        props = {name: FloatProperty(**base, **limits, default=float(f.default_value), precision=DIGITS.get(f.unit, 3))}
+        digits = 6 if f.key.startswith("coefficient") else DIGITS.get(f.unit, 3)  # those of curves are small
+        props = {name: FloatProperty(**base, **limits, default=float(f.default_value), precision=digits)}
         if f.kind == K.AUTOCALC:
-            props[f"{name}_auto"] = BoolProperty(
-                name="Autosize", description="EnergyPlus calculates the value", default=f.auto, update=_touched
-            )
+            if f.auto_setter.startswith("reset"):  # the result of a curve
+                auto = BoolProperty(
+                    name="No Limit", description="The result is not limited", default=f.auto, update=_touched
+                )
+            else:
+                auto = BoolProperty(
+                    name="Autosize", description="EnergyPlus calculates the value", default=f.auto, update=_touched
+                )
+            props[f"{name}_auto"] = auto
         return props
     if f.kind == K.INT:
         return {name: IntProperty(**base, **{k: int(v) for k, v in limits.items()}, default=int(f.default_value))}
@@ -158,7 +167,7 @@ def _properties(f: C.HvacField) -> dict:
             items.insert(0, (UNSET, "(default)", ""))
         return {name: EnumProperty(**base, items=items, default=f.default or UNSET)}
     if f.kind == K.REF:
-        base |= {"search": _search(f.ref), "search_options": {"SUGGESTION"}}
+        base |= {"search": _search(f.ref, f.curves), "search_options": {"SUGGESTION"}}
     return {name: StringProperty(**base, default=f.default_value)}
 
 
@@ -223,7 +232,7 @@ def draw_field(layout, group, f: C.HvacField, label: str = ""):
     if f.kind == K.AUTOCALC and getattr(group, f"{name}_auto"):
         row = row.split(factor=0.68, align=True)
         row.label(text=label, translate=False)
-        row.prop(group, f"{name}_auto", text="Autosize", toggle=True)
+        row.prop(group, f"{name}_auto", toggle=True)
     elif f.kind in (K.ENUM, K.REF, K.STRING):
         row = row.split(factor=_LABEL, align=True)
         row.label(text=label, translate=False)
@@ -234,9 +243,24 @@ def draw_field(layout, group, f: C.HvacField, label: str = ""):
             row.prop(group, f"{name}_auto", text="", icon="LOOP_BACK", toggle=True)
 
 
-def shown(f: C.HvacField) -> bool:
-    """Whether the editor has the field: curves come later."""
-    return f.ref != "curve"
+def draw_curve_field(layout, node, t: C.HvacType, group, f: C.HvacField):
+    """A field for a performance curve: the name is too long to stand beside it."""
+    name = attr(f.key)
+    layout.label(text=f.label.removesuffix(" Curve"), translate=False)
+    row = layout.row(align=True)
+    row.prop(group, name, text="", placeholder=pgettext("Default Curve") if f.curve else pgettext("No Curve"))
+    op = row.operator("node.zonal_hvac_curve", text="", icon="FCURVE" if getattr(group, name) else "ADD")
+    op.tree, op.node = node.id_data.name, node.name
+    op.field = f.key if t.name == node.hvac_type else f"{t.name}.{f.key}"
+
+
+def references(tree, category: str):
+    """``(property group, property name, field)`` of all fields that name a schedule, zone or curve."""
+    for node in tree.nodes:
+        for t, group in node.field_groups() if hasattr(node, "hvac_type") else ():
+            for f in t.fields:
+                if f.kind == K.REF and f.ref == category:
+                    yield group, attr(f.key), f
 
 
 @cache
@@ -359,7 +383,7 @@ class HvacNode:
         if self.hvac_type == S.THERMAL_ZONES:
             draw_zone_list(self, layout)
         for i, (t, group) in enumerate(self.field_groups()):
-            fields = [f for f in t.fields if shown(f)]
+            fields = t.fields
             rest = [f for f in fields if f.key not in t.main]
             if i or self.hvac_type in EXTRA:
                 parts = [(t.label, fields)]
@@ -367,7 +391,8 @@ class HvacNode:
                 parts = [
                     (pgettext("Main Values"), [f for f in fields if f.key in t.main]),
                     (pgettext("More Values"), [f for f in rest if f.kind != K.REF]),
-                    (pgettext("Schedules and Zones"), [f for f in rest if f.kind == K.REF]),
+                    (pgettext("Schedules and Zones"), [f for f in rest if f.kind == K.REF and f.ref != "curve"]),
+                    (pgettext("Performance Curves"), [f for f in rest if f.ref == "curve"]),
                 ]
             for j, (title, shown_fields) in enumerate(parts):
                 if not shown_fields:
@@ -377,7 +402,10 @@ class HvacNode:
                 if body:
                     col = body.column(align=True)
                     for f in shown_fields:
-                        draw_field(col, group, f)
+                        if f.ref == "curve":
+                            draw_curve_field(col, self, t, group, f)
+                        else:
+                            draw_field(col, group, f)
 
     def draw_label(self):
         """Title without a label by the user; folded nodes also tell their most important value."""
@@ -504,7 +532,7 @@ def _node_class(name: str) -> type:
     return type(idname(name), (HvacNode, bpy.types.Node), attrs)
 
 
-FIELD_CLASSES = {name: _group_class(t) for name, t in C.types().items()}
+FIELD_CLASSES = {name: _group_class(t) for name, t in (C.types() | C.curve_types()).items()}
 NODE_CLASSES = {name: _node_class(name) for name in (*C.types(), *EXTRA) if S.sockets(name) is not None}
 CLASSES = (ZonalHvacZone, ZONAL_UL_hvac_zones, *FIELD_CLASSES.values(), *NODE_CLASSES.values())
 

@@ -6,8 +6,8 @@ from collections import Counter
 
 from ...core.hvac import sockets as S
 from ...core.hvac.spec import HvacSpec, LinkSpec, NodeSpec, dumps
-from ...core.inspector.inspector_schema import REF
 from . import nodes as N
+from .curves import add_curves, read_curves
 from .tree import trees
 
 
@@ -63,12 +63,13 @@ def read_tree(tree) -> HvacSpec:
         for s in n.inputs:
             for i, (source, key) in enumerate(_sources(s)):
                 links.append(LinkSpec(uids[source.name], key, uids[n.name], s.identifier, i))
-    return HvacSpec(tuple(read_node(n, uids[n.name]) for n in used), tuple(links))
+    return HvacSpec(tuple(read_node(n, uids[n.name]) for n in used), tuple(links), read_curves(tree))
 
 
 def write_tree(spec: HvacSpec, tree) -> list[str]:
     """Add the nodes and links of a specification to a tree; returns the types that are unknown and left out."""
     made, unknown = {}, []
+    curves = add_curves(tree, spec.curves)
     out = {(x.source, x.output) for x in spec.links}
     into = {(x.target, x.input) for x in spec.links}
     for spec_node in spec.nodes:
@@ -85,6 +86,7 @@ def write_tree(spec: HvacSpec, tree) -> list[str]:
         for t, group in node.field_groups():
             front = "" if t.name == spec_node.type else f"{t.name}."
             own = {k[len(front) :]: v for k, v in spec_node.fields.items() if k.startswith(front)}
+            own |= {k: curves[v] for k, v in own.items() if (f := t.field(k)) and f.ref == "curve" and v in curves}
             N.write_group(group, t, own)
         if spec_node.type == S.THERMAL_ZONES:
             N.set_zones(node, spec_node.zones)
@@ -113,7 +115,6 @@ def rename(category: str, old: str, new: str):
                 for z in node.zones:
                     if z.name == old:
                         z.name = new
-            for t, group in node.field_groups():
-                for f in t.fields:
-                    if f.kind == REF and f.ref == category and getattr(group, N.attr(f.key)) == old:
-                        setattr(group, N.attr(f.key), new)
+        for group, name, _f in N.references(tree, category):
+            if getattr(group, name) == old:
+                setattr(group, name, new)

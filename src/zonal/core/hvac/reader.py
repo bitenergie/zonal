@@ -12,6 +12,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from ..inspector.inspector_schema import AUTOCALC, FLOAT, REF
+from ..tools_core import unique_name
 from . import catalog as C
 from . import factory
 from .compiler import ZONE_PREFIX
@@ -27,7 +28,7 @@ from .sockets import (
     THERMAL_ZONES,
     WATER,
 )
-from .spec import AUTOSIZE, HvacSpec, LinkSpec, NodeSpec, rounded
+from .spec import AUTOSIZE, CurveSpec, HvacSpec, LinkSpec, NodeSpec, rounded
 
 GETTERS = {"minimumHotWaterOrStreamFlowRate": "minimumHotWaterOrSteamFlowRate"}  # setter with a typing error
 PIPE = "PipeAdiabatic"
@@ -93,9 +94,7 @@ def schedules_of(spec: HvacSpec) -> list[str]:
     found = set()
     for node in spec.nodes:
         for key, value in node.fields.items():
-            owned, _dot, name = key.rpartition(".")
-            t = C.types().get(owned or node.type)
-            f = t.field(name) if t else None
+            f = C.field_of(node.type, key)
             if f and f.ref == "schedule" and value and value not in factory.BUILT_IN_SCHEDULES:
                 found.add(value)
     return sorted(found)
@@ -134,19 +133,6 @@ def _constant(schedule) -> float | None:
     return values[0] if len(values) == 1 else None
 
 
-def _curve_data(curve) -> tuple:
-    """Kind and coefficients of a curve, without its name."""
-    numbers = [_value(curve.getString(i, True)) for i in range(2, curve.numFields())]
-    return _idd(curve), tuple(_number(x) for x in numbers)
-
-
-def _number(text):
-    try:
-        return rounded(float(text))
-    except (TypeError, ValueError):
-        return text or ""
-
-
 @dataclass
 class _Host:
     """Equal terminals or zone equipment of several zones."""
@@ -171,7 +157,9 @@ class _Reader:
         self.seen: set[str] = set()  # objects that are accounted for
         self.unknown: dict[str, list[str]] = defaultdict(list)
         self.notes: list[str] = []
-        self.curves: list[str] = []
+        self.curves: dict[tuple, CurveSpec] = {}  # (type, values) -> curve
+        self.tables: list[str] = []  # objects with a curve the catalogue does not have
+        self.bare: list[str] = []  # objects without a curve where a new one has it
 
     def run(self) -> Reading:
         """Loops first, so they have the lowest identifiers, then what is in the zones, then the streams."""
@@ -187,9 +175,11 @@ class _Reader:
             self.plant_side(loop, SUPPLY)
             self.plant_side(loop, DEMAND)
         self.sweep()
-        if self.curves:
-            self.notes.append(f"Default performance curves replace those of {listed(self.curves)}")
-        spec = HvacSpec(tuple(self.nodes.values()), tuple(self.links))
+        if self.tables:
+            self.notes.append(f"Performance tables are not supported yet, left out in {listed(self.tables)}")
+        if self.bare:
+            self.notes.append(f"Default performance curves added to {listed(self.bare)}")
+        spec = HvacSpec(tuple(self.nodes.values()), tuple(self.links), tuple(self.curves.values()))
         return Reading(spec, {k: self.unknown[k] for k in sorted(self.unknown)}, self.notes, schedules_of(spec))
 
     @staticmethod
@@ -287,18 +277,39 @@ class _Reader:
 
     def reference(self, obj, type_name: str, f: C.HvacField, getter: str, value) -> str | None:
         """Name of the object a field refers to, None if a new object has the same one."""
+        if f.ref == "curve":
+            return self.curve(obj, type_name, f, value)
         if value is None:
             return None
         example = self.example(type_name)
         default = _value(getattr(example, getter)()) if example is not None else None
-        if f.ref == "curve":  # curves do not get into the scene, so their names would lead nowhere
-            if default is None or _curve_data(value) != _curve_data(default):
-                self.curves.append(obj.nameString())
-            return None
         name = value.nameString()
         if f.ref == "schedule" and _unnumbered(name) in factory.BUILT_IN_SCHEDULES:
             name = _unnumbered(name)  # a copy, as old files have them
         return None if default is not None and name == default.nameString() else name
+
+    def curve(self, obj, type_name: str, f: C.HvacField, curve) -> str | None:
+        """Name of a performance curve, None if a new object has the same one. Equal curves become one."""
+        if curve is None:
+            if f.curve:
+                self.bare.append(obj.nameString())
+            return None
+        kind = _idd(curve).replace("OS_Curve_", "Curve")
+        t = C.curve_types().get(kind)
+        if t is None:
+            self.tables.append(obj.nameString())
+            return None
+        values = factory.curve_values(t, getattr(curve, f"to_{kind}")().get())
+        if kind == f.curve and values == dict(f.curve_values):
+            return None
+        key = (kind, *sorted(values.items()))
+        if key not in self.curves:
+            name = curve.nameString()
+            if _unnumbered(name) == _unnumbered(getattr(self.osm, kind)(self.fresh_model).nameString()):
+                name = factory.curve_name(f, C.types()[type_name].label)  # says more than `Curve Biquadratic 3`
+            name = unique_name(name, {c.name for c in self.curves.values()})
+            self.curves[key] = CurveSpec(name, kind, values)
+        return self.curves[key].name
 
     def setpoint_schedule(self, obj, fields: dict):
         """A constant setpoint at the design temperature of the loop is what the compiler makes without a schedule."""

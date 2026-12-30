@@ -746,6 +746,12 @@ _COMPILER = "set by the compiler from the links"
 _NODE = "refers to a node of the loop, set by OpenStudio"
 # Coefficients of a curve that has its own field
 SKIP_PATTERN = re.compile(r"set\w+Coefficient\d")
+# Kinds of curves that are not offered -> reason
+SKIP_CURVES = {
+    "CurveFanPressureRise": "only for fan components, which are not in the catalogue",
+    "CurveFunctionalPressureDrop": "only for the pressure simulation of plant loops",
+    "CurveTriquadratic": "no component of the catalogue takes three inputs",
+}
 # (type or "*", setter) -> reason
 SKIP = {
     ("*", "setFanEfficiency"): _ALIAS,
@@ -768,6 +774,8 @@ SKIP = {
     ("*", "setHeatPumpFanDelayTime"): "deprecated, not used any more",
     ("*", "setCompanionCoolingHeatPump"): _LATER,
     ("*", "setCompanionHeatingHeatPump"): _LATER,
+    ("CurveDoubleExponentialDecay", "setCoefficient3C4"): _ALIAS,
+    ("CurveDoubleExponentialDecay", "setCoefficient3C5"): _ALIAS,
     ("GroundHeatExchangerVertical", "setUndisturbedGroundTemperatureModel"): _LATER,
     ("CoolingTowerVariableSpeed", "setModelCoefficient"): _LATER,
     ("FanSystemModel", "setSpeeds"): _LATER,

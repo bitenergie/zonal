@@ -73,6 +73,8 @@ class _Compiler:
         self.os, self.osm, self.model = openstudio, openstudio.model, model
         self.warn, self.schedule = warn, schedule
         self.nodes = {n.uid: n for n in spec.nodes}
+        self.curves = {c.name: c for c in spec.curves}
+        self.made_curves: dict[str, object] = {}
         self.topology = analyse(spec, self.facts())
         self.made: dict[tuple[str, str | None], object] = {}  # (uid, zone or None) -> object
         self.loops: dict[str, object] = {}
@@ -280,6 +282,8 @@ class _Compiler:
         if f.kind == REF:
             if not value:
                 return True
+            if f.ref == "curve":
+                return self.set_curve(obj, f, value)
             value = self.reference(f.ref, value)
             if value is None:
                 return False
@@ -298,10 +302,28 @@ class _Compiler:
         if kind == "schedule":
             built_in = factory.BUILT_IN_SCHEDULES.get(name)
             return getattr(self.model, built_in)() if built_in else self.schedule(name)
-        if kind == "zone":
-            found = self.model.getThermalZoneByName(name)
-            return found.get() if found.is_initialized() else None
-        return next((c for c in self.model.getCurves() if c.nameString() == name), None)
+        found = self.model.getThermalZoneByName(name)
+        return found.get() if found.is_initialized() else None
+
+    def set_curve(self, obj, f: C.HvacField, name: str):
+        """Use a curve of the specification, made on first use, and remove the one it replaces.
+
+        The check of the system has told about a curve that is missing or does not fit: the default one stays.
+        """
+        spec = self.curves.get(name)
+        if spec is None or spec.type not in f.curves:
+            return True
+        if name not in self.made_curves:
+            curve = self.made_curves[name] = getattr(self.osm, spec.type)(self.model)
+            curve.setName(name)
+            self.set_fields(curve, C.curve_types()[spec.type], spec.values, name)
+        old = getattr(obj, f.key)()
+        if hasattr(old, "is_initialized"):
+            old = old.get() if old.is_initialized() else None
+        done = getattr(obj, f.setter)(self.made_curves[name])
+        if old is not None and old.directUseCount() == 0:
+            old.remove()
+        return done
 
     def scheduled_setpoint(self, uid: str, obj, values: dict) -> dict:
         """Schedule and control variable go together: OpenStudio refuses a schedule of another quantity.

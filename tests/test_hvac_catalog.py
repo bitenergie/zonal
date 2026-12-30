@@ -146,3 +146,22 @@ def test_default_value_of_unset_fields():
     assert boiler.field("normalizedBoilerEfficiencyCurve").default_value == ""
     assert boiler.field("nominalThermalEfficiency").default_value == 0.8
     assert boiler.field("nothing") is None
+
+
+def test_curves():
+    kinds = C.curve_types()
+    assert "CurveBiquadratic" in kinds and "TableLookup" not in kinds
+    assert [t.variables for t in kinds.values()] == sorted(t.variables for t in kinds.values())
+    fields = [f for t in TYPES.values() for f in t.fields if f.ref == "curve"]
+    assert set(kinds) == {k for f in fields for k in f.curves}, "a kind nothing takes, or an unknown one"
+    for f in fields:
+        assert not f.curve or f.curve in f.curves, f.key
+        assert all(kinds[f.curve].field(k) for k, _v in f.curve_values), f.key
+    limit = kinds["CurveBiquadratic"].field("minimumCurveOutput")
+    assert limit.auto and limit.auto_setter == "resetMinimumCurveOutput"  # 0 is a limit, not set is none
+
+
+def test_field_of():
+    assert C.field_of("PlantLoop", "SizingPlant.loopType") is C.types()["SizingPlant"].field("loopType")
+    assert C.field_of("BoilerHotWater", "fuelType").key == "fuelType"
+    assert C.field_of("BoilerHotWater", "Nothing.fuelType") is None and C.field_of("Mixer", "fuelType") is None

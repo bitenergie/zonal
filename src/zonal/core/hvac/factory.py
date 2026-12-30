@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+from .catalog import HvacField, HvacType
 from .overrides import ALWAYS_ON, TEMPERATURE, TYPES, Part
+from .spec import rounded
 
 # Schedules every model can make by itself: name -> method
 BUILT_IN_SCHEDULES = {
@@ -66,3 +68,20 @@ def owned(owner, name: str):
         elif isinstance(found, tuple):  # a list, of which the first counts
             found = found[0] if found else None
     return found
+
+
+def curve_name(f: HvacField, component: str) -> str:
+    """Name for the curve of a field; what it is for comes first, since lists cut off the end."""
+    return f"{f.label.removesuffix(' Curve')} - {component.replace(',', '')}"
+
+
+def curve_values(t: HvacType, curve) -> dict[str, float]:
+    """Coefficients and limits of a curve of type `t` that differ from a new one; a limit that is not set is left out."""
+    out = {}
+    for f in t.fields:
+        value = getattr(curve, f.key)()
+        if hasattr(value, "is_initialized"):
+            value = value.get() if value.is_initialized() else None
+        if value is not None and (f.auto or rounded(value) != rounded(f.default_value)):
+            out[f.key] = rounded(value)
+    return out

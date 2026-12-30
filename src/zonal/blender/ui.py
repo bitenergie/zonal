@@ -8,6 +8,7 @@ from . import icons, preferences, tabs
 from .data import session
 from .edit import cleanup, cut_plane, draw_tool, mesh_tools, model_check, modeling, separate, storeys, surface_ops
 from .hvac import check as hvac_check
+from .hvac import curves as hvac_curves
 from .hvac import menus as hvac_menus
 from .hvac import nodes as hvac_nodes
 from .hvac import ops as hvac_ops
@@ -110,6 +111,7 @@ MODULES = (  # in this order: panels appear in the order they are registered, an
     inspector,
     hvac_tree,
     hvac_nodes,
+    hvac_curves,
     hvac_menus,
     hvac_ops,
     hvac_zones,

@@ -8,6 +8,7 @@ from __future__ import annotations
 from collections.abc import Callable
 
 import bpy
+from bpy.props import StringProperty
 
 from ...core.hvac import sockets as S
 
@@ -64,6 +65,18 @@ class ZonalHvacTree(bpy.types.NodeTree):
     def update(self):
         """Called by Blender after nodes or links changed."""
         changed(self)
+
+
+class NodeOperator:
+    """An operator on one node: buttons on nodes know neither the active node nor, in tests, the editor."""
+
+    tree: StringProperty(options={"HIDDEN", "SKIP_SAVE"})
+    node: StringProperty(options={"HIDDEN", "SKIP_SAVE"})
+
+    def target(self):
+        """The node, None if it is gone."""
+        tree = bpy.data.node_groups.get(self.tree)
+        return tree.nodes.get(self.node) if is_hvac(tree) else None
 
 
 def _socket_class(medium: str) -> type:

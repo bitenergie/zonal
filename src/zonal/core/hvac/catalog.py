@@ -18,6 +18,7 @@ PATH = Path(__file__).with_name("catalog.json")
 LOOP, OUTDOOR_AIR, STRAIGHT, WATER_AIR = "loop", "outdoor_air", "straight", "water_air"
 WATER_WATER, AIR_AIR, TERMINAL = "water_water", "air_air", "terminal"
 ZONE_EQUIPMENT, SETPOINT, OWNED = "zone_equipment", "setpoint", "owned"
+CURVE = "curve"  # not a node: a performance curve
 
 # Places a component accepts
 AIR_SUPPLY, AIR_DEMAND, PLANT_SUPPLY, PLANT_DEMAND = "air_supply", "air_demand", "plant_supply", "plant_demand"
@@ -42,6 +43,9 @@ class HvacField:
         auto_setter: Method that switches back to autosizing (`AUTOCALC` only).
         auto: True if a new object is autosized (`AUTOCALC` only).
         whole: True for a number without decimals (`AUTOCALC` only, else the kind tells).
+        curves: Types of performance curve the field accepts (`ref` "curve" only).
+        curve: Type of the curve a new object has, "" = none.
+        curve_values: Its values that differ from a new curve, as pairs.
         note: Explanation from the data dictionary.
     """
 
@@ -58,6 +62,9 @@ class HvacField:
     auto_setter: str = ""
     auto: bool = False
     whole: bool = False
+    curves: tuple[str, ...] = ()
+    curve: str = ""
+    curve_values: tuple[tuple[str, float], ...] = ()
     note: str = ""
 
     @property
@@ -105,6 +112,7 @@ class HvacType:
         owners: Types whose node shows the fields of this one (`OWNED` only).
         partners: Input socket -> type its plug button adds.
         needs: Keys of the fields EnergyPlus cannot do without.
+        variables: Number of inputs (`CURVE` only).
         note: Explanation from the data dictionary.
     """
 
@@ -119,6 +127,7 @@ class HvacType:
     owners: tuple[str, ...] = ()
     partners: tuple[tuple[str, str], ...] = ()
     needs: tuple[str, ...] = ()
+    variables: int = 0
     note: str = ""
 
     def field(self, key: str) -> HvacField | None:
@@ -145,10 +154,27 @@ def from_dict(data: dict) -> HvacType:
 
 
 @cache
+def _data() -> dict:
+    return json.loads(PATH.read_text(encoding="utf-8"))
+
+
+@cache
 def types() -> dict[str, HvacType]:
-    """All types by OpenStudio class name, in the order of the Add menu."""
-    data = json.loads(PATH.read_text(encoding="utf-8"))
-    return {t["name"]: from_dict(t) for t in data["types"]}
+    """All component types by OpenStudio class name, in the order of the Add menu."""
+    return {t["name"]: from_dict(t) for t in _data()["types"]}
+
+
+@cache
+def curve_types() -> dict[str, HvacType]:
+    """The kinds of performance curves by OpenStudio class name, those with fewer inputs first."""
+    return {t["name"]: from_dict(t) for t in _data()["curves"]}
+
+
+def field_of(node_type: str, key: str) -> HvacField | None:
+    """The field a key of `spec.NodeSpec.fields` stands for, which can be one of an owned object."""
+    owned, _dot, name = key.rpartition(".")
+    t = types().get(owned or node_type)
+    return t.field(name) if t else None
 
 
 @cache

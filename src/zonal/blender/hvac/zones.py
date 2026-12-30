@@ -12,7 +12,7 @@ from ...core.hvac.reader import natural
 from ...i18n import pgettext
 from ..edit.surface_ops import _space_of, _surface_type, is_loose
 from . import nodes as N
-from .ops import NodeOperator
+from .tree import NodeOperator
 
 FREE, STOREY = "FREE", "STOREY:"
 AREA_AGE = 3.0  # seconds a floor area on a node may be old

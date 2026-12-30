@@ -180,6 +180,63 @@ def number(x: float):
     return int(x) if x == int(x) else x
 
 
+def curve_types(openstudio, problems: list, used: set) -> list[dict]:
+    """The kinds of performance curves with their coefficients and limits. Tables are something else.
+
+    The unit types are left out: EnergyPlus does not calculate with them.
+    """
+    osm = openstudio.model
+    model, general, out = osm.Model(), set(dir(osm.ModelObject)), []
+    for name in (n for n in dir(osm) if re.fullmatch(r"Curve[A-Z]\w+(?<!Vector)", n) and n not in O.SKIP_CURVES):
+        curve = getattr(osm, name)(model)
+        idd = curve.iddObject().nonextensibleFields()
+        by_name = {clean(f.name()): i for i, f in enumerate(idd)}
+        found = {}
+        for setter in (s for s in dir(curve) if re.match("set[A-Z]", s) and s not in general and "UnitType" not in s):
+            index = by_name.get(clean(re.sub(r"POW(?=\d)|TIMES", "", setter[3:])))
+            if (name, setter) in O.SKIP:
+                used.add((name, setter))
+                continue
+            if index is None:
+                problems.append(f"{name} {setter}: no IDD field")
+                continue
+            f = found[index] = field(curve, index, idd[index], setter, [])
+            for a, b in (("**2", "²"), ("**3", "³"), ("**4", "⁴"), ("*", "·")):
+                f["label"] = f["label"].replace(a, b)
+            f.pop("unit", None)  # `BasedOnField A2` or nothing
+            if "default" not in f:  # a limit of the result that need not be there
+                f.update(kind=AUTOCALC, auto=True, auto_setter="reset" + setter[3:])
+        label = re.sub(r"(?<=[a-z])(?=[A-Z\d])", " ", name.removeprefix("Curve"))
+        rows = [found[i] for i in sorted(found)]
+        out.append(dict(name=name, label=label, group="", role=C.CURVE, variables=curve.numVariables(), fields=rows))
+    return sorted(out, key=lambda t: t["variables"])
+
+
+def curve_field(openstudio, obj, f: dict, lists, kinds: list[dict]) -> dict:
+    """What a field for a curve needs besides: the kinds it accepts, found by trying, and the curve of a new object."""
+    osm, model = openstudio.model, obj.model()
+    found = getattr(obj, f["key"])()
+    found = value(found) if hasattr(found, "is_initialized") else found
+    own = {}
+    if found is not None:
+        name = "Curve" + found.iddObjectType().valueName().removeprefix("OS_Curve_")
+        kind = C.from_dict(next(k for k in kinds if k["name"] == name))
+        values = factory.curve_values(kind, getattr(found, f"to_{name}")().get())
+        own = dict(curve=name, curve_values=[[k, number(v)] for k, v in values.items()])
+    accepted = []
+    for kind in kinds:
+        curve = getattr(osm, kind["name"])(model)
+        if not set(curve.iddObject().getField(1).get().properties().references) & set(lists):
+            continue
+        try:
+            if getattr(obj, f["setter"])(curve) is not False:
+                accepted.append(kind["name"])
+        except TypeError:  # the method takes one kind only
+            pass
+    note = {"note": f.pop("note")} if "note" in f else {}
+    return {**f, "curves": accepted, **own, **note}
+
+
 def works(obj, index: int, auto: str) -> bool:
     """True if the autosize method has an effect."""
     getattr(obj, auto)()
@@ -231,7 +288,7 @@ def field(obj, index: int, idd, setter: str, problems: list) -> dict | None:
     return {k: v for k, v in f.items() if v not in ("", None)}
 
 
-def fields(openstudio, name, problems: list, used: set) -> list[dict]:
+def fields(openstudio, name, problems: list, used: set, curves: list[dict]) -> list[dict]:
     """All fields of a type in IDD order; settings without IDD field come last."""
     obj, _alive = new_object(openstudio, name)
     cls = getattr(openstudio.model, name)
@@ -257,6 +314,8 @@ def fields(openstudio, name, problems: list, used: set) -> list[dict]:
         if index is None:
             problems.append(f"{name} {setter}: no IDD field")
         elif made := field(obj, index, idd[index], setter, problems):
+            if made.get("ref") == "curve":
+                made = curve_field(openstudio, obj, made, idd[index].properties().objectLists, curves)
             found[index] = made
     return [found[i] for i in sorted(found)] + [dict(e) for e in extra]
 
@@ -266,6 +325,7 @@ def generate(openstudio) -> dict:
     problems, used, out = [], set(), []
     log = openstudio.Logger.instance().standardOutLogger()
     log.setLogLevel(openstudio.Fatal)  # trying places and parts logs every refusal
+    curves = curve_types(openstudio, problems, used)
     for name, o in O.TYPES.items():
         try:
             new_object(openstudio, name)
@@ -280,7 +340,7 @@ def generate(openstudio) -> dict:
         t["owners"], t["partners"], t["main"] = list(o.owners), [list(p) for p in o.partners], list(o.main)
         t["needs"] = list(o.needs)
         t["parts"] = part_slots(openstudio, name)
-        t["fields"] = fields(openstudio, name, problems, used)
+        t["fields"] = fields(openstudio, name, problems, used, curves)
         idd = openstudio.IddFactory.instance().getObject(getattr(openstudio.model, name).iddObjectType()).get()
         t["note"] = " ".join(idd.properties().memo.split())
         keys = {f["key"] for f in t["fields"]}
@@ -295,7 +355,7 @@ def generate(openstudio) -> dict:
     problems += [f"overrides.py: {k} is not needed" for k in [*O.SKIP, *O.FIELDS] if k not in used]
     if problems:
         raise CatalogError("\n".join(problems))
-    return {"openstudio": openstudio.openStudioVersion(), "types": out}
+    return {"openstudio": openstudio.openStudioVersion(), "types": out, "curves": curves}
 
 
 def dumps(data: dict) -> str:
@@ -304,14 +364,15 @@ def dumps(data: dict) -> str:
     def line(x):
         return json.dumps(x, ensure_ascii=False)
 
-    blocks = []
-    for t in data["types"]:
+    def block(t):
         rows = [f"   {line(k)}: {line(v)}" for k, v in t.items() if k not in ("fields", "parts")]
         for k in ("parts", "fields"):
             if t.get(k):
                 rows.append(f"   {line(k)}: [\n" + ",\n".join("    " + line(x) for x in t[k]) + "\n   ]")
-        blocks.append("  {\n" + ",\n".join(rows) + "\n  }")
-    return f'{{\n "openstudio": {line(data["openstudio"])},\n "types": [\n' + ",\n".join(blocks) + "\n ]\n}\n"
+        return "  {\n" + ",\n".join(rows) + "\n  }"
+
+    lists = [f" {line(k)}: [\n" + ",\n".join(block(t) for t in data[k]) + "\n ]" for k in ("types", "curves")]
+    return "{\n" + ",\n".join([f' "openstudio": {line(data["openstudio"])}', *lists]) + "\n}\n"
 
 
 def main() -> int:

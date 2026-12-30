@@ -3,6 +3,7 @@
 import random
 import subprocess
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -10,7 +11,7 @@ import pytest
 from hvac_factory import HEATING, HEATING_CHAINS, build, heating, vav
 from zonal.core.hvac import topology
 from zonal.core.hvac.sockets import THERMAL_ZONES
-from zonal.core.hvac.spec import HvacSpec, LinkSpec, NodeSpec
+from zonal.core.hvac.spec import CurveSpec, HvacSpec, LinkSpec, NodeSpec
 from zonal.core.hvac.topology import Facts, Side, Streams, analyse
 
 PLANT = {"loop": "PlantLoop", "pump": "PumpConstantSpeed", "b1": "BoilerHotWater", "b2": "BoilerHotWater"}
@@ -366,6 +367,44 @@ def test_loop_type():
 def test_messages():
     issue = the(vav(types={"reheat": "FanOnOff"}), "WRONG_PART")
     assert topology.message(issue, str.upper) == "VAV: REHEAT does not fit into 'Reheat Coil'"
+
+
+EFFICIENCY = "normalizedBoilerEfficiencyCurve"
+
+
+@pytest.mark.parametrize(
+    ("kind", "values", "code"),
+    [
+        (None, {}, "UNKNOWN_CURVE"),
+        ("CurveNew", {}, "UNKNOWN_CURVE"),
+        ("CurveQuintLinear", {}, "WRONG_CURVE"),
+        ("CurveQuadratic", {"minimumValueofx": 1.5}, "CURVE_LIMITS"),  # the maximum is 1 in a new curve
+        ("CurveQuadratic", {"minimumCurveOutput": 0.5, "maximumCurveOutput": 0.0}, "CURVE_LIMITS"),
+        ("CurveQuadratic", {"minimumCurveOutput": 0.5}, "CURVE_NOT_USED"),
+        ("CurveBiquadratic", {}, "CURVE_NOT_USED"),
+    ],
+)
+def test_curves(kind, values, code):
+    curves = (CurveSpec("Part Load", kind, values),) if kind else ()
+    fields = {"b1": {EFFICIENCY: "Part Load"}, "b2": {EFFICIENCY: ""}}
+    spec = build(HEATING, *HEATING_CHAINS, zones={"rooms": ("Room 1",)}, fields=fields, curves=curves)
+    issues = analyse(spec).issues
+    assert [i.code for i in issues] == [code] * bool(code)
+    assert not issues or (issues[0].uids == ("b1",) and "Part Load" in topology.message(issues[0], str))
+
+
+def test_boiler_curve_needs_a_temperature():
+    fields = {"b1": {EFFICIENCY: "Load", "efficiencyCurveTemperatureEvaluationVariable": "EnteringBoiler"}}
+    curves = (CurveSpec("Load", "CurveLinear"),)
+    assert codes(build(HEATING, *HEATING_CHAINS, zones={"rooms": ("A",)}, fields=fields, curves=curves)) == []
+
+
+def test_curves_of_owned_objects():
+    curves = (CurveSpec("Limit", "CurveBiquadratic"),)
+    key = "ControllerOutdoorAir.electronicEnthalpyLimitCurve"
+    outdoor = next(n for n in vav().nodes if n.type == "AirLoopHVACOutdoorAirSystem")
+    nodes = tuple(replace(n, fields={key: "Limit"}) if n is outdoor or n.uid == outdoor.uid else n for n in vav().nodes)
+    assert codes(replace(vav(), nodes=nodes, curves=curves)) == ["WRONG_CURVE"]
 
 
 def test_every_code_has_a_test():

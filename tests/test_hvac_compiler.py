@@ -1,5 +1,7 @@
 """HVAC specifications built in OpenStudio: order of the components, copies per zone and every trap of the API."""
 
+from dataclasses import replace
+
 import pytest
 
 from hvac_factory import HEATING, HEATING_CHAINS, build, heating, vav
@@ -8,7 +10,7 @@ openstudio = pytest.importorskip("openstudio")
 
 from zonal.core.hvac.compiler import compile_spec
 from zonal.core.hvac.sockets import THERMAL_ZONES
-from zonal.core.hvac.spec import AUTOSIZE, HvacSpec, LinkSpec, dumps
+from zonal.core.hvac.spec import AUTOSIZE, CurveSpec, HvacSpec, LinkSpec, dumps
 from zonal.core.inspector.inspector_schema import dumps_model
 from zonal.core.osm.gltf_reader import Face, GltfScene
 from zonal.core.osm.osm_builder import BuildOptions, build_model
@@ -278,7 +280,7 @@ def test_control_variable_and_its_schedule(model):
         ("b1", "nominalCapacity", "much", "could not set Nominal Capacity"),
         ("b1", "fuelType", "Wood", "could not set Fuel Type"),
         ("b1", "nominalThermalEfficiency", AUTOSIZE, "could not set Nominal Thermal Efficiency"),
-        ("b1", "normalizedBoilerEfficiencyCurve", "None", "could not set Normalized Boiler Efficiency Curve"),
+        ("b1", "normalizedBoilerEfficiencyCurve", "None", "no performance curve 'None'"),
         ("b1", "colour", 1, "unknown field 'colour'"),
         ("b1", "SizingPlant.loopType", "Heating", "has no Plant Sizing"),
         ("sp", "schedule", "Nothing", "schedule 'Nothing' not found"),
@@ -291,6 +293,49 @@ def test_bad_values_are_warnings(model, uid, key, value, text):
     warnings = run(model, spec)
     assert warnings and all(text in w for w in warnings)
     assert len(model.getPlantLoops()[0].supplyOutletNode().setpointManagers()) == 1
+
+
+EFFICIENCY = "normalizedBoilerEfficiencyCurve"
+
+
+def with_curve(*curves):
+    values = {EFFICIENCY: curves[0].name, "efficiencyCurveTemperatureEvaluationVariable": "LeavingBoiler"}
+    fields = {"b1": values, "b2": values}
+    return build(HEATING, *HEATING_CHAINS, zones={"rooms": ROOMS}, fields=fields, curves=curves)
+
+
+def test_curve_is_shared_and_unused_ones_are_not_built(model):
+    spec = with_curve(
+        CurveSpec("Part Load", "CurveQuadratic", {"coefficient2x": 0.25, "minimumCurveOutput": 0.0}),
+        CurveSpec("Spare", "CurveLinear"),
+    )
+    assert run(model, spec) == []
+    (curve,) = model.getCurves()
+    curve = curve.to_CurveQuadratic().get()
+    assert curve.nameString() == "Part Load" and curve.coefficient2x() == 0.25
+    assert curve.minimumCurveOutput().get() == 0.0 and not curve.maximumCurveOutput().is_initialized()
+    assert all(b.normalizedBoilerEfficiencyCurve().get().handle() == curve.handle() for b in model.getBoilerHotWaters())
+
+
+def test_curve_replaces_the_default_one(model):
+    spec = vav()
+    coil = next(n for n in spec.nodes if n.type == "CoilCoolingDXSingleSpeed")
+    key = "totalCoolingCapacityFunctionOfTemperatureCurve"
+    nodes = tuple(replace(n, fields={key: "Flat"}) if n.uid == coil.uid else n for n in spec.nodes)
+    before = openstudio.model.Model()
+    openstudio.model.CoilCoolingDXSingleSpeed(before)
+    curves = (CurveSpec("Flat", "CurveBiquadratic", {"coefficient1Constant": 1.0}),)
+    run(model, replace(spec, nodes=nodes, curves=curves))
+    made = model.getCoilCoolingDXSingleSpeeds()[0]
+    assert made.totalCoolingCapacityFunctionOfTemperatureCurve().nameString() == "Flat"
+    assert len(model.getCurveBiquadratics()) == len(before.getCurveBiquadratics())
+
+
+@pytest.mark.parametrize("kind", ["CurveQuintLinear", "CurveNew"])
+def test_curve_that_does_not_fit_is_not_used(model, kind):
+    warnings = run(model, with_curve(CurveSpec("Part Load", kind)))
+    assert len(warnings) == 2 and all("Part Load" in w for w in warnings)
+    assert not model.getCurves() and len(model.getBoilerHotWaters()) == 2
 
 
 # --- what cannot be built

@@ -12,7 +12,7 @@ from zonal.core.hvac.sockets import THERMAL_ZONES, sockets
 from zonal.core.hvac.spec import HvacSpec, LinkSpec, NodeSpec
 
 
-def build(types, *chains, zones=None, fields=None):
+def build(types, *chains, zones=None, fields=None, curves=()):
     """A specification; `zones` / `fields` give the values of single nodes by uid."""
     nodes = [
         NodeSpec(uid, name, fields=(fields or {}).get(uid, {}), zones=tuple((zones or {}).get(uid, ())))
@@ -36,7 +36,7 @@ def build(types, *chains, zones=None, fields=None):
             stream = into
             order = count[b, into] = count.get((b, into), -1) + 1
             links.append(LinkSpec(a, out, b, into, order))
-    return HvacSpec(tuple(nodes), tuple(links))
+    return HvacSpec(tuple(nodes), tuple(links), tuple(curves))
 
 
 HEATING = {

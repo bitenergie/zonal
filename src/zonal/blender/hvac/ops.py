@@ -9,7 +9,7 @@ from ...core.hvac import sockets as S
 from ...core.hvac.layout import arrange
 from . import nodes as N
 from .snapshot import node_uids, read_tree, write_tree
-from .tree import TREE, changed, is_hvac
+from .tree import TREE, NodeOperator, changed, is_hvac
 from .upkeep import adopt
 
 GAP = 80  # between a node and the one its plug button adds
@@ -20,18 +20,6 @@ def node_height(node) -> float:
     drawn = node.dimensions.y / (bpy.context.preferences.system.ui_scale or 1.0)
     sockets = sum(not s.hide for s in (*node.inputs, *node.outputs))
     return drawn or 60 + 22 * (sockets + len(node.main_fields()))
-
-
-class NodeOperator:
-    """An operator on one node: buttons on nodes know neither the active node nor, in tests, the editor."""
-
-    tree: StringProperty(options={"HIDDEN", "SKIP_SAVE"})
-    node: StringProperty(options={"HIDDEN", "SKIP_SAVE"})
-
-    def target(self):
-        """The node, None if it is gone."""
-        tree = bpy.data.node_groups.get(self.tree)
-        return tree.nodes.get(self.node) if is_hvac(tree) else None
 
 
 class NODE_OT_zonal_hvac_partner(NodeOperator, bpy.types.Operator):

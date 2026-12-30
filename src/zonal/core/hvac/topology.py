@@ -29,7 +29,7 @@ from .sockets import (
     ZONES,
     sockets,
 )
-from .spec import HvacSpec, NodeSpec
+from .spec import CurveSpec, HvacSpec, NodeSpec
 
 ERROR, WARNING = "error", "warning"
 ZONES_NAMED = 3  # an issue about more zones only counts the others
@@ -52,6 +52,13 @@ LOOP_TYPES = {
 # Equipment between two loops; without the second one a chiller or heat pump works with outdoor air instead
 NEEDS_DEMAND = ("HeatExchangerFluidToFluid", "HeatPumpWaterToWater")
 MIXED_AIR = "SetpointManagerMixedAir"
+# (type, field of a curve) -> field without which OpenStudio leaves the curve out of the EnergyPlus file, usual choice
+CURVE_CHOICES = {
+    ("BoilerHotWater", "normalizedBoilerEfficiencyCurve"): (
+        "efficiencyCurveTemperatureEvaluationVariable",
+        "LeavingBoiler",
+    )
+}
 
 # code -> (severity, English text). {0}, {1}: names of the nodes; {all}: all of them; the rest: `Issue.values`
 ISSUES = {
@@ -74,6 +81,10 @@ ISSUES = {
     "NO_HUMIDITY_SETPOINT": (ERROR, "{0}: needs a setpoint manager for the minimum humidity ratio right behind it"),
     "NO_HUMIDISTAT": (ERROR, "{0}: no zone of {1} has a humidistat"),
     "MISSING_VALUE": (ERROR, "{0}: '{field}' is empty"),
+    "UNKNOWN_CURVE": (ERROR, "{0}: there is no performance curve '{curve}' for '{field}'"),
+    "WRONG_CURVE": (ERROR, "{0}: '{field}' does not take the curve '{curve}' ({kind})"),
+    "CURVE_LIMITS": (ERROR, "{0}: a minimum of the curve '{curve}' is above its maximum"),
+    "CURVE_NOT_USED": (WARNING, "{0}: OpenStudio ignores the curve '{curve}' as long as '{field}' is empty"),
     "WRONG_LOOP_TYPE": (WARNING, "{0}: is sized for {loopType}, but has {1}"),
     "EMPTY_PART": (ERROR, "{0}: link a coil to '{slot}', it needs a water loop"),
     "WRONG_PART": (ERROR, "{0}: {1} does not fit into '{slot}'"),
@@ -187,6 +198,23 @@ class Topology:
         return self.zones.get(self.hosts.get(uid, uid), ())
 
 
+def limits_crossed(t: C.HvacType, curve: CurveSpec) -> bool:
+    """Whether a minimum of a curve of type `t` is above its maximum.
+
+    EnergyPlus stops at those of the inputs and calculates nonsense with those of the result.
+    """
+
+    def value(f):
+        return curve.values.get(f.key, None if f.auto else f.default_value)
+
+    for f in t.fields:
+        if f.key.startswith("minimum"):
+            low, high = value(f), value(t.field("maximum" + f.key.removeprefix("minimum")))
+            if low is not None and high is not None and low > high:
+                return True
+    return False
+
+
 def analyse(spec: HvacSpec, facts: Facts | None = None) -> Topology:
     """Find loops, streams, zones and parts of a specification and check them."""
     return _Analysis(spec, facts or Facts()).run()
@@ -197,6 +225,7 @@ class _Analysis:
 
     def __init__(self, spec: HvacSpec, facts: Facts):
         self.facts = facts
+        self.curves = {c.name: c for c in spec.curves}
         self.out = Topology()
         self.nodes: dict[str, NodeSpec] = {}
         self.sources = defaultdict(list)  # (target, input) -> [(source, output)], top first
@@ -225,6 +254,7 @@ class _Analysis:
             self.check_loop(loop)
         self.check_uses()
         self.check_values()
+        self.check_curves()
         self.check_zones()
         self.join_zones()
         return self.out
@@ -527,6 +557,27 @@ class _Analysis:
             for key in t.needs if t else ():
                 if not n.fields.get(key):
                     self.issue("MISSING_VALUE", uid, field=t.field(key).label)
+
+    def check_curves(self):
+        """The curves the fields name must exist, fit and be usable; the compiler skips the others."""
+        for uid, n in self.nodes.items():
+            crossed = {}
+            for key, name in n.fields.items():
+                f = C.field_of(n.type, key)
+                if f is None or f.ref != "curve" or not name:
+                    continue
+                curve = self.curves.get(name)
+                t = C.curve_types().get(curve.type) if curve else None
+                if t is None:
+                    self.issue("UNKNOWN_CURVE", uid, curve=name, field=f.label)
+                elif curve.type not in f.curves:
+                    self.issue("WRONG_CURVE", uid, curve=name, field=f.label, kind=t.label)
+                elif limits_crossed(t, curve):
+                    crossed[name] = True
+                elif (n.type, key) in CURVE_CHOICES and not n.fields.get(needed := CURVE_CHOICES[n.type, key][0]):
+                    self.issue("CURVE_NOT_USED", uid, curve=name, field=C.field_of(n.type, needed).label)
+            for name in crossed:
+                self.issue("CURVE_LIMITS", uid, curve=name)
 
     def check_zones(self):
         """Zones across several terminals, and what they need."""

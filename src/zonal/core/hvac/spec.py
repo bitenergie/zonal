@@ -63,11 +63,27 @@ class LinkSpec:
 
 
 @dataclass(frozen=True)
+class CurveSpec:
+    """One performance curve; the fields of the nodes refer to it by name.
+
+    Attributes:
+        name: Name, unique in the specification.
+        type: OpenStudio class, e.g. `CurveBiquadratic`.
+        values: Coefficients and limits that differ from a new curve, by field key.
+    """
+
+    name: str
+    type: str
+    values: dict = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class HvacSpec:
     """All systems of a building."""
 
     nodes: tuple[NodeSpec, ...] = ()
     links: tuple[LinkSpec, ...] = ()
+    curves: tuple[CurveSpec, ...] = ()
 
 
 def dumps(spec: HvacSpec) -> str:
@@ -77,7 +93,10 @@ def dumps(spec: HvacSpec) -> str:
         return {k: v for k, v in asdict(item).items() if v not in ("", None, {}, ())}
 
     links = [[x.source, x.output, x.target, x.input, x.order] for x in spec.links]
-    return json.dumps({"version": VERSION, "nodes": [short(n) for n in spec.nodes], "links": links}, ensure_ascii=False)
+    data = {"version": VERSION, "nodes": [short(n) for n in spec.nodes], "links": links}
+    if spec.curves:
+        data["curves"] = [short(c) for c in spec.curves]
+    return json.dumps(data, ensure_ascii=False)
 
 
 def _node(data: dict) -> NodeSpec:
@@ -99,11 +118,17 @@ def loads(text: str) -> HvacSpec:
         version = data["version"]
         if version > VERSION:
             raise SpecError(f"made by a newer version of Zonal (format {version}, known {VERSION})")
-        spec = HvacSpec(tuple(_node(n) for n in data["nodes"]), tuple(LinkSpec(*x) for x in data["links"]))
+        spec = HvacSpec(
+            tuple(_node(n) for n in data["nodes"]),
+            tuple(LinkSpec(*x) for x in data["links"]),
+            tuple(CurveSpec(**c) for c in data.get("curves", ())),
+        )
     except SpecError:
         raise
     except (ValueError, KeyError, TypeError, IndexError, AttributeError) as e:
         raise SpecError(f"not a valid HVAC description: {e}") from e
     if len({n.uid for n in spec.nodes}) != len(spec.nodes):
         raise SpecError("two nodes have the same uid")
+    if len({c.name for c in spec.curves}) != len(spec.curves):
+        raise SpecError("two curves have the same name")
     return spec

@@ -9,11 +9,11 @@ from hvac_factory import HEATING, HEATING_CHAINS, VAV, VAV_CHAINS, build, heatin
 openstudio = pytest.importorskip("openstudio")
 
 from zonal.core.hvac import catalog as C
-from zonal.core.hvac import ready_made, topology
-from zonal.core.hvac.compiler import compile_spec
+from zonal.core.hvac import factory, ready_made, topology
+from zonal.core.hvac.compiler import _Compiler, compile_spec
 from zonal.core.hvac.reader import natural, read_systems
 from zonal.core.hvac.sockets import MIXER, THERMAL_ZONES
-from zonal.core.hvac.spec import AUTOSIZE
+from zonal.core.hvac.spec import AUTOSIZE, CurveSpec, HvacSpec, NodeSpec
 
 osm = openstudio.model
 ROOMS = ("Room 1", "Room 2")
@@ -303,13 +303,84 @@ def test_what_is_unknown_is_listed():
     assert not [n for n in found.spec.nodes if n.type == "CoilHeatingWater"]
 
 
-def test_other_curves_are_noted():
+CAPACITY = "totalCoolingCapacityFunctionOfTemperatureCurve"
+
+
+def test_curves_are_read():
     model, _ = compiled(vav())
     coil = model.getCoilCoolingDXSingleSpeeds()[0]
     coil.setName("Compressor")
     curve = coil.totalCoolingCapacityFunctionOfTemperatureCurve().to_CurveBiquadratic().get()
     curve.setCoefficient1Constant(0.5)
-    assert read(model).notes == ["Default performance curves replace those of Compressor"]
+    curve.setMinimumCurveOutput(0.0)
+    found = read(model)
+    assert found.notes == []
+    (own,) = found.spec.curves
+    assert own.name == "Total Cooling Capacity Function of Temperature - Cooling Coil DX Single Speed"
+    assert own.type == "CurveBiquadratic"
+    assert own.values["coefficient1Constant"] == 0.5 and own.values["minimumCurveOutput"] == 0.0
+    assert next(n for n in found.spec.nodes if n.name == "Compressor").fields[CAPACITY] == own.name
+    again, warnings = compiled(found.spec)
+    assert warnings == [] and read(again).spec.curves == found.spec.curves
+    curve.setName("Catalogue 12")
+    assert read(model).spec.curves[0].name == "Catalogue 12"
+
+
+def test_default_curves_are_not_listed():
+    assert read(compiled(vav())[0]).spec.curves == ()
+
+
+def test_equal_curves_become_one():
+    """Two boilers with a curve each, one of them with other values, and names that clash across the kinds."""
+    model, _ = compiled(heating())
+    for boiler, first in zip(model.getBoilerHotWaters(), (0.9, 0.9), strict=True):
+        curve = osm.CurveLinear(model)
+        curve.setCoefficient1Constant(first)
+        boiler.setNormalizedBoilerEfficiencyCurve(curve)
+    assert len(read(model).spec.curves) == 1
+    curve.setCoefficient1Constant(0.8)
+    spec = read(model).spec
+    assert len(spec.curves) == 2 == len({c.name for c in spec.curves})
+    assert {n.fields[EFFICIENCY] for n in spec.nodes if n.type == "BoilerHotWater"} == {c.name for c in spec.curves}
+
+
+EFFICIENCY = "normalizedBoilerEfficiencyCurve"
+FIELDS = {}  # kind of curve -> (component, field) that takes it
+for _t in C.types().values():
+    for _f in _t.fields if not _t.owners else ():
+        for _kind in _f.curves:
+            FIELDS.setdefault(_kind, (_t.name, _f))
+
+
+@pytest.mark.parametrize("t", C.curve_types().values(), ids=C.curve_types())
+def test_every_kind_of_curve_round_trips(t):
+    values = {f.key: 0.125 * (i + 1) for i, f in enumerate(t.fields)}
+    component, field = FIELDS[t.name]
+    model, unused = osm.Model(), []
+    schedule = lambda name: None
+    spec = HvacSpec((NodeSpec("a", component, fields={field.key: "Own"}),), (), (CurveSpec("Own", t.name, values),))
+    compiler = _Compiler(openstudio, model, spec, unused.append, schedule)
+    obj = compiler.make("a")
+    curve = getattr(obj, field.key)()
+    curve = curve.get() if hasattr(curve, "is_initialized") else curve
+    assert curve.nameString() == "Own"
+    found = factory.curve_values(t, getattr(curve, f"to_{t.name}")().get())
+    assert found == {k: v for k, v in values.items() if t.field(k).auto or v != t.field(k).default_value}
+
+
+def test_tables_and_missing_curves_are_noted():
+    model, _ = compiled(heating())
+    boiler = model.getBoilerHotWaters()[0]
+    boiler.setName("Old Boiler")
+    boiler.setNormalizedBoilerEfficiencyCurve(osm.TableLookup(model))
+    tower = osm.CoolingTowerVariableSpeed(model)
+    tower.setName("Tower")
+    tower.resetFanPowerRatioFunctionofAirFlowRateRatioCurve()
+    model.getPlantLoops()[0].addSupplyBranchForComponent(tower)
+    assert read(model).notes == [
+        "Performance tables are not supported yet, left out in Old Boiler",
+        "Default performance curves added to Tower",
+    ]
 
 
 def test_heat_recovery_loop_of_a_chiller():

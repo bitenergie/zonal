@@ -14,7 +14,7 @@ openstudio = pytest.importorskip("openstudio")
 
 from zonal.core.hvac import ready_made
 from zonal.core.hvac.sockets import THERMAL_ZONES
-from zonal.core.hvac.spec import dumps
+from zonal.core.hvac.spec import CurveSpec, dumps
 from zonal.core.inspector.inspector_schema import dumps_model
 from zonal.core.osm import ddy
 from zonal.core.osm.gltf_reader import Face, GltfScene
@@ -392,3 +392,20 @@ def test_equipment_without_loops(tmp_path):
         fields={"radiant": {"heatingSetpointTemperatureSchedule": "Low"}},
     )  # fmt: skip
     check(spec, tmp_path)
+
+
+def test_curves_change_the_result(tmp_path):
+    """A boiler at half its efficiency needs twice the fuel."""
+    used = []
+    for factor in (1.0, 0.5):
+        folder = tmp_path / str(factor)
+        folder.mkdir()
+        curve = CurveSpec("Part Load", "CurveCubic", {"coefficient1Constant": factor, "coefficient4xPOW3": 0.0})
+        values = {"normalizedBoilerEfficiencyCurve": "Part Load"}
+        values["efficiencyCurveTemperatureEvaluationVariable"] = "LeavingBoiler"  # else OpenStudio drops the curve
+        fields = {"b1": values, "b2": values}
+        spec = build(HEATING, *HEATING_CHAINS, zones={"rooms": ROOMS}, fields=fields, curves=(curve,))
+        severe, heating, text = simulate(spec, folder)
+        assert severe == 0, text[-3000:]
+        used.append(heating)
+    assert used[1] == pytest.approx(2 * used[0], rel=0.1)

@@ -81,4 +81,4 @@ def make(openstudio, number: int, zones: list[str], prefix: str = "") -> HvacSpe
         if node.type == "SetpointManagerScheduled":
             node = replace(node, fields={k: v for k, v in node.fields.items() if k != "schedule"})
         nodes.append(node)
-    return HvacSpec(tuple(nodes), spec.links)
+    return replace(spec, nodes=tuple(nodes))

@@ -374,7 +374,7 @@ def test_every_node_can_be_drawn(tree, addon):
         main = sum(len(t.main) for t, _ in node.field_groups())
         assert len(node.main_fields()) == main
         N.HvacNode.draw_buttons_ext(node, addon.context, layout)
-        shown = sum(N.shown(f) for t, _ in node.field_groups() for f in t.fields)
+        shown = sum(len(t.fields) for t, _ in node.field_groups())
         drawn = {text for kind, text in layout.log if kind in ("prop", "label")}
         assert shown == 0 or drawn
 
@@ -663,3 +663,133 @@ def test_import_hvac(tree, model_file, addon, tmp_path):
     assert any("was added as a variant" in m for m in preferences.LAST_MESSAGES)
     addon.ops.import_scene.openstudio_osm(filepath=str(model_file), import_hvac=False)
     assert len(addon.data.node_groups) == 2
+
+
+# --- performance curves
+
+EFFICIENCY = "normalizedBoilerEfficiencyCurve"
+
+
+def curve_of(tree, name):
+    from zonal.blender.hvac.curves import read_curves
+
+    return next(c for c in read_curves(tree) if c.name == name)
+
+
+@pytest.mark.parametrize("t", C.curve_types().values(), ids=C.curve_types())
+def test_curve_round_trip(tree, t):
+    from zonal.blender.hvac.snapshot import read_tree, write_tree
+
+    values = {f.key: 0.0 if f.auto else 0.125 * (i + 3) for i, f in enumerate(t.fields)}
+    values = {k: v for k, v in values.items() if t.field(k).auto or v != t.field(k).default_value}
+    curves = (X.CurveSpec("Own", t.name, values), X.CurveSpec("New", t.name))
+    spec = X.HvacSpec((X.NodeSpec("a", "BoilerHotWater", fields={EFFICIENCY: "Own"}),), (), curves)
+    write_tree(spec, tree)
+    again = read_tree(tree)
+    assert again.curves == curves
+    assert again.nodes[0].fields == {EFFICIENCY: "Own"}
+
+
+def test_curves_are_merged(tree):
+    """Adding the same system twice gives its curves once; another curve of the same name gets a number."""
+    from zonal.blender.hvac.snapshot import read_tree, write_tree
+
+    def spec(uid, factor):
+        curves = (X.CurveSpec("Load", "CurveLinear", {"coefficient1Constant": factor}),)
+        return X.HvacSpec((X.NodeSpec(uid, "BoilerHotWater", fields={EFFICIENCY: "Load"}),), (), curves)
+
+    for uid, factor in (("a", 0.5), ("b", 0.5), ("c", 0.25)):
+        write_tree(spec(uid, factor), tree)
+    again = read_tree(tree)
+    assert [c.name for c in again.curves] == ["Load", "Load 1"]
+    assert [n.fields[EFFICIENCY] for n in again.nodes] == ["Load", "Load", "Load 1"]
+
+
+def test_button_of_a_curve_field(tree, clean_scene):
+    edit = clean_scene.ops.node.zonal_hvac_curve
+    coil, boiler = add(tree, "CoilCoolingDXSingleSpeed", label="Compressor"), add(tree, "BoilerHotWater")
+    key = "totalCoolingCapacityFunctionOfTemperatureCurve"
+    f = C.types()["CoilCoolingDXSingleSpeed"].field(key)
+    edit(tree=tree.name, node=coil.name, field=key)
+    name = getattr(coil.values, key)
+    assert name == "Total Cooling Capacity Function of Temperature - Compressor"
+    assert curve_of(tree, name) == X.CurveSpec(name, f.curve, dict(f.curve_values))
+    edit(tree=tree.name, node=boiler.name, field=EFFICIENCY)
+    efficiency = curve_of(tree, getattr(boiler.values, EFFICIENCY))
+    assert efficiency.type == "CurveQuadratic" and efficiency.values["coefficient1Constant"] == 1.0
+    assert boiler.values.efficiencyCurveTemperatureEvaluationVariable == "LeavingBoiler"
+    assert tree.zonal_curve_index == 1
+    edit(tree=tree.name, node=coil.name, field=key)  # now it only chooses the curve
+    assert len(tree.zonal_curves) == 2 and tree.zonal_curve_index == 0
+    outdoor = add(tree, "AirLoopHVACOutdoorAirSystem")
+    edit(tree=tree.name, node=outdoor.name, field="ControllerOutdoorAir.electronicEnthalpyLimitCurve")
+    assert outdoor.ControllerOutdoorAir.electronicEnthalpyLimitCurve in tree.zonal_curves
+
+
+def test_every_curve_field_has_a_start(tree):
+    from zonal.blender.hvac import curves as V
+    from zonal.blender.hvac import nodes as N
+
+    for name in N.NODE_CLASSES:
+        node = add(tree, name)
+        for t, _group in node.field_groups():
+            for f in (f for f in t.fields if f.ref == "curve"):
+                spec = V.first_curve(node, t, f)
+                assert spec.type in f.curves
+                assert set(spec.values) <= {x.key for x in C.curve_types()[spec.type].fields}
+
+
+def test_rename_copy_and_remove_a_curve(tree, clean_scene):
+    change = clean_scene.ops.node.zonal_hvac_curve_list
+    boilers = [add(tree, "BoilerHotWater") for _ in range(2)]
+    change(tree=tree.name, action="ADD")
+    change(tree=tree.name, action="ADD")
+    first, second = tree.zonal_curves
+    assert (first.title, second.title) == ("Curve", "Curve 1")
+    for b in boilers:
+        setattr(b.values, EFFICIENCY, "Curve")
+    second.title = "Curve"
+    assert second.title == "Curve 2"
+    first.title = "Part Load"
+    assert [getattr(b.values, EFFICIENCY) for b in boilers] == ["Part Load"] * 2
+    first.CurveQuadratic.coefficient2x = 0.5
+    tree.zonal_curve_index = 0
+    change(tree=tree.name, action="COPY")
+    assert curve_of(tree, "Part Load 1").values == {"coefficient2x": 0.5}
+    tree.zonal_curve_index = 0
+    change(tree=tree.name, action="REMOVE")
+    assert [getattr(b.values, EFFICIENCY) for b in boilers] == ["", ""]
+    assert [c.name for c in tree.zonal_curves] == ["Curve 2", "Part Load 1"]
+
+
+def test_another_kind_keeps_the_curve(tree):
+    from zonal.blender.hvac.curves import add_curve
+
+    values = {"coefficient1Constant": 0.5, "coefficient3xPOW2": 0.25, "maximumCurveOutput": 0.0}
+    curve = add_curve(tree, X.CurveSpec("Own", "CurveQuadratic", values))
+    curve.kind = "CurveCubic"
+    assert curve_of(tree, "Own").values == {**values, "coefficient4xPOW3": 0.0}
+    curve.kind = "CurveBiquadratic"
+    assert curve_of(tree, "Own").values == values
+
+
+def test_panel_of_curves(tree, addon):
+    from zonal.blender.hvac import curves as V
+
+    for t in C.curve_types().values():
+        curve = V.add_curve(tree, X.CurveSpec("Own", t.name))
+        layout = Layout()
+        V.draw_curve(layout, curve)
+        drawn = [text for kind, text in layout.log if kind in ("prop", "label")]
+        assert {f.label for f in t.fields} <= {str(x) for x in drawn}
+
+
+def test_curve_problems_are_shown(tree):
+    from zonal.blender.hvac.check import check
+    from zonal.blender.hvac.curves import add_curve
+
+    boiler = add(tree, "BoilerHotWater")
+    setattr(boiler.values, EFFICIENCY, "Lost")
+    assert "UNKNOWN_CURVE" in [i.code for i in check(tree)]
+    add_curve(tree, X.CurveSpec("Lost", "CurveLinear"))
+    assert "UNKNOWN_CURVE" not in [i.code for i in check(tree)]
