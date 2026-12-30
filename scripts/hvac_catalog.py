@@ -50,6 +50,8 @@ UNITS = {
 BASE_ROLES = (  # first match wins
     ("Loop", C.LOOP),
     ("SetpointManager", C.SETPOINT),
+    ("AvailabilityManager", C.MANAGER),
+    ("PlantEquipmentOperationRangeBasedScheme", C.SCHEME),
     ("ZoneHVACComponent", C.ZONE_EQUIPMENT),
     ("WaterToAirComponent", C.WATER_AIR),
     ("WaterToWaterComponent", C.WATER_WATER),
@@ -128,6 +130,14 @@ def places(openstudio, name) -> list[str]:
         C.RELIEF_STREAM: lambda m: outdoor(m).outboardReliefNode().get(),
     }
     found = []
+    if role(openstudio, name) == C.SCHEME:
+        return [C.PLANT_CONTROLS]
+    if role(openstudio, name) == C.MANAGER:
+        for place, loop in ((C.AIR_CONTROLS, osm.AirLoopHVAC), (C.PLANT_CONTROLS, osm.PlantLoop)):
+            model = osm.Model()
+            if loop(model).addAvailabilityManager(factory.create(openstudio, model, name)):
+                found.append(place)
+        return [C.AIR_CONTROLS] if O.TYPES[name].supply_air_only else found
     if O.TYPES[name].supply_air_only:
         nodes = {C.AIR_SUPPLY: nodes[C.AIR_SUPPLY]}
     for place, node in nodes.items():
@@ -337,6 +347,10 @@ def generate(openstudio) -> dict:
         t = dict(name=name, label=o.label, group=o.group, role=kind)
         if kind not in (C.LOOP, C.OWNED):
             t["places"] = places(openstudio, name)
+        if kind == C.SCHEME:
+            obj, _alive = new_object(openstudio, name)
+            t["limits"] = [number(obj.minimumLowerLimit()), number(obj.maximumUpperLimit())]
+            t["unit"] = "W" if name.endswith("Load") else "%" if name.endswith("Humidity") else "°C"
         t["owners"], t["partners"], t["main"] = list(o.owners), [list(p) for p in o.partners], list(o.main)
         t["needs"] = list(o.needs)
         t["parts"] = part_slots(openstudio, name)

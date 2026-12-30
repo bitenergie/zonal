@@ -3,6 +3,7 @@
 import json
 import re
 import subprocess
+from dataclasses import replace
 
 import pytest
 
@@ -14,7 +15,7 @@ openstudio = pytest.importorskip("openstudio")
 
 from zonal.core.hvac import ready_made
 from zonal.core.hvac.sockets import THERMAL_ZONES
-from zonal.core.hvac.spec import CurveSpec, dumps
+from zonal.core.hvac.spec import CurveSpec, RangeSpec, dumps
 from zonal.core.inspector.inspector_schema import dumps_model
 from zonal.core.osm import ddy
 from zonal.core.osm.gltf_reader import Face, GltfScene
@@ -409,3 +410,80 @@ def test_curves_change_the_result(tmp_path):
         assert severe == 0, text[-3000:]
         used.append(heating)
     assert used[1] == pytest.approx(2 * used[0], rel=0.1)
+
+
+AVAILABILITY = {
+    "AvailabilityManagerNightCycle": {"controlType": "CycleOnControlZone"},
+    "AvailabilityManagerOptimumStart": {"controlType": "ControlZone", "controlZone": "Room 1"},
+    "AvailabilityManagerNightVentilation": {"controlZone": "Room 2", "ventilationTemperatureSchedule": "Low"},
+    "AvailabilityManagerScheduled": {},
+    "AvailabilityManagerScheduledOn": {},
+    "AvailabilityManagerScheduledOff": {"schedule": "Always On Discrete"},
+    "AvailabilityManagerHighTemperatureTurnOff": {"temperature": 60.0},
+    "AvailabilityManagerHighTemperatureTurnOn": {"sensorNode": "SupplyInlet"},
+    "AvailabilityManagerLowTemperatureTurnOff": {"sensorNode": "OutdoorAir", "temperature": -60.0},
+    "AvailabilityManagerLowTemperatureTurnOn": {"sensorNode": "OutdoorAir", "temperature": 5.0},
+}
+
+
+def test_availability_of_air_loops(tmp_path):
+    """All managers at once, as their order is a priority: none of them may stop EnergyPlus."""
+    types = {f"m{i}": t for i, t in enumerate(AVAILABILITY)} | {"z": THERMAL_ZONES}
+    fields = {f"m{i}": f for i, f in enumerate(AVAILABILITY.values())}
+    chains = [f"m{i} > air.controls" for i in range(len(AVAILABILITY))]
+    check(vav(*chains, "z > m0.zones", types=types, zones={"z": ("Room 1",)}, fields=fields), tmp_path)
+
+
+def heated(folder, types=None, ranges=None, fields=None):
+    """Heating energy of the two boilers with controls."""
+    folder.mkdir()
+    chains = [f"{uid} > loop.controls" for uid in types or ()]
+    spec = build(
+        {**HEATING, **(types or {})}, *HEATING_CHAINS, *chains, zones={"rooms": ROOMS}, fields=fields, ranges=ranges
+    )
+    severe, heating, text = simulate(spec, folder)
+    assert severe == 0, "\n".join(x for x in text.splitlines() if "Severe" in x or "~~~" in x)
+    return heating
+
+
+def test_availability_of_plants(tmp_path):
+    managers = {k: v for k, v in AVAILABILITY.items() if "Temperature" in k or "Scheduled" in k}
+    types = {f"m{i}": t for i, t in enumerate(managers)}
+    fields = {f"m{i}": f for i, f in enumerate(managers.values())}
+    assert heated(tmp_path / "all", types, fields=fields) > 0.05
+    off = {"m": {"sensorNode": "OutdoorAir", "temperature": -40.0}}  # off as soon as it is warmer
+    assert heated(tmp_path / "off", {"m": "AvailabilityManagerHighTemperatureTurnOff"}, fields=off) == 0
+
+
+@pytest.mark.parametrize(
+    "kind", ["HeatingLoad", "OutdoorDryBulb", "OutdoorWetBulb", "OutdoorDewpoint", "OutdoorRelativeHumidity"]
+)
+def test_operation_schemes(kind, tmp_path):
+    """The inefficient boiler runs only in the upper range, or in the lower one: that shows in the fuel."""
+    fields = {"b1": {"nominalThermalEfficiency": 0.9}, "b2": {"nominalThermalEfficiency": 0.3}}
+    types = {"s": f"PlantEquipmentOperation{kind}"}
+    middle = {"HeatingLoad": 1e6, "OutdoorRelativeHumidity": 99.9}.get(kind, 50)
+    good = heated(tmp_path / "a", types, {"s": [(middle, ["b1"]), (None, ["b2"])]}, fields)
+    bad = heated(tmp_path / "b", types, {"s": [(middle, ["b2"]), (None, ["b1"])]}, fields)
+    assert bad > 2 * good > 0.1
+
+
+def test_nothing_runs_in_an_empty_range(tmp_path):
+    types = {"s": "PlantEquipmentOperationOutdoorDryBulb"}
+    assert heated(tmp_path / "a", types, {"s": [(-60, ["b1", "b2"]), (None, [])]}) == 0
+
+
+def test_operation_by_cooling_load(tmp_path):
+    types = {"cool": "CoilCoolingWater", "cw": "PlantLoop", "p": "PumpVariableSpeed", "s2": SETPOINT, "mix": "Mixer"}
+    types |= {"c1": "ChillerElectricEIR", "c2": "ChillerElectricEIR", "s": "PlantEquipmentOperationCoolingLoad"}
+    chains = ("p.water > c1.supply_water > mix.water > s2.water > cw.supply", "p.water > c2.supply_water > mix.water")
+    spec = vav(
+        *chains,
+        "cool.water > cw.demand",
+        "s > cw.controls",
+        types=types,
+        fields={"cw": loop_size("Cooling", 7.0, 6.0)},
+    )
+    ranges = (RangeSpec(3000.0, ("c1",)), RangeSpec(None, ("c1", "c2")))
+    nodes = tuple(replace(n, ranges=ranges) if n.uid == "s" else n for n in spec.nodes)
+    check(replace(spec, nodes=nodes), tmp_path)

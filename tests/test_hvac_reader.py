@@ -9,7 +9,7 @@ from hvac_factory import HEATING, HEATING_CHAINS, VAV, VAV_CHAINS, build, heatin
 openstudio = pytest.importorskip("openstudio")
 
 from zonal.core.hvac import catalog as C
-from zonal.core.hvac import factory, ready_made, topology
+from zonal.core.hvac import factory, overrides, ready_made, topology
 from zonal.core.hvac.compiler import _Compiler, compile_spec
 from zonal.core.hvac.reader import natural, read_systems
 from zonal.core.hvac.sockets import MIXER, THERMAL_ZONES
@@ -163,6 +163,16 @@ def anywhere(t):
         if t.role == C.TERMINAL:
             types["air"] = "AirLoopHVAC"
             chains.append("x > air.demand")
+    elif t.role in (C.MANAGER, C.SCHEME):
+        if t.name == NIGHT:  # without any value it would be the field of the loop
+            fields["x"] = {"controlType": "CycleOnAny", "cyclingRunTime": 600.0}
+        if C.AIR_CONTROLS in t.places:
+            types |= {"loop": "AirLoopHVAC", "cav": "AirTerminalSingleDuctConstantVolumeNoReheat"}
+            chains += ["rooms > cav", "cav > loop.demand"]
+        else:
+            types |= {"loop": "PlantLoop", "b": "BoilerHotWater"}
+            chains.append("b > loop.supply")
+        chains.append("x > loop.controls")
     elif C.AIR_SUPPLY in t.places:
         types |= {"air": "AirLoopHVAC", "fan": "FanSystemModel", "cav": "AirTerminalSingleDuctConstantVolumeNoReheat"}
         chains += ["x.air > fan.air > air.supply", "rooms > cav", "cav > air.demand"]
@@ -190,7 +200,8 @@ def anywhere(t):
         chains.append("x.water > plant.demand")
     if not any("rooms" in c for c in chains):
         del types["rooms"]
-    return build(types, *chains, zones={"rooms": ROOMS}, fields=fields)
+    ranges = {"x": [(None, ["b"])]} if t.role == C.SCHEME else {}
+    return build(types, *chains, zones={"rooms": ROOMS}, fields=fields, ranges=ranges)
 
 
 BUILT_IN_ONLY = {"FanOnOff", "CoilHeatingWaterBaseboard", "CoilCoolingCooledBeam"}
@@ -207,8 +218,105 @@ def test_every_component_comes_back(t):
     assert (found.unknown, found.notes) == ({}, [])
     node = next(n for n in found.spec.nodes if n.type == t.name)
     assert node.fields.pop("controlZone", ROOMS[0]) == ROOMS[0]  # chosen by OpenStudio
-    assert node.fields == dict.fromkeys(t.needs, "Twenty")
+    assert node.fields == next(n for n in anywhere(t).nodes if n.uid == "x").fields
     assert sum(x.source == node.uid or x.target == node.uid for x in found.spec.links) > 0
+
+
+NIGHT, LOW = "AvailabilityManagerNightCycle", "AvailabilityManagerLowTemperatureTurnOff"
+
+
+def test_operation_comes_back():
+    """Order, control zones, sensors and ranges."""
+    types = {"n": NIGHT, "low": LOW, "z": THERMAL_ZONES}
+    fields = {
+        "n": {"controlType": "CycleOnControlZone", "thermostatTolerance": 0.5},
+        "low": {"sensorNode": "OutdoorAir", "temperature": 2.0},
+    }
+    for order in (("n", "low"), ("low", "n")):
+        chains = [f"{x} > air.controls" for x in order]
+        model, warnings = compiled(vav(*chains, "z > n.zones", types=types, zones={"z": ROOMS[:1]}, fields=fields))
+        assert warnings == []
+        found = read(model)
+        assert found.notes == [] and found.unknown == {}
+        kinds = {n.uid: n for n in found.spec.nodes}
+        controls = sorted((x for x in found.spec.links if x.input == "controls"), key=lambda x: x.order)
+        assert [kinds[x.source].type for x in controls] == [types[x] for x in order]
+        assert {kinds[x.source].type: kinds[x.source].fields for x in controls} == {
+            NIGHT: fields["n"],
+            LOW: fields["low"],
+        }
+        zones_of = {kinds[x.source].zones for x in found.spec.links if x.target == controls[order.index("n")].source}
+        assert zones_of == {ROOMS[:1]}
+        assert "nightCycleControlType" not in next(n for n in found.spec.nodes if n.type == "AirLoopHVAC").fields
+        assert graph(read(compiled(found.spec)[0]).spec) == graph(found.spec)
+
+
+def test_simple_night_cycle_is_a_field_of_the_loop():
+    fields = {"air": {"nightCycleControlType": "CycleOnAny"}}
+    model, _ = compiled(vav(fields=fields))
+    found = read(model).spec
+    assert next(n for n in found.nodes if n.type == "AirLoopHVAC").fields == fields["air"]
+    assert not [n for n in found.nodes if n.type == NIGHT]
+    model.getAvailabilityManagerNightCycles()[0].setCyclingRunTime(600)
+    found = read(model).spec
+    assert next(n for n in found.nodes if n.type == NIGHT).fields == {
+        "controlType": "CycleOnAny",
+        "cyclingRunTime": 600,
+    }
+    assert next(n for n in found.nodes if n.type == "AirLoopHVAC").fields == {}
+
+
+def test_control_zones_share_the_node_of_the_zones():
+    types = {"n": NIGHT}
+    model, _ = compiled(
+        vav("n > air.controls", "rooms > n.zones", types=types, fields={"n": {"cyclingRunTime": 600.0}})
+    )
+    assert sum(n.type == THERMAL_ZONES for n in read(model).spec.nodes) == 1
+
+
+@pytest.mark.parametrize("place", overrides.SENSOR_PLACES)
+def test_sensor_places(place):
+    types = {"low": LOW}
+    fields = {"low": {"sensorNode": place}} if place != "SupplyOutlet" else {}
+    for spec in (
+        build({**HEATING, **types}, *HEATING_CHAINS, "low > loop.controls", zones={"rooms": ROOMS}, fields=fields),
+        vav("low > air.controls", types=types, fields=fields),
+    ):
+        found = read(compiled(spec)[0])
+        assert found.notes == []
+        assert next(n for n in found.spec.nodes if n.type == LOW).fields == fields.get("low", {})
+
+
+def test_sensor_somewhere_else_is_noted():
+    model, _ = compiled(vav("low > air.controls", types={"low": LOW}))
+    node = model.getAirLoopHVACOutdoorAirSystems()[0].mixedAirModelObject().get().to_Node().get()
+    model.getAvailabilityManagerLowTemperatureTurnOffs()[0].setSensorNode(node)
+    assert [n for n in read(model).notes if "moved to the supply outlet" in n]
+
+
+def test_ranges():
+    schemes = {"s": "PlantEquipmentOperationHeatingLoad", "d": "PlantEquipmentOperationOutdoorDryBulb"}
+    ranges = {"s": [(5000, ["b2"]), (None, ["b1", "b2"])], "d": [(-5, ["b2", "b1"]), (12, ["b1"]), (None, [])]}
+    fields = {"b1": {"nominalCapacity": 9000.0}}  # to tell the boilers apart
+    chains = (*HEATING_CHAINS, "s > loop.controls", "d > loop.controls")
+    model, warnings = compiled(
+        build({**HEATING, **schemes}, *chains, zones={"rooms": ROOMS}, fields=fields, ranges=ranges)
+    )
+    assert warnings == []
+    found = read(model)
+    assert found.notes == [] and found.unknown == {}
+    names = {n.uid: "b1" if n.fields else "b2" for n in found.spec.nodes if n.type == "BoilerHotWater"}
+    for uid, kind in schemes.items():
+        node = next(n for n in found.spec.nodes if n.type == kind)
+        assert [(r.limit, [names[u] for u in r.equipment]) for r in node.ranges] == ranges[uid]
+
+
+def test_scheme_with_errors_is_left_out():
+    chains = (*HEATING_CHAINS, "s > loop.controls")
+    types = {**HEATING, "s": "PlantEquipmentOperationHeatingLoad"}
+    model, warnings = compiled(build(types, *chains, zones={"rooms": ROOMS}, ranges={"s": [(-5, ["b1"])]}))
+    assert any("limits of the ranges" in w for w in warnings)
+    assert len(model.getBoilerHotWaters()) == 2 and not model.getPlantEquipmentOperationHeatingLoads()
 
 
 def test_values():
@@ -280,7 +388,7 @@ def test_what_is_unknown_is_listed():
     first, second = model.getThermalZones()
     osm.Duct(model).addToNode(loop.supplyOutletNode())
     osm.ZoneHVACEnergyRecoveryVentilator(model).addToThermalZone(first)
-    loop.addAvailabilityManager(osm.AvailabilityManagerOptimumStart(model))
+    loop.addAvailabilityManager(osm.AvailabilityManagerDifferentialThermostat(model))
     osm.CoilHeatingElectric(model).setName("Spare")
     plant = osm.PlantLoop(model)
     plant.addSupplyBranchForComponent(osm.BoilerSteam(model))
@@ -292,7 +400,7 @@ def test_what_is_unknown_is_listed():
     assert set(found.unknown) == {
         "Duct",
         "ZoneHVAC:EnergyRecoveryVentilator",
-        "AvailabilityManager:OptimumStart",
+        "AvailabilityManager:DifferentialThermostat",
         "Boiler:Steam",
         "ZoneHVAC:UnitVentilator",
     }

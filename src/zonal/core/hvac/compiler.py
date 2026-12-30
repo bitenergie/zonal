@@ -11,9 +11,10 @@ from collections.abc import Callable
 from ..inspector.inspector_schema import AUTOCALC, BOOL, FLOAT, INT, REF
 from . import catalog as C
 from . import factory
+from .overrides import SENSOR, SENSOR_PLACES
 from .sockets import DEMAND, SUPPLY, THERMAL_ZONES
 from .spec import AUTOSIZE, HvacSpec
-from .topology import MIXED_AIR, Facts, Loop, Side, Streams, analyse, message
+from .topology import MIXED_AIR, Facts, Loop, Side, Streams, analyse, message, scheme_slot
 
 # Errors after which a loop, or a terminal or piece of equipment, would be built wrongly
 BREAKS_LOOP = {"RING", "TWO_SPLITTERS", "WRONG_SIDE", "PART_IN_SERIES", "TWO_USES"}
@@ -23,6 +24,12 @@ BREAKS_NODE = {
     "MIXED_AIR_AT_END",
     "MISSING_VALUE",
     "NO_HUMIDITY_SETPOINT",
+    "WRONG_CONTROL",
+    "WRONG_CONTROL_ZONE",
+    "TWO_NIGHT_CYCLES",
+    "TWO_SCHEMES",
+    "EMPTY_SCHEME",
+    "SCHEME_LIMITS",
 }  # EnergyPlus stops at a water coil without water
 
 _OUTLETS = {  # (role, medium or side) -> method that returns what follows the component
@@ -108,6 +115,10 @@ class _Compiler:
         for uid in self.topology.zones:
             if self.role(uid) == C.ZONE_EQUIPMENT:
                 self.guard(uid, self.place_equipment, uid)
+        for loop in loops:
+            for uid in self.topology.controls[loop.uid]:
+                if uid not in self.left_out:
+                    self.guard(uid, self.place_control, uid, loop)
         for uid, zone, node in self.setpoints:  # now that every node has its final place
             self.guard(uid, self.place_setpoint, uid, zone, node)
         for uid in self.nodes:
@@ -162,7 +173,8 @@ class _Compiler:
 
         The name of a space will do as well: zones made on export get names that are not known before.
         """
-        for name in dict.fromkeys(z for zones in self.topology.zones.values() for z in zones):
+        t = self.topology
+        for name in dict.fromkeys(z for zones in (*t.zones.values(), *t.control_zones.values()) for z in zones):
             found = self.model.getThermalZoneByName(name)
             if not found.is_initialized():
                 space = self.model.getSpaceByName(name)
@@ -178,8 +190,9 @@ class _Compiler:
         for issue in t.issues:
             if issue.code in BREAKS_HOST:
                 out |= {u for x in issue.uids if (u := t.hosts.get(x, x)) in t.zones}
-        out |= {uid for issue in t.issues if issue.code in BREAKS_NODE for uid in issue.uids}
-        inside = {x.uid: {x.uid, *x.supply.nodes, *x.demand.nodes} for x in t.loops}
+        nodes = {uid for issue in t.issues if issue.code in BREAKS_NODE for uid in issue.uids}
+        out |= {u for u in nodes if self.role(u) != C.LOOP}
+        inside = {x.uid: {x.uid, *x.supply.nodes, *x.demand.nodes, *t.controls[x.uid]} for x in t.loops}
         for nodes in inside.values():
             for system in [u for u in nodes if u in t.outdoor]:
                 nodes |= {*t.outdoor[system].outdoor, *t.outdoor[system].relief}
@@ -244,6 +257,7 @@ class _Compiler:
                 owned.setdefault(type_name, {})[field] = value
             else:
                 own[key] = value
+        own.pop(SENSOR, None)  # set when the loop is complete
         if node.type == "SetpointManagerScheduled":
             own = self.scheduled_setpoint(uid, obj, own)
         self.set_fields(obj, C.types()[node.type], own, obj.nameString())
@@ -471,6 +485,39 @@ class _Compiler:
         for zone in self.copies(uid):
             self.no_ideal_loads(self.zones[zone])
             self.expect(self.make(uid, zone).addToThermalZone(self.zones[zone]), uid, f"put it into {zone}")
+
+    # --- operation of the loops
+
+    def place_control(self, uid: str, loop: Loop):
+        """An availability manager or an operation scheme, once all components are in place."""
+        obj, control = self.loops[loop.uid], self.make(uid)
+        if self.role(uid) == C.SCHEME:
+            self.fill_ranges(uid, control, loop.supply.nodes)
+            slot = scheme_slot(self.nodes[uid].type)
+            use = obj.setPrimaryPlantEquipmentOperationScheme
+            if slot != "Primary":
+                use = getattr(obj, f"setPlantEquipmentOperation{slot}")
+            self.expect(use(control), uid, f"use it for {obj.nameString()}")
+            return
+        if self.type_field(uid, SENSOR):
+            method = SENSOR_PLACES[self.nodes[uid].fields.get(SENSOR, self.type_field(uid, SENSOR).default)]
+            control.setSensorNode(getattr(obj, method)() if method else self.model.outdoorAirNode())
+        if zones := [self.zones[z] for z in self.topology.control_zones.get(uid, ()) if z in self.zones]:
+            control.setControlThermalZones(zones)
+        self.expect(obj.addAvailabilityManager(control), uid, f"use it for {obj.nameString()}")
+
+    def fill_ranges(self, uid: str, scheme, supply: tuple[str, ...]):
+        """The ranges of an operation scheme; OpenStudio starts with one that has no equipment."""
+        for x in self.nodes[uid].ranges:
+            equipment = [self.made[u, None] for u in x.equipment if u in supply and (u, None) in self.made]
+            if x.limit is None:
+                scheme.replaceEquipment(scheme.maximumUpperLimit(), equipment)
+            else:
+                self.expect(scheme.addLoadRange(x.limit, equipment), uid, f"add the range up to {x.limit:g}")
+
+    def type_field(self, uid: str, key: str) -> C.HvacField | None:
+        """Field of the type of a node."""
+        return C.types()[self.nodes[uid].type].field(key)
 
     # --- setpoint managers
 

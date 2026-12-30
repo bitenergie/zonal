@@ -18,11 +18,13 @@ PATH = Path(__file__).with_name("catalog.json")
 LOOP, OUTDOOR_AIR, STRAIGHT, WATER_AIR = "loop", "outdoor_air", "straight", "water_air"
 WATER_WATER, AIR_AIR, TERMINAL = "water_water", "air_air", "terminal"
 ZONE_EQUIPMENT, SETPOINT, OWNED = "zone_equipment", "setpoint", "owned"
+MANAGER, SCHEME = "manager", "scheme"  # linked to a loop: when it runs, and which equipment
 CURVE = "curve"  # not a node: a performance curve
 
 # Places a component accepts
 AIR_SUPPLY, AIR_DEMAND, PLANT_SUPPLY, PLANT_DEMAND = "air_supply", "air_demand", "plant_supply", "plant_demand"
 OUTDOOR_STREAM, RELIEF_STREAM, ZONE = "outdoor_stream", "relief_stream", "zone"
+AIR_CONTROLS, PLANT_CONTROLS = "air_controls", "plant_controls"
 
 
 @dataclass(frozen=True)
@@ -113,6 +115,8 @@ class HvacType:
         partners: Input socket -> type its plug button adds.
         needs: Keys of the fields EnergyPlus cannot do without.
         variables: Number of inputs (`CURVE` only).
+        limits: Lowest and highest value of the ranges (`SCHEME` only).
+        unit: Unit of the ranges (`SCHEME` only).
         note: Explanation from the data dictionary.
     """
 
@@ -128,6 +132,8 @@ class HvacType:
     partners: tuple[tuple[str, str], ...] = ()
     needs: tuple[str, ...] = ()
     variables: int = 0
+    limits: tuple[float, ...] = ()
+    unit: str = ""
     note: str = ""
 
     def field(self, key: str) -> HvacField | None:

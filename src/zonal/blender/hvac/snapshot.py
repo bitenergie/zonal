@@ -8,6 +8,7 @@ from ...core.hvac import sockets as S
 from ...core.hvac.spec import HvacSpec, LinkSpec, NodeSpec, dumps
 from . import nodes as N
 from .curves import add_curves, read_curves
+from .schemes import read_ranges, write_ranges
 from .tree import trees
 
 
@@ -51,7 +52,8 @@ def read_node(node, uid: str) -> NodeSpec:
         front = "" if t.name == hvac_type else f"{t.name}."
         fields |= {front + k: v for k, v in N.read_group(group, t).items()}
     zones = tuple(dict.fromkeys(z.name for z in node.zones if z.name)) if hvac_type == S.THERMAL_ZONES else ()
-    return NodeSpec(uid, hvac_type, node.label, fields, zones, place)
+    ranges = read_ranges(node) if hasattr(node, "ranges") else ()
+    return NodeSpec(uid, hvac_type, node.label, fields, zones, place, ranges)
 
 
 def read_tree(tree) -> HvacSpec:
@@ -90,6 +92,8 @@ def write_tree(spec: HvacSpec, tree) -> list[str]:
             N.write_group(group, t, own)
         if spec_node.type == S.THERMAL_ZONES:
             N.set_zones(node, spec_node.zones)
+        if hasattr(node, "ranges"):
+            write_ranges(node, spec_node.ranges)
     for x in sorted(spec.links, key=lambda x: -x.order):  # Blender puts every new link on top
         if x.source in made and x.target in made:
             a, b = made[x.source].socket(x.output, output=True), made[x.target].socket(x.input)

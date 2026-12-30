@@ -27,6 +27,7 @@ from ...core.hvac import sockets as S
 from ...core.hvac.spec import AUTOSIZE, rounded
 from ...core.inspector import inspector_schema as K
 from ...i18n import pgettext
+from .schemes import ZonalHvacEquipment, ZonalHvacRange, draw_ranges, write_ranges
 from .tree import SOCKETS, TREE, changed
 
 GROUPS = {  # group of the menu -> (colour of the nodes, icon)
@@ -36,6 +37,7 @@ GROUPS = {  # group of the menu -> (colour of the nodes, icon)
     O.TERMINALS: ((0.13, 0.30, 0.23), "TRIA_DOWN_BAR"),
     O.ZONES: ((0.15, 0.28, 0.17), "HOME"),
     O.CONTROLS: ((0.33, 0.25, 0.12), "DRIVER"),
+    O.OPERATION: ((0.34, 0.18, 0.12), "TIME"),
 }
 # nodes without a catalogue entry: type -> (label, group, width, explanation)
 EXTRA = {
@@ -269,7 +271,7 @@ def required(name: str) -> tuple[S.Socket, ...]:
     sockets = S.sockets(name).inputs
     t = C.types().get(name)
     if name == S.MIXER or (t and t.role == C.LOOP):
-        return sockets
+        return tuple(s for s in sockets if s.key != S.CONTROLS)
     if t is None or t.role not in (C.TERMINAL, C.ZONE_EQUIPMENT):
         return ()
     # a slot that is left empty gets its default, but nobody could link the water of a coil
@@ -310,10 +312,12 @@ class HvacNode:
         for s in sockets.outputs:
             self.outputs.new(SOCKETS[s.medium], s.label, identifier=s.key)
         self.show_sockets()
+        if hasattr(self, "ranges"):
+            write_ranges(self, ())
 
     def copy(self, node):
-        """A copy is another component."""
-        self.uid = uuid.uuid4().hex
+        """A copy is another component; `origin` tells which one it was."""
+        self.uid, self.origin = uuid.uuid4().hex, node.uid
 
     def socket(self, key: str, output: bool = False):
         """The socket with this key, None if there is none."""
@@ -377,6 +381,8 @@ class HvacNode:
             from .zones import draw_zones
 
             draw_zones(self, layout)
+        if hasattr(self, "ranges"):
+            draw_ranges(self, layout)
 
     def draw_buttons_ext(self, context, layout):
         """Draw all fields in the sidebar, in groups."""
@@ -410,10 +416,12 @@ class HvacNode:
     def draw_label(self):
         """Title without a label by the user; folded nodes also tell their most important value."""
         main = self.main_fields() if self.hide else []
+        # with the number of the name, as lists and messages show it
+        head = self.name if self.name.startswith(f"{self.bl_label}.") else self.bl_label
         if self.hide and self.hvac_type == S.THERMAL_ZONES:
-            return f"{self.bl_label}: {len(self.zones)}"
+            return f"{head}: {len(self.zones)}"
         if not main:
-            return self.bl_label
+            return head
         group, f = main[0]
         name = attr(f.key)
         value = getattr(group, name)
@@ -421,7 +429,7 @@ class HvacNode:
             value = "Autosize"
         elif isinstance(value, float):
             value = f"{value:.4g} {f.unit}".rstrip()
-        return f"{self.bl_label}: {value}" if value != "" else self.bl_label
+        return f"{head}: {value}" if value != "" else head
 
 
 @cache
@@ -508,7 +516,7 @@ def _node_class(name: str) -> type:
     else:
         label, group, _width, note = EXTRA[name]
     sockets = S.sockets(name)
-    ann: dict = {"uid": StringProperty(options={"HIDDEN"})}
+    ann: dict = {"uid": StringProperty(options={"HIDDEN"}), "origin": StringProperty(options={"HIDDEN"})}
     if t:
         ann["values"] = PointerProperty(type=FIELD_CLASSES[name])
     for o in owned(name):
@@ -517,6 +525,8 @@ def _node_class(name: str) -> type:
         ann["use"] = _use()
     if t and t.role == C.SETPOINT and len(sockets.inputs) > 1:
         ann["medium"] = _medium()
+    if t and t.role == C.SCHEME:
+        ann["ranges"] = CollectionProperty(type=ZonalHvacRange)
     if name == S.THERMAL_ZONES:
         ann |= {"zones": CollectionProperty(type=ZonalHvacZone), "zone_index": IntProperty()}
     attrs = {
@@ -534,7 +544,14 @@ def _node_class(name: str) -> type:
 
 FIELD_CLASSES = {name: _group_class(t) for name, t in (C.types() | C.curve_types()).items()}
 NODE_CLASSES = {name: _node_class(name) for name in (*C.types(), *EXTRA) if S.sockets(name) is not None}
-CLASSES = (ZonalHvacZone, ZONAL_UL_hvac_zones, *FIELD_CLASSES.values(), *NODE_CLASSES.values())
+CLASSES = (
+    ZonalHvacEquipment,
+    ZonalHvacRange,
+    ZonalHvacZone,
+    ZONAL_UL_hvac_zones,
+    *FIELD_CLASSES.values(),
+    *NODE_CLASSES.values(),
+)
 
 
 def register():

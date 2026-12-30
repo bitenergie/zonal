@@ -7,8 +7,10 @@ import uuid
 import bpy
 from bpy.props import BoolProperty
 
+from ...core.hvac import sockets as S
 from ...core.hvac import topology
 from . import tree as T
+from .schemes import follow_copies
 from .snapshot import read_tree
 
 # loop type -> exit temperature in °C and temperature difference in K, as in the systems OpenStudio offers
@@ -32,8 +34,17 @@ def separate_uids(tree):
     for n in tree.nodes:
         if hasattr(n, "hvac_type"):
             if n.uid in seen:
-                n.uid = uuid.uuid4().hex
+                n.uid, n.origin = uuid.uuid4().hex, n.uid
             seen.add(n.uid)
+
+
+def new_sockets(tree):
+    """Nodes of older files get the inputs that were added since, e.g. the controls of a loop."""
+    for n in tree.nodes:
+        if hasattr(n, "hvac_type"):
+            for s in S.sockets(n.hvac_type).inputs:
+                if not n.socket(s.key):
+                    n.inputs.new(T.SOCKETS[s.medium], s.label, identifier=s.key, use_multi_input=s.multi)
 
 
 def size_loops(tree):
@@ -59,7 +70,7 @@ def size_loops(tree):
                 setattr(sizing, name, value)
 
 
-STEPS = (adopt, separate_uids, size_loops)
+STEPS = (adopt, new_sockets, separate_uids, follow_copies, size_loops)
 
 
 def register():

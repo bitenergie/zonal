@@ -64,7 +64,7 @@ def room(bpy, name, zone=""):
 def test_every_node_can_be_added(tree):
     from zonal.blender.hvac import nodes as N
 
-    assert len(N.NODE_CLASSES) == 87
+    assert len(N.NODE_CLASSES) == 103
     for name in N.NODE_CLASSES:
         node = add(tree, name)
         sockets = S.sockets(name)
@@ -369,6 +369,9 @@ def test_every_node_can_be_drawn(tree, addon):
         for hide in (False, True):
             node.hide = hide
             assert node.draw_label().startswith(node.bl_label)
+            name, node.name = node.name, f"{node.bl_label}.001"
+            assert node.draw_label().startswith(node.name)
+            node.name = name
         layout = Layout()
         N.HvacNode.draw_buttons(node, addon.context, layout)
         main = sum(len(t.main) for t, _ in node.field_groups())
@@ -793,3 +796,109 @@ def test_curve_problems_are_shown(tree):
     assert "UNKNOWN_CURVE" in [i.code for i in check(tree)]
     add_curve(tree, X.CurveSpec("Lost", "CurveLinear"))
     assert "UNKNOWN_CURVE" not in [i.code for i in check(tree)]
+
+
+# --- operation of the loops
+
+HEATING_LOAD, DRY_BULB = "PlantEquipmentOperationHeatingLoad", "PlantEquipmentOperationOutdoorDryBulb"
+
+
+@pytest.fixture
+def operated(tree):
+    """The heating system with an operation scheme."""
+    from zonal.blender.hvac.snapshot import write_tree
+
+    write_tree(heating(), tree)
+    scheme, loop = add(tree, HEATING_LOAD), next(n for n in tree.nodes if n.hvac_type == "PlantLoop")
+    link(tree, scheme, "control", loop, "controls")
+    return tree, scheme
+
+
+def by_uid(tree):
+    return {n.uid: n for n in tree.nodes}
+
+
+def test_ranges_round_trip(tree):
+    from zonal.blender.hvac.snapshot import read_tree, write_tree
+
+    ranges = (X.RangeSpec(5000.0, ("b", "a")), X.RangeSpec(None, ("a",)))
+    spec = X.HvacSpec((X.NodeSpec("s", HEATING_LOAD, ranges=ranges), X.NodeSpec("d", DRY_BULB)))
+    write_tree(spec, tree)
+    found = {n.uid: n.ranges for n in read_tree(tree).nodes}
+    assert found == {"s": ranges, "d": (X.RangeSpec(),)}
+    write_tree(X.HvacSpec((X.NodeSpec("e", DRY_BULB, ranges=(X.RangeSpec(5.0, ("a",)),)),)), tree)
+    assert read_tree(tree).nodes[-1].ranges == (X.RangeSpec(5.0, ("a",)), X.RangeSpec())
+
+
+def test_equipment_of_a_scheme(operated, clean_scene):
+    from zonal.blender.hvac import schemes as R
+
+    tree, scheme = operated
+    ops, where = clean_scene.ops.node, {"tree": tree.name, "node": scheme.name}
+    assert {n.uid for n in R.candidates(scheme)} == {"b1", "b2"}
+    ops.zonal_hvac_range_add(**where, range=0, equipment="ALL")
+    assert {e.uid for e in scheme.ranges[0].equipment} == {"b1", "b2"}
+    first = scheme.ranges[0].equipment[1].uid
+    ops.zonal_hvac_range_edit(**where, range=0, index=1)
+    assert scheme.ranges[0].equipment[0].uid == first
+    ops.zonal_hvac_range(**where)
+    ops.zonal_hvac_range(**where)
+    assert [r.limit for r in R.read_ranges(scheme)] == [10000.0, 20000.0, None]
+    assert all(len(r.equipment) == 2 for r in scheme.ranges)
+    ops.zonal_hvac_range_edit(**where, range=0, index=1, remove=True)
+    assert [len(r.equipment) for r in scheme.ranges] == [1, 2, 2]
+    ops.zonal_hvac_range(**where, range=2)
+    assert [r.limit for r in R.read_ranges(scheme)] == [10000.0, None]
+    ops.zonal_hvac_range(**where, range=0)
+    ops.zonal_hvac_range(**where, range=0)  # one always stays
+    assert [r.limit for r in R.read_ranges(scheme)] == [None]
+
+
+def test_equipment_behind_a_reroute(operated):
+    from zonal.blender.hvac import schemes as R
+
+    tree, scheme = operated
+    boiler = by_uid(tree)["b1"]
+    target = boiler.outputs[0].links[0].to_socket
+    tree.links.remove(boiler.outputs[0].links[0])
+    dot = tree.nodes.new("NodeReroute")
+    tree.links.new(boiler.outputs[0], dot.inputs[0])
+    tree.links.new(dot.outputs[0], target)
+    assert {n.uid for n in R.candidates(scheme)} == {"b1", "b2"}
+
+
+def test_scheme_follows_a_copied_tree(operated):
+    """A variant is a copy of the tree, where all nodes get new identifiers."""
+    from zonal.blender.hvac.snapshot import read_tree
+
+    tree, scheme = operated
+    scheme.ranges[0].equipment.add().uid = "b2"
+    scheme.ranges[0].equipment.add().uid = "b1"
+    for _ in range(2):  # a copy of the copy too
+        tree = tree.copy()
+        settle()
+        spec = read_tree(tree)
+        assert {u for n in spec.nodes for r in n.ranges for u in r.equipment} == {
+            n.uid for n in spec.nodes if n.type == "BoilerHotWater"
+        }
+        assert [i.code for i in topology.analyse(spec).issues] == []
+
+
+def test_older_files_get_the_controls(tree):
+    loop = add(tree, "AirLoopHVAC")
+    loop.inputs.remove(loop.socket("controls"))
+    settle()
+    assert loop.socket("controls").is_multi_input and len(loop.inputs) == 3
+
+
+def test_ranges_are_drawn(operated):
+    from zonal.blender.hvac import schemes as R
+
+    tree, scheme = operated
+    by_uid(tree)["b1"].label = "Old Boiler"
+    R.write_ranges(scheme, (X.RangeSpec(5000.0, ("b1", "gone")), X.RangeSpec()))
+    layout = Layout()
+    R.draw_ranges(scheme, layout)
+    drawn = [text for _kind, text in layout.log]
+    assert "1. Old Boiler" in drawn and "2. Removed Node" in drawn and "Nothing runs" in drawn
+    assert "Above" in drawn and "Up to (W)" in drawn

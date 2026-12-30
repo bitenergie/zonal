@@ -22,6 +22,19 @@ def rounded(value: float) -> float:
 
 
 @dataclass(frozen=True)
+class RangeSpec:
+    """One range of an operation scheme.
+
+    Attributes:
+        limit: Upper limit of the range, None = no limit. The range starts where the one before ends.
+        equipment: Nodes that run in the range, the first has priority.
+    """
+
+    limit: float | None = None
+    equipment: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class NodeSpec:
     """One node.
 
@@ -33,6 +46,7 @@ class NodeSpec:
             `SizingPlant.designLoopExitTemperature`. `AUTOSIZE` switches a number to autosizing.
         zones: Names of the thermal zones (`sockets.THERMAL_ZONES` only).
         location: Position in the node editor, None = to be arranged.
+        ranges: Ranges of an operation scheme, from low to high.
     """
 
     uid: str
@@ -41,6 +55,7 @@ class NodeSpec:
     fields: dict = field(default_factory=dict)
     zones: tuple[str, ...] = ()
     location: tuple[float, float] | None = None
+    ranges: tuple[RangeSpec, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -92,8 +107,12 @@ def dumps(spec: HvacSpec) -> str:
     def short(item):
         return {k: v for k, v in asdict(item).items() if v not in ("", None, {}, ())}
 
+    def node(n):
+        ranges = {"ranges": [[r.limit, list(r.equipment)] for r in n.ranges]} if n.ranges else {}
+        return short(n) | ranges
+
     links = [[x.source, x.output, x.target, x.input, x.order] for x in spec.links]
-    data = {"version": VERSION, "nodes": [short(n) for n in spec.nodes], "links": links}
+    data = {"version": VERSION, "nodes": [node(n) for n in spec.nodes], "links": links}
     if spec.curves:
         data["curves"] = [short(c) for c in spec.curves]
     return json.dumps(data, ensure_ascii=False)
@@ -106,6 +125,7 @@ def _node(data: dict) -> NodeSpec:
         **{
             **data,
             "zones": tuple(data.get("zones", ())),
+            "ranges": tuple(RangeSpec(limit, tuple(uids)) for limit, uids in data.get("ranges", ())),
             "location": None if location is None else (float(location[0]), float(location[1])),
         }
     )

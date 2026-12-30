@@ -13,13 +13,15 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from itertools import takewhile
+from itertools import pairwise, takewhile
 
 from . import catalog as C
 from .sockets import (
+    CONTROLS,
     DEMAND,
     DEMAND_WATER,
     MIXER,
+    NIGHT_CYCLE,
     OUTDOOR_AIR,
     PART,
     RELIEF_AIR,
@@ -32,6 +34,8 @@ from .sockets import (
 from .spec import CurveSpec, HvacSpec, NodeSpec
 
 ERROR, WARNING = "error", "warning"
+NIGHT_FIELD = "nightCycleControlType"  # of an air loop, does the same as the node Night Cycle
+IDLE = ("Pump", "HeaderedPump", "Pipe", MIXER)  # on the supply side of a plant, but no equipment
 ZONES_NAMED = 3  # an issue about more zones only counts the others
 
 # Equipment that tells what a plant loop is for -> loop type of its sizing object
@@ -89,6 +93,15 @@ ISSUES = {
     "EMPTY_PART": (ERROR, "{0}: link a coil to '{slot}', it needs a water loop"),
     "WRONG_PART": (ERROR, "{0}: {1} does not fit into '{slot}'"),
     "PART_IN_SERIES": (ERROR, "{0}: exists once per zone, so it needs a branch of its own on {1}"),
+    "WRONG_CONTROL": (ERROR, "{0}: does not work with {1}"),
+    "TWO_NIGHT_CYCLES": (ERROR, "{all}: only one of them can control the operation at night"),
+    "TWO_SCHEMES": (ERROR, "{all}: a loop can only have one of them"),
+    "EMPTY_SCHEME": (ERROR, "{0}: no equipment in any range"),
+    "SCHEME_EQUIPMENT": (ERROR, "{0}: {count} component(s) in the ranges are not on the supply side of {1}"),
+    "SCHEME_LIMITS": (ERROR, "{0}: the limits of the ranges must rise and lie between {low} and {high} {unit}"),
+    "NOT_IN_SCHEME": (WARNING, "{0}: never runs, no operation scheme of {1} contains it"),
+    "NIGHT_CYCLE_OFF": (WARNING, "{0}: does nothing, its control type is 'StayOff'"),
+    "WRONG_CONTROL_ZONE": (ERROR, "{0}: {1} does not serve the control zone {zone}"),
     "NO_ZONES": (ERROR, "{0}: serves no thermal zone"),
     "ZONE_TWICE": (ERROR, "{all}: served twice: {zone}"),
     "UNKNOWN_ZONE": (WARNING, "{0}: unknown thermal zone: {zone}"),
@@ -178,6 +191,8 @@ class Topology:
         zones: Terminal or zone equipment -> names of the zones it serves.
         parts: Terminal or zone equipment -> slot -> linked component. Missing slots get their default.
         hosts: Built-in component -> node it is built into.
+        controls: Loop -> its availability managers and operation schemes, by priority.
+        control_zones: Night cycle manager -> names of its control zones.
         issues: Problems in the order they were found.
     """
 
@@ -186,6 +201,8 @@ class Topology:
     zones: dict[str, tuple[str, ...]] = field(default_factory=dict)
     parts: dict[str, dict[str, str]] = field(default_factory=dict)
     hosts: dict[str, str] = field(default_factory=dict)
+    controls: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    control_zones: dict[str, tuple[str, ...]] = field(default_factory=dict)
     issues: list[Issue] = field(default_factory=list)
 
     @property
@@ -196,6 +213,11 @@ class Topology:
     def served_zones(self, uid: str) -> tuple[str, ...]:
         """Zones a node is copied for: its own or, for a built-in part, those of its host. Empty = exists once."""
         return self.zones.get(self.hosts.get(uid, uid), ())
+
+
+def scheme_slot(hvac_type: str) -> str:
+    """Which of the three places for operation schemes of a plant loop a type takes."""
+    return hvac_type.removeprefix("PlantEquipmentOperation") if hvac_type.endswith("Load") else "Primary"
 
 
 def limits_crossed(t: C.HvacType, curve: CurveSpec) -> bool:
@@ -252,6 +274,7 @@ class _Analysis:
                 self.read_streams(uid)
         for loop in self.out.loops:
             self.check_loop(loop)
+            self.check_controls(loop)
         self.check_uses()
         self.check_values()
         self.check_curves()
@@ -464,8 +487,8 @@ class _Analysis:
                 self.issue("NO_FAN", loop.uid)
             self.check_humidifiers(supply)
         else:
-            idle = ("Pump", "HeaderedPump", "Pipe", MIXER)
-            if not any(self.is_a(u, *idle[:2]) for u in (*supply, *loop.demand.nodes)):
+            idle = IDLE
+            if not any(self.is_a(u, *IDLE[:2]) for u in (*supply, *loop.demand.nodes)):
                 self.issue("NO_PUMP", loop.uid)
             self.check_loop_type(loop)
         if all(self.role(u) == C.SETPOINT or (idle and self.is_a(u, *idle)) for u in supply):
@@ -484,6 +507,70 @@ class _Analysis:
             for chain in (side.before, *side.branches, side.after):
                 self.check_setpoints(chain)
                 self.check_parts(chain, loop.uid, chain in side.branches)
+
+    def check_controls(self, loop: Loop):
+        """Availability managers and operation schemes of a loop."""
+        uids = [source for source, _key in self.sources.get((loop.uid, CONTROLS), ())]
+        self.out.controls[loop.uid] = tuple(uids)
+        for uid in uids:
+            self.uses[uid, "control"].append(loop.uid)
+        place = C.AIR_CONTROLS if loop.type == "AirLoopHVAC" else C.PLANT_CONTROLS
+        for uid in [u for u in uids if place not in self.type(u).places]:
+            self.issue("WRONG_CONTROL", uid, loop.uid)
+            uids.remove(uid)
+        night = [u for u in uids if self.nodes[u].type == NIGHT_CYCLE]
+        if NIGHT_FIELD in self.nodes[loop.uid].fields:
+            night.append(loop.uid)
+        if len(night) > 1:
+            self.issue("TWO_NIGHT_CYCLES", *night)
+        for uid in [u for u in night if u != loop.uid]:
+            if self.nodes[uid].fields.get("controlType", "StayOff") == "StayOff":
+                self.issue("NIGHT_CYCLE_OFF", uid)
+        served = {z for u in loop.demand.nodes for z in self.out.zones.get(u, ())}
+        for uid in uids:
+            self.check_control_zones(uid, loop, served)
+        schemes = [u for u in uids if self.role(u) == C.SCHEME]
+        self.check_schemes(schemes, loop)
+
+    def check_control_zones(self, uid: str, loop: Loop, served: set[str]):
+        """EnergyPlus stops at a control zone the air loop does not serve."""
+        node = self.nodes[uid]
+        zones = [node.fields["controlZone"]] if node.fields.get("controlZone") else []
+        if node.type == NIGHT_CYCLE:
+            linked = [z for source, _key in self.sources.get((uid, "zones"), ()) for z in self.nodes[source].zones]
+            zones = self.out.control_zones[uid] = tuple(dict.fromkeys(linked))
+        elif node.fields.get("controlType") == "ControlZone" and not zones:
+            self.issue("MISSING_VALUE", uid, field=self.type(uid).field("controlZone").label)
+        for zone in zones:
+            if zone not in served:
+                self.issue("WRONG_CONTROL_ZONE", uid, loop.uid, zone=zone)
+
+    def check_schemes(self, schemes: list[str], loop: Loop):
+        """Operation schemes: one of a kind, rising limits, and all equipment of the loop in one of them."""
+        slots = defaultdict(list)
+        for uid in schemes:
+            slots[scheme_slot(self.nodes[uid].type)].append(uid)
+        for uids in slots.values():
+            if len(uids) > 1:
+                self.issue("TWO_SCHEMES", *uids)
+        supply = [u for u in loop.supply.nodes if self.role(u) != C.SETPOINT and not self.is_a(u, *IDLE)]
+        used = set()
+        for uid in schemes:
+            ranges, t = self.nodes[uid].ranges, self.type(uid)
+            named = {u for r in ranges for u in r.equipment}
+            used |= named
+            if not named:
+                self.issue("EMPTY_SCHEME", uid)
+            if lost := named - set(supply):
+                self.issue("SCHEME_EQUIPMENT", uid, loop.uid, count=len(lost))
+            low, high = t.limits
+            edges = [low, *(r.limit for r in ranges if r.limit is not None), high]
+            open_before_end = any(r.limit is None for r in ranges[:-1])
+            if open_before_end or any(a >= b for a, b in pairwise(edges)):
+                self.issue("SCHEME_LIMITS", uid, low=low, high=high, unit=t.unit)
+        for uid in supply if schemes else ():
+            if uid not in used:
+                self.issue("NOT_IN_SCHEME", uid, loop.uid)
 
     def check_humidifiers(self, chain: tuple[str, ...]):
         """EnergyPlus stops at a humidifier without a humidity setpoint on its outlet node."""

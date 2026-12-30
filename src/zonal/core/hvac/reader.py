@@ -9,18 +9,21 @@ from __future__ import annotations
 import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from ..inspector.inspector_schema import AUTOCALC, FLOAT, REF
 from ..tools_core import unique_name
 from . import catalog as C
 from . import factory
 from .compiler import ZONE_PREFIX
+from .overrides import SENSOR, SENSOR_PLACES
 from .sockets import (
     AIR,
+    CONTROLS,
     DEMAND,
     DEMAND_WATER,
     MIXER,
+    NIGHT_CYCLE,
     OUTDOOR_AIR,
     RELIEF_AIR,
     SUPPLY,
@@ -28,7 +31,8 @@ from .sockets import (
     THERMAL_ZONES,
     WATER,
 )
-from .spec import AUTOSIZE, CurveSpec, HvacSpec, LinkSpec, NodeSpec, rounded
+from .spec import AUTOSIZE, CurveSpec, HvacSpec, LinkSpec, NodeSpec, RangeSpec, rounded
+from .topology import NIGHT_FIELD
 
 GETTERS = {"minimumHotWaterOrStreamFlowRate": "minimumHotWaterOrSteamFlowRate"}  # setter with a typing error
 PIPE = "PipeAdiabatic"
@@ -167,13 +171,14 @@ class _Reader:
         airs = self.sorted(self.model.getAirLoopHVACs())
         for loop in (*airs, *plants):
             self.node(loop)
-            self.controls_of(loop)
         self.read_zones()
         for loop in airs:
             self.air_loop(loop)
         for loop in plants:
             self.plant_side(loop, SUPPLY)
             self.plant_side(loop, DEMAND)
+        for loop in (*airs, *plants):
+            self.controls_of(loop)
         self.sweep()
         if self.tables:
             self.notes.append(f"Performance tables are not supported yet, left out in {listed(self.tables)}")
@@ -262,6 +267,8 @@ class _Reader:
                         out[f.key] = AUTOSIZE
                     continue
             value = _value(getter())
+            if f.key == SENSOR:
+                value = self.sensor(obj, value)
             if f.kind == REF:
                 value = self.reference(obj, type_name, f, name, value)
             if value is None or value == "":
@@ -328,20 +335,71 @@ class _Reader:
             fields.pop("schedule", None)
 
     def controls_of(self, loop):
-        """Controls of a loop that have no node: list them."""
-        night = "nightCycleControlType"
-        for manager in loop.availabilityManagers():
-            if not (hasattr(loop, night) and _idd(manager) == "OS_AvailabilityManager_NightCycle"):
+        """Availability managers and operation schemes of a loop, in the order of their priority."""
+        target, managers = self.node(loop), loop.availabilityManagers()
+        for manager in managers:
+            obj = self.concrete(manager)
+            if obj is None:
                 self.leave_out(manager)
-        for name in ("HeatingLoad", "CoolingLoad"):
-            if hasattr(loop, f"plantEquipmentOperation{name}"):
-                scheme = _value(getattr(loop, f"plantEquipmentOperation{name}")())
-                if scheme is not None:
-                    self.leave_out(scheme)
-        if hasattr(loop, "primaryPlantEquipmentOperationScheme"):
-            scheme = _value(loop.primaryPlantEquipmentOperationScheme())
-            if scheme is not None:
-                self.leave_out(scheme)
+            elif _idd(obj) != "OS_AvailabilityManager_NightCycle":
+                self.link((self.node(obj), "control"), target, CONTROLS)
+            elif len(managers) > 1 or not self.is_loop_field(obj):
+                self.link((self.night_cycle(obj), "control"), target, CONTROLS)
+                self.nodes[target].fields.pop(NIGHT_FIELD, None)
+        if not hasattr(loop, "primaryPlantEquipmentOperationScheme"):
+            return
+        for name in ("plantEquipmentOperationHeatingLoad", "plantEquipmentOperationCoolingLoad"):
+            self.scheme(_value(getattr(loop, name)()), target)
+        self.scheme(_value(loop.primaryPlantEquipmentOperationScheme()), target)
+
+    def is_loop_field(self, manager) -> bool:
+        """Whether the field of the air loop says all about a night cycle manager."""
+        choices = C.types()["AirLoopHVAC"].field(NIGHT_FIELD).choices
+        kept = self.kept(manager.nameString(), NIGHT_CYCLE)
+        other = self.own_fields(manager, NIGHT_CYCLE).keys() - {"controlType"}
+        return manager.controlType() in choices and not (kept or other or len(manager.controlThermalZones()))
+
+    def night_cycle(self, manager) -> str:
+        """The node of a night cycle manager with its control zones."""
+        uid = self.node(manager)
+        lists = (manager.coolingControlThermalZones, manager.heatingControlThermalZones)
+        if any(len(zones()) for zones in (*lists, manager.heatingZoneFansOnlyThermalZones)):
+            self.notes.append(f"{manager.nameString()}: zones for heating and cooling left out, all zones count")
+        zones = tuple(z.nameString() for z in self.sorted(manager.controlThermalZones()))
+        if zones:
+            nodes = self.nodes.values()
+            same = next((n.uid for n in nodes if n.type == THERMAL_ZONES and set(n.zones) == set(zones)), None)
+            self.link((same or self.add(THERMAL_ZONES, zones=zones), "zones"), uid, "zones")
+        return uid
+
+    def sensor(self, manager, node) -> str | None:
+        """Place of the loop a sensor node is at, None if there is no sensor."""
+        loop = _value(manager.loop())
+        if node is None or loop is None:
+            return None
+        loop = _value(loop.to_AirLoopHVAC()) or _value(loop.to_PlantLoop())
+        for place, method in SENSOR_PLACES.items():
+            if _key(getattr(loop, method)() if method else self.model.outdoorAirNode()) == _key(node):
+                return place
+        self.notes.append(f"{manager.nameString()}: sensor at {node.nameString()} moved to the supply outlet")
+        return None
+
+    def scheme(self, found, target: str):
+        """The node of an operation scheme with its ranges."""
+        obj = self.concrete(found) if found is not None else None
+        if obj is None:
+            if found is not None:
+                self.leave_out(found)
+            return
+        uid, ranges = self.node(obj), []
+        for limit in obj.loadRangeUpperLimits():
+            equipment = [self.uids.get(_key(x)) for x in obj.equipment(limit)]
+            if None in equipment:
+                self.notes.append(f"{obj.nameString()}: unknown equipment left out")
+            top = limit >= obj.maximumUpperLimit()
+            ranges.append(RangeSpec(None if top else rounded(limit), tuple(u for u in equipment if u)))
+        self.nodes[uid] = replace(self.nodes[uid], ranges=tuple(ranges))
+        self.link((uid, "control"), target, CONTROLS)
 
     # --- zones
 
@@ -434,7 +492,7 @@ class _Reader:
         found = set(names) if len(set(names)) == 1 else {_unnumbered(n) for n in names}
         if len(found) == 1 and (name := found.pop()):
             old = self.nodes[uid]
-            self.nodes[uid] = NodeSpec(uid, old.type, name, old.fields, old.zones)
+            self.nodes[uid] = replace(old, name=name)
 
     # --- streams
 

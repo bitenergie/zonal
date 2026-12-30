@@ -12,7 +12,7 @@ from functools import cache
 from . import catalog as C
 
 # Media; Blender has one socket class for each
-AIR, WATER, ZONES, PART = "air", "water", "zones", "part"
+AIR, WATER, ZONES, PART, CONTROL = "air", "water", "zones", "part", "control"
 
 # Nodes without an OpenStudio object of their own
 MIXER = "Mixer"  # joins parallel branches of a plant loop
@@ -21,6 +21,8 @@ THERMAL_ZONES = "ThermalZones"  # a list of zone names
 SUPPLY, DEMAND = "supply", "demand"
 SUPPLY_WATER, DEMAND_WATER = "supply_water", "demand_water"
 OUTDOOR_AIR, RELIEF_AIR = "outdoor_air", "relief_air"
+CONTROLS = "controls"  # availability managers and operation schemes of a loop; for plants the first has priority
+NIGHT_CYCLE = "AvailabilityManagerNightCycle"
 
 
 @dataclass(frozen=True)
@@ -30,7 +32,7 @@ class Socket:
     Attributes:
         key: Name in the specification.
         label: Text on the node.
-        medium: `AIR`, `WATER`, `ZONES` or `PART`; only equal media can be linked.
+        medium: `AIR`, `WATER`, `ZONES`, `PART` or `CONTROL`; only equal media can be linked.
         multi: True if an input takes several links.
     """
 
@@ -78,7 +80,16 @@ def sockets(name: str) -> Sockets | None:
         # Parallel supply branches exist only in plants; several terminals are branches of the air demand side
         air = name == "AirLoopHVAC"
         medium = AIR if air else WATER
-        return Sockets((Socket(SUPPLY, "Supply", medium, multi=not air), Socket(DEMAND, "Demand", medium, multi=True)))
+        return Sockets(
+            (
+                Socket(SUPPLY, "Supply", medium, multi=not air),
+                Socket(DEMAND, "Demand", medium, multi=True),
+                Socket(CONTROLS, "Controls", CONTROL, multi=True),
+            )
+        )
+    if t.role in (C.MANAGER, C.SCHEME):
+        zones = (Socket("zones", "Control Zones", ZONES, multi=True),) if name == NIGHT_CYCLE else ()
+        return Sockets(zones, (Socket("control", "Control", CONTROL),))
     if t.role == C.OUTDOOR_AIR:
         return Sockets((_AIR, *_STREAMS[C.AIR_AIR]), (_AIR,))
     if t.role in (C.TERMINAL, C.ZONE_EQUIPMENT):

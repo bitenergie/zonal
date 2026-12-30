@@ -7,7 +7,7 @@ import pytest
 from hvac_factory import heating
 from zonal.core.hvac import catalog as C
 from zonal.core.hvac import sockets as S
-from zonal.core.hvac.spec import AUTOSIZE, CurveSpec, HvacSpec, LinkSpec, NodeSpec, SpecError, dumps, loads
+from zonal.core.hvac.spec import AUTOSIZE, CurveSpec, HvacSpec, LinkSpec, NodeSpec, RangeSpec, SpecError, dumps, loads
 
 
 def test_round_trip():
@@ -22,6 +22,8 @@ def test_round_trip():
     assert loads(dumps(spec)) == spec
     assert loads(dumps(heating())) == heating()
     assert loads(dumps(HvacSpec())) == HvacSpec()
+    scheme = NodeSpec("s", "X", ranges=(RangeSpec(5000.0, ("a", "b")), RangeSpec(None, ())))
+    assert loads(dumps(HvacSpec((scheme,)))) == HvacSpec((scheme,))
     curves = (CurveSpec("Kennlinie", "CurveLinear", {"coefficient2x": 0.5}), CurveSpec("New", "CurveCubic"))
     assert loads(dumps(HvacSpec(curves=curves))) == HvacSpec(curves=curves)
 
@@ -43,6 +45,7 @@ def test_text_is_short():
         '{"version": 1, "nodes": [{"uid": "a"}], "links": []}',
         '{"version": 1, "nodes": [{"uid": "a", "type": "b", "color": 1}], "links": []}',
         '{"version": 1, "nodes": [], "links": [["a"]]}',
+        '{"version": 1, "nodes": [{"uid": "a", "type": "b", "ranges": [5]}], "links": []}',
         '{"version": 1, "nodes": [{"uid": "a", "type": "b"}, {"uid": "a", "type": "c"}], "links": []}',
         '{"version": 1, "nodes": [], "links": [], "curves": [{"type": "CurveCubic"}]}',
         '{"version": 1, "nodes": [], "links": [], "curves": [{"name": "a", "type": "b"}, {"name": "a", "type": "c"}]}',

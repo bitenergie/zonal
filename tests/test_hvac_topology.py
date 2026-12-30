@@ -407,6 +407,85 @@ def test_curves_of_owned_objects():
     assert codes(replace(vav(), nodes=nodes, curves=curves)) == ["WRONG_CURVE"]
 
 
+LOAD, DRY = "PlantEquipmentOperationHeatingLoad", "PlantEquipmentOperationOutdoorDryBulb"
+
+
+def operated(*schemes, **ranges):
+    """The heating system with operation schemes `s0`, `s1`, ..."""
+    types = {f"s{i}": t for i, t in enumerate(schemes)}
+    chains = [f"{uid} > loop.controls" for uid in types]
+    zones = {"rooms": ("Room 1",)}
+    return build({**HEATING, **types}, *HEATING_CHAINS, *chains, zones=zones, ranges=ranges)
+
+
+BOTH = (None, ("b1", "b2"))
+
+
+@pytest.mark.parametrize(
+    ("schemes", "ranges", "expected"),
+    [
+        ([LOAD], {"s0": [(5000, ["b1"]), BOTH]}, []),
+        ([LOAD, DRY], {"s0": [BOTH], "s1": [(15, ["b2"]), (None, [])]}, []),
+        ([DRY], {"s0": [(-10, ["b2", "b1"]), (5, ["b1"])]}, []),  # nothing above the last limit
+        ([LOAD], {"s0": [(5000, ["b1"]), (None, ["b1"])]}, ["NOT_IN_SCHEME"]),
+        ([LOAD], {}, ["EMPTY_SCHEME", "NOT_IN_SCHEME", "NOT_IN_SCHEME"]),
+        ([LOAD], {"s0": [(None, ["b1", "b2", "pump"])]}, ["SCHEME_EQUIPMENT"]),
+        ([LOAD], {"s0": [(None, ["b1", "b2", "gone"])]}, ["SCHEME_EQUIPMENT"]),
+        ([LOAD], {"s0": [(5000, ["b1"]), (5000, ["b2"])]}, ["SCHEME_LIMITS"]),
+        ([LOAD], {"s0": [(-5, ["b1"]), BOTH]}, ["SCHEME_LIMITS"]),
+        ([DRY], {"s0": [(80, ["b1"]), BOTH]}, ["SCHEME_LIMITS"]),
+        ([LOAD], {"s0": [BOTH, (5, ["b1"])]}, ["SCHEME_LIMITS"]),
+        ([LOAD, LOAD], {"s0": [BOTH], "s1": [BOTH]}, ["TWO_SCHEMES"]),
+        ([DRY, "PlantEquipmentOperationOutdoorWetBulb"], {"s0": [BOTH], "s1": [BOTH]}, ["TWO_SCHEMES"]),
+        (["AvailabilityManagerNightCycle"], {}, ["WRONG_CONTROL"]),
+    ],
+)
+def test_operation_of_a_plant(schemes, ranges, expected):
+    found = analyse(operated(*schemes, **ranges))
+    assert [i.code for i in found.issues] == expected
+    assert found.controls["loop"] == tuple(f"s{i}" for i in range(len(schemes)))
+    assert all(topology.message(i, str) for i in found.issues)
+
+
+CYCLE = {"controlType": "CycleOnAny"}
+
+
+@pytest.mark.parametrize(
+    ("kind", "fields", "zone", "expected"),
+    [
+        ("AvailabilityManagerNightCycle", {}, None, ["NIGHT_CYCLE_OFF"]),
+        ("AvailabilityManagerNightCycle", CYCLE, "Room 2", []),
+        ("AvailabilityManagerNightCycle", CYCLE, "Attic", ["WRONG_CONTROL_ZONE"]),
+        (
+            "AvailabilityManagerNightVentilation",
+            {"controlZone": "Attic", "ventilationTemperatureSchedule": "Low"},
+            None,
+            ["WRONG_CONTROL_ZONE"],
+        ),
+        ("AvailabilityManagerOptimumStart", {"controlType": "ControlZone"}, None, ["MISSING_VALUE"]),
+        ("AvailabilityManagerOptimumStart", {"controlType": "ControlZone", "controlZone": "Room 1"}, None, []),
+        ("AvailabilityManagerScheduled", {}, None, []),
+        (LOAD, {}, None, ["WRONG_CONTROL"]),
+    ],
+)
+def test_availability_of_an_air_loop(kind, fields, zone, expected):
+    types, chains, zones = {"m": kind}, ["m > air.controls"], {}
+    if zone:
+        types["z"], zones["z"] = THERMAL_ZONES, (zone,)
+        chains.append("z > m.zones")
+    assert codes(vav(*chains, types=types, zones=zones, fields={"m": fields})) == expected
+
+
+def test_one_night_cycle_and_loose_managers():
+    night = "AvailabilityManagerNightCycle"
+    types = {"n1": night, "n2": night}
+    fields = {"n1": CYCLE, "n2": CYCLE}
+    assert codes(vav("n1 > air.controls", "n2 > air.controls", types=types, fields=fields)) == ["TWO_NIGHT_CYCLES"]
+    fields = {"n1": CYCLE, "air": {"nightCycleControlType": "CycleOnAny"}}
+    assert codes(vav("n1 > air.controls", types={"n1": night}, fields=fields)) == ["TWO_NIGHT_CYCLES"]
+    assert codes(vav(types={"n1": night})) == ["NOT_IN_LOOP"]
+
+
 def test_every_code_has_a_test():
     text = Path(__file__).read_text(encoding="utf-8")
     assert [c for c in topology.ISSUES if f'"{c}"' not in text] == []

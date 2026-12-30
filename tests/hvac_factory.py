@@ -9,13 +9,19 @@ written.
 from itertools import pairwise
 
 from zonal.core.hvac.sockets import THERMAL_ZONES, sockets
-from zonal.core.hvac.spec import HvacSpec, LinkSpec, NodeSpec
+from zonal.core.hvac.spec import HvacSpec, LinkSpec, NodeSpec, RangeSpec
 
 
-def build(types, *chains, zones=None, fields=None, curves=()):
-    """A specification; `zones` / `fields` give the values of single nodes by uid."""
+def build(types, *chains, zones=None, fields=None, curves=(), ranges=None):
+    """A specification; `zones` / `fields` / `ranges` give the values of single nodes by uid."""
     nodes = [
-        NodeSpec(uid, name, fields=(fields or {}).get(uid, {}), zones=tuple((zones or {}).get(uid, ())))
+        NodeSpec(
+            uid,
+            name,
+            fields=(fields or {}).get(uid, {}),
+            zones=tuple((zones or {}).get(uid, ())),
+            ranges=tuple(RangeSpec(limit, tuple(uids)) for limit, uids in (ranges or {}).get(uid, ())),
+        )
         for uid, name in types.items()
     ]
     links, count = [], {}

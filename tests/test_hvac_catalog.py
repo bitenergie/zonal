@@ -64,7 +64,13 @@ def test_defaults_equal_the_getters(fresh):
     t, obj = fresh
     for f in t.fields:
         getter = getattr(obj, f.key, None)
-        if getter is None or f.kind == REF or f.default is None or f.key == "endUseSubcategory":
+        if (
+            getter is None
+            or f.kind == REF
+            or f.default is None
+            or f.key == overrides.SENSOR
+            or f.key == "endUseSubcategory"
+        ):
             continue  # FanConstantVolume returns "" for the subcategory General
         value = _plain(getter())
         assert value == (pytest.approx(f.default) if isinstance(value, float) else f.default), f.key
@@ -72,7 +78,7 @@ def test_defaults_equal_the_getters(fresh):
 
 def test_setters_accept_defaults_and_choices(fresh):
     t, obj = fresh
-    for f in t.fields:
+    for f in (f for f in t.fields if f.key != overrides.SENSOR):  # the compiler looks for the node
         for value in (f.default, *f.choices):
             if value is not None:
                 assert getattr(obj, f.setter)(value) is not False, (f.key, value)
@@ -165,3 +171,13 @@ def test_field_of():
     assert C.field_of("PlantLoop", "SizingPlant.loopType") is C.types()["SizingPlant"].field("loopType")
     assert C.field_of("BoilerHotWater", "fuelType").key == "fuelType"
     assert C.field_of("BoilerHotWater", "Nothing.fuelType") is None and C.field_of("Mixer", "fuelType") is None
+
+
+def test_operation_types():
+    assert TYPES["AvailabilityManagerNightCycle"].places == (C.AIR_CONTROLS,)
+    assert TYPES["AvailabilityManagerScheduled"].places == (C.AIR_CONTROLS, C.PLANT_CONTROLS)
+    load, humidity = (TYPES[f"PlantEquipmentOperation{x}"] for x in ("HeatingLoad", "OutdoorRelativeHumidity"))
+    assert load.places == (C.PLANT_CONTROLS,) and (load.limits, load.unit) == ((0, 1e9), "W")
+    assert (humidity.limits, humidity.unit) == ((0, 100), "%")
+    loops = openstudio.model.PlantLoop, openstudio.model.AirLoopHVAC
+    assert all(hasattr(x, m) for x in loops for m in overrides.SENSOR_PLACES.values() if m)

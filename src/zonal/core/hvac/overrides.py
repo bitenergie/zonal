@@ -13,7 +13,8 @@ from dataclasses import dataclass
 from ..inspector.inspector_schema import ENUM
 
 LOOPS, PLANT, AIR, TERMINALS, ZONES, CONTROLS = "Loops", "Plant", "Air", "Air Terminals", "Zones", "Controls"
-GROUPS = (LOOPS, PLANT, AIR, TERMINALS, ZONES, CONTROLS)  # order of the Add menu
+OPERATION = "Operation"
+GROUPS = (LOOPS, PLANT, AIR, TERMINALS, ZONES, CONTROLS, OPERATION)  # order of the Add menu
 
 # constructor arguments that are not parts
 ALWAYS_ON, TEMPERATURE = "@always_on", "@temperature"
@@ -50,6 +51,7 @@ class Override:
         partners: Input socket -> type its plug button adds.
         late: Parts the constructor makes itself; another one is set afterwards.
         supply_air_only: True to refuse the plant loops and outdoor air streams, where OpenStudio takes it by mistake.
+            For availability managers: only for air loops.
         needs: Keys of the fields EnergyPlus cannot do without and OpenStudio leaves empty.
     """
 
@@ -70,13 +72,36 @@ class Override:
         return (*(a for a in self.args if isinstance(a, Part)), *self.late)
 
 
+# Field of the availability managers with a sensor: OpenStudio wants a node, the user chooses a place of the loop
+SENSOR = "sensorNode"
+SENSOR_PLACES = {  # choice -> method of the loop, "" = outdoor air
+    "SupplyOutlet": "supplyOutletNode",
+    "SupplyInlet": "supplyInletNode",
+    "DemandInlet": "demandInletNode",
+    "DemandOutlet": "demandOutletNode",
+    "OutdoorAir": "",
+}
+_SENSOR = dict(
+    key=SENSOR,
+    label="Sensor",
+    kind=ENUM,
+    choices=tuple(SENSOR_PLACES),
+    default="SupplyOutlet",
+    setter="setSensorNode",
+    note="Place where the temperature is measured. SupplyInlet is what comes back from the building.",
+)
+
 TYPES: dict[str, Override] = {
     # --- loops
     "AirLoopHVAC": Override(
         "Air Loop",
         LOOPS,
         main=("designSupplyAirFlowRate", "nightCycleControlType"),
-        partners=(("supply", "AirLoopHVACOutdoorAirSystem"), ("demand", "AirTerminalSingleDuctVAVReheat")),
+        partners=(
+            ("supply", "AirLoopHVACOutdoorAirSystem"),
+            ("demand", "AirTerminalSingleDuctVAVReheat"),
+            ("controls", "AvailabilityManagerNightCycle"),
+        ),
     ),
     "SizingSystem": Override(
         "System Sizing",
@@ -687,6 +712,51 @@ TYPES: dict[str, Override] = {
         main=("highSetpointSchedule", "lowSetpointSchedule"),
         needs=("highSetpointSchedule", "lowSetpointSchedule"),
     ),
+    # --- operation of the loops
+    "AvailabilityManagerNightCycle": Override(
+        "Night Cycle", OPERATION, main=("controlType", "thermostatTolerance", "cyclingRunTime"), supply_air_only=True
+    ),
+    "AvailabilityManagerOptimumStart": Override(
+        "Optimum Start",
+        OPERATION,
+        main=("controlType", "controlZone", "maximumValueforOptimumStartTime", "controlAlgorithm"),
+        supply_air_only=True,
+    ),
+    "AvailabilityManagerNightVentilation": Override(
+        "Night Ventilation",
+        OPERATION,
+        main=(
+            "ventilationTemperatureSchedule",
+            "ventilationTemperatureDifference",
+            "controlZone",
+            "nightVentingFlowFraction",
+        ),
+        supply_air_only=True,
+        needs=("ventilationTemperatureSchedule",),
+    ),
+    "AvailabilityManagerScheduled": Override("Availability, Scheduled", OPERATION, main=("schedule",)),
+    "AvailabilityManagerScheduledOn": Override("Availability, Scheduled On", OPERATION, main=("schedule",)),
+    "AvailabilityManagerScheduledOff": Override(
+        "Availability, Scheduled Off", OPERATION, main=("schedule",), needs=("schedule",)
+    ),
+    "AvailabilityManagerHighTemperatureTurnOff": Override(
+        "Turn Off at High Temperature", OPERATION, main=(SENSOR, "temperature")
+    ),
+    "AvailabilityManagerHighTemperatureTurnOn": Override(
+        "Turn On at High Temperature", OPERATION, main=(SENSOR, "temperature")
+    ),
+    "AvailabilityManagerLowTemperatureTurnOff": Override(
+        "Turn Off at Low Temperature", OPERATION, main=(SENSOR, "temperature")
+    ),
+    "AvailabilityManagerLowTemperatureTurnOn": Override(
+        "Turn On at Low Temperature", OPERATION, main=(SENSOR, "temperature")
+    ),
+    "PlantEquipmentOperationHeatingLoad": Override("Operation by Heating Load", OPERATION),
+    "PlantEquipmentOperationCoolingLoad": Override("Operation by Cooling Load", OPERATION),
+    "PlantEquipmentOperationOutdoorDryBulb": Override("Operation by Outdoor Dry-Bulb", OPERATION),
+    "PlantEquipmentOperationOutdoorWetBulb": Override("Operation by Outdoor Wet-Bulb", OPERATION),
+    "PlantEquipmentOperationOutdoorDewpoint": Override("Operation by Outdoor Dewpoint", OPERATION),
+    "PlantEquipmentOperationOutdoorRelativeHumidity": Override("Operation by Outdoor Humidity", OPERATION),
 }
 
 # (type, setter) -> IDD field, where the names differ
@@ -735,6 +805,10 @@ EXTRA = {
             note="Lets the fan run at night when a zone leaves its setpoints.",
         ),
     ),
+    "AvailabilityManagerHighTemperatureTurnOff": (_SENSOR,),
+    "AvailabilityManagerHighTemperatureTurnOn": (_SENSOR,),
+    "AvailabilityManagerLowTemperatureTurnOff": (_SENSOR,),
+    "AvailabilityManagerLowTemperatureTurnOn": (_SENSOR,),
 }
 
 # Autosize methods without effect; this one fails an assertion, which also resets the log settings
@@ -790,12 +864,16 @@ SKIP = {
     ("WaterUseEquipment", "setWaterUseEquipmentDefinition"): _COMPILER,
     ("WaterUseEquipment", "setSpace"): "only for the heat gains of the space",
     ("WaterUseEquipment", "setSpaceType"): "only for the heat gains of the space",
-    ("*", "setAvailabilityManagers"): _LATER,
-    ("*", "setAvailabilityManagerPriority"): _LATER,
+    ("*", "setAvailabilityManagers"): _COMPILER,
+    ("*", "setAvailabilityManagerPriority"): _COMPILER,
+    ("AvailabilityManagerNightCycle", "setControlThermalZones"): _COMPILER,
+    ("AvailabilityManagerNightCycle", "setCoolingControlThermalZones"): "all zones of the loop by default",
+    ("AvailabilityManagerNightCycle", "setHeatingControlThermalZones"): "all zones of the loop by default",
+    ("AvailabilityManagerNightCycle", "setHeatingZoneFansOnlyThermalZones"): "all zones of the loop by default",
     ("*", "setReturnPlenum"): _LATER,
-    ("PlantLoop", "setPlantEquipmentOperationHeatingLoad"): _LATER,
-    ("PlantLoop", "setPlantEquipmentOperationCoolingLoad"): _LATER,
-    ("PlantLoop", "setPrimaryPlantEquipmentOperationScheme"): _LATER,
+    ("PlantLoop", "setPlantEquipmentOperationHeatingLoad"): _COMPILER,
+    ("PlantLoop", "setPlantEquipmentOperationCoolingLoad"): _COMPILER,
+    ("PlantLoop", "setPrimaryPlantEquipmentOperationScheme"): _COMPILER,
     ("PlantLoop", "setLoopTemperatureSetpointNode"): _NODE,
     ("ControllerOutdoorAir", "setControllerMechanicalVentilation"): _LATER,
     ("ChillerElectricEIR", "setHeatRecoveryLeavingTemperatureSetpointNode"): _LATER,

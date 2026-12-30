@@ -6,7 +6,7 @@
    "label": "Air Loop",
    "group": "Loops",
    "role": "loop",
-   "partners": [["supply", "AirLoopHVACOutdoorAirSystem"], ["demand", "AirTerminalSingleDuctVAVReheat"]],
+   "partners": [["supply", "AirLoopHVACOutdoorAirSystem"], ["demand", "AirTerminalSingleDuctVAVReheat"], ["controls", "AvailabilityManagerNightCycle"]],
    "main": ["designSupplyAirFlowRate", "nightCycleControlType"],
    "note": "Defines a central forced air system",
    "fields": [
@@ -2069,6 +2069,206 @@
     {"key": "highSetpointSchedule", "label": "High Setpoint Schedule", "kind": "ref", "setter": "setHighSetpointSchedule", "ref": "schedule"},
     {"key": "lowSetpointSchedule", "label": "Low Setpoint Schedule", "kind": "ref", "setter": "setLowSetpointSchedule", "ref": "schedule"}
    ]
+  },
+  {
+   "name": "AvailabilityManagerNightCycle",
+   "label": "Night Cycle",
+   "group": "Operation",
+   "role": "manager",
+   "places": ["air_controls"],
+   "main": ["controlType", "thermostatTolerance", "cyclingRunTime"],
+   "note": "Determines the availability of a loop or system: whether it is on or off. Depending on zone temperatures, overrides Schedules and forces system Fans on.",
+   "fields": [
+    {"key": "applicabilitySchedule", "label": "Applicability Schedule", "kind": "ref", "setter": "setApplicabilitySchedule", "ref": "schedule"},
+    {"key": "controlType", "label": "Control Type", "kind": "enum", "setter": "setControlType", "choices": ["StayOff", "CycleOnAny", "CycleOnControlZone", "CycleOnAnyZoneFansOnly", "CycleOnAnyCoolingOrHeatingZone", "CycleOnAnyCoolingZone", "CycleOnAnyHeatingZone", "CycleOnAnyHeatingZoneFansOnly"], "default": "StayOff", "note": "When AvailabilityManager:NightCycle is used in the zone component availability manager assignment list, the key choices for Control Type would only be StayOff and CycleOnControlZone"},
+    {"key": "thermostatTolerance", "label": "Thermostat Tolerance", "kind": "float", "setter": "setThermostatTolerance", "default": 1, "unit": "K"},
+    {"key": "cyclingRunTimeControlType", "label": "Cycling Run Time Control Type", "kind": "enum", "setter": "setCyclingRunTimeControlType", "choices": ["FixedRunTime", "Thermostat", "ThermostatWithMinimumRunTime"], "default": "FixedRunTime"},
+    {"key": "cyclingRunTime", "label": "Cycling Run Time", "kind": "float", "setter": "setCyclingRunTime", "default": 3600, "unit": "s"}
+   ]
+  },
+  {
+   "name": "AvailabilityManagerOptimumStart",
+   "label": "Optimum Start",
+   "group": "Operation",
+   "role": "manager",
+   "places": ["air_controls"],
+   "main": ["controlType", "controlZone", "maximumValueforOptimumStartTime", "controlAlgorithm"],
+   "note": "Determines the optimal start of HVAC systems before occupancy.",
+   "fields": [
+    {"key": "applicabilitySchedule", "label": "Applicability Schedule", "kind": "ref", "setter": "setApplicabilitySchedule", "ref": "schedule"},
+    {"key": "controlType", "label": "Control Type", "kind": "enum", "setter": "setControlType", "choices": ["StayOff", "ControlZone", "MaximumofZoneList"], "default": "MaximumofZoneList"},
+    {"key": "controlZone", "label": "Control Zone", "kind": "ref", "setter": "setControlZone", "ref": "zone"},
+    {"key": "maximumValueforOptimumStartTime", "label": "Maximum Value for Optimum Start Time", "kind": "float", "setter": "setMaximumValueforOptimumStartTime", "default": 6, "unit": "hr", "note": "this is the maximum number of hours that a system can start before occupancy"},
+    {"key": "controlAlgorithm", "label": "Control Algorithm", "kind": "enum", "setter": "setControlAlgorithm", "choices": ["ConstantTemperatureGradient", "AdaptiveTemperatureGradient", "AdaptiveASHRAE", "ConstantStartTime"], "default": "AdaptiveTemperatureGradient"},
+    {"key": "constantTemperatureGradientduringCooling", "label": "Constant Temperature Gradient during Cooling", "kind": "float", "setter": "setConstantTemperatureGradientduringCooling", "default": 3, "unit": "K/hr"},
+    {"key": "constantTemperatureGradientduringHeating", "label": "Constant Temperature Gradient during Heating", "kind": "float", "setter": "setConstantTemperatureGradientduringHeating", "default": 3, "unit": "K/hr"},
+    {"key": "initialTemperatureGradientduringCooling", "label": "Initial Temperature Gradient during Cooling", "kind": "float", "setter": "setInitialTemperatureGradientduringCooling", "default": 2, "unit": "K/hr"},
+    {"key": "initialTemperatureGradientduringHeating", "label": "Initial Temperature Gradient during Heating", "kind": "float", "setter": "setInitialTemperatureGradientduringHeating", "default": 2, "unit": "K/hr"},
+    {"key": "constantStartTime", "label": "Constant Start Time", "kind": "float", "setter": "setConstantStartTime", "default": 2, "unit": "hr", "note": "this is the number of hours before occupancy for a system"},
+    {"key": "numberofPreviousDays", "label": "Number of Previous Days", "kind": "int", "setter": "setNumberofPreviousDays", "default": 3, "unit": "days", "min": 2, "max": 5, "note": "this is the number of days that their actual temperature gradients will be used in the AdaptiveTemperatureGradient method"}
+   ]
+  },
+  {
+   "name": "AvailabilityManagerNightVentilation",
+   "label": "Night Ventilation",
+   "group": "Operation",
+   "role": "manager",
+   "places": ["air_controls"],
+   "main": ["ventilationTemperatureSchedule", "ventilationTemperatureDifference", "controlZone", "nightVentingFlowFraction"],
+   "needs": ["ventilationTemperatureSchedule"],
+   "note": "depending on zone and outdoor conditions overrides fan schedule to do precooling with outdoor air",
+   "fields": [
+    {"key": "applicabilitySchedule", "label": "Applicability Schedule", "kind": "ref", "setter": "setApplicabilitySchedule", "ref": "schedule"},
+    {"key": "ventilationTemperatureSchedule", "label": "Ventilation Temperature Schedule", "kind": "ref", "setter": "setVentilationTemperatureSchedule", "ref": "schedule", "note": "One zone temperature must be above this scheduled temperature for night ventilation to be enabled"},
+    {"key": "ventilationTemperatureDifference", "label": "Ventilation Temperature Difference", "kind": "float", "setter": "setVentilationTemperatureDifference", "default": 2, "unit": "K", "note": "The outdoor air temperature minus the control zone temperature must be greater than the ventilation delta T"},
+    {"key": "ventilationTemperatureLowLimit", "label": "Ventilation Temperature Low Limit", "kind": "float", "setter": "setVentilationTemperatureLowLimit", "default": 15, "unit": "°C", "note": "Night ventilation is disabled if any conditioned zone served by the system falls below this temperature"},
+    {"key": "nightVentingFlowFraction", "label": "Night Venting Flow Fraction", "kind": "float", "setter": "setNightVentingFlowFraction", "default": 0.333, "min": 0, "note": "the fraction (could be > 1) of the design system Flow Rate at which night ventilation will be done"},
+    {"key": "controlZone", "label": "Control Zone", "kind": "ref", "setter": "setControlZone", "ref": "zone", "note": "When AvailabilityManager:NightVentilation is used in the zone component availability manager assignment list, the Control Zone Name should be the name of the zone in which the zone component is."}
+   ]
+  },
+  {
+   "name": "AvailabilityManagerScheduled",
+   "label": "Availability, Scheduled",
+   "group": "Operation",
+   "role": "manager",
+   "places": ["air_controls", "plant_controls"],
+   "main": ["schedule"],
+   "note": "Determines the availability of a loop or system: whether it is on or off. Schedule overrides fan/pump schedule.",
+   "fields": [
+    {"key": "schedule", "label": "Schedule", "kind": "ref", "setter": "setSchedule", "ref": "schedule"}
+   ]
+  },
+  {
+   "name": "AvailabilityManagerScheduledOn",
+   "label": "Availability, Scheduled On",
+   "group": "Operation",
+   "role": "manager",
+   "places": ["air_controls", "plant_controls"],
+   "main": ["schedule"],
+   "note": "Determines the availability of a loop or system: only controls the turn on action. Schedule overrides fan/pump schedule.",
+   "fields": [
+    {"key": "schedule", "label": "Schedule", "kind": "ref", "setter": "setSchedule", "ref": "schedule"}
+   ]
+  },
+  {
+   "name": "AvailabilityManagerScheduledOff",
+   "label": "Availability, Scheduled Off",
+   "group": "Operation",
+   "role": "manager",
+   "places": ["air_controls", "plant_controls"],
+   "main": ["schedule"],
+   "needs": ["schedule"],
+   "note": "Determines the availability of a loop or system: only controls the turn off action. Schedule overrides fan/pump schedule.",
+   "fields": [
+    {"key": "schedule", "label": "Schedule", "kind": "ref", "setter": "setSchedule", "ref": "schedule"}
+   ]
+  },
+  {
+   "name": "AvailabilityManagerHighTemperatureTurnOff",
+   "label": "Turn Off at High Temperature",
+   "group": "Operation",
+   "role": "manager",
+   "places": ["air_controls", "plant_controls"],
+   "main": ["sensorNode", "temperature"],
+   "note": "Overrides fan/pump schedules depending on temperature at sensor node.",
+   "fields": [
+    {"key": "temperature", "label": "Temperature", "kind": "float", "setter": "setTemperature", "default": 30, "unit": "°C"},
+    {"key": "sensorNode", "label": "Sensor", "kind": "enum", "choices": ["SupplyOutlet", "SupplyInlet", "DemandInlet", "DemandOutlet", "OutdoorAir"], "default": "SupplyOutlet", "setter": "setSensorNode", "note": "Place where the temperature is measured. SupplyInlet is what comes back from the building."}
+   ]
+  },
+  {
+   "name": "AvailabilityManagerHighTemperatureTurnOn",
+   "label": "Turn On at High Temperature",
+   "group": "Operation",
+   "role": "manager",
+   "places": ["air_controls", "plant_controls"],
+   "main": ["sensorNode", "temperature"],
+   "note": "Overrides fan/pump schedules depending on temperature at sensor node.",
+   "fields": [
+    {"key": "temperature", "label": "Temperature", "kind": "float", "setter": "setTemperature", "default": 30, "unit": "°C"},
+    {"key": "sensorNode", "label": "Sensor", "kind": "enum", "choices": ["SupplyOutlet", "SupplyInlet", "DemandInlet", "DemandOutlet", "OutdoorAir"], "default": "SupplyOutlet", "setter": "setSensorNode", "note": "Place where the temperature is measured. SupplyInlet is what comes back from the building."}
+   ]
+  },
+  {
+   "name": "AvailabilityManagerLowTemperatureTurnOff",
+   "label": "Turn Off at Low Temperature",
+   "group": "Operation",
+   "role": "manager",
+   "places": ["air_controls", "plant_controls"],
+   "main": ["sensorNode", "temperature"],
+   "note": "Overrides fan/pump schedules depending on temperature at sensor node.",
+   "fields": [
+    {"key": "temperature", "label": "Temperature", "kind": "float", "setter": "setTemperature", "default": 30, "unit": "°C"},
+    {"key": "applicabilitySchedule", "label": "Applicability Schedule", "kind": "ref", "setter": "setApplicabilitySchedule", "ref": "schedule", "note": "If blank, defaults to always active"},
+    {"key": "sensorNode", "label": "Sensor", "kind": "enum", "choices": ["SupplyOutlet", "SupplyInlet", "DemandInlet", "DemandOutlet", "OutdoorAir"], "default": "SupplyOutlet", "setter": "setSensorNode", "note": "Place where the temperature is measured. SupplyInlet is what comes back from the building."}
+   ]
+  },
+  {
+   "name": "AvailabilityManagerLowTemperatureTurnOn",
+   "label": "Turn On at Low Temperature",
+   "group": "Operation",
+   "role": "manager",
+   "places": ["air_controls", "plant_controls"],
+   "main": ["sensorNode", "temperature"],
+   "note": "Overrides fan/pump schedules depending on temperature at sensor node.",
+   "fields": [
+    {"key": "temperature", "label": "Temperature", "kind": "float", "setter": "setTemperature", "default": 30, "unit": "°C"},
+    {"key": "sensorNode", "label": "Sensor", "kind": "enum", "choices": ["SupplyOutlet", "SupplyInlet", "DemandInlet", "DemandOutlet", "OutdoorAir"], "default": "SupplyOutlet", "setter": "setSensorNode", "note": "Place where the temperature is measured. SupplyInlet is what comes back from the building."}
+   ]
+  },
+  {
+   "name": "PlantEquipmentOperationHeatingLoad",
+   "label": "Operation by Heating Load",
+   "group": "Operation",
+   "role": "scheme",
+   "places": ["plant_controls"],
+   "limits": [0, 1000000000],
+   "unit": "W"
+  },
+  {
+   "name": "PlantEquipmentOperationCoolingLoad",
+   "label": "Operation by Cooling Load",
+   "group": "Operation",
+   "role": "scheme",
+   "places": ["plant_controls"],
+   "limits": [0, 1000000000],
+   "unit": "W"
+  },
+  {
+   "name": "PlantEquipmentOperationOutdoorDryBulb",
+   "label": "Operation by Outdoor Dry-Bulb",
+   "group": "Operation",
+   "role": "scheme",
+   "places": ["plant_controls"],
+   "limits": [-70, 70],
+   "unit": "°C"
+  },
+  {
+   "name": "PlantEquipmentOperationOutdoorWetBulb",
+   "label": "Operation by Outdoor Wet-Bulb",
+   "group": "Operation",
+   "role": "scheme",
+   "places": ["plant_controls"],
+   "limits": [-70, 70],
+   "unit": "°C"
+  },
+  {
+   "name": "PlantEquipmentOperationOutdoorDewpoint",
+   "label": "Operation by Outdoor Dewpoint",
+   "group": "Operation",
+   "role": "scheme",
+   "places": ["plant_controls"],
+   "limits": [-70, 70],
+   "unit": "°C"
+  },
+  {
+   "name": "PlantEquipmentOperationOutdoorRelativeHumidity",
+   "label": "Operation by Outdoor Humidity",
+   "group": "Operation",
+   "role": "scheme",
+   "places": ["plant_controls"],
+   "limits": [0, 100],
+   "unit": "%"
   }
  ],
  "curves": [
