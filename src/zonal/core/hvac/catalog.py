@@ -18,6 +18,7 @@ PATH = Path(__file__).with_name("catalog.json")
 LOOP, OUTDOOR_AIR, STRAIGHT, WATER_AIR = "loop", "outdoor_air", "straight", "water_air"
 WATER_WATER, AIR_AIR, TERMINAL = "water_water", "air_air", "terminal"
 ZONE_EQUIPMENT, SETPOINT, OWNED = "zone_equipment", "setpoint", "owned"
+UNITARY = "unitary"  # in the supply air, with fan and coils built in
 MANAGER, SCHEME = "manager", "scheme"  # linked to a loop: when it runs, and which equipment
 CURVE = "curve"  # not a node: a performance curve
 
@@ -88,6 +89,7 @@ class PartSlot:
         getter: OpenStudio method that returns the part.
         default: Type created when nothing is linked.
         allowed: Types OpenStudio accepts here.
+        optional: True if nothing is created when nothing is linked.
     """
 
     key: str
@@ -96,6 +98,12 @@ class PartSlot:
     getter: str
     default: str
     allowed: tuple[str, ...]
+    optional: bool = False
+
+    @property
+    def is_fan(self) -> bool:
+        """Whether the slot is for a fan."""
+        return self.default.startswith("Fan")
 
 
 @dataclass(frozen=True)

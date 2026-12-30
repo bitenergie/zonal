@@ -70,13 +70,17 @@ def test_sockets():
     assert _keys("BoilerHotWater") == (["water"], ["water"])
     assert _keys("CoilHeatingWater") == (["air", "water"], ["air", "water", "part"])
     assert _keys("FanOnOff") == ([], ["part"])
-    assert _keys("CoilCoolingDXTwoSpeed") == (["air"], ["air"])
+    assert _keys("CoilCoolingDXTwoSpeed") == (["air"], ["air", "part"])  # fits into a unitary system
     assert _keys("HumidifierSteamElectric") == (["air"], ["air"])  # OpenStudio would take it on a plant, too
     assert _keys("ChillerElectricEIR") == (["supply_water", "demand_water"],) * 2
     assert _keys("HeatExchangerAirToAirSensibleAndLatent") == (["outdoor_air", "relief_air"],) * 2
     assert _keys("SetpointManagerScheduled") == (["air", "water"],) * 2
     assert _keys("SetpointManagerSingleZoneReheat") == (["air"], ["air"])
     assert _keys("AirTerminalSingleDuctVAVReheat") == (["zones", "reheatCoil"], ["air"])
+    assert _keys("AirLoopHVACUnitaryHeatCoolVAVChangeoverBypass") == (
+        ["air", "supplyAirFan", "coolingCoil", "heatingCoil"],
+        ["air"],
+    )
     assert _keys("ZoneHVACFourPipeFanCoil") == (["zones", "supplyAirFan", "coolingCoil", "heatingCoil"], [])
     assert _keys(S.MIXER) == (["water"], ["water"])
     assert S.sockets("PlantLoop").input("supply").multi and not S.sockets("AirLoopHVAC").input("supply").multi

@@ -4,7 +4,20 @@ from dataclasses import replace
 
 import pytest
 
-from hvac_factory import HEATING, HEATING_CHAINS, build, heating, vav
+from hvac_factory import (
+    FULL_FLOW,
+    HEATING,
+    HEATING_CHAINS,
+    HOT_WATER,
+    UNIT,
+    UNIT_HEAT_PUMP,
+    UNIT_PARTS,
+    build,
+    heating,
+    hot_water,
+    unitary,
+    vav,
+)
 
 openstudio = pytest.importorskip("openstudio")
 
@@ -354,6 +367,48 @@ def test_broken_loop_is_left_out_with_all_it_feeds(model):
     assert any("Plant Loop: left out" in w for w in warnings) and "Baseboard Water: left out" in warnings
     assert not model.getPlantLoops() and not model.getBoilerHotWaters() and not model.getCoilHeatingWaterBaseboards()
     assert len(model.getZoneHVACBaseboardConvectiveElectrics()) == 2
+
+
+def test_unitary_system(model):
+    """Its parts, the only zone as the one that controls it, and nothing in the empty slot."""
+    parts = {**UNIT_PARTS, "heatingCoil": "CoilHeatingWater"}
+    spec = unitary(UNIT, parts, *hot_water("heatingCoil"), types=HOT_WATER, fields={"air": FULL_FLOW})
+    assert run(model, spec) == []
+    unit = model.getAirLoopHVACUnitarySystems()[0]
+    assert unit.airLoopHVAC().is_initialized() and unit.isSupplyAirFlowRateDuringCoolingOperationAutosized()
+    assert unit.supplyFan().get().to_FanOnOff().is_initialized()
+    assert unit.heatingCoil().get().plantLoop().is_initialized()
+    assert not unit.supplementalHeatingCoil().is_initialized() and not model.getCoilHeatingElectrics()
+    assert unit.controllingZoneorThermostatLocation().get().nameString() == "Room 1"
+
+
+def test_setpoint_behind_a_unitary_system(model):
+    fields = {"u": {"controlType": "SetPoint"}}
+    assert run(model, unitary(types={"m": "SetpointManagerScheduled"}, fields=fields, end=("m",))) == []
+    loop = model.getAirLoopHVACs()[0]
+    assert model.getSetpointManagerScheduleds()[0].setpointNode().get() == loop.supplyOutletNode()
+    assert not model.getAirLoopHVACUnitarySystems()[0].controllingZoneorThermostatLocation().is_initialized()
+
+
+def test_default_parts_of_a_unitary_heat_pump(model):
+    assert run(model, unitary(UNIT_HEAT_PUMP, {})) == []
+    assert model.getFanOnOffs()[0].nameString() == "Unitary Heat Pump Fan"
+    assert model.getAirLoopHVACUnitaryHeatPumpAirToAirs()[0].controllingZone().is_initialized()
+
+
+@pytest.mark.parametrize(
+    ("parts", "fields"),
+    [
+        ({**UNIT_PARTS, "coolingCoil": "CoilHeatingGas"}, {}),
+        ({**UNIT_PARTS, "heatingCoil": "CoilHeatingWater"}, {}),  # without water
+        ({}, {}),
+        (UNIT_PARTS, {"controllingZoneorThermostatLocation": "Room 2"}),
+    ],
+)
+def test_air_loop_is_left_out_with_its_unitary_system(model, parts, fields):
+    """Without it nothing would move or heat the air."""
+    assert any("Air Loop: left out" in w for w in run(model, unitary(UNIT, parts, fields={"u": fields})))
+    assert not model.getAirLoopHVACs() and not model.getAirLoopHVACUnitarySystems() and not model.getFanOnOffs()
 
 
 def test_loose_parts_are_not_built(model):

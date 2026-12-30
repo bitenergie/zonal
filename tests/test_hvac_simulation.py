@@ -7,7 +7,20 @@ from dataclasses import replace
 
 import pytest
 
-from hvac_factory import HEATING, HEATING_CHAINS, build, vav
+from hvac_factory import (
+    FULL_FLOW,
+    HEATING,
+    HEATING_CHAINS,
+    HOT_WATER,
+    UNIT,
+    UNIT_BYPASS,
+    UNIT_HEAT_PUMP,
+    UNIT_PARTS,
+    build,
+    hot_water,
+    unitary,
+    vav,
+)
 from test_ddy import new_day, old_day
 from test_measures_core import CLI, needs_cli
 
@@ -487,3 +500,63 @@ def test_operation_by_cooling_load(tmp_path):
     ranges = (RangeSpec(3000.0, ("c1",)), RangeSpec(None, ("c1", "c2")))
     nodes = tuple(replace(n, ranges=ranges) if n.uid == "s" else n for n in spec.nodes)
     check(replace(spec, nodes=nodes), tmp_path)
+
+
+ALWAYS = {"supplyAirFanOperatingModeSchedule": "Always On Discrete"}
+WATER_UNIT = {**UNIT_PARTS, "heatingCoil": "CoilHeatingWater"}
+DX_HEAT = {**UNIT_PARTS, "heatingCoil": "CoilHeatingDXSingleSpeed"}
+GROUND_WATER = {
+    "loop": "PlantLoop",
+    "p": "PumpVariableSpeed",
+    "cold": "DistrictCooling",
+    "warm": "DistrictHeatingWater",
+    "m": "SetpointManagerScheduledDualSetpoint",
+}
+UNITS = {
+    "cycling": unitary(),
+    "continuous": unitary(fields={"u": ALWAYS}),
+    "variable": unitary(
+        UNIT, {**UNIT_PARTS, "supplyFan": "FanVariableVolume"}, fields={"u": {**ALWAYS, "controlType": "SingleZoneVAV"}}
+    ),
+    "setpoint": unitary(
+        types={"m": "SetpointManagerSingleZoneReheat"},
+        fields={"u": {**ALWAYS, "controlType": "SetPoint"}},
+        end=("m",),
+    ),
+    "own fan": unitary(
+        UNIT, {"heatingCoil": "CoilHeatingGas"}, types={"f": "FanConstantVolume"}, fields={"u": ALWAYS}, end=("f",)
+    ),
+    "two zones": unitary(zones=ROOMS, fields={"u": {"controllingZoneorThermostatLocation": "Room 1"}}),
+    "water": unitary(UNIT, WATER_UNIT, *hot_water("heatingCoil"), types=HOT_WATER, fields={"air": FULL_FLOW}),
+    "supplemental": unitary(
+        UNIT,
+        {**DX_HEAT, "supplementalHeatingCoil": "CoilHeatingWater", "coolingCoil": "CoilCoolingDXTwoSpeed"},
+        *hot_water("supplementalHeatingCoil"),
+        types=HOT_WATER,
+        fields={"air": FULL_FLOW, "u": ALWAYS},
+    ),
+    "water source": unitary(
+        UNIT,
+        {
+            "supplyFan": "FanOnOff",
+            "coolingCoil": "CoilCoolingWaterToAirHeatPumpEquationFit",
+            "heatingCoil": "CoilHeatingWaterToAirHeatPumpEquationFit",
+            "supplementalHeatingCoil": "CoilHeatingElectric",
+        },
+        "p > cold > warm > m > loop.supply",
+        "coolingCoil.water > loop.demand",
+        "heatingCoil.water > loop.demand",
+        types=GROUND_WATER,
+        fields={
+            "loop": loop_size("Cooling", 25.0, 5.0),
+            "m": {"highSetpointSchedule": "High", "lowSetpointSchedule": "Low"},
+        },
+    ),
+    "heat pump": unitary(UNIT_HEAT_PUMP, {}),
+    "bypass": unitary(UNIT_BYPASS, {}, zones=ROOMS, outdoor=False),
+}
+
+
+@pytest.mark.parametrize("name", UNITS)
+def test_unitary_systems(name, tmp_path):
+    check(UNITS[name], tmp_path)

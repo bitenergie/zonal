@@ -32,7 +32,7 @@ from .sockets import (
     WATER,
 )
 from .spec import AUTOSIZE, CurveSpec, HvacSpec, LinkSpec, NodeSpec, RangeSpec, rounded
-from .topology import NIGHT_FIELD
+from .topology import CONTROL_ZONE, NIGHT_FIELD
 
 GETTERS = {"minimumHotWaterOrStreamFlowRate": "minimumHotWaterOrSteamFlowRate"}  # setter with a typing error
 PIPE = "PipeAdiabatic"
@@ -220,7 +220,41 @@ class _Reader:
             type_name = self.known[_idd(obj)]
             self.uids[key] = self.add(type_name, self.kept(obj.nameString(), type_name), self.fields(obj, type_name))
             self.seen.add(key)
+            if C.types()[type_name].role == C.UNITARY:
+                self.unit(obj, type_name)
         return self.uids[key]
+
+    def unit(self, obj, type_name: str):
+        """The parts of a unitary system, and its zone if that is not the only one."""
+        uid, loop = self.uids[_key(obj)], _value(obj.airLoopHVAC())
+        if type_name in CONTROL_ZONE and loop is not None and len(loop.thermalZones()) == 1:
+            self.nodes[uid].fields.pop(CONTROL_ZONE[type_name], None)
+        for slot in C.types()[type_name].parts:
+            item = _value(getattr(obj, slot.getter)())
+            part = self.concrete(item) if item is not None else None
+            if part is None:
+                if item is not None:
+                    self.leave_out(item)
+                continue
+            self.seen.add(_key(part))
+            kind = self.known[_idd(part)]
+            name, values = (
+                self.kept(part.nameString(), kind, f"{obj.nameString()} {slot.label}"),
+                self.fields(part, kind),
+            )
+            if kind == slot.default and not (slot.optional or name or values or self.branch_of(part)):
+                continue  # what the compiler makes for an empty socket
+            self.uids[_key(part)] = self.add(kind, name, values)
+            self.link((self.uids[_key(part)], "part"), uid, slot.key)
+
+    def misplaced(self, obj) -> bool:
+        """Note a unitary system outside the supply side of an air loop, where the catalogue does not have it."""
+        if C.types()[self.known[_idd(obj)]].role != C.UNITARY:
+            return False
+        if _key(obj) not in self.seen:
+            self.seen |= {_key(obj), *(_key(x) for x in obj.children())}
+            self.notes.append(f"{obj.nameString()}: unitary systems are only supported in the supply air, left out")
+        return True
 
     def example(self, type_name: str):
         """A new object of the type, to compare references with."""
@@ -414,6 +448,8 @@ class _Reader:
                 if obj is None:
                     self.leave_out(item)
                     continue
+                if self.misplaced(obj):
+                    continue
                 found.append(self.host(obj, name, hosts, count))
             if found:
                 sizing = {ZONE_PREFIX + k: v for k, v in self.own_fields(zone.sizingZone(), "SizingZone").items()}
@@ -534,6 +570,8 @@ class _Reader:
                     continue
             elif role == C.AIR_AIR:
                 key = side
+            elif side in (OUTDOOR_AIR, RELIEF_AIR) and self.misplaced(obj):
+                continue
             out.append((self.node(obj), key))
         return out
 

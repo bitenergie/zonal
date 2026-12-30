@@ -39,12 +39,19 @@ def separate_uids(tree):
 
 
 def new_sockets(tree):
-    """Nodes of older files get the inputs that were added since, e.g. the controls of a loop."""
+    """Nodes of older files get the sockets that were added since, e.g. the controls of a loop."""
     for n in tree.nodes:
-        if hasattr(n, "hvac_type"):
-            for s in S.sockets(n.hvac_type).inputs:
-                if not n.socket(s.key):
-                    n.inputs.new(T.SOCKETS[s.medium], s.label, identifier=s.key, use_multi_input=s.multi)
+        if not hasattr(n, "hvac_type"):
+            continue
+        sockets, count = S.sockets(n.hvac_type), len(n.inputs) + len(n.outputs)
+        for s in sockets.inputs:
+            if not n.socket(s.key):
+                n.inputs.new(T.SOCKETS[s.medium], s.label, identifier=s.key, use_multi_input=s.multi)
+        for s in sockets.outputs:
+            if not n.socket(s.key, output=True):
+                n.outputs.new(T.SOCKETS[s.medium], s.label, identifier=s.key)
+        if len(n.inputs) + len(n.outputs) > count:
+            n.show_sockets()
 
 
 def size_loops(tree):

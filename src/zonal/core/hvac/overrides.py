@@ -29,12 +29,16 @@ class Part:
         label: Text of the socket.
         default: Type created when nothing is linked.
         getter: Method that returns the part if it is not called like the key.
+        optional: True if the component also works without it; then nothing is created when nothing is linked.
+        types: Types EnergyPlus accepts, where OpenStudio takes any component.
     """
 
     key: str
     label: str
     default: str
     getter: str = ""
+    optional: bool = False
+    types: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -90,6 +94,9 @@ _SENSOR = dict(
     setter="setSensorNode",
     note="Place where the temperature is measured. SupplyInlet is what comes back from the building.",
 )
+
+_FANS = ("FanConstantVolume", "FanVariableVolume", "FanOnOff", "FanSystemModel")
+_HEATERS = ("CoilHeatingWater", "CoilHeatingElectric", "CoilHeatingGas")
 
 TYPES: dict[str, Override] = {
     # --- loops
@@ -374,6 +381,80 @@ TYPES: dict[str, Override] = {
             "ratedTotalCoolingCapacity",
             "ratedCoolingCoefficientofPerformance",
         ),
+    ),
+    # --- unitary systems: fan and coils in one component of the supply air
+    "AirLoopHVACUnitarySystem": Override(
+        "Unitary System",
+        AIR,
+        main=(
+            "controlType",
+            "controllingZoneorThermostatLocation",
+            "supplyAirFanOperatingModeSchedule",
+            "fanPlacement",
+        ),
+        late=(
+            Part("supplyFan", "Fan", "FanOnOff", optional=True, types=_FANS),
+            Part(
+                "coolingCoil",
+                "Cooling Coil",
+                "CoilCoolingDXSingleSpeed",
+                optional=True,
+                types=(
+                    "CoilCoolingWater",
+                    "CoilCoolingDXSingleSpeed",
+                    "CoilCoolingDXTwoSpeed",
+                    "CoilCoolingWaterToAirHeatPumpEquationFit",
+                ),
+            ),
+            Part(
+                "heatingCoil",
+                "Heating Coil",
+                "CoilHeatingGas",
+                optional=True,
+                types=(
+                    *_HEATERS,
+                    "CoilHeatingDXSingleSpeed",
+                    "CoilHeatingWaterToAirHeatPumpEquationFit",
+                ),
+            ),
+            Part(
+                "supplementalHeatingCoil",
+                "Supplemental Heating Coil",
+                "CoilHeatingElectric",
+                optional=True,
+                types=_HEATERS,
+            ),
+        ),
+        supply_air_only=True,
+    ),
+    "AirLoopHVACUnitaryHeatPumpAirToAir": Override(
+        "Unitary Heat Pump",
+        AIR,
+        main=("controllingZone", "supplyAirFanOperatingModeSchedule"),
+        args=(
+            ALWAYS_ON,
+            Part("supplyAirFan", "Fan", "FanOnOff"),
+            Part("heatingCoil", "Heating Coil", "CoilHeatingDXSingleSpeed"),
+            Part("coolingCoil", "Cooling Coil", "CoilCoolingDXSingleSpeed"),
+            Part(
+                "supplementalHeatingCoil",
+                "Supplemental Heating Coil",
+                "CoilHeatingElectric",
+                types=("CoilHeatingElectric", "CoilHeatingGas"),  # OpenStudio writes a water coil without air nodes
+            ),
+        ),
+        supply_air_only=True,
+    ),
+    "AirLoopHVACUnitaryHeatCoolVAVChangeoverBypass": Override(
+        "Unitary VAV with Bypass",
+        AIR,
+        main=("priorityControlMode", "supplyAirFanOperatingModeSchedule", "supplyAirFanPlacement"),
+        args=(
+            Part("supplyAirFan", "Fan", "FanConstantVolume"),
+            Part("coolingCoil", "Cooling Coil", "CoilCoolingDXSingleSpeed"),
+            Part("heatingCoil", "Heating Coil", "CoilHeatingGas"),
+        ),
+        supply_air_only=True,
     ),
     # --- zones
     "AirTerminalSingleDuctConstantVolumeNoReheat": Override(
@@ -761,6 +842,7 @@ TYPES: dict[str, Override] = {
 
 # (type, setter) -> IDD field, where the names differ
 FIELDS = {
+    ("AirLoopHVACUnitaryHeatPumpAirToAir", "setControllingZone"): "Controlling Zone or Thermostat Location",
     ("SizingSystem", "setAllOutdoorAirinCooling"): "100% Outdoor Air in Cooling",
     ("SizingSystem", "setAllOutdoorAirinHeating"): "100% Outdoor Air in Heating",
     (
@@ -817,6 +899,7 @@ NO_AUTOSIZE = {("PlantLoop", "autosizeMinimumLoopFlowRate")}
 _ALIAS = "old name of another setter"
 _LATER = "comes with phase 6"
 _COMPILER = "set by the compiler from the links"
+_FLOW = "follows from the air flow that is set last"
 _NODE = "refers to a node of the loop, set by OpenStudio"
 # Coefficients of a curve that has its own field
 SKIP_PATTERN = re.compile(r"set\w+Coefficient\d")
@@ -871,6 +954,13 @@ SKIP = {
     ("AvailabilityManagerNightCycle", "setHeatingControlThermalZones"): "all zones of the loop by default",
     ("AvailabilityManagerNightCycle", "setHeatingZoneFansOnlyThermalZones"): "all zones of the loop by default",
     ("*", "setReturnPlenum"): _LATER,
+    ("AirLoopHVACUnitaryHeatCoolVAVChangeoverBypass", "setPlenumorMixer"): _LATER,
+    ("AirLoopHVACUnitaryHeatPumpAirToAir", "setFanPlacement"): "OpenStudio names the nodes for BlowThrough only",
+    ("AirLoopHVACUnitarySystem", "setDesignSpecificationMultispeedObject"): _LATER,
+    ("AirLoopHVACUnitarySystem", "setOutdoorDryBulbTemperatureSensorNodeName"): _NODE,
+    ("AirLoopHVACUnitarySystem", "setSupplyAirFlowRateMethodDuringCoolingOperation"): _FLOW,
+    ("AirLoopHVACUnitarySystem", "setSupplyAirFlowRateMethodDuringHeatingOperation"): _FLOW,
+    ("AirLoopHVACUnitarySystem", "setSupplyAirFlowRateMethodWhenNoCoolingorHeatingisRequired"): _FLOW,
     ("PlantLoop", "setPlantEquipmentOperationHeatingLoad"): _COMPILER,
     ("PlantLoop", "setPlantEquipmentOperationCoolingLoad"): _COMPILER,
     ("PlantLoop", "setPrimaryPlantEquipmentOperationScheme"): _COMPILER,

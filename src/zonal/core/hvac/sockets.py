@@ -92,8 +92,10 @@ def sockets(name: str) -> Sockets | None:
         return Sockets(zones, (Socket("control", "Control", CONTROL),))
     if t.role == C.OUTDOOR_AIR:
         return Sockets((_AIR, *_STREAMS[C.AIR_AIR]), (_AIR,))
+    parts = tuple(Socket(p.key, p.label, PART) for p in t.parts)
+    if t.role == C.UNITARY:
+        return Sockets((_AIR, *parts), (_AIR,))
     if t.role in (C.TERMINAL, C.ZONE_EQUIPMENT):
-        parts = tuple(Socket(p.key, p.label, PART) for p in t.parts)
         return Sockets((Socket("zones", "Zones", ZONES, multi=True), *parts), (_AIR,) if t.role == C.TERMINAL else ())
     streams = _STREAMS.get(t.role)
     if streams is None:  # straight components and setpoint managers: every medium they have a place in

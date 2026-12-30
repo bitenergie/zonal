@@ -1037,7 +1037,7 @@ TRANSLATIONS: dict[str, str] = {
     'New HVAC System': "Neue HLK-Anlage",
     'Node tree with the HVAC systems of the building; other trees are variants': "Node-Tree mit den HLK-Anlagen des Gebäudes; andere Trees sind Varianten",
     'Open HVAC Editor': "HLK-Editor öffnen",
-    'Part of an air terminal or of zone equipment': "Teil eines Luftauslasses oder eines Zonengeräts",
+    'Part of an air terminal, of zone equipment or of a unitary system': "Teil eines Luftauslasses, eines Zonengeräts oder einer Kompaktanlage",
     'Schedules and Zones': "Zeitpläne und Zonen",
     'Show the HVAC systems in a node editor below the 3D view': "Die HLK-Anlagen in einem Node-Editor unter der 3D-Ansicht zeigen",
     'Start an empty node tree for HVAC systems and make it the one that is exported': "Einen leeren Node-Tree für HLK-Anlagen anlegen, der exportiert wird",
@@ -1169,4 +1169,7 @@ TRANSLATIONS: dict[str, str] = {
     '{all}: a loop can only have one of them': "{all}: ein Kreis kann nur eines davon haben",
     '{all}: only one of them can control the operation at night': "{all}: nur eines davon kann den Betrieb in der Nacht regeln",
     "{0}: does nothing, its control type is 'StayOff'": "{0}: ohne Wirkung, der Control Type ist 'StayOff'",
+    "{0}: '{field}' is empty, but {1} cannot switch on and off with the coils": "{0}: '{field}' ist leer, aber {1} kann nicht mit den Registern ein- und ausschalten",
+    '{0}: has neither a cooling nor a heating coil': "{0}: hat weder ein Kühl- noch ein Heizregister",
+    "{0}: set '{field}' to 1, else EnergyPlus may not find a size for the water coil in {1}": "{0}: '{field}' auf 1 setzen, sonst findet EnergyPlus eventuell keine Größe für das Wasserregister in {1}",
 }

@@ -56,6 +56,11 @@ SHORT = {  # names that are too long for a node; the sidebar has the full ones
     "centralCoolingDesignSupplyAirTemperature": "Supply Air, Cooling",
     "centralHeatingDesignSupplyAirTemperature": "Supply Air, Heating",
     "minimumOutdoorAirFlowRate": "Min Outdoor Air",
+    "controllingZoneorThermostatLocation": "Controlling Zone",
+    "controllingZone": "Controlling Zone",
+    "supplyAirFanOperatingModeSchedule": "Fan Schedule",
+    "supplyAirFanPlacement": "Fan Placement",
+    "priorityControlMode": "Priority",
     "maximumOutdoorAirFlowRate": "Max Outdoor Air",
     "economizerControlType": "Economizer",
     "fanPoweratDesignAirFlowRate": "Fan Power",
@@ -493,7 +498,7 @@ def _use():
         name="Use",
         items=[
             (STREAM, "In Stream", "A component of an air loop or of the outdoor air"),
-            (BUILT_IN, "Built In", "Part of an air terminal or of zone equipment"),
+            (BUILT_IN, "Built In", "Part of an air terminal, of zone equipment or of a unitary system"),
         ],
         update=_switched,
     )

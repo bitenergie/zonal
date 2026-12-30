@@ -92,3 +92,37 @@ def vav(*more, types=None, zones=None, fields=None):
     """A VAV system with electric reheat in two rooms: a system without any problem."""
     zones = {"rooms": ("Room 1", "Room 2"), **(zones or {})}
     return build({**VAV, **(types or {})}, *VAV_CHAINS, *more, zones=zones, fields=fields)
+
+
+UNIT, UNIT_HEAT_PUMP = "AirLoopHVACUnitarySystem", "AirLoopHVACUnitaryHeatPumpAirToAir"
+UNIT_BYPASS = "AirLoopHVACUnitaryHeatCoolVAVChangeoverBypass"
+UNIT_PARTS = {"supplyFan": "FanOnOff", "coolingCoil": "CoilCoolingDXSingleSpeed", "heatingCoil": "CoilHeatingGas"}
+
+
+def unitary(kind=UNIT, parts=UNIT_PARTS, *more, types=None, zones=("Room 1",), fields=None, outdoor=True, end=()):
+    """An air loop with the unitary system `u`; `parts` are slot -> type, the uids are the slots.
+
+    `end`: uids between the unit and the loop.
+    """
+    types = {"air": "AirLoopHVAC", "u": kind, **parts, **(types or {})}
+    types |= {"cav": "AirTerminalSingleDuctConstantVolumeNoReheat", "rooms": THERMAL_ZONES}
+    chain = ["u", *end, "air.supply"]
+    if outdoor:
+        types["oa"] = "AirLoopHVACOutdoorAirSystem"
+        chain.insert(0, "oa")
+    chains = [" > ".join(chain), *(f"{slot}.part > u.{slot}" for slot in parts), "cav > air.demand", "rooms > cav"]
+    return build(types, *chains, *more, zones={"rooms": zones}, fields=fields)
+
+
+HOT_WATER = {
+    "hot": "PlantLoop",
+    "pump": "PumpVariableSpeed",
+    "boiler": "BoilerHotWater",
+    "sp": "SetpointManagerScheduled",
+}
+FULL_FLOW = {"SizingSystem.centralHeatingMaximumSystemAirFlowRatio": 1.0}
+
+
+def hot_water(slot):
+    """Chains of the plant `HOT_WATER` with the coil in a slot of the unit."""
+    return "pump > boiler > sp > hot.supply", f"{slot}.water > hot.demand"

@@ -31,10 +31,22 @@ from .sockets import (
     ZONES,
     sockets,
 )
-from .spec import CurveSpec, HvacSpec, NodeSpec
+from .spec import AUTOSIZE, CurveSpec, HvacSpec, NodeSpec
 
 ERROR, WARNING = "error", "warning"
 NIGHT_FIELD = "nightCycleControlType"  # of an air loop, does the same as the node Night Cycle
+# Unitary system -> field with the zone whose thermostat controls it
+CONTROL_ZONE = {
+    "AirLoopHVACUnitarySystem": "controllingZoneorThermostatLocation",
+    "AirLoopHVACUnitaryHeatPumpAirToAir": "controllingZone",
+}
+# Unitary system -> kinds of fans that can stop between two heating or cooling cycles; the others need a schedule
+CYCLING_FANS = {
+    "AirLoopHVACUnitarySystem": ("FanOnOff", "FanSystemModel"),
+    "AirLoopHVACUnitaryHeatPumpAirToAir": ("FanOnOff",),
+}
+FAN_SCHEDULE = "supplyAirFanOperatingModeSchedule"
+HEATING_FLOW = "centralHeatingMaximumSystemAirFlowRatio"  # made for VAV systems, 0.3 by default
 IDLE = ("Pump", "HeaderedPump", "Pipe", MIXER)  # on the supply side of a plant, but no equipment
 ZONES_NAMED = 3  # an issue about more zones only counts the others
 
@@ -91,6 +103,9 @@ ISSUES = {
     "CURVE_NOT_USED": (WARNING, "{0}: OpenStudio ignores the curve '{curve}' as long as '{field}' is empty"),
     "WRONG_LOOP_TYPE": (WARNING, "{0}: is sized for {loopType}, but has {1}"),
     "EMPTY_PART": (ERROR, "{0}: link a coil to '{slot}', it needs a water loop"),
+    "NO_COIL": (ERROR, "{0}: has neither a cooling nor a heating coil"),
+    "FAN_CANNOT_CYCLE": (ERROR, "{0}: '{field}' is empty, but {1} cannot switch on and off with the coils"),
+    "HEATING_FLOW": (WARNING, "{0}: set '{field}' to 1, else EnergyPlus may not find a size for the water coil in {1}"),
     "WRONG_PART": (ERROR, "{0}: {1} does not fit into '{slot}'"),
     "PART_IN_SERIES": (ERROR, "{0}: exists once per zone, so it needs a branch of its own on {1}"),
     "WRONG_CONTROL": (ERROR, "{0}: does not work with {1}"),
@@ -189,10 +204,12 @@ class Topology:
         loops: Plant loops first, then air loops: air loops need the plants for their coils.
         outdoor: Outdoor air system -> its streams.
         zones: Terminal or zone equipment -> names of the zones it serves.
-        parts: Terminal or zone equipment -> slot -> linked component. Missing slots get their default.
+        parts: Terminal, zone equipment or unitary system -> slot -> linked component. Missing slots get their
+            default, unless they are optional.
         hosts: Built-in component -> node it is built into.
         controls: Loop -> its availability managers and operation schemes, by priority.
         control_zones: Night cycle manager -> names of its control zones.
+        unit_zones: Unitary system without a controlling zone -> the only zone its loop serves.
         issues: Problems in the order they were found.
     """
 
@@ -203,6 +220,7 @@ class Topology:
     hosts: dict[str, str] = field(default_factory=dict)
     controls: dict[str, tuple[str, ...]] = field(default_factory=dict)
     control_zones: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    unit_zones: dict[str, str] = field(default_factory=dict)
     issues: list[Issue] = field(default_factory=list)
 
     @property
@@ -265,6 +283,8 @@ class _Analysis:
         for uid, n in self.nodes.items():
             if self.role(uid) in (C.TERMINAL, C.ZONE_EQUIPMENT):
                 self.read_host(uid, n)
+            if self.role(uid) in (C.TERMINAL, C.ZONE_EQUIPMENT, C.UNITARY):
+                self.read_parts(uid, n)
         loops = [uid for uid in self.nodes if self.role(uid) == C.LOOP]
         for uid in sorted(loops, key=lambda u: self.nodes[u].type == "AirLoopHVAC"):
             sides = {side: self.side(uid, side) for side in (SUPPLY, DEMAND)}
@@ -275,6 +295,7 @@ class _Analysis:
         for loop in self.out.loops:
             self.check_loop(loop)
             self.check_controls(loop)
+            self.check_units(loop)
         self.check_uses()
         self.check_values()
         self.check_curves()
@@ -452,7 +473,7 @@ class _Analysis:
     # --- terminals and zone equipment
 
     def read_host(self, uid: str, node: NodeSpec):
-        """Zones and built-in parts of a terminal or a piece of zone equipment."""
+        """Zones of a terminal or a piece of zone equipment."""
         names = Counter()
         for source, _output in self.sources.get((uid, "zones"), ()):
             names.update(self.nodes[source].zones)
@@ -461,11 +482,14 @@ class _Analysis:
             self.issue("NO_ZONES", uid)
         for zone in (z for z, n in names.items() if n > 1):
             self.issue("ZONE_TWICE", uid, zone=zone)
+
+    def read_parts(self, uid: str, node: NodeSpec):
+        """Built-in parts of a terminal, a piece of zone equipment or a unitary system."""
         parts = self.out.parts[uid] = {}
         for slot in C.types()[node.type].parts:
             linked = self.source((uid, slot.key))
             if linked is None:
-                if C.PLANT_DEMAND in C.types()[slot.default].places:
+                if not slot.optional and C.PLANT_DEMAND in C.types()[slot.default].places:
                     self.issue("EMPTY_PART", uid, slot=slot.label)
                 continue
             part = linked[0]
@@ -474,6 +498,16 @@ class _Analysis:
             self.out.hosts.setdefault(part, uid)
             if self.nodes[part].type not in slot.allowed:
                 self.issue("WRONG_PART", uid, part, slot=slot.label)
+        coils = [s for s in C.types()[node.type].parts if "Coil" in s.key and s.key != "supplementalHeatingCoil"]
+        if coils and all(s.optional and s.key not in parts for s in coils):
+            self.issue("NO_COIL", uid)
+
+    def has_fan(self, uid: str) -> bool:
+        """Whether a component of an air loop is a fan or has one built in."""
+        if self.role(uid) != C.UNITARY:
+            return self.is_a(uid, "Fan")
+        slots = [s for s in self.type(uid).parts if s.is_fan]
+        return any(not s.optional or s.key in self.out.parts[uid] for s in slots)
 
     # --- checks
 
@@ -483,7 +517,7 @@ class _Analysis:
         air = loop.type == "AirLoopHVAC"
         if air:
             idle = ()
-            if supply and not any(self.is_a(u, "Fan") for u in supply):
+            if supply and not any(self.has_fan(u) for u in supply):
                 self.issue("NO_FAN", loop.uid)
             self.check_humidifiers(supply)
         else:
@@ -501,7 +535,8 @@ class _Analysis:
                 break
             if self.nodes[uid].type == MIXED_AIR:
                 self.issue("MIXED_AIR_AT_END", uid, loop.uid)
-        if all(self.nodes[u].type == MIXED_AIR for u in managers):
+        thermostat = any(self.role(u) == C.UNITARY and not self.keeps_setpoint(u) for u in supply)
+        if not thermostat and all(self.nodes[u].type == MIXED_AIR for u in managers):
             self.issue("NO_SETPOINT", loop.uid)
         for side in (loop.supply, loop.demand):
             for chain in (side.before, *side.branches, side.after):
@@ -531,6 +566,41 @@ class _Analysis:
             self.check_control_zones(uid, loop, served)
         schemes = [u for u in uids if self.role(u) == C.SCHEME]
         self.check_schemes(schemes, loop)
+
+    def keeps_setpoint(self, uid: str) -> bool:
+        """Whether a unitary system follows the setpoint behind it instead of a thermostat."""
+        return self.nodes[uid].fields.get("controlType") == "SetPoint"
+
+    def check_units(self, loop: Loop):
+        """A unitary system that follows a thermostat needs a zone of its loop; if there is only one, that is it."""
+        served = {z: True for u in loop.demand.nodes for z in self.out.zones.get(u, ())}
+        for uid in loop.supply.nodes:
+            self.check_unit_parts(uid, loop)
+            key = CONTROL_ZONE.get(self.nodes[uid].type)
+            if key is None or self.keeps_setpoint(uid):
+                continue
+            if zone := self.nodes[uid].fields.get(key):
+                if zone not in served:
+                    self.issue("WRONG_CONTROL_ZONE", uid, loop.uid, zone=zone)
+            elif len(served) == 1:
+                self.out.unit_zones[uid] = next(iter(served))
+            elif served:  # else the loop has an issue already
+                self.issue("MISSING_VALUE", uid, field=self.type(uid).field(key).label)
+
+    def check_unit_parts(self, uid: str, loop: Loop):
+        """Fan and water coils of a unitary system have to go with its values."""
+        parts, fan_types = self.out.parts.get(uid, {}), CYCLING_FANS.get(self.nodes[uid].type)
+        fan = next((parts[s.key] for s in self.type(uid).parts if s.is_fan and s.key in parts), None)
+        if fan and fan_types and not self.is_a(fan, *fan_types) and not self.nodes[uid].fields.get(FAN_SCHEDULE):
+            self.issue("FAN_CANNOT_CYCLE", uid, fan, field=self.type(uid).field(FAN_SCHEDULE).label)
+        if self.nodes[uid].type != "AirLoopHVACUnitarySystem":
+            return
+        sizes = ("uFactorTimesAreaValue", "maximumWaterFlowRate")
+        coils = [p for p in parts.values() if self.nodes[p].type == "CoilHeatingWater"]
+        ratio = C.types()["SizingSystem"].field(HEATING_FLOW)
+        flow = self.nodes[loop.uid].fields.get(f"SizingSystem.{HEATING_FLOW}", ratio.default_value)
+        if flow != AUTOSIZE and flow < 1 and any(k not in self.nodes[c].fields for c in coils for k in sizes):
+            self.issue("HEATING_FLOW", loop.uid, uid, field=ratio.label)
 
     def check_control_zones(self, uid: str, loop: Loop, served: set[str]):
         """EnergyPlus stops at a control zone the air loop does not serve."""
@@ -606,10 +676,10 @@ class _Analysis:
             here[variable] = uid
 
     def check_parts(self, chain: tuple[str, ...], loop: str, branch: bool):
-        """A built-in coil is copied for every zone, so nothing else can be in its branch."""
+        """The coil of a terminal is copied for every zone, so nothing else can be in its branch."""
         equipment = [u for u in chain if self.role(u) != C.SETPOINT]
         for uid in equipment:
-            if uid in self.out.hosts and (len(equipment) > 1 or not branch):
+            if self.out.hosts.get(uid) in self.out.zones and (len(equipment) > 1 or not branch):
                 self.issue("PART_IN_SERIES", uid, loop)
 
     def check_uses(self):

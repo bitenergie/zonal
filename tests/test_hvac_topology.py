@@ -8,7 +8,21 @@ from pathlib import Path
 
 import pytest
 
-from hvac_factory import HEATING, HEATING_CHAINS, build, heating, vav
+from hvac_factory import (
+    FULL_FLOW,
+    HEATING,
+    HEATING_CHAINS,
+    HOT_WATER,
+    UNIT,
+    UNIT_BYPASS,
+    UNIT_HEAT_PUMP,
+    UNIT_PARTS,
+    build,
+    heating,
+    hot_water,
+    unitary,
+    vav,
+)
 from zonal.core.hvac import topology
 from zonal.core.hvac.sockets import THERMAL_ZONES
 from zonal.core.hvac.spec import CurveSpec, HvacSpec, LinkSpec, NodeSpec
@@ -484,6 +498,62 @@ def test_one_night_cycle_and_loose_managers():
     fields = {"n1": CYCLE, "air": {"nightCycleControlType": "CycleOnAny"}}
     assert codes(vav("n1 > air.controls", types={"n1": night}, fields=fields)) == ["TWO_NIGHT_CYCLES"]
     assert codes(vav(types={"n1": night})) == ["NOT_IN_LOOP"]
+
+
+ALWAYS = {"supplyAirFanOperatingModeSchedule": "Always On Discrete"}
+WATER_UNIT = {**UNIT_PARTS, "heatingCoil": "CoilHeatingWater"}
+WATER_SIZES = {"uFactorTimesAreaValue": 150.0, "maximumWaterFlowRate": 0.0002}
+
+
+@pytest.mark.parametrize(
+    ("kind", "parts", "fields", "expected"),
+    [
+        (UNIT, UNIT_PARTS, {}, []),  # neither an own fan nor a setpoint manager: both are in the unit
+        (UNIT_HEAT_PUMP, {}, {}, []),
+        (UNIT_BYPASS, {}, {}, []),
+        (UNIT, {}, {}, ["NO_COIL", "NO_FAN"]),
+        (UNIT, {"supplyFan": "FanOnOff", "supplementalHeatingCoil": "CoilHeatingGas"}, {}, ["NO_COIL"]),
+        (UNIT, {"heatingCoil": "CoilHeatingGas"}, {}, ["NO_FAN"]),
+        (UNIT, {**UNIT_PARTS, "coolingCoil": "CoilHeatingGas"}, {}, ["WRONG_PART"]),
+        (UNIT, UNIT_PARTS, {"controlType": "SetPoint"}, ["NO_SETPOINT"]),
+        (UNIT, {**UNIT_PARTS, "supplyFan": "FanVariableVolume"}, {}, ["FAN_CANNOT_CYCLE"]),
+        (UNIT, {**UNIT_PARTS, "supplyFan": "FanVariableVolume"}, ALWAYS, []),
+        (UNIT, {**UNIT_PARTS, "supplyFan": "FanSystemModel"}, {}, []),
+        (UNIT_HEAT_PUMP, {"supplyAirFan": "FanConstantVolume"}, {}, ["FAN_CANNOT_CYCLE"]),
+        (UNIT_BYPASS, {"supplyAirFan": "FanConstantVolume"}, {}, []),
+        (UNIT_HEAT_PUMP, {}, {"controllingZone": "Room 1"}, []),
+        (UNIT_HEAT_PUMP, {}, {"controllingZone": "Attic"}, ["WRONG_CONTROL_ZONE"]),
+    ],
+)
+def test_unitary_systems(kind, parts, fields, expected):
+    assert codes(unitary(kind, parts, fields={"u": fields})) == expected
+
+
+def test_zone_that_controls_a_unitary_system():
+    zone = {"controllingZoneorThermostatLocation": "Room 2"}
+    two = ("Room 1", "Room 2")
+    assert analyse(unitary()).unit_zones == {"u": "Room 1"}
+    assert codes(unitary(zones=two)) == ["MISSING_VALUE"]
+    assert codes(unitary(zones=two, fields={"u": zone})) == []
+    assert codes(unitary(UNIT_BYPASS, {}, zones=two)) == []
+    follows = unitary(
+        types={"m": "SetpointManagerScheduled"}, zones=two, fields={"u": {"controlType": "SetPoint"}}, end=("m",)
+    )
+    assert codes(follows) == []
+
+
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [({}, ["HEATING_FLOW"]), ({"air": FULL_FLOW}, []), ({"heatingCoil": WATER_SIZES}, [])],
+)
+def test_water_coil_in_a_unitary_system(fields, expected):
+    """It exists once, so it may share its branch; EnergyPlus cannot size it for a part of the air."""
+    spec = unitary(UNIT, WATER_UNIT, *hot_water("heatingCoil"), types=HOT_WATER, fields=fields)
+    assert codes(spec) == expected
+    row = "pump > boiler > sp > hot.supply", "heatingCoil.water > c2.water > hot.demand"
+    types = {**HOT_WATER, "c2": "CoilHeatingWaterBaseboard", "b": "ZoneHVACBaseboardConvectiveWater"}
+    shared = unitary(UNIT, WATER_UNIT, *row, "c2.part > b.heatingCoil", "rooms > b", types=types, fields=fields)
+    assert set(codes(shared)) == {"PART_IN_SERIES", *expected}  # only the coil of the baseboard
 
 
 def test_every_code_has_a_test():

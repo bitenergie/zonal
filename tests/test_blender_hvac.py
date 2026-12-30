@@ -64,7 +64,7 @@ def room(bpy, name, zone=""):
 def test_every_node_can_be_added(tree):
     from zonal.blender.hvac import nodes as N
 
-    assert len(N.NODE_CLASSES) == 103
+    assert len(N.NODE_CLASSES) == 106
     for name in N.NODE_CLASSES:
         node = add(tree, name)
         sockets = S.sockets(name)
@@ -891,6 +891,14 @@ def test_older_files_get_the_controls(tree):
     assert loop.socket("controls").is_multi_input and len(loop.inputs) == 3
 
 
+def test_older_files_get_the_part_output(tree):
+    """The coil could not be built in before."""
+    coil = add(tree, "CoilCoolingDXTwoSpeed")
+    coil.outputs.remove(coil.socket("part", output=True))
+    settle()
+    assert coil.socket("part", output=True).hide and not coil.socket("air", output=True).hide
+
+
 def test_ranges_are_drawn(operated):
     from zonal.blender.hvac import schemes as R
 
@@ -902,3 +910,23 @@ def test_ranges_are_drawn(operated):
     drawn = [text for _kind, text in layout.log]
     assert "1. Old Boiler" in drawn and "2. Removed Node" in drawn and "Nothing runs" in drawn
     assert "Above" in drawn and "Up to (W)" in drawn
+
+
+def test_unitary_system(tree):
+    """The plug buttons add the parts as built-in components; an empty slot is no mistake."""
+    import bpy
+
+    from zonal.blender.hvac import nodes as N
+    from zonal.blender.hvac.snapshot import read_tree
+
+    unit = add(tree, "AirLoopHVACUnitarySystem")
+    assert N.required("AirLoopHVACUnitarySystem") == ()
+    for slot in ("supplyFan", "coolingCoil"):
+        bpy.ops.node.zonal_hvac_partner(tree=tree.name, node=unit.name, socket=slot)
+        part = unit.socket(slot).links[0].from_node
+        assert part.outputs["Part"].is_linked and not part.outputs["Part"].hide
+    assert part.hidden_sockets() == {"air"}
+    unit.values.controlType = "SetPoint"
+    found = topology.analyse(read_tree(tree))
+    assert set(found.parts[unit.uid]) == {"supplyFan", "coolingCoil"}
+    assert [i.code for i in found.issues] == ["NOT_IN_LOOP"]

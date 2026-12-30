@@ -106,6 +106,8 @@ def role(openstudio, name) -> str:
         return C.TERMINAL
     if name == "AirLoopHVACOutdoorAirSystem":
         return C.OUTDOOR_AIR
+    if name.startswith("AirLoopHVACUnitary"):
+        return C.UNITARY
     bases = {b.__name__ for b in getattr(openstudio.model, name).__mro__}
     return next(r for b, r in BASE_ROLES if b in bases)
 
@@ -144,6 +146,8 @@ def places(openstudio, name) -> list[str]:
         model = osm.Model()
         if factory.create(openstudio, model, name).addToNode(node(model)):
             found.append(place)
+    if O.TYPES[name].supply_air_only:
+        return found
     model = osm.Model()
     zone = osm.ThermalZone(model)
     part = factory.create(openstudio, model, name)
@@ -162,7 +166,7 @@ def part_slots(openstudio, name) -> list[dict]:
         setter = "set" + part.key[0].upper() + part.key[1:]
         allowed = []
         for other, override in O.TYPES.items():
-            if not other.startswith(("Coil", "Fan")) or override.owners:
+            if not other.startswith(("Coil", "Fan")) or override.owners or (part.types and other not in part.types):
                 continue
             model = openstudio.model.Model()
             host = factory.create(openstudio, model, name)
@@ -182,6 +186,8 @@ def part_slots(openstudio, name) -> list[dict]:
                 allowed=allowed,
             )
         )
+        if part.optional:
+            out[-1]["optional"] = True
     return out
 
 

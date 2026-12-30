@@ -47,10 +47,15 @@ def create(openstudio, model, name: str, parts: dict | None = None):
         if part.key in (parts or {}):
             old = getattr(obj, part.getter or part.key)()
             getattr(obj, f"set{part.key[0].upper()}{part.key[1:]}")(parts[part.key])
-            old.remove()
+            if not part.optional:
+                old.remove()
     if name == "WaterUseConnections":  # useless without an equipment, which has all the values
         equipment = openstudio.model.WaterUseEquipment(openstudio.model.WaterUseEquipmentDefinition(model))
         obj.addWaterUseEquipment(equipment)
+    if name == "AirLoopHVACUnitarySystem":  # has no air flow at all otherwise
+        obj.autosizeSupplyAirFlowRateDuringCoolingOperation()
+        obj.autosizeSupplyAirFlowRateDuringHeatingOperation()
+        obj.autosizeSupplyAirFlowRateWhenNoCoolingorHeatingisRequired()
     return obj
 
 

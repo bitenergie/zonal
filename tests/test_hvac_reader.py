@@ -4,7 +4,22 @@ from collections import Counter
 
 import pytest
 
-from hvac_factory import HEATING, HEATING_CHAINS, VAV, VAV_CHAINS, build, heating, vav
+from hvac_factory import (
+    FULL_FLOW,
+    HEATING,
+    HEATING_CHAINS,
+    HOT_WATER,
+    UNIT,
+    UNIT_HEAT_PUMP,
+    UNIT_PARTS,
+    VAV,
+    VAV_CHAINS,
+    build,
+    heating,
+    hot_water,
+    unitary,
+    vav,
+)
 
 openstudio = pytest.importorskip("openstudio")
 
@@ -198,6 +213,12 @@ def anywhere(t):
     elif C.PLANT_DEMAND in t.places:
         types["plant"] = "PlantLoop"
         chains.append("x.water > plant.demand")
+    if t.role == C.UNITARY:
+        for i, slot in enumerate(t.parts):
+            types[f"part{i}"] = slot.default
+            chains.append(f"part{i}.part > x.{slot.key}")
+        if key := topology.CONTROL_ZONE.get(t.name):
+            fields["x"][key] = ROOMS[1]
     if not any("rooms" in c for c in chains):
         del types["rooms"]
     ranges = {"x": [(None, ["b"])]} if t.role == C.SCHEME else {}
@@ -309,6 +330,47 @@ def test_ranges():
     for uid, kind in schemes.items():
         node = next(n for n in found.spec.nodes if n.type == kind)
         assert [(r.limit, [names[u] for u in r.equipment]) for r in node.ranges] == ranges[uid]
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        unitary(),  # the only zone controls the unit
+        unitary(UNIT_HEAT_PUMP, {}),
+        unitary(UNIT_HEAT_PUMP, {"heatingCoil": "CoilHeatingDXSingleSpeed"}, fields={"heatingCoil": {"ratedCOP": 4.0}}),
+        unitary(UNIT, {"heatingCoil": "CoilHeatingGas"}, types={"fan": "FanConstantVolume"}, end=("fan",)),
+        unitary(
+            UNIT,
+            {**UNIT_PARTS, "heatingCoil": "CoilHeatingWater"},
+            *hot_water("heatingCoil"),
+            types=HOT_WATER,
+            fields={"air": FULL_FLOW, "u": {"supplyAirFlowRatePerFloorAreaDuringCoolingOperation": 0.01}},
+        ),
+    ],
+    ids=["system", "heat pump", "heat pump with a coil", "own fan", "water"],
+)
+def test_unitary_systems_come_back(spec):
+    model, warnings = compiled(spec)
+    assert warnings == []
+    found = read(model)
+    assert (found.unknown, found.notes) == ({}, []) and graph(found.spec) == graph(spec)
+
+
+def test_unitary_systems_in_other_places_are_noted():
+    """OpenStudio also takes them in a zone and in the outdoor air."""
+    model, _warnings = compiled(vav())
+    osm = openstudio.model
+    for name in ("In Zone", "Outdoors"):
+        unit = osm.AirLoopHVACUnitarySystem(model)
+        unit.setName(name)
+        unit.setSupplyFan(osm.FanOnOff(model))
+        if name == "In Zone":
+            assert unit.addToThermalZone(model.getThermalZones()[0])
+        else:
+            assert unit.addToNode(model.getAirLoopHVACOutdoorAirSystems()[0].outboardOANode().get())
+    found = read(model)
+    assert found.unknown == {} and graph(found.spec) == graph(vav())
+    assert sorted(n.split(":")[0] for n in found.notes) == ["In Zone", "Outdoors"]
 
 
 def test_scheme_with_errors_is_left_out():

@@ -14,16 +14,17 @@ from . import factory
 from .overrides import SENSOR, SENSOR_PLACES
 from .sockets import DEMAND, SUPPLY, THERMAL_ZONES
 from .spec import AUTOSIZE, HvacSpec
-from .topology import MIXED_AIR, Facts, Loop, Side, Streams, analyse, message, scheme_slot
+from .topology import CONTROL_ZONE, MIXED_AIR, Facts, Loop, Side, Streams, analyse, message, scheme_slot
 
 # Errors after which a loop, or a terminal or piece of equipment, would be built wrongly
 BREAKS_LOOP = {"RING", "TWO_SPLITTERS", "WRONG_SIDE", "PART_IN_SERIES", "TWO_USES"}
-BREAKS_HOST = {"WRONG_PART", "EMPTY_PART", "NO_ZONES", "TWO_USES"}
+BREAKS_HOST = {"WRONG_PART", "EMPTY_PART", "NO_COIL", "NO_ZONES", "TWO_USES"}
 BREAKS_NODE = {
     "NOT_IN_LOOP",
     "MIXED_AIR_AT_END",
     "MISSING_VALUE",
     "NO_HUMIDITY_SETPOINT",
+    "FAN_CANNOT_CYCLE",
     "WRONG_CONTROL",
     "WRONG_CONTROL_ZONE",
     "TWO_NIGHT_CYCLES",
@@ -98,7 +99,7 @@ class _Compiler:
         loops = [x for x in self.topology.loops if x.uid not in self.left_out]
         for loop in loops:
             self.guard(loop.uid, self.make_loop, loop)
-        for uid in self.topology.zones:
+        for uid in self.topology.parts:
             for zone in self.copies(uid):
                 self.guard(uid, self.make_host, uid, zone)
         plants = [x for x in loops if x.type != "AirLoopHVAC"]
@@ -189,7 +190,7 @@ class _Compiler:
         t, out = self.topology, self.left_out
         for issue in t.issues:
             if issue.code in BREAKS_HOST:
-                out |= {u for x in issue.uids if (u := t.hosts.get(x, x)) in t.zones}
+                out |= {u for x in issue.uids if (u := t.hosts.get(x, x)) in t.parts}
         nodes = {uid for issue in t.issues if issue.code in BREAKS_NODE for uid in issue.uids}
         out |= {u for u in nodes if self.role(u) != C.LOOP}
         inside = {x.uid: {x.uid, *x.supply.nodes, *x.demand.nodes, *t.controls[x.uid]} for x in t.loops}
@@ -199,6 +200,10 @@ class _Compiler:
         for issue in t.issues:
             if issue.code in BREAKS_LOOP:
                 out |= {loop for loop, nodes in inside.items() if nodes & set(issue.uids)}
+        # An air loop without its unitary system has neither fan nor coils
+        units = {u for u in t.parts if self.role(u) == C.UNITARY}
+        units = {u for u in units if u in out or out & set(t.parts[u].values())}
+        out |= units | {loop for loop, nodes in inside.items() if nodes & units}
         for loop in [x for x in inside if x in out]:
             self.warn(f"{self.name(loop)}: left out because of these problems")
             out |= inside[loop]
@@ -239,12 +244,12 @@ class _Compiler:
         if fluid:
             self.loops[loop.uid].setFluidType(str(fluid))
 
-    def make_host(self, uid: str, zone: str):
-        """A terminal or a piece of zone equipment for one zone, with its parts."""
+    def make_host(self, uid: str, zone: str | None):
+        """A terminal or a piece of zone equipment for one zone, or a unitary system, with its parts."""
         linked = self.topology.parts[uid]
         obj = self.make(uid, zone, {slot: self.make(part, zone) for slot, part in linked.items()})
         for slot in C.types()[self.nodes[uid].type].parts:
-            if slot.key not in linked:  # made by the factory with a name of its own
+            if slot.key not in linked and not slot.optional:  # made by the factory with a name of its own
                 getattr(obj, slot.getter)().setName(f"{self.name(uid, zone)} {slot.label}")
 
     def own_fields(self, uid: str, obj):
@@ -391,6 +396,8 @@ class _Compiler:
         """Node behind a component."""
         role = self.role(uid)
         method = _OUTLETS.get((role, side)) or _OUTLETS.get((role, medium)) or "outletModelObject"
+        if not hasattr(obj, method):  # AirLoopHVACUnitarySystem is also zone equipment for OpenStudio
+            return obj.outletNode().get()
         return getattr(obj, method)().get().to_Node().get()
 
     def put(self, uid: str, obj, node):
@@ -453,6 +460,10 @@ class _Compiler:
                 # `addBranchForZone` would take the zone away from its other loops
                 add = obj.multiAddBranchForZone if len(tz.airLoopHVACs()) else obj.addBranchForZone
                 self.expect(add(tz, terminal), uid, f"serve {zone}")
+        for uid in self.equipment(chain):
+            if zone := self.zones.get(self.topology.unit_zones.get(uid)):
+                setter = self.type_field(uid, CONTROL_ZONE[self.nodes[uid].type]).setter
+                self.expect(getattr(self.make(uid), setter)(zone), uid, f"follow {zone.nameString()}")
 
     def outdoor_streams(self, system, streams: Streams):
         """Components in the outdoor and relief air.
