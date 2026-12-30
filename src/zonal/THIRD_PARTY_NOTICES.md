@@ -15,7 +15,8 @@ numpy and OpenStudio and is distributed under the add-on's GPL-3.0-or-later lice
 The `openstudio` Python wheels (version 3.11.0) in `wheels/` are redistributed
 unmodified. Zonal is an independent project and is not affiliated with or
 endorsed by the Alliance for Energy Innovation, the U.S. Department of Energy
-or the OpenStudio project.
+or the OpenStudio project. `core/hvac/catalog.json` contains names and
+descriptions from the OpenStudio data dictionary (IDD).
 
 Source: [https://github.com/NREL/OpenStudio](https://github.com/NREL/OpenStudio)
 

@@ -1,0 +1,157 @@
+"""The HVAC component types with their fields, loaded from the generated `catalog.json`.
+
+The file is written by `scripts/hvac_catalog.py` from the installed openstudio wheel and `overrides.py`; never edit it.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass
+from functools import cache
+from pathlib import Path
+
+from ..inspector.inspector_schema import AUTOCALC, BOOL, FLOAT, INT
+
+PATH = Path(__file__).with_name("catalog.json")
+
+# What a component looks like in the graph; decides its sockets
+LOOP, OUTDOOR_AIR, STRAIGHT, WATER_AIR = "loop", "outdoor_air", "straight", "water_air"
+WATER_WATER, AIR_AIR, TERMINAL = "water_water", "air_air", "terminal"
+ZONE_EQUIPMENT, SETPOINT, OWNED = "zone_equipment", "setpoint", "owned"
+
+# Places a component accepts
+AIR_SUPPLY, AIR_DEMAND, PLANT_SUPPLY, PLANT_DEMAND = "air_supply", "air_demand", "plant_supply", "plant_demand"
+OUTDOOR_STREAM, RELIEF_STREAM, ZONE = "outdoor_stream", "relief_stream", "zone"
+
+
+@dataclass(frozen=True)
+class HvacField:
+    """One editable value of a component.
+
+    Attributes:
+        key: Setter without `set`, e.g. `nominalCapacity`.
+        label: Name in the OpenStudio data dictionary.
+        kind: Field kind of `inspector_schema`; `AUTOCALC` = number that can be autosized.
+        setter: OpenStudio method that applies the value.
+        default: Value in a new object; None = not set.
+        unit: SI unit as shown to the user.
+        ref: What a `REF` field names: schedule, curve or zone.
+        choices: Allowed values of an `ENUM` field.
+        min: Lower limit, None = no limit.
+        max: Upper limit, None = no limit.
+        auto_setter: Method that switches back to autosizing (`AUTOCALC` only).
+        auto: True if a new object is autosized (`AUTOCALC` only).
+        note: Explanation from the data dictionary.
+    """
+
+    key: str
+    label: str
+    kind: str
+    setter: str
+    default: object = None
+    unit: str = ""
+    ref: str = ""
+    choices: tuple[str, ...] = ()
+    min: float | None = None
+    max: float | None = None
+    auto_setter: str = ""
+    auto: bool = False
+    note: str = ""
+
+    @property
+    def default_value(self):
+        """The default, or the empty value of the kind: Blender has no unset numbers."""
+        if self.default is not None:
+            return self.default
+        return {FLOAT: 0.0, AUTOCALC: 0.0, INT: 0, BOOL: False}.get(self.kind, "")
+
+
+@dataclass(frozen=True)
+class PartSlot:
+    """A place for a built-in component, e.g. the reheat coil of a terminal.
+
+    Attributes:
+        key: Name in the specification.
+        label: Text of the socket.
+        setter: OpenStudio method that replaces the part.
+        default: Type created when nothing is linked.
+        allowed: Types OpenStudio accepts here.
+    """
+
+    key: str
+    label: str
+    setter: str
+    default: str
+    allowed: tuple[str, ...]
+
+
+@dataclass(frozen=True)
+class HvacType:
+    """One OpenStudio component type.
+
+    Attributes:
+        name: OpenStudio class.
+        label: Name of the node.
+        group: Section of the Add menu; "" if it is not a node.
+        role: Kind of node (`LOOP`, `STRAIGHT`, ...).
+        places: Where OpenStudio accepts it (`AIR_SUPPLY`, ...).
+        fields: All editable values.
+        main: Keys of the fields shown on the node itself (of the owner, for `OWNED`).
+        parts: Built-in components.
+        owners: Types whose node shows the fields of this one (`OWNED` only).
+        partners: Input socket -> type its plug button adds.
+        note: Explanation from the data dictionary.
+    """
+
+    name: str
+    label: str
+    group: str
+    role: str
+    places: tuple[str, ...] = ()
+    fields: tuple[HvacField, ...] = ()
+    main: tuple[str, ...] = ()
+    parts: tuple[PartSlot, ...] = ()
+    owners: tuple[str, ...] = ()
+    partners: tuple[tuple[str, str], ...] = ()
+    note: str = ""
+
+    def field(self, key: str) -> HvacField | None:
+        """The field with this key, None if there is none."""
+        return next((f for f in self.fields if f.key == key), None)
+
+
+def _tuples(values: dict) -> dict:
+    """JSON lists as tuples, so the dataclasses are immutable."""
+
+    def convert(v):
+        return tuple(convert(x) for x in v) if isinstance(v, list) else v
+
+    return {k: convert(v) for k, v in values.items()}
+
+
+def from_dict(data: dict) -> HvacType:
+    """One type of the JSON file."""
+    return HvacType(
+        **_tuples({k: v for k, v in data.items() if k not in ("fields", "parts")}),
+        fields=tuple(HvacField(**_tuples(f)) for f in data.get("fields", ())),
+        parts=tuple(PartSlot(**_tuples(p)) for p in data.get("parts", ())),
+    )
+
+
+@cache
+def types() -> dict[str, HvacType]:
+    """All types by OpenStudio class name, in the order of the Add menu."""
+    data = json.loads(PATH.read_text(encoding="utf-8"))
+    return {t["name"]: from_dict(t) for t in data["types"]}
+
+
+@cache
+def owned_by(owner: str) -> tuple[HvacType, ...]:
+    """Types whose fields belong on the node of `owner`, e.g. the sizing object of a loop."""
+    return tuple(t for t in types().values() if owner in t.owners)
+
+
+@cache
+def built_in() -> frozenset[str]:
+    """Types that fit into a part slot and so need the *Built In* mode."""
+    return frozenset(name for t in types().values() for p in t.parts for name in p.allowed)
