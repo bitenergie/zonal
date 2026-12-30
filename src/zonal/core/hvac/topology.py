@@ -11,6 +11,7 @@ Components are listed in flow direction, setpoint managers at their place betwee
 from __future__ import annotations
 
 from collections import Counter, defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 from . import catalog as C
@@ -31,30 +32,40 @@ from .spec import HvacSpec, NodeSpec
 
 ERROR, WARNING = "error", "warning"
 
-# code -> severity. The texts are in the Blender layer; the comment says what `uids` and `values` hold.
+# Equipment that tells what a plant loop is for -> loop type of its sizing object
+LOOP_TYPES = {
+    "Boiler": "Heating",
+    "DistrictHeating": "Heating",
+    "Chiller": "Cooling",
+    "DistrictCooling": "Cooling",
+    "CoolingTower": "Condenser",
+}
+
+# code -> (severity, English text). {0}, {1}: names of the nodes; {all}: all of them; the rest: `Issue.values`
 ISSUES = {
-    "UNKNOWN_TYPE": ERROR,  # node; type
-    "INVALID_LINK": ERROR,  # both nodes; a socket does not exist or is already in use
-    "WRONG_MEDIUM": ERROR,  # both nodes; source and target medium
-    "RING": ERROR,  # nodes of the ring
-    "NOT_IN_LOOP": ERROR,  # node; socket that leads to no loop
-    "UNUSED_ZONES": WARNING,  # Thermal Zones node without link
-    "TWO_USES": ERROR,  # node that is in several places at once
-    "WRONG_SIDE": ERROR,  # node, loop; place
-    "TWO_SPLITTERS": ERROR,  # loop, nodes behind which it splits or joins again; side
-    "NO_PUMP": ERROR,  # plant loop
-    "NO_FAN": ERROR,  # air loop
-    "NO_SUPPLY": ERROR,  # loop without equipment on the supply side
-    "NO_DEMAND": ERROR,  # loop with an empty demand side
-    "NO_SETPOINT": ERROR,  # loop without setpoint manager at the supply outlet
-    "DOUBLE_SETPOINT": ERROR,  # two setpoint managers on one node; controlVariable
-    "EMPTY_PART": ERROR,  # node; slot whose default part needs water
-    "WRONG_PART": ERROR,  # node, part; slot
-    "PART_IN_SERIES": ERROR,  # built-in coil, loop: it exists once per zone and needs a branch of its own
-    "NO_ZONES": ERROR,  # terminal or equipment
-    "ZONE_TWICE": ERROR,  # nodes; zone
-    "NO_THERMOSTAT": WARNING,  # nodes serving the zone; zone
-    "NO_DESIGN_DAYS": ERROR,  # nothing
+    "UNKNOWN_TYPE": (ERROR, "{0}: this version of Zonal does not know {type}"),
+    "INVALID_LINK": (ERROR, "Link that is not possible: {all}"),
+    "WRONG_MEDIUM": (ERROR, "Link from {source} to {target}: {all}"),
+    "RING": (ERROR, "Linked in a circle: {all}"),
+    "NOT_IN_LOOP": (ERROR, "{0}: the output '{socket}' leads to no loop or equipment"),
+    "UNUSED_ZONES": (WARNING, "{0}: linked to nothing"),
+    "TWO_USES": (ERROR, "{0}: used in several places at once"),
+    "WRONG_SIDE": (ERROR, "{0}: cannot be on this side of {1}"),
+    "TWO_SPLITTERS": (ERROR, "{0}: the {side} side splits or joins more than once"),
+    "NO_PUMP": (ERROR, "{0}: has no pump"),
+    "NO_FAN": (ERROR, "{0}: has no fan"),
+    "NO_SUPPLY": (ERROR, "{0}: has no equipment on the supply side"),
+    "NO_DEMAND": (ERROR, "{0}: nothing is linked to the demand side"),
+    "NO_SETPOINT": (ERROR, "{0}: has no setpoint manager at the end of the supply side"),
+    "DOUBLE_SETPOINT": (ERROR, "{all}: two setpoint managers for {controlVariable} at the same place"),
+    "WRONG_LOOP_TYPE": (WARNING, "{0}: is sized for {loopType}, but has {1}"),
+    "EMPTY_PART": (ERROR, "{0}: link a coil to '{slot}', it needs a water loop"),
+    "WRONG_PART": (ERROR, "{0}: {1} does not fit into '{slot}'"),
+    "PART_IN_SERIES": (ERROR, "{0}: exists once per zone, so it needs a branch of its own on {1}"),
+    "NO_ZONES": (ERROR, "{0}: serves no thermal zone"),
+    "ZONE_TWICE": (ERROR, "{all}: zone {zone} is served twice"),
+    "NO_THERMOSTAT": (WARNING, "{all}: zone {zone} has no thermostat"),
+    "NO_DESIGN_DAYS": (ERROR, "HVAC: there are no design days, EnergyPlus cannot size the systems"),
 }
 
 
@@ -75,7 +86,13 @@ class Issue:
     @property
     def severity(self) -> str:
         """`ERROR` or `WARNING`."""
-        return ISSUES[self.code]
+        return ISSUES[self.code][0]
+
+
+def message(issue: Issue, name: Callable[[str], str]) -> str:
+    """English text of a problem; `name` gives the name of a node."""
+    names = [name(uid) for uid in issue.uids]
+    return ISSUES[issue.code][1].format(*names, all=", ".join(names), **issue.values)
 
 
 @dataclass(frozen=True)
@@ -383,6 +400,7 @@ class _Analysis:
             idle = ("Pump", "HeaderedPump", "Pipe", MIXER)
             if not any(self.is_a(u, *idle[:2]) for u in (*supply, *loop.demand.nodes)):
                 self.issue("NO_PUMP", loop.uid)
+            self.check_loop_type(loop)
         if all(self.role(u) == C.SETPOINT or (idle and self.is_a(u, *idle)) for u in supply):
             self.issue("NO_SUPPLY", loop.uid)
         if not loop.demand.nodes:
@@ -393,6 +411,16 @@ class _Analysis:
             for chain in (side.before, *side.branches, side.after):
                 self.check_setpoints(chain)
                 self.check_parts(chain, loop.uid, chain in side.branches)
+
+    def check_loop_type(self, loop: Loop):
+        """A chilled water loop sized as a heating loop does not work, and Heating is the default."""
+        default = C.types()["SizingPlant"].field("loopType").default_value
+        chosen = self.nodes[loop.uid].fields.get("SizingPlant.loopType", default)
+        for uid in loop.supply.nodes:
+            wanted = next((w for prefix, w in LOOP_TYPES.items() if self.is_a(uid, prefix)), chosen)
+            if wanted != chosen:
+                self.issue("WRONG_LOOP_TYPE", loop.uid, uid, loopType=chosen)
+                return
 
     def check_setpoints(self, chain: tuple[str, ...]):
         """Setpoint managers without a component between them sit on the same OpenStudio node."""

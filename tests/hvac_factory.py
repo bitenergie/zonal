@@ -82,7 +82,7 @@ VAV_CHAINS = (
 )
 
 
-def vav(*more, types=None, zones=None):
+def vav(*more, types=None, zones=None, fields=None):
     """A VAV system with electric reheat in two rooms: a system without any problem."""
     zones = {"rooms": ("Room 1", "Room 2"), **(zones or {})}
-    return build({**VAV, **(types or {})}, *VAV_CHAINS, *more, zones=zones)
+    return build({**VAV, **(types or {})}, *VAV_CHAINS, *more, zones=zones, fields=fields)

@@ -38,11 +38,12 @@ def create(openstudio, model, name: str, parts: dict | None = None):
 
 
 def owned(owner, name: str):
-    """The object of type `name` that belongs to `owner`, None if it does not exist (yet).
+    """The object of type `name` that belongs to `owner`, None if it does not exist (yet) or `owner` has none.
 
     A water coil has its controller only once it is on a plant loop.
     """
-    found = getattr(owner, TYPES[name].getter)()
+    getter = getattr(owner, TYPES[name].getter, None)
+    found = getter() if getter else None
     if hasattr(found, "is_initialized"):
         return found.get() if found.is_initialized() else None
     return found

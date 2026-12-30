@@ -30,6 +30,8 @@ from ..geom.geometry import (
     simplify,
     sub,
 )
+from ..hvac import compiler as hvac_compiler
+from ..hvac import spec as hvac_spec
 from ..inspector import inspector_schema, schedule_rules
 from . import daylighting
 from .gltf_reader import Face, GltfScene, read_gltf
@@ -115,6 +117,7 @@ class BuildReport:
     sub_surfaces: int = 0
     shading_surfaces: int = 0
     partitions: int = 0
+    hvac: int = 0  # HVAC loops and components
     warnings: list[str] = field(default_factory=list)
     sources: dict[str, str] = field(default_factory=dict)  # handle of a created surface -> node it came from
 
@@ -123,6 +126,7 @@ class BuildReport:
         return (
             f"{self.surfaces} surfaces, {self.sub_surfaces} sub surfaces, "
             f"{self.shading_surfaces} shading surfaces, {self.partitions} partitions, "
+            f"{f'{self.hvac} HVAC components, ' if self.hvac else ''}"
             f"{len(self.warnings)} warnings"
         )
 
@@ -185,6 +189,8 @@ class _Builder:
         self.sub_prep: dict[int, tuple | None] = {}  # id of a sub surface face -> (parent, polygon), see below
         self.sub_outlines: dict[int, list] = {}  # id of a sub surface face made smaller -> its original polygon
         self.skipped_names: set[tuple[str, str]] = set()  # excluded names something referred to (warned once)
+        self.hvac: hvac_spec.HvacSpec | None = None
+        self.hvac_zones: set[str] = set()  # zones with an air terminal of `hvac`
         self.drop_excluded()
 
     # -- helpers -----------------------------------------------------------------
@@ -280,6 +286,7 @@ class _Builder:
             "ShadingControl",  # the scene has the definitions: a second one would get the name "... 1"
             "AirLoopHVAC",
             "PlantLoop",
+            "AirConditionerVariableRefrigerantFlow",  # survives its loops and zones
         ]
         drop += [t for t in TEMPLATE_TYPES if t not in keep]
         if "DefaultConstructionSet" not in keep:
@@ -968,12 +975,35 @@ class _Builder:
 
     def attach_air_loops(self, tz, tzn: str, names):
         """Air loops serve a thermal zone: add a branch for the zone to each named loop (once per loop + zone)."""
+        if tzn in self.hvac_zones:
+            if len(names) and ("hvac-zone", tzn) not in self.cache:
+                self.cache["hvac-zone", tzn] = True
+                self.warn(f"{tzn}: air loops {', '.join(names)} ignored, the zone is part of an HVAC system")
+            return
         for ln in names:
             loop = self.airloop(ln)
             key = ("airloop-zone", f"{ln}|{tzn}")
             if loop is not None and key not in self.cache:
                 self.cache[key] = True
                 loop.addBranchForZone(tz)
+
+    # -- HVAC systems (scene extra "zonalHvac", see `core/hvac`) ------------------------------------
+    def read_hvac(self, text):
+        """Read the systems early: zones they serve get no empty air loops from their text field."""
+        if not text:
+            return
+        try:
+            self.hvac = hvac_spec.loads(text)
+        except hvac_spec.SpecError as e:
+            self.warn(f"HVAC systems left out: {e}")
+            return
+        self.hvac_zones = hvac_compiler.served_by_air(self.hvac)
+
+    def apply_hvac(self):
+        """Build the systems; loading many surfaces replaces the model, so nothing may be kept from before."""
+        if self.hvac and self.hvac.nodes:
+            find = lambda name: self.resolve_ref("schedule", name)
+            self.report.hvac = hvac_compiler.compile_spec(self.os, self.model, self.hvac, self.warn, find)
 
     # -- main --------------------------------------------------------------------
     def run(self) -> BuildReport:
@@ -1020,6 +1050,7 @@ class _Builder:
         for name in schema.indexed(sc.get("buildingStoryNames")):
             self.story(name)
         self.store = inspector_schema.loads_model(sc.get("zonalModel"))
+        self.read_hvac(sc.get("zonalHvac"))
         self.apply_store_resources()
         self.model.getWeatherFile()  # singleton: creates an empty OS:WeatherFile unless the template has one
         self.model.getRunPeriod()  # singleton: OpenStudio's weather/simulation setup fails without an OS:RunPeriod
@@ -1049,6 +1080,7 @@ class _Builder:
         self.apply_store_spaces()
         self.finalize_zones()
         self.apply_daylighting()  # needs the space transformations and every zone
+        self.apply_hvac()  # needs every zone; ideal air loads set later would remove it again
         if self.opts.match_surfaces:
             spaces = self.model.getSpaces()
             try:

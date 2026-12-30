@@ -99,7 +99,8 @@ def test_chiller_on_two_loops():
     t = analyse(spec)
     chw, cw = t.loops
     assert chw.supply == Side(("p1",), (("ch",),), ("s1",)) and cw.demand.branches == (("ch",),)
-    assert [i.code for i in t.issues] == ["NO_DEMAND"]  # nothing uses the chilled water
+    # nothing uses the chilled water, and both loops are still sized as heating loops
+    assert [i.code for i in t.issues] == ["WRONG_LOOP_TYPE", "NO_DEMAND", "WRONG_LOOP_TYPE"]
 
 
 def test_air_loop():
@@ -290,6 +291,21 @@ def test_facts_about_the_building():
     assert issue.uids == ("vav",) and issue.values == {"zone": "Room 2"} and issue.severity == topology.WARNING
     assert codes(vav(), Facts(design_days=False)) == ["NO_DESIGN_DAYS"]
     assert codes(HvacSpec(), Facts(design_days=False)) == []
+
+
+def test_loop_type():
+    issue = the(
+        build({"loop": "PlantLoop", "ch": "ChillerElectricEIR"}, "ch.supply_water > loop.supply"), "WRONG_LOOP_TYPE"
+    )
+    assert issue.uids == ("loop", "ch") and issue.values == {"loopType": "Heating"}
+    right = {"loop": {"SizingPlant.loopType": "Cooling"}}
+    spec = build({"loop": "PlantLoop", "ch": "ChillerElectricEIR"}, "ch.supply_water > loop.supply", fields=right)
+    assert "WRONG_LOOP_TYPE" not in codes(spec)
+
+
+def test_messages():
+    issue = the(vav(types={"reheat": "FanOnOff"}), "WRONG_PART")
+    assert topology.message(issue, str.upper) == "VAV: REHEAT does not fit into 'Reheat Coil'"
 
 
 def test_every_code_has_a_test():
