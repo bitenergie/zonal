@@ -81,12 +81,13 @@ OpenStudio 3.11 trap: `PlantLoop.autosizeMinimumLoopFlowRate` fails an assertion
 `spec` (nodes and links, JSON) -> `topology.analyse` (loops as before / branches / after, streams, zones, parts, issues); neither bpy nor openstudio. `sockets` derives the inputs and outputs of a node from its role; the keys are saved in files, never rename them. A stream passes a component through sockets with the same key.
 - Chains run in flow direction and end in the loop node (no rings). Relief air is the exception: drawn from outdoors to the outdoor air system, else heat recovery forms a ring; `Streams.relief` is in flow direction.
 - An empty branch is a bypass. A plant side without parallel branches is divided as OpenStudio expects it (`divide`).
+- Zones with the same problem become one issue (`join_zones`): a terminal can serve hundreds.
 - New issue code: entry in `ISSUES` plus a test; `test_every_code_has_a_test` checks it. Specifications in tests: `tests/hvac_factory.py`.
 
 ## HVAC compiler (`core/hvac/compiler.py`)
 Scene extra `zonalHvac` (JSON of `spec`) -> `_Builder.read_hvac` (early: served zones ignore the `airLoops` text) and `apply_hvac` (after `finalize_zones`; ideal air loads switched on later would remove all equipment). Never raises: `ISSUES` texts and refusals become report warnings. A loop, terminal or equipment with an error that would make it wrong is left out as a whole, with everything that depends on it (`find_left_out`). The step order in `run` matters.
 OpenStudio 3.11 traps: a component added at an inlet node goes in front of the earlier ones; at the outdoor node too, at the relief node behind them, and heat recovery enters both streams at once; adding a boiler resets the fluid of its loop to water (`restore_fluid`); `addBranchForZone` takes the zone off its other loops; a schedule must fit the control variable of a setpoint manager; object names with a comma become `&#44` in EnergyPlus; `components()` does not list parallel branches in order; `addBranchForZone` is quadratic per loop (100 terminals 1.4 s, 400 34 s).
-Simulations: `tests/test_hvac_simulation.py` (slow). A new design day has 23 °C wet bulb and 31000 Pa, set both.
+Simulations: `tests/test_hvac_simulation.py` (slow). A new design day has 23 °C wet bulb and 31000 Pa, set both. `core/osm/ddy.py` reads `.ddy` files itself: OpenStudio's reader puts files in the field order of EnergyPlus 6 and older into wrong fields without a warning.
 
 ## Pure logic used by the UI
 `tools_core`, `tools_geometry`, `mesh2d_core`, `diagram_core`, `volume_core`, `search_core`, `results_core`, `inspector_schema`, `inspector_tree`, `scripts_core`, `info_core`. `skeleton_core` wraps the vendored GPL-3 `bpypolyskel/` (needs mathutils, excluded from ruff; hip roofs, overhang, inner face = hole). `results_core.SqlResults`: index `ts.values()`, `list()` on it segfaults.

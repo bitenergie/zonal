@@ -411,3 +411,141 @@ def test_names_of_the_factory_are_nodes():
     from zonal.blender.hvac import nodes as N
 
     assert set(HEATING.values()) <= set(N.NODE_CLASSES)
+
+
+# --- zones from the 3D view -------------------------------------------------------------------
+
+
+@pytest.fixture
+def rooms(tree, addon):
+    """Three rooms on two storeys; Hall has no zone of its own."""
+    made = {n: room(addon, n, z) for n, z in (("Room 10", "Zone 10"), ("Room 2", "Zone 2"), ("Hall", ""))}
+    for name, storey in (("Room 10", "Top"), ("Room 2", "Ground"), ("Hall", "Ground")):
+        addon.data.collections[name].zonal.buildingStory = storey
+    addon.context.view_layer.update()
+    return made
+
+
+def names_of(node):
+    return [z.name for z in node.zones]
+
+
+def pick(bpy, *objects):
+    for ob in bpy.context.view_layer.objects:
+        ob.select_set(ob in objects)
+
+
+def test_grab_selection(tree, rooms, addon):
+    node = add(tree, S.THERMAL_ZONES)
+    grab = addon.ops.node.zonal_hvac_grab
+    where = {"tree": tree.name, "node": node.name}
+    pick(addon)
+    assert grab(**where) == {"CANCELLED"}
+    pick(addon, rooms["Room 10"], rooms["Room 2"])
+    assert grab(**where) == {"FINISHED"} and names_of(node) == ["Zone 2", "Zone 10"]
+    pick(addon, rooms["Hall"])
+    assert grab(**where, extend=True) == {"FINISHED"} and names_of(node) == ["Zone 2", "Zone 10", "Hall"]
+    grab(**where)
+    assert names_of(node) == ["Hall"]
+    pick(addon)  # stored, not live
+    assert names_of(node) == ["Hall"]
+
+
+def test_select_rooms_and_floor_area(tree, rooms, addon):
+    from zonal.blender.hvac.nodes import set_zones
+    from zonal.blender.hvac.zones import floor_area
+
+    node = add(tree, S.THERMAL_ZONES)
+    set_zones(node, ["Zone 2", "Hall", "Gone"])
+    pick(addon, rooms["Room 10"])
+    where = {"tree": tree.name, "node": node.name}
+    assert addon.ops.node.zonal_hvac_rooms(**where) == {"FINISHED"}
+    assert {o.name for o in addon.context.selected_objects} == {"Room 2 Floor", "Hall Floor"}
+    assert floor_area(node) == pytest.approx(40)
+    set_zones(node, ["Gone"])
+    assert addon.ops.node.zonal_hvac_rooms(**where) == {"CANCELLED"} and floor_area(node) == 0
+
+
+def test_fill_zones(tree, rooms, addon):
+    first, second = add(tree, S.THERMAL_ZONES), add(tree, S.THERMAL_ZONES)
+    fill = addon.ops.node.zonal_hvac_fill
+    assert fill(tree=tree.name, node=first.name, source="STOREY:Ground") == {"FINISHED"}
+    assert names_of(first) == ["Hall", "Zone 2"]
+    assert fill(tree=tree.name, node=second.name, source="FREE") == {"FINISHED"}
+    assert names_of(second) == ["Zone 10"]
+    third = add(tree, S.THERMAL_ZONES)
+    assert fill(tree=tree.name, node=third.name, source="FREE") == {"CANCELLED"}
+
+
+# --- checks -----------------------------------------------------------------------------------
+
+
+def codes(bpy):
+    return [i.code for i in bpy.context.window_manager.zonal.hvac_issues]
+
+
+def test_check_system(tree, addon, tmp_path):
+    from test_ddy import NAMES, new_day
+    from zonal.blender.hvac import nodes as N
+    from zonal.blender.hvac.snapshot import write_tree
+    from zonal.blender.panels.inspector import ensure_item
+
+    bpy = addon
+    scene = bpy.context.scene
+    room(bpy, "R1", "Room 1")
+    write_tree(heating(), tree)
+    assert bpy.ops.node.zonal_hvac_check() == {"FINISHED"}
+    assert codes(bpy) == ["NO_DESIGN_DAYS", "UNKNOWN_ZONE", "NO_THERMOSTAT"]  # errors first
+    ensure_item(scene, "ThermalZone", "Room 1").heatingSetpoint = "Heat"
+    room(bpy, "Room 2")
+    ensure_item(scene, "ThermalZone", "Room 2").heatingSetpoint = "Heat"
+    path = tmp_path / "a.ddy"
+    path.write_text("".join(new_day(n) for n in NAMES), encoding="utf-8")
+    ensure_item(scene, "WeatherFile", "Weather File").ddyPath = str(path)
+    bpy.ops.node.zonal_hvac_check()
+    assert codes(bpy) == []
+
+    # after the first check every change is checked again, and the node tells its problem
+    loop = next(n for n in tree.nodes if n.hvac_type == "PlantLoop")
+    tree.nodes.remove(next(n for n in tree.nodes if n.hvac_type == "PumpVariableSpeed"))
+    settle()
+    assert codes(bpy) == ["NO_PUMP"]
+    layout = Layout()
+    N.HvacNode.draw_buttons(loop, bpy.context, layout)
+    assert ("label", "has no pump") in layout.log
+    bpy.context.window_manager.zonal.hvac_index = 0
+    assert [n for n in tree.nodes if n.select] == [loop] and tree.nodes.active == loop
+
+
+def test_zone_size_factor_and_design_days_reach_the_file(tree, addon, tmp_path):
+    import openstudio
+
+    from test_ddy import NAMES, new_day
+    from zonal.blender.hvac.snapshot import write_tree
+    from zonal.blender.panels.inspector import ensure_item
+
+    for i in (1, 2):
+        room(addon, f"R{i}", f"Room {i}")
+    write_tree(heating(), tree)
+    (tmp_path / "town.ddy").write_text("".join(new_day(n) for n in NAMES), encoding="utf-8")
+    epw = tmp_path / "town.epw"
+    epw.write_text("LOCATION,Town,-,CHE,TMY,1,47.5,8.5,1,400\n", encoding="utf-8")
+    item = ensure_item(addon.context.scene, "WeatherFile", "Weather File")
+    item.epwPath = str(epw)
+    assert item.ddyPath == str(tmp_path / "town.ddy")  # found next to the weather file
+    next(n for n in tree.nodes if n.hvac_type == S.THERMAL_ZONES).SizingZone.zoneHeatingSizingFactor = 1.3
+    path = tmp_path / "out.osm"
+    addon.ops.export_scene.openstudio_osm(filepath=str(path), use_selection=False)
+    m = openstudio.osversion.VersionTranslator().loadModel(openstudio.path(str(path))).get()
+    assert len(m.getDesignDays()) == 2
+    assert {z.sizingZone().zoneHeatingSizingFactor().get() for z in m.getThermalZones()} == {1.3}
+
+
+def test_arrange(tree):
+    from zonal.blender.hvac.ops import arrange_tree
+    from zonal.blender.hvac.snapshot import write_tree
+
+    write_tree(vav(), tree)
+    arrange_tree(tree)
+    for x in tree.links:
+        assert x.from_node.location.x + x.from_node.width < x.to_node.location.x

@@ -4,9 +4,16 @@ from __future__ import annotations
 
 import bpy
 
+from ..panels.inspector import draw_design_days, get_item
 from ..tabs import ZonalTab
 from ..widgets import PRIMARY_SCALE
+from .check import draw_check
 from .tree import TREE
+
+
+def weather_item(scene):
+    """The weather file of the Inspector, None until it is set."""
+    return get_item(scene, "WeatherFile", "Weather File")
 
 
 def draw_tree_choice(layout, context):
@@ -30,6 +37,8 @@ class VIEW3D_PT_zonal_hvac(ZonalTab, bpy.types.Panel):
         row = layout.row()
         row.scale_y = PRIMARY_SCALE
         row.operator("scene.zonal_hvac_edit", icon="NODETREE")
+        draw_check(layout, context)
+        draw_design_days(layout, weather_item(context.scene))
 
 
 class NODE_PT_zonal_hvac(bpy.types.Panel):
@@ -51,6 +60,8 @@ class NODE_PT_zonal_hvac(bpy.types.Panel):
         tree = context.space_data.node_tree
         if tree and tree != context.scene.zonal.hvac_tree:
             layout.label(text="This tree is a variant", icon="INFO")
+        layout.operator("node.zonal_hvac_arrange", icon="ALIGN_JUSTIFY")
+        draw_check(layout, context)
 
 
 CLASSES = (VIEW3D_PT_zonal_hvac, NODE_PT_zonal_hvac)

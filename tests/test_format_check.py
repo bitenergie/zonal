@@ -229,3 +229,18 @@ def test_invalid_fields(monkeypatch):
     (found,) = [f for f in invalid if f.objects]
     assert (found.objects, found.space, found.severity) == (["A south"], "A", "ERROR")
     assert found.message == "OS:Schedule:Compact 'A south': object has too few or too many fields"
+
+
+def test_hvac_problems_have_their_own_kind():
+    from hvac_factory import heating
+    from zonal.core.hvac import spec
+
+    faces = building()
+    text = spec.dumps(heating())
+    for fmt, days in (("idf", ["ERROR"]), ("osm", [])):
+        found = check_format(GltfScene(faces, {"zonalHvac": text}, "test"), BuildOptions(y_up=False), fmt)
+        assert [f.severity for f in found if f.kind == "NO_DESIGN_DAYS"] == days
+        messages = [f.message for f in found if f.kind == "HVAC"]
+        assert any("Room 1" in m for m in messages)
+        assert any("no design days" in m for m in messages) == (fmt == "osm")
+        assert not any("Room 1" in f.message for f in found if f.kind == "EXPORT_REPAIR")

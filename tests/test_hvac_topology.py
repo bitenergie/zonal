@@ -277,7 +277,8 @@ def test_zone_twice():
     assert issue.uids == ("vav",) and issue.values == {"zone": "Room 2"}
     types = {"cav": "AirTerminalSingleDuctConstantVolumeNoReheat"}
     issues = analyse(vav("cav > air.demand", "rooms > cav", types=types)).issues
-    assert [(i.code, i.uids) for i in issues] == [("ZONE_TWICE", ("vav", "cav"))] * 2
+    assert [(i.code, i.uids) for i in issues] == [("ZONE_TWICE", ("vav", "cav"))]
+    assert issues[0].values == {"zone": "Room 1, Room 2"}
 
 
 def test_same_zone_on_two_air_loops_is_fine():
@@ -291,6 +292,16 @@ def test_facts_about_the_building():
     assert issue.uids == ("vav",) and issue.values == {"zone": "Room 2"} and issue.severity == topology.WARNING
     assert codes(vav(), Facts(design_days=False)) == ["NO_DESIGN_DAYS"]
     assert codes(HvacSpec(), Facts(design_days=False)) == []
+    known = Facts(thermostats=frozenset(), zones=frozenset({"Room 1"}))
+    issue = the(vav(), "UNKNOWN_ZONE", known)
+    assert issue.uids == ("rooms",) and issue.values == {"zone": "Room 2"}
+    assert codes(vav(), known) == ["UNKNOWN_ZONE", "NO_THERMOSTAT"]  # not another one for the unknown zone
+
+
+def test_many_zones_are_one_issue():
+    zones = {"rooms": [f"Room {i}" for i in range(1, 6)]}
+    issue = the(vav(zones=zones), "NO_THERMOSTAT", Facts(thermostats=frozenset()))
+    assert issue.values == {"zone": "Room 1, Room 2, Room 3 (+2)"}
 
 
 def test_loop_type():

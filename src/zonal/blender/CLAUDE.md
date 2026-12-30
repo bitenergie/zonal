@@ -19,6 +19,8 @@ Select buttons (`widgets.draw_select_button` -> `object.zonal_select_members`): 
 - Never rename the identifiers of tree, nodes, sockets or fields: they are in saved files. Socket `identifier` = socket key of `core/hvac/sockets.py`.
 - `snapshot.py`: `read_tree` / `write_tree` (tree <-> `HvacSpec`), follows reroutes, skips muted nodes; highest `multi_input_sort_id` = top. `export_hvac` fills the scene extra `zonalHvac`; `rename` follows zones and schedules.
 - `NodeTree.update` and field callbacks only call `tree.changed`; a timer runs `tree.LISTENERS` (`upkeep.py`) later. Tests call `tree.run_listeners()`, as timers do not run in the background. Operators on nodes get tree and node by name.
+- `zones.py`: *Grab Selection* stores zones (never live); a space without a zone stands for the zone the export makes. `check.py`: issues in `WindowManager.zonal.hvac_issues`; a tree checked once is checked again after each change. Design days are looked up in templates only by the operator (slow).
+- Messages of the checks are the templates in `core/hvac/topology.ISSUES`, translated before `format`.
 - Menus are sub menus per group, for *Add* and *Swap*, on Blender's `AddNodeMenu` / `SwapNodeMenu`.
 
 ## Panels

@@ -28,7 +28,7 @@ def test_parse_rejects_other_lines():
 
 
 def test_keys_match_inspector_fields():
-    assert set(epw.LOCATION_KEYS) == {f.key for f in S.TYPES["WeatherFile"].fields} - {"epwPath"}
+    assert set(epw.LOCATION_KEYS) == {f.key for f in S.TYPES["WeatherFile"].fields} - {"epwPath", "ddyPath", "allDesignDays"}
 
 
 def test_read_location_file(tmp_path):

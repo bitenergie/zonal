@@ -88,7 +88,8 @@ Diese Probleme kommen hinzu, wenn unter *Prüfen für* ein Dateiformat gewählt 
 | Kein Gebäudestockwerk | SDD | OpenStudio lässt den Raum in der Datei weg. |
 | Konstruktion ohne Schichten | EnergyPlus | Die Konstruktion gibt es nur als Namen, etwa durch *Platzhalter-Konstruktionen*. |
 | Zugeordnete Oberflächen mit verschiedenen Ecken | EnergyPlus | EnergyPlus bricht ab, wenn die Zahl der Ecken verschieden ist. |
-| Keine Wetterdatei, Keine Auslegungstage | EnergyPlus | Nötig zum Simulieren, nicht zum Schreiben der Datei. |
+| Keine Wetterdatei, Keine Auslegungstage | EnergyPlus | Nötig zum Simulieren, nicht zum Schreiben der Datei. Beide Dateien im [OpenStudio-Inspektor](../inspector/properties.md) wählen. |
+| HLK-Anlage | alle | Ein Problem der HLK-Anlagen im Node-Editor. *Anlage prüfen* markiert dort die Nodes. |
 | Meldung des Übersetzers | alle außer OpenStudio | Was OpenStudio beim Schreiben der Datei meldet. |
 | Nicht in der Datei | SDD | OpenStudio schreibt diese Oberfläche nicht, etwa Innentrennwände. |
 

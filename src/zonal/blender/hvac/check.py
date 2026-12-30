@@ -1,0 +1,180 @@
+"""Check System: problems of a tree as a list and on its nodes (imports bpy).
+
+The list is in `WindowManager.zonal`. Once a tree was checked, every change checks it again.
+"""
+
+from __future__ import annotations
+
+import json
+import textwrap
+
+import bpy
+
+from ...core.hvac import topology
+from ...core.osm import ddy
+from ...i18n import pgettext
+from ..data import session
+from . import tree as T
+from .snapshot import node_uids, read_tree
+from .zones import zones_of_spaces
+
+ICONS = {"ERROR": "CANCEL", "WARNING": "ERROR"}
+# told by the line "Missing" of the node already
+_MISSING = {"NO_SUPPLY", "NO_DEMAND", "EMPTY_PART", "NO_ZONES"}
+_LINE = 40  # characters that fit on a node
+
+_design_days: dict[str, bool] = {}  # scene -> found by the last Check System; reading templates takes too long
+
+
+def has_design_days(scene) -> bool:
+    """Whether the .ddy file or a template has design days."""
+    from ..panels.inspector import get_item, template_models
+
+    item = get_item(scene, "WeatherFile", "Weather File")
+    if item and item.ddyPath and ddy.read(bpy.path.abspath(item.ddyPath)):
+        return True
+    return any(len(m.getDesignDays()) for m in template_models(scene))
+
+
+def facts(scene) -> topology.Facts:
+    """What the checks need to know about the building."""
+    from ..panels.inspector import store_items
+
+    zones = zones_of_spaces(scene)
+    controlled = {z.name for z in store_items(scene, "ThermalZone") if z.heatingSetpoint or z.coolingSetpoint}
+    thermostats = {n for space, zone in zones.items() if zone in controlled for n in (space, zone)}
+    return topology.Facts(frozenset(thermostats), _design_days.get(scene.name), frozenset({*zones, *zones.values()}))
+
+
+def check(tree):
+    """Fill the list of the session with the problems of a tree."""
+    scene = bpy.context.scene
+    names = {uid: getattr(tree.nodes[name], "label", "") or name for name, uid in node_uids(tree).items()}
+    issues = topology.analyse(read_tree(tree), facts(scene)).issues
+    state = session.state()
+    state.hvac_index = -1
+    state.hvac_issues.clear()
+    for issue in sorted(issues, key=lambda i: i.severity != topology.ERROR):
+        row = state.hvac_issues.add()
+        row.code, row.severity = issue.code, issue.severity.upper()
+        row.message = topology.message(issue, lambda uid: names.get(uid, uid), pgettext)
+        row.uids = json.dumps(issue.uids)
+    state.hvac_checked = tree.name
+    for window in bpy.context.window_manager.windows:
+        for area in window.screen.areas:
+            if area.type in ("NODE_EDITOR", "VIEW_3D"):
+                area.tag_redraw()
+    return issues
+
+
+def recheck(tree):
+    """Keep the marks true: check a tree again after a change, if it was checked before."""
+    if session.state().hvac_checked == tree.name:
+        check(tree)
+
+
+def draw_issues(node, layout):
+    """The problems of a node on the node itself."""
+    state = session.state()
+    if state.hvac_checked != node.id_data.name:
+        return
+    for row in state.hvac_issues:
+        if row.code in _MISSING or node.uid not in row.uids:
+            continue
+        col = layout.column(align=True)
+        col.alert = row.severity == "ERROR"
+        text = row.message.removeprefix(f"{node.title()}: ")
+        for i, line in enumerate(textwrap.wrap(text, _LINE)):
+            col.label(text=line, translate=False, icon="BLANK1" if i else ICONS[row.severity])
+
+
+def issue_picked(self, context):
+    """Clicking a row selects the nodes of the problem and shows them."""
+    tree = bpy.data.node_groups.get(self.hvac_checked)
+    if tree is None or not 0 <= self.hvac_index < len(self.hvac_issues):
+        return
+    uids = json.loads(self.hvac_issues[self.hvac_index].uids)
+    nodes = {uid: name for name, uid in node_uids(tree).items()}
+    chosen = [tree.nodes[nodes[u]] for u in uids if u in nodes]
+    if not chosen:
+        return
+    for n in tree.nodes:
+        n.select = n in chosen
+    tree.nodes.active = chosen[0]
+
+
+class NODE_OT_zonal_hvac_check(bpy.types.Operator):
+    """List the problems of the HVAC systems."""
+
+    bl_idname = "node.zonal_hvac_check"
+    bl_label = "Check System"
+    bl_description = "List what OpenStudio or EnergyPlus would not accept, and mark the nodes"
+
+    @classmethod
+    def poll(cls, context):
+        """There is a tree."""
+        return shown_tree(context) is not None
+
+    def execute(self, context):
+        """Check the tree of the editor, elsewhere the exported one."""
+        try:
+            _design_days[context.scene.name] = has_design_days(context.scene)
+        except Exception:  # without OpenStudio nobody can look into a template
+            _design_days.pop(context.scene.name, None)
+        issues = check(shown_tree(context))
+        errors = sum(i.severity == topology.ERROR for i in issues)
+        if issues:
+            self.report({"WARNING"}, f"{errors} error(s), {len(issues) - errors} warning(s)")
+        else:
+            self.report({"INFO"}, "No problems found")
+        return {"FINISHED"}
+
+
+def shown_tree(context):
+    """The tree of the node editor, elsewhere the exported one."""
+    space = context.space_data
+    tree = space.node_tree if space and space.type == "NODE_EDITOR" else None
+    return tree if T.is_hvac(tree) else context.scene.zonal.hvac_tree
+
+
+class ZONAL_UL_hvac_issues(bpy.types.UIList):
+    """Problems found by Check System."""
+
+    def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
+        """Draw the text with the icon of its severity."""
+        layout.label(text=item.message, translate=False, icon=ICONS[item.severity])
+
+
+def draw_check(layout, context):
+    """Button, list and the whole text of the chosen problem."""
+    layout.operator("node.zonal_hvac_check", icon="CHECKMARK")
+    state, tree = session.state(context), shown_tree(context)
+    if tree is None or state.hvac_checked != tree.name:
+        return
+    if not state.hvac_issues:
+        layout.label(text="No problems found", icon="CHECKMARK")
+        return
+    layout.template_list("ZONAL_UL_hvac_issues", "", state, "hvac_issues", state, "hvac_index", rows=5)
+    if 0 <= state.hvac_index < len(state.hvac_issues):
+        width = max(24, int(getattr(context.region, "width", 300) / 7.5))
+        col = layout.box().column(align=True)
+        for line in textwrap.wrap(state.hvac_issues[state.hvac_index].message, width):
+            col.label(text=line, translate=False)
+
+
+CLASSES = (NODE_OT_zonal_hvac_check, ZONAL_UL_hvac_issues)
+
+
+def register():
+    """Register the command and the list, and listen to changes."""
+    for c in CLASSES:
+        bpy.utils.register_class(c)
+    T.LISTENERS.append(recheck)
+
+
+def unregister():
+    """Undo `register`."""
+    T.LISTENERS.remove(recheck)
+    _design_days.clear()
+    for c in reversed(CLASSES):
+        bpy.utils.unregister_class(c)

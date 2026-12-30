@@ -6,7 +6,9 @@ import bpy
 from bpy.props import BoolProperty, StringProperty
 
 from ...core.hvac import sockets as S
+from ...core.hvac.layout import arrange
 from . import nodes as N
+from .snapshot import node_uids, read_tree
 from .tree import TREE, changed, is_hvac
 from .upkeep import adopt
 
@@ -20,7 +22,7 @@ def node_height(node) -> float:
     return drawn or 60 + 22 * (sockets + len(node.main_fields()))
 
 
-class _NodeOperator:
+class NodeOperator:
     """An operator on one node: buttons on nodes know neither the active node nor, in tests, the editor."""
 
     tree: StringProperty(options={"HIDDEN", "SKIP_SAVE"})
@@ -32,7 +34,7 @@ class _NodeOperator:
         return tree.nodes.get(self.node) if is_hvac(tree) else None
 
 
-class NODE_OT_zonal_hvac_partner(_NodeOperator, bpy.types.Operator):
+class NODE_OT_zonal_hvac_partner(NodeOperator, bpy.types.Operator):
     """Add the node an input usually needs."""
 
     bl_idname = "node.zonal_hvac_partner"
@@ -66,7 +68,7 @@ class NODE_OT_zonal_hvac_partner(_NodeOperator, bpy.types.Operator):
         return {"FINISHED"}
 
 
-class NODE_OT_zonal_hvac_zone(_NodeOperator, bpy.types.Operator):
+class NODE_OT_zonal_hvac_zone(NodeOperator, bpy.types.Operator):
     """Add or remove a zone of a Thermal Zones node."""
 
     bl_idname = "node.zonal_hvac_zone"
@@ -143,7 +145,40 @@ class SCENE_OT_zonal_hvac_edit(bpy.types.Operator):
         return {"FINISHED"}
 
 
-CLASSES = (NODE_OT_zonal_hvac_partner, NODE_OT_zonal_hvac_zone, SCENE_OT_zonal_hvac_new, SCENE_OT_zonal_hvac_edit)
+class NODE_OT_zonal_hvac_arrange(bpy.types.Operator):
+    """Arrange the nodes of the tree."""
+
+    bl_idname = "node.zonal_hvac_arrange"
+    bl_label = "Arrange Nodes"
+    bl_description = "Put every chain in a row that ends at its loop, supply above demand"
+    bl_options = {"REGISTER", "UNDO"}
+
+    @classmethod
+    def poll(cls, context):
+        """In the HVAC editor with a tree."""
+        return is_hvac(getattr(context.space_data, "node_tree", None))
+
+    def execute(self, context):
+        """Move all nodes that are not muted; frames follow theirs."""
+        arrange_tree(context.space_data.node_tree)
+        return {"FINISHED"}
+
+
+def arrange_tree(tree):
+    """Give the nodes new places; reroutes are not needed any more in a clear graph, but stay where they are."""
+    nodes = {uid: tree.nodes[name] for name, uid in node_uids(tree).items()}
+    places = arrange(read_tree(tree), lambda uid: (nodes[uid].width, node_height(nodes[uid])))
+    for uid, place in places.items():
+        nodes[uid].location_absolute = place
+
+
+CLASSES = (
+    NODE_OT_zonal_hvac_partner,
+    NODE_OT_zonal_hvac_zone,
+    NODE_OT_zonal_hvac_arrange,
+    SCENE_OT_zonal_hvac_new,
+    SCENE_OT_zonal_hvac_edit,
+)
 
 
 def register():

@@ -173,6 +173,7 @@ class ZonalFinding(bpy.types.PropertyGroup):
                 "Changed by the Export",
                 "The file gets something else than the scene: repaired or left out. The scene stays as it is",
             ),
+            ("HVAC", "HVAC System", "The system is built with this problem, or a part is left out. See Check System"),
             ("TRANSLATOR", "Message of the Translator", "OpenStudio says this when it writes the file"),
             (
                 "DUPLICATE",
@@ -192,7 +193,7 @@ class ZonalFinding(bpy.types.PropertyGroup):
             (
                 "NO_DESIGN_DAYS",
                 "No Design Days",
-                "EnergyPlus needs them to size heating and cooling systems. Add them in the OpenStudio Application",
+                "EnergyPlus needs them to size heating and cooling systems. Choose a .ddy file for the weather file in the OpenStudio Inspector",
             ),
             ("NOT_IN_FORMAT", "Not in the File", "OpenStudio does not write this surface to the file format"),
             (
@@ -218,6 +219,15 @@ class ZonalFinding(bpy.types.PropertyGroup):
     objects: StringProperty()  # JSON list of names
 
 
+class ZonalHvacIssue(bpy.types.PropertyGroup):
+    """One problem of the HVAC systems, see `hvac.check`."""
+
+    code: StringProperty()
+    severity: StringProperty(default="ERROR")  # "ERROR" | "WARNING"
+    message: StringProperty()  # translated
+    uids: StringProperty()  # JSON list of the nodes
+
+
 def _tree_picked(self, context):
     from ..panels.inspector import tree_picked
 
@@ -236,6 +246,12 @@ def _finding_picked(self, context):
     finding_picked(self, context)
 
 
+def _issue_picked(self, context):
+    from ..hvac.check import issue_picked
+
+    issue_picked(self, context)
+
+
 class ZonalSession(bpy.types.PropertyGroup):
     """Rebuilt lists of the Zonal panels (never saved)."""
 
@@ -250,6 +266,9 @@ class ZonalSession(bpy.types.PropertyGroup):
     findings_scene: StringProperty()  # the scene that was checked
     checked_rooms: IntProperty()
     clean_rooms: IntProperty()
+    hvac_issues: CollectionProperty(type=ZonalHvacIssue)
+    hvac_index: IntProperty(default=-1, update=_issue_picked)
+    hvac_checked: StringProperty()  # the node tree the issues are of
 
 
 def state(context=None) -> ZonalSession:
@@ -257,7 +276,7 @@ def state(context=None) -> ZonalSession:
     return (context or bpy.context).window_manager.zonal
 
 
-CLASSES = (ZonalTreeRow, ZonalSearchHit, ZonalFinding, ZonalSession)
+CLASSES = (ZonalTreeRow, ZonalSearchHit, ZonalFinding, ZonalHvacIssue, ZonalSession)
 
 
 def register():

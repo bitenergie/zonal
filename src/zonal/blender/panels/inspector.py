@@ -26,9 +26,10 @@ from bpy.props import (
 )
 
 from ...core.inspector import inspector_schema as S
-from ...core.osm import epw
+from ...core.osm import ddy, epw
 from ...core.search_core import class_of
 from ...core.tools_core import AUX_COLLECTIONS, LIBRARY_CATEGORIES, unique_name
+from ...i18n import pgettext
 from ..data import session, surface_data
 from ..data.surface_data import SPACE_ATTRS, surface_type
 from ..edit.surface_ops import _space_of, _surface_type, is_loose
@@ -316,8 +317,11 @@ def apply_epw(item, only: str = "") -> bool:
 
 
 def _on_epw(self, context):
-    """Update callback: read the location data of the chosen weather file."""
-    apply_epw(self)
+    """Update callback: read the location data of the chosen weather file, and take the .ddy file next to it."""
+    if apply_epw(self) and not self.ddyPath:
+        path = f"{self.epwPath.rpartition('.')[0]}.ddy"
+        if ddy.read(bpy.path.abspath(path)):
+            self.ddyPath = path
 
 
 def _make_prop(fd: S.FieldDef) -> dict:
@@ -334,7 +338,7 @@ def _make_prop(fd: S.FieldDef) -> dict:
             )
         }
     if fd.kind == S.FILE:
-        return {fd.key: StringProperty(name=label, update=_on_epw)}
+        return {fd.key: StringProperty(name=label, **({"update": _on_epw} if fd.key == "epwPath" else {}))}
     if fd.kind in (S.RULES, S.DAYS):
         return {}  # collections declared on ZonalModelObject, see schedule_ui
     if fd.kind == S.COLOR:
@@ -983,6 +987,32 @@ class SCENE_OT_zonal_weather_browse(bpy.types.Operator):
         return {"FINISHED"}
 
 
+class SCENE_OT_zonal_ddy_browse(bpy.types.Operator):
+    """Pick a .ddy file with design days."""
+
+    bl_idname = "scene.zonal_ddy_browse"
+    bl_label = "Choose Design Days"
+    bl_description = "Pick the .ddy file of the place; EnergyPlus sizes heating and cooling systems with its design days"
+
+    filepath: StringProperty(subtype="FILE_PATH")
+    filter_glob: StringProperty(default="*.ddy", options={"HIDDEN"})
+
+    def invoke(self, context, event):
+        """Open the file browser at the current file or next to the weather file."""
+        item = _weather_item(context.scene)
+        if current := bpy.path.abspath(item.ddyPath or item.epwPath):
+            self.filepath = current
+        context.window_manager.fileselect_add(self)
+        return {"RUNNING_MODAL"}
+
+    def execute(self, context):
+        """Store the path and warn if the file has no design days."""
+        _weather_item(context.scene).ddyPath = self.filepath
+        if not ddy.read(bpy.path.abspath(self.filepath)):
+            self.report({"WARNING"}, "No design days in this file")
+        return {"FINISHED"}
+
+
 class SCENE_OT_zonal_weather_reload(bpy.types.Operator):
     """Read the value from the .epw file again."""
 
@@ -1126,6 +1156,27 @@ def _free_schedule_name(scene, base: str) -> str:
 # --- panel ----------------------------------------------------------------------------
 
 
+def draw_design_days(layout, item):
+    """The .ddy file and how many of its design days are used; `item` None: no weather file set yet."""
+    col = layout.column(align=True)
+    col.label(text="Design Days")
+    row = col.row(align=True)
+    if item is not None:
+        row.prop(item, "ddyPath", text="")
+    row.operator(
+        "scene.zonal_ddy_browse", text="" if item else "Choose Design Days", **ik("weather_browse", "FILEBROWSER")
+    )
+    if item is None or not item.ddyPath:
+        return
+    days = ddy.read(bpy.path.abspath(item.ddyPath))
+    if not days:
+        col.label(text="No design days in this file", icon="ERROR")
+        return
+    used = len(ddy.chosen(days, item.allDesignDays))
+    col.prop(item, "allDesignDays")
+    col.label(text=f"{used} / {len(days)} {pgettext('Design Days')}", translate=False)
+
+
 def _draw_weather_fields(layout, item):
     """File picker (.epw filter) and location fields, each with a reset button once it differs from the file."""
     col = layout.column(align=True)
@@ -1144,9 +1195,10 @@ def _draw_weather_fields(layout, item):
             text="Reset All to .epw" if changed else "Matches .epw",
             **ik("weather_reload", "LOOP_BACK"),
         ).key = ""
-    col.separator()
+    draw_design_days(layout, item)
+    col = layout.column(align=True)
     for fd in S.TYPES["WeatherFile"].fields:
-        if fd.key == "epwPath":
+        if fd.key in ("epwPath", "ddyPath", "allDesignDays"):
             continue
         row = draw_field(col, item, fd.key)
         if fd.key in changed:
@@ -1356,6 +1408,7 @@ CLASSES = (
     SCENE_OT_zonal_model_remove,
     SCENE_OT_zonal_schedule_duplicate,
     SCENE_OT_zonal_weather_browse,
+    SCENE_OT_zonal_ddy_browse,
     SCENE_OT_zonal_weather_reload,
     VIEW3D_PT_zonal_inspector,
     VIEW3D_PT_zonal_inspector_props,

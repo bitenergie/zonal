@@ -36,5 +36,9 @@ A field of *Building*. Click **+ North Axis** to add it (scene custom property `
 
 Pick an `.epw` file: its location data fills the fields. A field that differs from the file gets a button to reset it.
 
+*Design Days* takes the `.ddy` file of the place; one with the same name next to the `.epw` file is found by itself.
+EnergyPlus sizes heating and cooling systems with these days. Of the many in the file, the export uses heating 99.6 % and
+cooling 0.4 %, unless *Use All Design Days* is on. They replace the design days of the template.
+
 !!! note
     Not covered yet: Facility, ShadingControl, FrameAndDivider.

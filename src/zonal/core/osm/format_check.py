@@ -14,6 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
+from ..hvac.topology import ISSUES
 from ..rooms.model_check import Finding
 from .gbxml_facing import _outwards
 from .gbxml_same_room import _Faces, _normal
@@ -35,6 +36,7 @@ KINDS = {
     "NO_LAYERS": "m²",
     "INVALID": "",
     "EXPORT_REPAIR": "",
+    "HVAC": "",
     "TRANSLATOR": "",
     "DUPLICATE": "m²",
     "TINY": "m²",
@@ -278,7 +280,7 @@ class _Check:
         if not self.model.getWeatherFile().url().is_initialized():
             self.add("NO_WEATHER", "", [])
         if not self.model.getDesignDays():
-            self.add("NO_DESIGN_DAYS", "", [], "INFO")
+            self.add("NO_DESIGN_DAYS", "", [], "ERROR" if self.report.hvac else "INFO")  # systems are sized with them
 
     def not_in_sdd(self, texts):
         """Surfaces OpenStudio leaves out of an SDD file; it says so of nearly every other object of a model too."""
@@ -322,7 +324,10 @@ class _Check:
             self.corners()
             self.weather()
         self.surfaces()
-        self.messages("EXPORT_REPAIR", self.report.warnings, "WARNING")
+        hvac = set(self.report.hvac_warnings)
+        self.messages("EXPORT_REPAIR", [w for w in self.report.warnings if w not in hvac], "WARNING")
+        told = ISSUES["NO_DESIGN_DAYS"][1] if self.fmt == "idf" else ""  # `weather` tells it already
+        self.messages("HVAC", [w for w in self.report.hvac_warnings if w != told], "WARNING")
         self.valid(self.model)
         if self.fmt != "osm":
             self.translate()

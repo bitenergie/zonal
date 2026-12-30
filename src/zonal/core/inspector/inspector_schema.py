@@ -331,6 +331,8 @@ TYPES: dict[str, TypeDef] = {
             "store",
             fields=(
                 _f("epwPath", "Weather File (.epw)", FILE),  # loads location + data; the fields below override it
+                _f("ddyPath", "Design Days (.ddy)", FILE),
+                _f("allDesignDays", "Use All Design Days", BOOL),
                 _f("city", "City", setter="setCity"),
                 _f("stateProvinceRegion", "State / Province / Region", setter="setStateProvinceRegion"),
                 _f("country", "Country", setter="setCountry"),

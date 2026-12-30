@@ -7,12 +7,14 @@ import subprocess
 import pytest
 
 from hvac_factory import HEATING, HEATING_CHAINS, build, vav
+from test_ddy import new_day, old_day
 from test_measures_core import CLI, needs_cli
 
 openstudio = pytest.importorskip("openstudio")
 
 from zonal.core.hvac.sockets import THERMAL_ZONES
 from zonal.core.hvac.spec import dumps
+from zonal.core.osm import ddy
 from zonal.core.osm.gltf_reader import Face, GltfScene
 from zonal.core.osm.osm_builder import build_model
 
@@ -71,18 +73,10 @@ def complete(model):
         equipment.setSchedule(summer)
         equipment.setSpace(space)
         space.setDesignSpecificationOutdoorAir(air)
-    for day, month, temperature, spread, wet_bulb in (
-        ("WinterDesignDay", 1, -15, 0, -15),
-        ("SummerDesignDay", 7, 33, 10, 16),
-    ):
-        d = osm.DesignDay(model)
-        d.setDayType(day)
-        d.setMonth(month)
-        d.setDayOfMonth(21)
-        d.setMaximumDryBulbTemperature(temperature)
-        d.setDailyDryBulbTemperatureRange(spread)
-        d.setBarometricPressure(81200)  # Golden; the default is 31000 Pa
-        d.setWetBulbOrDewPointAtMaximumDryBulb(wet_bulb)  # the default is 23 °C, also in winter
+    # as from a .ddy file, one day in the new and one in the old order; Golden has 81200 Pa
+    winter, hot = new_day("Winter", dry=-15, wet=-15), old_day("Summer", dry=33, wet=16)
+    days = ddy.parse(winter.replace("97342.", "81200.") + hot.replace("101301.", "81200."))
+    assert len(days) == 2 and ddy.add_to_model(osm, model, days) == []
     period = model.getRunPeriod()
     period.setEndMonth(1)
     period.setEndDayOfMonth(3)

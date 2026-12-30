@@ -31,6 +31,7 @@ from .sockets import (
 from .spec import HvacSpec, NodeSpec
 
 ERROR, WARNING = "error", "warning"
+ZONES_NAMED = 3  # an issue about more zones only counts the others
 
 # Equipment that tells what a plant loop is for -> loop type of its sizing object
 LOOP_TYPES = {
@@ -63,8 +64,9 @@ ISSUES = {
     "WRONG_PART": (ERROR, "{0}: {1} does not fit into '{slot}'"),
     "PART_IN_SERIES": (ERROR, "{0}: exists once per zone, so it needs a branch of its own on {1}"),
     "NO_ZONES": (ERROR, "{0}: serves no thermal zone"),
-    "ZONE_TWICE": (ERROR, "{all}: zone {zone} is served twice"),
-    "NO_THERMOSTAT": (WARNING, "{all}: zone {zone} has no thermostat"),
+    "ZONE_TWICE": (ERROR, "{all}: served twice: {zone}"),
+    "UNKNOWN_ZONE": (WARNING, "{0}: unknown thermal zone: {zone}"),
+    "NO_THERMOSTAT": (WARNING, "{all}: no thermostat in {zone}"),
     "NO_DESIGN_DAYS": (ERROR, "HVAC: there are no design days, EnergyPlus cannot size the systems"),
 }
 
@@ -89,10 +91,10 @@ class Issue:
         return ISSUES[self.code][0]
 
 
-def message(issue: Issue, name: Callable[[str], str]) -> str:
-    """English text of a problem; `name` gives the name of a node."""
+def message(issue: Issue, name: Callable[[str], str], translate: Callable[[str], str] = str) -> str:
+    """Text of a problem; `name` gives the name of a node, `translate` the text in another language."""
     names = [name(uid) for uid in issue.uids]
-    return ISSUES[issue.code][1].format(*names, all=", ".join(names), **issue.values)
+    return translate(ISSUES[issue.code][1]).format(*names, all=", ".join(names), **issue.values)
 
 
 @dataclass(frozen=True)
@@ -136,6 +138,7 @@ class Facts:
 
     thermostats: frozenset[str] | None = None  # names of the zones that have one
     design_days: bool | None = None
+    zones: frozenset[str] | None = None  # names of all zones and of the spaces
 
 
 @dataclass
@@ -206,7 +209,23 @@ class _Analysis:
             self.check_loop(loop)
         self.check_uses()
         self.check_zones()
+        self.join_zones()
         return self.out
+
+    def join_zones(self):
+        """One issue for all zones with the same problem: a terminal can serve hundreds."""
+        joined: dict[tuple, list[str]] = {}
+        for i in self.out.issues:
+            joined.setdefault((i.code, i.uids) if "zone" in i.values else (id(i),), []).append(i.values.get("zone"))
+        issues = []
+        for i in self.out.issues:
+            zones = joined.pop((i.code, i.uids) if "zone" in i.values else (id(i),), None)
+            if zones and "zone" in i.values:
+                more = f" (+{len(zones) - ZONES_NAMED})" if len(zones) > ZONES_NAMED else ""
+                i = Issue(i.code, i.uids, {**i.values, "zone": ", ".join(zones[:ZONES_NAMED]) + more})
+            if zones:
+                issues.append(i)
+        self.out.issues = issues
 
     # --- small helpers
 
@@ -478,13 +497,19 @@ class _Analysis:
             for zone, uids in terminals.items():
                 if len(uids) > 1:
                     self.issue("ZONE_TWICE", *uids, zone=zone)
+        known = self.facts.zones
+        if known is not None:
+            for uid, node in self.nodes.items():
+                for zone in node.zones:
+                    if zone not in known:
+                        self.issue("UNKNOWN_ZONE", uid, zone=zone)
         if self.facts.thermostats is not None:
             served = defaultdict(list)
             for uid, zones in self.out.zones.items():
                 for zone in zones:
                     served[zone].append(uid)
             for zone, uids in served.items():
-                if zone not in self.facts.thermostats:
+                if zone not in self.facts.thermostats and (known is None or zone in known):
                     self.issue("NO_THERMOSTAT", *uids, zone=zone)
         if self.facts.design_days is False and (self.out.loops or self.out.zones):
             self.issue("NO_DESIGN_DAYS")

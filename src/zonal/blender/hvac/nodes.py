@@ -305,12 +305,15 @@ class HvacNode:
         return [(group, t.field(key)) for t, group in self.field_groups() for key in t.main]
 
     def draw_buttons(self, context, layout):
-        """Draw what is missing, the switch of the use and the main fields."""
+        """Draw what is missing or wrong, the switch of the use and the main fields."""
+        from .check import draw_issues  # lazy: it needs the nodes
+
         missing = [s.label for s in required(self.hvac_type) if not self.socket(s.key).is_linked]
         if missing:
             row = layout.row()
             row.alert = True
             row.label(text=f"{pgettext('Missing')}: {', '.join(missing)}", icon="ERROR", translate=False)
+        draw_issues(self, layout)
         for prop in ("use", "medium"):
             if hasattr(self, prop):
                 layout.row(align=True).prop(self, prop, expand=True)
@@ -320,7 +323,9 @@ class HvacNode:
         if self.hvac_type == "SetpointManagerScheduled" and not self.values.schedule:
             layout.label(text="No schedule: loop temperature")
         if self.hvac_type == S.THERMAL_ZONES:
-            draw_zone_count(self, layout)
+            from .zones import draw_zones
+
+            draw_zones(self, layout)
 
     def draw_buttons_ext(self, context, layout):
         """Draw all fields in the sidebar, in groups."""
@@ -385,13 +390,6 @@ class ZONAL_UL_hvac_zones(bpy.types.UIList):
     def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
         """Draw the name; double click edits it."""
         layout.prop(item, "name", text="", emboss=False, icon="HOME")
-
-
-def draw_zone_count(node, layout):
-    """Number of zones on the node itself."""
-    row = layout.row()
-    row.alert = not node.zones
-    row.label(text=f"{len(node.zones)} {pgettext('Zones')}", icon="HOME", translate=False)
 
 
 def draw_zone_list(node, layout):

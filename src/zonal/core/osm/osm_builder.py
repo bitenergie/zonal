@@ -33,7 +33,7 @@ from ..geom.geometry import (
 from ..hvac import compiler as hvac_compiler
 from ..hvac import spec as hvac_spec
 from ..inspector import inspector_schema, schedule_rules
-from . import daylighting
+from . import daylighting, ddy
 from .gltf_reader import Face, GltfScene, read_gltf
 from .room_volume import closed_volume
 
@@ -119,6 +119,7 @@ class BuildReport:
     partitions: int = 0
     hvac: int = 0  # HVAC loops and components
     warnings: list[str] = field(default_factory=list)
+    hvac_warnings: list[str] = field(default_factory=list)  # those of `warnings` about HVAC systems
     sources: dict[str, str] = field(default_factory=dict)  # handle of a created surface -> node it came from
 
     def summary(self) -> str:
@@ -197,6 +198,11 @@ class _Builder:
     def warn(self, msg: str):
         """Add a warning to the report."""
         self.report.warnings.append(msg)
+
+    def warn_hvac(self, msg: str):
+        """Add a warning about an HVAC system."""
+        self.warn(msg)
+        self.report.hvac_warnings.append(msg)
 
     @property
     def has_template(self) -> bool:
@@ -748,9 +754,20 @@ class _Builder:
                     self.warn(f"{label}: could not use '{epw}'")
             except Exception as e:
                 self.warn(f"{label}: {epw}: {e}")
+        if f.get("ddyPath"):
+            self.apply_design_days(str(f["ddyPath"]), bool(f.get("allDesignDays")), label)
         wf = self.model.getWeatherFile()
         self.apply_fields(wf, inspector_schema.TYPES["WeatherFile"], f, label)
         self.sync_site(wf, label)
+
+    def apply_design_days(self, path: str, everything: bool, label: str):
+        """Take the design days of a .ddy file instead of those of the template."""
+        days = ddy.chosen(ddy.read(path), everything)
+        if not days:
+            self.warn(f"{label}: no design days found in '{path}'")
+            return
+        for value in ddy.add_to_model(self.osm, self.model, days):
+            self.warn(f"{label}: design day value not accepted: {value}")
 
     def sync_site(self, wf, label: str):
         """The Site follows the weather file location (the plugin writes city / lat / lon / time zone / elevation).
@@ -995,7 +1012,7 @@ class _Builder:
         try:
             self.hvac = hvac_spec.loads(text)
         except hvac_spec.SpecError as e:
-            self.warn(f"HVAC systems left out: {e}")
+            self.warn_hvac(f"HVAC systems left out: {e}")
             return
         self.hvac_zones = hvac_compiler.served_by_air(self.hvac)
 
@@ -1003,7 +1020,7 @@ class _Builder:
         """Build the systems; loading many surfaces replaces the model, so nothing may be kept from before."""
         if self.hvac and self.hvac.nodes:
             find = lambda name: self.resolve_ref("schedule", name)
-            self.report.hvac = hvac_compiler.compile_spec(self.os, self.model, self.hvac, self.warn, find)
+            self.report.hvac = hvac_compiler.compile_spec(self.os, self.model, self.hvac, self.warn_hvac, find)
 
     # -- main --------------------------------------------------------------------
     def run(self) -> BuildReport:

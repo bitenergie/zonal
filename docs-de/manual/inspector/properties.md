@@ -36,5 +36,9 @@ Ein Feld von *Gebäude*. Mit **+ Nordachse** fügen Sie es hinzu (benutzerdefini
 
 Eine `.epw`-Datei wählen: ihre Standortdaten füllen die Felder. Ein Feld, das von der Datei abweicht, erhält eine Schaltfläche zum Zurücksetzen.
 
+*Auslegungstage* nimmt die `.ddy`-Datei des Ortes; eine gleichnamige neben der `.epw`-Datei wird von selbst gefunden.
+Mit diesen Tagen legt EnergyPlus Heiz- und Kühlanlagen aus. Von den vielen in der Datei verwendet der Export Heizen 99,6 % und
+Kühlen 0,4 %, außer *Alle Auslegungstage verwenden* ist an. Sie ersetzen die Auslegungstage der Vorlage.
+
 !!! note "Hinweis"
     Noch nicht abgedeckt: Facility, ShadingControl, FrameAndDivider.

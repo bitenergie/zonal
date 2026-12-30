@@ -22,6 +22,7 @@ SRC = ROOT / "src" / "zonal"
 sys.path.insert(0, str(SRC.parent))
 SCAN = ("blender", "user_scripts")
 EXTRA_FILES = ("core/inspector/inspector_schema.py",)  # field labels of the Inspector
+ISSUE_FILE = "core/hvac/topology.py"  # texts of the HVAC checks: the tuples (severity, text)
 LANGS = ("de",)
 KEYWORDS = {"name", "description", "text"}
 ATTRS = {"bl_label", "bl_description"}
@@ -77,6 +78,10 @@ def extract() -> set[str]:
     for sub in SCAN:
         for path in (SRC / sub).rglob("*.py"):
             found |= extract_file(path)
+    for node in ast.walk(ast.parse((SRC / ISSUE_FILE).read_text(encoding="utf-8"))):
+        pair = node.elts if isinstance(node, ast.Tuple) and len(node.elts) == 2 else (None, None)
+        if getattr(pair[0], "id", "") in ("ERROR", "WARNING") and (v := _s(pair[1])) is not None:
+            found.add(v)
     for name in EXTRA_FILES:
         path = SRC / name
         found |= extract_file(path)
