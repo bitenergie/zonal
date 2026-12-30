@@ -24,6 +24,7 @@ from bpy.props import (
 from ...core.hvac import catalog as C
 from ...core.hvac import overrides as O
 from ...core.hvac import sockets as S
+from ...core.hvac import topology
 from ...core.hvac.spec import AUTOSIZE, rounded
 from ...core.inspector import inspector_schema as K
 from ...i18n import pgettext
@@ -46,6 +47,8 @@ EXTRA = {
 }
 WIDTH = 280  # field names of OpenStudio are long
 STREAM, BUILT_IN = "STREAM", "PART"
+SINGLE, DUAL = "SINGLE", "DUAL"  # ducts of an air loop
+HOT_AIR = 40.0  # °C, supply air of a new hot duct; OpenStudio starts with 16.7 °C
 CONTEXT = "ZonalHvac"  # translation context without entries: names of components and fields stay English
 UNSET = "DEFAULT"  # choice of an ENUM field that is not set in OpenStudio
 _LABEL = 0.55  # share of the label in a row with a menu or a name
@@ -90,6 +93,9 @@ SHORT = {  # names that are too long for a node; the sidebar has the full ones
     "constantMinimumAirFlowFraction": "Min Air Flow Fraction",
     "maximumReheatAirTemperature": "Max Reheat Temp.",
     "maximumSupplyAirFlowRate": "Max Supply Air",
+    "maximumDamperAirFlowRate": "Max Air Flow Rate",
+    "maximumTerminalAirFlowRate": "Max Air Flow Rate",
+    "perPersonVentilationRateMode": "Occupancy",
     "supplyAirFlowRateDuringCoolingOperation": "Supply Air, Cooling",
     "supplyAirFlowRateDuringHeatingOperation": "Supply Air, Heating",
     "minimumSupplyAirTemperature": "Min Supply Air",
@@ -305,6 +311,8 @@ def required(name: str) -> tuple[S.Socket, ...]:
     t = C.types().get(name)
     if name == S.MIXER or (t and t.role == C.LOOP):
         return tuple(s for s in sockets if s.key != S.CONTROLS)
+    if t and t.role == C.PLENUM:
+        return sockets
     if t is None or t.role not in (C.TERMINAL, C.ZONE_EQUIPMENT):
         return ()
     # a slot that is left empty gets its default, but nobody could link the water of a coil
@@ -358,6 +366,8 @@ class HvacNode:
 
     def partner(self, key: str) -> str:
         """Type of the node the plug button of an input adds, "" = no button."""
+        if key == S.DEMAND and getattr(self, "ducts", SINGLE) == DUAL:
+            return "AirTerminalDualDuctVAV"
         return partners(self.hvac_type).get(key, "")
 
     def hidden_sockets(self) -> set[str]:
@@ -366,6 +376,8 @@ class HvacNode:
             return {"part"} if self.use == STREAM else {"air"}
         if hasattr(self, "medium"):
             return {S.WATER} if self.medium == "AIR" else {S.AIR}
+        if hasattr(self, "ducts"):
+            return {S.SECOND_SUPPLY} if self.ducts == SINGLE else set()
         return set()
 
     def show_sockets(self):
@@ -377,6 +389,8 @@ class HvacNode:
                 for link in list(s.links):
                     self.id_data.links.remove(link)
             s.hide = hide
+        if hasattr(self, "ducts"):
+            self.socket(S.SUPPLY).name = "Supply" if self.ducts == SINGLE else S.DUCTS[S.SUPPLY]
 
     def title(self) -> str:
         """Name for lists and messages."""
@@ -396,13 +410,14 @@ class HvacNode:
         """Draw what is missing or wrong, the switch of the use and the main fields."""
         from .check import draw_issues  # lazy: it needs the nodes
 
-        missing = [s.label for s in required(self.hvac_type) if not self.socket(s.key).is_linked]
+        wanted = [self.socket(s.key) for s in required(self.hvac_type)]
+        missing = [s.name for s in wanted if not (s.is_linked or s.hide)]
         if missing:
             row = layout.row()
             row.alert = True
             row.label(text=f"{pgettext('Missing')}: {', '.join(missing)}", icon="ERROR", translate=False)
         draw_issues(self, layout)
-        for prop in ("use", "medium"):
+        for prop in ("use", "medium", "ducts"):
             if hasattr(self, prop):
                 layout.row(align=True).prop(self, prop, expand=True)
         col = layout.column(align=True)
@@ -541,6 +556,32 @@ def _medium():
     )
 
 
+def _ducts_switched(self, context):
+    """A hot duct needs a design temperature that heats, unless the user has chosen one."""
+    sizing, name = self.SizingSystem, topology.HOT_DUCT
+    if self.ducts == DUAL and not sizing.is_property_set(name):
+        setattr(sizing, name, HOT_AIR)
+    _switched(self, context)
+
+
+def _ducts():
+    return EnumProperty(
+        name="Ducts",
+        items=[
+            (SINGLE, "One Duct", "All terminals get the same air"),
+            (
+                DUAL,
+                "Two Ducts",
+                (
+                    "A hot and a cold duct lead to dual duct terminals. With the terminal for outdoor air "
+                    "the first one is the outdoor air, the second one recirculated air"
+                ),
+            ),
+        ],
+        update=_ducts_switched,
+    )
+
+
 def _node_class(name: str) -> type:
     """The node class of a type."""
     t = C.types().get(name)
@@ -558,6 +599,8 @@ def _node_class(name: str) -> type:
         ann["use"] = _use()
     if t and t.role == C.SETPOINT and len(sockets.inputs) > 1:
         ann["medium"] = _medium()
+    if sockets.input(S.SECOND_SUPPLY):
+        ann["ducts"] = _ducts()
     if t and t.role == C.SCHEME:
         ann["ranges"] = CollectionProperty(type=ZonalHvacRange)
     if name == S.THERMAL_ZONES:

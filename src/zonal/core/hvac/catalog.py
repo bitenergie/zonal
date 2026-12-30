@@ -20,6 +20,7 @@ WATER_WATER, AIR_AIR, TERMINAL = "water_water", "air_air", "terminal"
 ZONE_EQUIPMENT, SETPOINT, OWNED = "zone_equipment", "setpoint", "owned"
 UNITARY = "unitary"  # in the supply air, with fan and coils built in
 OUTDOOR_UNIT = "outdoor_unit"  # serves the VRF units in the zones, cooled by air or by a plant loop
+PLENUM = "plenum"  # a zone the air of others goes through
 MANAGER, SCHEME = "manager", "scheme"  # linked to a loop: when it runs, and which equipment
 CURVE = "curve"  # not a node: a performance curve
 
@@ -192,6 +193,11 @@ def field_of(node_type: str, key: str) -> HvacField | None:
     owned, _dot, name = key.rpartition(".")
     t = types().get(owned or node_type)
     return t.field(name) if t else None
+
+
+def is_dual_duct(name: str) -> bool:
+    """Whether a type is an air terminal with an inlet for each of two ducts."""
+    return name.startswith("AirTerminalDualDuct")
 
 
 @cache

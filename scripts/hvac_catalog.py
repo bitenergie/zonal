@@ -105,6 +105,8 @@ def role(openstudio, name) -> str:
         return C.OWNED
     if name.startswith("AirTerminal"):
         return C.TERMINAL
+    if name.endswith("Plenum"):
+        return C.PLENUM
     if name == "AirLoopHVACOutdoorAirSystem":
         return C.OUTDOOR_AIR
     if name.startswith("AirLoopHVACUnitary"):
@@ -135,6 +137,8 @@ def places(openstudio, name) -> list[str]:
         C.RELIEF_STREAM: lambda m: outdoor(m).outboardReliefNode().get(),
     }
     found = []
+    if role(openstudio, name) == C.PLENUM:  # needs a zone on each side
+        return [C.AIR_DEMAND]
     if role(openstudio, name) == C.SCHEME:
         return [C.PLANT_CONTROLS]
     if role(openstudio, name) == C.MANAGER:
@@ -145,6 +149,8 @@ def places(openstudio, name) -> list[str]:
         return [C.AIR_CONTROLS] if O.TYPES[name].supply_air_only else found
     if O.TYPES[name].supply_air_only:
         nodes = {C.AIR_SUPPLY: nodes[C.AIR_SUPPLY]}
+    if C.is_dual_duct(name):  # OpenStudio logs an error for every other place
+        nodes = {}
     for place, node in nodes.items():
         model = osm.Model()
         if factory.create(openstudio, model, name).addToNode(node(model)):
@@ -155,7 +161,7 @@ def places(openstudio, name) -> list[str]:
     zone = osm.ThermalZone(model)
     part = factory.create(openstudio, model, name)
     if name.startswith("AirTerminal"):
-        if air(model).addBranchForZone(zone, part.to_StraightComponent().get()):
+        if osm.AirLoopHVAC(model, C.is_dual_duct(name)).addBranchForZone(zone, part):
             found.append(C.AIR_DEMAND)
     elif hasattr(part, "addToThermalZone") and part.addToThermalZone(zone):
         found.append(C.ZONE)

@@ -11,6 +11,9 @@ import pytest
 from hvac_factory import (
     CONDENSER_CHAINS,
     CONDENSER_LOOP,
+    DUAL_OUTDOOR,
+    DUAL_VAV,
+    EACH_FAN,
     FULL_FLOW,
     HEATING,
     HEATING_CHAINS,
@@ -25,8 +28,10 @@ from hvac_factory import (
     VRF_INDOOR,
     VRF_OUTDOOR,
     build,
+    dual,
     heating,
     hot_water,
+    plenums,
     radiant,
     unitary,
     vav,
@@ -673,6 +678,90 @@ def test_pump_of_a_radiant_system(fields, limit):
     assert [(i.code, i.values["limit"]) for i in found] == ([("PUMP_POWER", limit)] if limit else [])
 
 
+def test_plenums():
+    t = analyse(plenums())
+    assert t.issues == []
+    assert t.loops[0].demand == Side(("front",), (("vav",),), ("back",))
+    assert t.plenums == {"vav": ("front", "back")} and t.plenum_zones == {"back": "Above", "front": "Below"}
+    assert analyse(plenums(front=False)).plenums == {"vav": (None, "back")}
+    assert analyse(vav()).plenums == {"vav": (None, None)}
+
+
+def test_plenum_of_some_terminals():
+    box = {"box": "AirTerminalSingleDuctVAVNoReheat", "z": THERMAL_ZONES}
+    t = analyse(plenums("box > air.demand", "z > box", types=box, zones={"z": ("Room 3",)}))
+    assert t.issues == []
+    assert t.plenums == {"vav": ("front", "back"), "box": (None, None)}
+
+
+@pytest.mark.parametrize(
+    ("spec", "code", "uids"),
+    [
+        (plenums(zones={"above": ()}), "NO_ZONES", ("back",)),
+        (plenums(zones={"above": ("Above", "Attic")}), "PLENUM_ZONES", ("back",)),
+        (plenums(zones={"above": ("Room 1",)}), "PLENUM_CONDITIONED", ("back", "vav")),
+        (plenums(zones={"above": ("Below",)}), "ZONE_TWICE", ("front", "back")),
+        (plenums("vav > air.demand"), "TWO_USES", ("vav",)),
+        (plenums("front > air.demand"), "WRONG_SIDE", ("front", "air")),
+        (plenums("cool.air > back.air"), "WRONG_SIDE", ("cool", "air")),
+        (vav("cool.air > vav.supply_plenum"), "WRONG_SIDE", ("cool", "air")),
+        (vav("back > vav.supply_plenum", types={"back": "AirLoopHVACReturnPlenum"}), "WRONG_SIDE", ("back", "air")),
+        (vav(types={"back": "AirLoopHVACReturnPlenum"}), "NOT_IN_LOOP", ("back",)),
+    ],
+)
+def test_plenum_that_does_not_work(spec, code, uids):
+    assert uids in [i.uids for i in analyse(spec).issues if i.code == code]
+
+
+def test_two_ducts():
+    t = analyse(dual())
+    assert t.issues == []
+    assert t.loops[0].dual_duct
+    assert t.loops[0].supply == Side(("oa", "fan"), (("heat", "s1"), ("cool", "s2")), ())
+    t = analyse(dual(**EACH_FAN))
+    assert t.issues == []
+    assert t.loops[0].supply == Side(("oa",), (("heat", "fan1", "s1"), ("cool", "fan2", "s2")), ())
+    nothing_shared = analyse(dual(**{**EACH_FAN, "shared": ()}))
+    assert nothing_shared.issues == [] and nothing_shared.loops[0].supply.before == ()
+    assert not analyse(vav()).loops[0].dual_duct
+
+
+@pytest.mark.parametrize(
+    ("spec", "code", "uids"),
+    [
+        (dual(hot=("heat",)), "DUCT_SETPOINT", ("air",)),
+        (dual(hot=("heat", "mixed"), types={"mixed": "SetpointManagerMixedAir"}), "MIXED_AIR_AT_END", ("mixed", "air")),
+        (dual("AirTerminalSingleDuctVAVNoReheat"), "WRONG_TERMINAL", ("box", "air")),
+        (
+            vav("box > air.demand", "z > box", types={"box": DUAL_VAV, "z": THERMAL_ZONES}),
+            "WRONG_TERMINAL",
+            ("box", "air"),
+        ),
+        (dual(hot=("cool", "s1"), cold=("heat", "s2")), "DUCTS_SWAPPED", ("air", "heat", "cool")),
+        (dual(fields={"air": {}}), "HOT_DUCT", ("air",)),
+        (dual(shared=("oa",), hot=("heat", "fan1", "s1")), "NO_FAN", ("air",)),
+        (dual(shared=("oa", "u"), types={"u": UNIT}), "UNIT_IN_DUCT", ("u",)),
+        (dual(shared=("fan",), cold=("oa", "cool", "s2")), "OUTDOOR_AIR_IN_DUCT", ("oa",)),
+        (dual(shared=(), hot=(), cold=("fan2", "cool", "s2")), "EMPTY_DUCT", ("air",)),
+    ],
+)
+def test_ducts_that_do_not_work(spec, code, uids):
+    assert the(spec, code).uids == uids
+
+
+def test_duct_that_splits_again():
+    """The common part may only split once."""
+    types = {"air": "AirLoopHVAC", "a": "CoilHeatingGas", "b": "CoilHeatingGas", "c": "CoilHeatingGas"}
+    assert "TWO_SPLITTERS" not in codes(build(types, "a > b > air.supply", "a > c > air.second_supply"))
+    spec = build(types | {"d": "CoilHeatingGas"}, "a > b > air.supply", "a > c > air.second_supply", "d > a", "d > b")
+    assert set(codes(spec)) & {"TWO_SPLITTERS", "INVALID_LINK"}
+
+
+def test_first_duct_with_outdoor_air_is_not_hot():
+    spec = dual(DUAL_OUTDOOR, hot=("cool1", "s1"), types={"cool1": "CoilCoolingDXSingleSpeed"}, fields={"air": {}})
+    assert analyse(spec).issues == []
+
+
 def test_every_code_has_a_test():
     text = Path(__file__).read_text(encoding="utf-8")
     assert [c for c in topology.ISSUES if f'"{c}"' not in text] == []
@@ -680,13 +769,17 @@ def test_every_code_has_a_test():
 
 def test_random_links_never_raise():
     rng = random.Random(1)
-    base = [*heating().nodes, *(NodeSpec("a_" + n.uid, n.type, zones=n.zones) for n in vav().nodes)]
+    systems = {"a_": vav(), "p_": plenums(), "d_": dual()}
+    base = [*heating().nodes]
+    base += [NodeSpec(k + n.uid, n.type, zones=n.zones) for k, spec in systems.items() for n in spec.nodes]
     keys = [
         "air",
         "water",
         "part",
         "zones",
         "supply",
+        "second_supply",
+        "supply_plenum",
         "demand",
         "outdoor_air",
         "relief_air",

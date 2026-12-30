@@ -57,7 +57,8 @@ def arrange(spec: HvacSpec, size: Callable[[str], tuple[float, float]] = lambda 
 
     def order(uid: str) -> list:
         """Links into a node, supply before demand, the rest as the sockets were linked."""
-        return sorted(sources[uid], key=lambda x: (x.input == "demand", x.input, x.order))
+        last = ("second_supply", "demand")
+        return sorted(sources[uid], key=lambda x: (last.index(x.input) + 1 if x.input in last else 0, x.input, x.order))
 
     ends = [u for u in uids if depths[u] == 0]
     linked = [u for u in ends if sources[u]]

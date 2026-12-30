@@ -23,7 +23,7 @@ from .zones import zones_of_spaces
 
 ICONS = {"ERROR": "CANCEL", "WARNING": "ERROR"}
 # told by the line "Missing" of the node already
-_MISSING = {"NO_SUPPLY", "NO_DEMAND", "EMPTY_PART", "NO_ZONES"}
+_MISSING = {"NO_SUPPLY", "NO_DEMAND", "EMPTY_PART", "NO_ZONES", "EMPTY_DUCT"}
 _LINE = 40  # characters that fit on a node
 
 # Found by the last Check System, by scene; reading templates takes too long

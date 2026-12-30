@@ -10,6 +10,10 @@ import pytest
 from hvac_factory import (
     CONDENSER_CHAINS,
     CONDENSER_LOOP,
+    DUAL_CONSTANT,
+    DUAL_OUTDOOR,
+    DUAL_VAV,
+    EACH_FAN,
     FULL_FLOW,
     HEATING,
     HEATING_CHAINS,
@@ -21,7 +25,9 @@ from hvac_factory import (
     UNIT_HEAT_PUMP,
     UNIT_PARTS,
     build,
+    dual,
     hot_water,
+    plenums,
     radiant,
     unitary,
     vav,
@@ -64,7 +70,10 @@ HEATED = {  # a floor or ceiling with tubes between two layers of concrete
 
 
 def two_rooms(spec, heated=()):
-    """Two rooms of 6 x 5 x 3 m, side by side, with the systems; `heated` are surface types with a heat source."""
+    """Two rooms of 6 x 5 x 3 m, side by side, with the systems; `heated` are surface types with a heat source.
+
+    The zones `Above` and `Below` of a system get a space of 1 m over or under both rooms.
+    """
     faces = []
     for i, room in enumerate(ROOMS):
         a, b = i * 6.0, i * 6.0 + 6
@@ -85,6 +94,18 @@ def two_rooms(spec, heated=()):
             if extras["surfaceType"] in heated:
                 extras["constructionName"] = "Heated"
             faces.append(Face(f"{kind} {i}", polygon, extras, node_name=f"{kind} {i}"))
+    used = {z for n in spec.nodes for z in n.zones}
+    for zone, low in (("Above", 3), ("Below", -1)):
+        base = [(0, 0), (0, 5), (12, 5), (12, 0)]
+        walls = [
+            [(*p, low), (*q, low), (*q, low + 1), (*p, low + 1)]
+            for q, p in zip(base, [*base[1:], base[0]], strict=True)
+        ]
+        sides = [[(*p, low) for p in base], [(*p, low + 1) for p in reversed(base)], *walls]
+        for i, polygon in enumerate(sides if zone in used else ()):
+            kind = ("Floor", "RoofCeiling")[i] if i < 2 else "Wall"
+            extras = {"surfaceType": kind, "spaceName": f"Space {zone}", "thermalZoneName": zone}
+            faces.append(Face(f"{zone} {i}", polygon, extras, node_name=f"{zone} {i}"))
     values = {"Low": 18.0, "High": 30.0, "Tap": 0.3, "Forty": 40.0, "Moist": 0.006}
     schedules = [{"type": "ScheduleConstant", "name": n, "values": {"scheduleValue": v}} for n, v in values.items()]
     layers = {"Insulation": (0.1, 0.04, 30.0, 1400.0), "Concrete": (0.06, 1.7, 2300.0, 900.0)}
@@ -672,3 +693,52 @@ RADIANT_SYSTEMS = {  # name -> specification, surfaces with a heat source, month
 def test_radiant_systems(name, tmp_path):
     spec, heated, month = RADIANT_SYSTEMS[name]
     check(spec, tmp_path, heated=heated, month=month)
+
+
+CONSTANT_FAN = {"fan": "FanConstantVolume"}
+WATER_COILS = {"cool": "CoilCoolingWater", "heat": "CoilHeatingWater", "cw": "PlantLoop", "p2": "PumpVariableSpeed"}
+WATER_COILS |= {"chiller": "DistrictCooling", "s3": SETPOINT, **{f"h{k}": v for k, v in HOT_WATER.items()}}
+AIR_SYSTEMS = {
+    "plenums": plenums(),
+    "return plenum": plenums(front=False),
+    "supply plenum": plenums(back=False, types={"vav": "AirTerminalSingleDuctConstantVolumeReheat"} | CONSTANT_FAN),
+    "two ducts": dual(),
+    "two ducts, constant volume": dual(DUAL_CONSTANT, types=CONSTANT_FAN),
+    "two ducts, two fans": dual(**EACH_FAN),
+    "two ducts, two fans first": dual(shared=("oa",), hot=("fan1", "heat", "s1"), cold=("fan2", "cool", "s2")),
+    "two ducts, preheat and economizer": dual(
+        shared=("oa", "pre", "fan"),
+        types={"pre": "CoilHeatingElectric"},
+        fields={"oa": {"ControllerOutdoorAir.economizerControlType": "DifferentialDryBulb"}},
+    ),
+    "two ducts, water": dual(
+        DUAL_VAV,
+        ("oa", "fan"),
+        ("heat.air", "s1.air"),
+        ("cool.air", "s2.air"),
+        "hpump > hboiler > hsp > hhot.supply",
+        "heat.water > hhot.demand",
+        "p2 > chiller > s3 > cw.supply",
+        "cool.water > cw.demand",
+        types=WATER_COILS,
+        fields={"cw": loop_size("Cooling", 7.0, 5.0), "hhot": loop_size("Heating", 80.0, 11.0)},
+    ),
+    "outdoor air duct": dual(
+        DUAL_OUTDOOR,
+        ("oa",),
+        ("pre", "fan1", "s1"),
+        ("cool", "fan2", "s2"),
+        types={"pre": "CoilHeatingGas"},
+        fields={"air": {}},
+    ),
+}
+
+
+@pytest.mark.parametrize("name", AIR_SYSTEMS)
+def test_plenums_and_two_ducts(name, tmp_path):
+    check(AIR_SYSTEMS[name], tmp_path)
+
+
+def test_two_ducts_cool_in_summer(tmp_path):
+    severe, cooling, _text = simulate(dual(**EACH_FAN), tmp_path, month=7)
+    assert severe == 0 and cooling > 0.02  # little: the rooms have gains on the design day only

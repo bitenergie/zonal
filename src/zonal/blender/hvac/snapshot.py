@@ -6,6 +6,7 @@ from collections import Counter
 
 from ...core.hvac import sockets as S
 from ...core.hvac.spec import HvacSpec, LinkSpec, NodeSpec, dumps
+from ...core.hvac.topology import HOT_DUCT
 from . import nodes as N
 from .curves import add_curves, read_curves
 from .schemes import read_ranges, write_ranges
@@ -85,6 +86,9 @@ def write_tree(spec: HvacSpec, tree) -> list[str]:
             node.use = N.BUILT_IN if (node.uid, "part") in out else N.STREAM
         if hasattr(node, "medium"):
             node.medium = "AIR" if (node.uid, S.AIR) in out | into else "WATER"
+        if hasattr(node, "ducts") and (node.uid, S.SECOND_SUPPLY) in into:
+            node.ducts = N.DUAL
+            node.SizingSystem.property_unset(HOT_DUCT)  # the specification says it if it is not the default
         for t, group in node.field_groups():
             front = "" if t.name == spec_node.type else f"{t.name}."
             own = {k[len(front) :]: v for k, v in spec_node.fields.items() if k.startswith(front)}

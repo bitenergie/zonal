@@ -196,3 +196,55 @@ def heat_floor(openstudio, zone, kind="Floor"):
     made.setLayers(osm.MaterialVector([osm.StandardOpaqueMaterial(model) for _ in range(2)]))
     surface.setConstruction(made)
     return surface
+
+
+RETURN_PLENUM, SUPPLY_PLENUM = "AirLoopHVACReturnPlenum", "AirLoopHVACSupplyPlenum"
+PLENUMS = {"back": RETURN_PLENUM, "above": THERMAL_ZONES, "front": SUPPLY_PLENUM, "below": THERMAL_ZONES}
+
+
+def plenums(*more, back=True, front=True, types=None, zones=None, fields=None):
+    """The system of `vav` with a return plenum in the zone `Above` and a supply plenum in the zone `Below`."""
+    used = {k: v for k, v in PLENUMS.items() if (back if k in ("back", "above") else front)}
+    kinds = {**VAV, **used, **(types or {})}
+    chains = [VAV_CHAINS[0], *VAV_CHAINS[2:]]
+    chains += ["vav.air > back.air > air.demand", "above > back.zones"] if back else ["vav > air.demand"]
+    chains += ["front.air > vav.supply_plenum", "below > front.zones"] if front else []
+    places = {"rooms": ("Room 1", "Room 2"), "above": ("Above",), "below": ("Below",), **(zones or {})}
+    return build(kinds, *chains, *more, zones=places, fields=fields)
+
+
+DUAL_VAV, DUAL_CONSTANT = "AirTerminalDualDuctVAV", "AirTerminalDualDuctConstantVolume"
+DUAL_OUTDOOR = "AirTerminalDualDuctVAVOutdoorAir"
+HOT_AIR = {"SizingSystem.centralHeatingDesignSupplyAirTemperature": 40.0}
+
+
+def dual(
+    terminal=DUAL_VAV, shared=("oa", "fan"), hot=("heat", "s1"), cold=("cool", "s2"), *more, types=None, fields=None
+):
+    """An air loop with a hot and a cold duct: a system without any problem. The arguments are uids in flow direction."""
+    known = {
+        "oa": "AirLoopHVACOutdoorAirSystem",
+        "fan": "FanVariableVolume",
+        "fan1": "FanVariableVolume",
+        "fan2": "FanVariableVolume",
+        "heat": "CoilHeatingGas",
+        "cool": "CoilCoolingDXSingleSpeed",
+        "s1": "SetpointManagerScheduled",
+        "s2": "SetpointManagerScheduled",
+        **(types or {}),
+    }
+    used = " ".join((*shared, *hot, *cold, *more)).replace(".", " ").split()
+    kinds = {"air": "AirLoopHVAC", "box": terminal, "rooms": THERMAL_ZONES}
+    kinds |= {k: v for k, v in known.items() if k in used}
+    ducts = [
+        " > ".join((*shared[-1:], *duct, f"air.{key}"))
+        for duct, key in ((hot, "supply"), (cold, "second_supply"))
+        if shared[-1:] or duct
+    ]
+    chains = [" > ".join(shared)] if len(shared) > 1 else []
+    fields = {"air": HOT_AIR, **(fields or {})}
+    chains += [*ducts, "box > air.demand", "rooms > box", *more]
+    return build(kinds, *chains, zones={"rooms": ("Room 1", "Room 2")}, fields=fields)
+
+
+EACH_FAN = dict(shared=("oa",), hot=("heat", "fan1", "s1"), cold=("cool", "fan2", "s2"))

@@ -24,7 +24,7 @@ def _constant_schedule(openstudio, model, constant: Constant):
     return schedule
 
 
-def create(openstudio, model, name: str, parts: dict | None = None):
+def create(openstudio, model, name: str, parts: dict | None = None, dual_duct: bool = False):
     """Create an object that can exist on its own.
 
     Args:
@@ -32,6 +32,7 @@ def create(openstudio, model, name: str, parts: dict | None = None):
         model: Model that gets the object.
         name: Key of `overrides.TYPES`.
         parts: Part key -> existing component; missing ones are created with their default type.
+        dual_duct: True for an air loop with two supply ducts.
     """
     args = []
     for arg in TYPES[name].args:
@@ -41,6 +42,8 @@ def create(openstudio, model, name: str, parts: dict | None = None):
             args.append(_constant_schedule(openstudio, model, arg))
         elif isinstance(arg, Part):
             args.append((parts or {}).get(arg.key) or create(openstudio, model, arg.default))
+    if dual_duct:
+        args.append(True)
     obj = getattr(openstudio.model, name)(model, *args)
     for part in TYPES[name].late:
         if part.key in (parts or {}):

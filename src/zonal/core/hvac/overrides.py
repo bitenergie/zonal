@@ -43,6 +43,7 @@ THERMOSTAT = {  # (type, field with a schedule) -> method of the thermostat that
     ): "heatingSetpointTemperatureSchedule",
 }
 RADIANT_SURFACES = "radiantSurfaceType"  # field of all radiant systems
+OUTDOOR_AIR_TERMINAL = "AirTerminalDualDuctVAVOutdoorAir"  # first duct outdoor air, second duct recirculated air
 
 
 @dataclass(frozen=True)
@@ -632,6 +633,21 @@ TYPES: dict[str, Override] = {
         ),
     ),
     "CoilCoolingCooledBeam": Override("Cooling Coil, Chilled Beam", ZONES),
+    "AirTerminalDualDuctVAV": Override(
+        "Air Terminal, Dual Duct VAV", TERMINALS, main=("maximumDamperAirFlowRate", "zoneMinimumAirFlowFraction")
+    ),
+    "AirTerminalDualDuctConstantVolume": Override(
+        "Air Terminal, Dual Duct Constant Volume", TERMINALS, main=("maximumAirFlowRate",)
+    ),
+    OUTDOOR_AIR_TERMINAL: Override(
+        "Air Terminal, Dual Duct Outdoor Air",
+        TERMINALS,
+        main=("maximumTerminalAirFlowRate", "controlForOutdoorAir", "perPersonVentilationRateMode"),
+    ),
+    "AirLoopHVACSupplyPlenum": Override("Supply Plenum", TERMINALS),
+    "AirLoopHVACReturnPlenum": Override(
+        "Return Plenum", TERMINALS, partners=(("air", "AirTerminalSingleDuctVAVReheat"),)
+    ),
     "ZoneHVACUnitHeater": Override(
         "Unit Heater",
         ZONES,
@@ -1137,6 +1153,9 @@ SKIP = {
     ("AvailabilityManagerNightCycle", "setHeatingControlThermalZones"): "all zones of the loop by default",
     ("AvailabilityManagerNightCycle", "setHeatingZoneFansOnlyThermalZones"): "all zones of the loop by default",
     ("*", "setReturnPlenum"): _LATER,
+    ("AirLoopHVACSupplyPlenum", "setThermalZone"): _COMPILER,
+    ("AirTerminalDualDuctVAV", "setDesignSpecificationOutdoorAirObject"): _LATER,
+    ("AirLoopHVACReturnPlenum", "setThermalZone"): _COMPILER,
     ("AirLoopHVACUnitaryHeatCoolVAVChangeoverBypass", "setPlenumorMixer"): _LATER,
     ("AirLoopHVACUnitaryHeatPumpAirToAir", "setFanPlacement"): "OpenStudio names the nodes for BlowThrough only",
     ("AirLoopHVACUnitarySystem", "setDesignSpecificationMultispeedObject"): _LATER,

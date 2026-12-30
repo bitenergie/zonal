@@ -15,10 +15,32 @@ from . import factory
 from .overrides import RADIANT_SURFACES, SENSOR, SENSOR_PLACES, THERMOSTAT, WATER_COOLED
 from .sockets import DEMAND, SUPPLY, THERMAL_ZONES
 from .spec import AUTOSIZE, HvacSpec
-from .topology import CONTROL_ZONE, MIXED_AIR, Facts, Loop, Side, Streams, analyse, message, scheme_slot
+from .topology import (
+    CONTROL_ZONE,
+    MIXED_AIR,
+    Facts,
+    Loop,
+    Side,
+    Streams,
+    analyse,
+    has_hot_duct,
+    message,
+    scheme_slot,
+)
 
 # Errors after which a loop, or a terminal or piece of equipment, would be built wrongly
-BREAKS_LOOP = {"RING", "TWO_SPLITTERS", "WRONG_SIDE", "PART_IN_SERIES", "TWO_USES"}
+BREAKS_LOOP = {
+    "RING",
+    "TWO_SPLITTERS",
+    "WRONG_SIDE",
+    "PART_IN_SERIES",
+    "TWO_USES",
+    "EMPTY_DUCT",
+    "DUCT_SETPOINT",
+    "UNIT_IN_DUCT",
+    "OUTDOOR_AIR_IN_DUCT",
+    "WRONG_TERMINAL",
+}
 BREAKS_HOST = {"WRONG_PART", "EMPTY_PART", "NO_COIL", "NO_ZONES", "NO_OUTDOOR_UNIT", "PUMP_POWER", "TWO_USES"}
 BREAKS_NODE = {
     "NOT_IN_LOOP",
@@ -29,6 +51,7 @@ BREAKS_NODE = {
     "NO_INDOOR_UNIT",
     "MASTER_ZONE",
     "PART_LOAD",
+    "PLENUM_ZONES",
     "WRONG_CONTROL",
     "WRONG_CONTROL_ZONE",
     "TWO_NIGHT_CYCLES",
@@ -44,19 +67,21 @@ _OUTLETS = {  # (role, medium or side) -> method that returns what follows the c
     (C.WATER_WATER, DEMAND): "demandOutletModelObject",
     (C.OUTDOOR_AIR, "air"): "mixedAirModelObject",
 }
+FILLED = "Zonal Default Setpoint"  # end of the name of a setpoint manager nobody drew
 ZONE_PREFIX = "SizingZone."  # fields of a Thermal Zones node
 
 
 def served_by_air(spec: HvacSpec) -> set[str]:
-    """Names of the zones that get an air terminal from the specification."""
+    """Names of the zones that get an air terminal from the specification, and of the plenums."""
     topology = analyse(spec)
-    return {
+    served = {
         zone
         for loop in topology.loops
         if loop.type == "AirLoopHVAC"
         for uid in loop.demand.nodes
         for zone in topology.zones.get(uid, ())
     }
+    return served | set(topology.plenum_zones.values())
 
 
 def compile_spec(openstudio, model, spec: HvacSpec, warn: Callable[[str], None], schedule: Callable) -> int:
@@ -93,6 +118,7 @@ class _Compiler:
         self.setpoints: list[tuple[str, str | None, Callable]] = []  # manager, zone, finds its node at the end
         self.zones: dict[str, object] = {}
         self.left_out: set[str] = set()  # nodes that are not built
+        self.filled: set[str] = set()  # mixed air setpoints that have their duct
 
     def run(self):
         """All steps in the order OpenStudio needs."""
@@ -129,6 +155,9 @@ class _Compiler:
                     self.guard(uid, self.place_control, uid, loop)
         for uid, zone, node in self.setpoints:  # now that every node has its final place
             self.guard(uid, self.place_setpoint, uid, zone, node)
+        for loop in loops:
+            if loop.dual_duct:
+                self.guard(loop.uid, self.fill_setpoints, loop)
         for uid in self.nodes:
             self.guard(uid, self.water_coil_fields, uid)
         self.zone_fields()
@@ -198,7 +227,9 @@ class _Compiler:
         The name of a space will do as well: zones made on export get names that are not known before.
         """
         t = self.topology
-        for name in dict.fromkeys(z for zones in (*t.zones.values(), *t.control_zones.values()) for z in zones):
+        for name in dict.fromkeys(
+            z for zones in (*t.zones.values(), *t.control_zones.values(), t.plenum_zones.values()) for z in zones
+        ):
             found = self.model.getThermalZoneByName(name)
             if not found.is_initialized():
                 space = self.model.getSpaceByName(name)
@@ -214,7 +245,9 @@ class _Compiler:
         for issue in t.issues:
             if issue.code in BREAKS_HOST:
                 out |= {u for x in issue.uids if (u := t.hosts.get(x, x)) in t.parts}
-            elif issue.code == "HEATED_TWICE" or (issue.code == "NO_HEAT_SOURCE" and not t.zones[issue.uids[0]]):
+            elif issue.code in ("HEATED_TWICE", "PLENUM_CONDITIONED") or (
+                issue.code == "NO_HEAT_SOURCE" and not t.zones[issue.uids[0]]
+            ):
                 out.add(issue.uids[0])  # the other system stays; without a heat source if there is no zone left
         nodes = {uid for issue in t.issues if issue.code in BREAKS_NODE for uid in issue.uids}
         out |= {u for u in nodes if self.role(u) != C.LOOP}
@@ -240,7 +273,14 @@ class _Compiler:
                 out |= {x for u in indoor for x in (u, *t.parts[u].values())}
             elif not any(self.copies(u) for u in indoor):
                 out.add(unit)
-        for host in [u for u in (*t.indoor, *t.zones) if u in out]:
+        plenums, used = [u for u in self.nodes if self.role(u) == C.PLENUM], set()
+        for uid in plenums:
+            zone = self.zones.get(t.plenum_zones.get(uid))
+            key = str(zone.handle()) if zone else None
+            if key is None or key in used:  # its zone does not exist or is another plenum already
+                out.add(uid)
+            used.add(key)
+        for host in [u for u in (*t.indoor, *t.zones, *plenums) if u in out]:
             self.warn(f"{self.name(host)}: left out")
 
     def copies(self, uid: str) -> list[str | None]:
@@ -254,11 +294,11 @@ class _Compiler:
 
     # --- objects and their values
 
-    def make(self, uid: str, zone: str | None = None, parts: dict | None = None):
+    def make(self, uid: str, zone: str | None = None, parts: dict | None = None, dual_duct: bool = False):
         """The object of a node, created on first use."""
         if (uid, zone) not in self.made:
             node = self.nodes[uid]
-            obj = factory.create(self.os, self.model, node.type, parts)
+            obj = factory.create(self.os, self.model, node.type, parts, dual_duct)
             obj.setName(self.name(uid, zone))
             self.made[uid, zone] = obj
             self.own_fields(uid, obj)
@@ -266,7 +306,7 @@ class _Compiler:
 
     def make_loop(self, loop: Loop):
         """A loop with its sizing object."""
-        self.loops[loop.uid] = self.make(loop.uid)
+        self.loops[loop.uid] = self.make(loop.uid, dual_duct=loop.dual_duct)
 
     def restore_fluid(self, loop: Loop):
         """Boilers and other components set the fluid of their loop to water when they are added."""
@@ -420,6 +460,8 @@ class _Compiler:
         """Supply temperature the loop of a setpoint manager is sized for."""
         loop = next(x for x in self.topology.loops if uid in (*x.supply.nodes, *x.demand.nodes))
         obj = self.loops[loop.uid]
+        if loop.dual_duct and uid in loop.supply.branches[0] and self.has_hot_duct(loop):
+            return obj.sizingSystem().centralHeatingDesignSupplyAirTemperature()
         if loop.type == "AirLoopHVAC":
             return obj.sizingSystem().centralCoolingDesignSupplyAirTemperature()
         return obj.sizingPlant().designLoopExitTemperature()
@@ -495,25 +537,88 @@ class _Compiler:
             self.note_setpoints(branch, side, "water", zone=zone)
 
     def air_loop(self, loop: Loop):
-        """Supply components, outdoor air system and terminals of an air loop."""
+        """Supply components, outdoor air system, terminals and plenums of an air loop."""
         obj = self.loops[loop.uid]
         chain = loop.supply.nodes
-        for uid in self.equipment(chain):
-            part = self.make(uid)
-            if self.put(uid, part, obj.supplyOutletNode()) and uid in self.topology.outdoor:
-                self.outdoor_streams(part, self.topology.outdoor[uid])
-        self.note_setpoints(chain, SUPPLY, "air", obj.supplyInletNode)
-        for uid in loop.demand.nodes:
+        if loop.dual_duct:
+            outlets = obj.supplyOutletNodes()
+            self.air_supply(loop.supply.before, lambda: obj.supplySplitterInletNode().get(), obj.supplyInletNode)
+            for i, duct in enumerate(loop.supply.branches):
+                self.air_supply(duct, lambda n=outlets[i]: n, lambda i=i: obj.supplySplitterOutletNodes()[i])
+        else:
+            self.air_supply(chain, obj.supplyOutletNode, obj.supplyInletNode)
+        for uid in (u for branch in loop.demand.branches for u in branch):
             for zone in self.copies(uid):
                 terminal, tz = self.make(uid, zone), self.zones[zone]
                 self.no_ideal_loads(tz)
                 # `addBranchForZone` would take the zone away from its other loops
                 add = obj.multiAddBranchForZone if len(tz.airLoopHVACs()) else obj.addBranchForZone
-                self.expect(add(tz, terminal), uid, f"serve {zone}")
+                if self.expect(add(tz, terminal), uid, f"serve {zone}"):
+                    self.place_plenums(uid, tz, obj)
         for uid in self.equipment(chain):
             if zone := self.zones.get(self.topology.unit_zones.get(uid)):
                 setter = self.type_field(uid, CONTROL_ZONE[self.nodes[uid].type]).setter
                 self.expect(getattr(self.make(uid), setter)(zone), uid, f"follow {zone.nameString()}")
+
+    def air_supply(self, chain: tuple[str, ...], end: Callable, start: Callable):
+        """Components in the supply air one behind the other; `end` and `start` find the nodes around them."""
+        for uid in self.equipment(chain):
+            part = self.make(uid)
+            if self.put(uid, part, end()) and uid in self.topology.outdoor:
+                self.outdoor_streams(part, self.topology.outdoor[uid])
+        self.note_setpoints(chain, SUPPLY, "air", start)
+
+    def place_plenums(self, terminal: str, zone, loop):
+        """Lead the air of a zone through the plenums of its terminal."""
+        supply, back = self.topology.plenums[terminal]
+        node_type = self.osm.Node.iddObjectType()
+        for uid, path in (
+            (supply, lambda: loop.demandComponents(loop.zoneSplitter(), zone, node_type)),
+            (back, lambda: loop.demandComponents(zone, loop.zoneMixer(), node_type)),
+        ):
+            if uid is None or uid in self.left_out:
+                continue
+            if (uid, None) not in self.made:
+                own = self.zones[self.topology.plenum_zones[uid]]
+                self.no_ideal_loads(own)
+                self.expect(self.make(uid).setThermalZone(own), uid, f"use {own.nameString()}")
+            self.put(uid, self.make(uid), path()[0].to_Node().get())
+
+    def has_hot_duct(self, loop: Loop) -> bool:
+        """Whether the first of its two ducts is for heating."""
+        return has_hot_duct(self.nodes[u].type for branch in loop.demand.branches for u in branch)
+
+    def fill_setpoints(self, loop: Loop):
+        """Setpoints between the components of two ducts: OpenStudio makes them for the first duct only.
+
+        What both ducts share follows the cold one, so the economizer and a preheating coil do not aim at the hot air.
+        """
+        obj = self.loops[loop.uid]
+        temperature = lambda node: [m for m in node.setpointManagers() if m.controlVariable() == "Temperature"]
+        for outlet in reversed(obj.supplyOutletNodes()):
+            path = list(obj.supplyComponents(obj.supplyInletNode(), outlet))
+            fans = [i for i, x in enumerate(path) if x.iddObjectType().valueName().startswith("OS_Fan")]
+            fan, at_end = fans[-1] if fans else -1, temperature(outlet)
+            around = [path[fan + i].to_Node().get() for i in (-1, 1)] if fans else []
+            for i, node in enumerate(x.to_Node() for x in path[1:-1]):
+                if not node.is_initialized() or not at_end:
+                    continue
+                node = node.get()
+                managers = [m for m in temperature(node) if m.to_SetpointManagerMixedAir().is_initialized()]
+                if not temperature(node):
+                    if i + 1 < fan:
+                        managers = [self.osm.SetpointManagerMixedAir(self.model)]
+                    else:
+                        managers = [at_end[0].clone(self.model).to_SetpointManager().get()]
+                    managers[0].addToNode(node)
+                    managers[0].setName(f"{node.nameString()} {FILLED}")
+                for manager in (m.to_SetpointManagerMixedAir() for m in managers):
+                    if manager.is_initialized() and str(manager.get().handle()) not in self.filled:
+                        self.filled.add(str(manager.get().handle()))
+                        manager.get().setReferenceSetpointNode(outlet)
+                        if around:
+                            manager.get().setFanInletNode(around[0])
+                            manager.get().setFanOutletNode(around[1])
 
     def outdoor_streams(self, system, streams: Streams):
         """Components in the outdoor and relief air.

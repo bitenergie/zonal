@@ -15,13 +15,14 @@ from ..inspector.inspector_schema import AUTOCALC, FLOAT, REF
 from ..tools_core import unique_name
 from . import catalog as C
 from . import factory
-from .compiler import ZONE_PREFIX
+from .compiler import FILLED, ZONE_PREFIX
 from .overrides import CONDENSER, MASTER_CONTROL, SENSOR, SENSOR_PLACES, THERMOSTAT, WATER_COOLED
 from .sockets import (
     AIR,
     CONTROLS,
     DEMAND,
     DEMAND_WATER,
+    DUCTS,
     INDOOR_UNIT,
     MIXER,
     NIGHT_CYCLE,
@@ -29,12 +30,13 @@ from .sockets import (
     REFRIGERANT,
     RELIEF_AIR,
     SUPPLY,
+    SUPPLY_PLENUM,
     SUPPLY_WATER,
     THERMAL_ZONES,
     WATER,
 )
 from .spec import AUTOSIZE, CurveSpec, HvacSpec, LinkSpec, NodeSpec, RangeSpec, rounded
-from .topology import CONTROL_ZONE, NIGHT_FIELD
+from .topology import CONTROL_ZONE, NIGHT_FIELD, has_hot_duct
 
 GETTERS = {"minimumHotWaterOrStreamFlowRate": "minimumHotWaterOrSteamFlowRate"}  # setter with a typing error
 PIPE = "PipeAdiabatic"
@@ -167,6 +169,7 @@ class _Reader:
         self.tables: list[str] = []  # objects with a curve the catalogue does not have
         units = model.getAirConditionerVariableRefrigerantFlows()
         self.outdoor = {_key(x): unit for unit in units for x in unit.terminals()}  # indoor unit -> outdoor unit
+        self.plenums: dict[str, dict] = {}  # air terminal node -> its plenums
         self.no_outdoor: list[str] = []  # indoor units without one
         self.bare: list[str] = []  # objects without a curve where a new one has it
 
@@ -399,7 +402,9 @@ class _Reader:
             return
         air, plant = _value(node.airLoopHVAC()), _value(node.plantLoop())
         design = (
-            air.sizingSystem().centralCoolingDesignSupplyAirTemperature()
+            air.sizingSystem().centralHeatingDesignSupplyAirTemperature()
+            if air is not None and self.in_hot_duct(air, node)
+            else air.sizingSystem().centralCoolingDesignSupplyAirTemperature()
             if air is not None
             else plant.sizingPlant().designLoopExitTemperature()
             if plant is not None
@@ -407,6 +412,14 @@ class _Reader:
         )
         if design is not None and rounded(value) == rounded(design):
             fields.pop("schedule", None)
+
+    def in_hot_duct(self, loop, node) -> bool:
+        """Whether a node is in the first of two ducts and that one is for heating."""
+        if not loop.isDualDuct():
+            return False
+        terminals = (_idd(x) for zone in loop.thermalZones() for x in zone.airLoopHVACTerminals())
+        path = loop.supplyComponents(loop.supplySplitter().get(), loop.supplyOutletNodes()[0])
+        return has_hot_duct(self.known.get(t) for t in terminals) and _key(node) in map(_key, path)
 
     def controls_of(self, loop):
         """Availability managers and operation schemes of a loop, in the order of their priority."""
@@ -519,9 +532,11 @@ class _Reader:
                 self.leave_out(item)
         # equal only if they have the same air loop or outdoor unit
         system = _value(obj.airLoopHVAC()) if t.role == C.TERMINAL else self.outdoor.get(_key(obj))
+        plenums = self.plenums_of(obj, zone, system) if t.role == C.TERMINAL and system is not None else {}
         key = (
             type_name,
             repr(sorted(fields.items())),
+            repr(sorted((k, _key(p)) for k, p in plenums.items())),
             _key(system) if system is not None else "",
             *(repr((s.key, kind, sorted(values.items()), where)) for s, (_, kind, values, where) in parts.items()),
         )
@@ -529,6 +544,7 @@ class _Reader:
         key += (count[key],)
         if key not in hosts:
             hosts[key] = _Host(self.add(type_name, fields=fields))
+            self.plenums[hosts[key].uid] = plenums
             if type_name == INDOOR_UNIT:
                 self.link((self.node(system), REFRIGERANT), hosts[key].uid, REFRIGERANT)
         host = hosts[key]
@@ -549,6 +565,37 @@ class _Reader:
             self.uids[_key(part)] = uid
             names.append(name)
         return host.uid
+
+    def plenums_of(self, terminal, zone: str, loop) -> dict:
+        """The plenums the air of a terminal goes through: `SUPPLY_PLENUM` and `DEMAND` for the return plenum."""
+        zone = self.model.getThermalZoneByName(zone).get()
+        found = {}
+        for i, splitter in enumerate(loop.zoneSplitters()):
+            for x in loop.demandComponents(splitter, zone):
+                if (plenum := _value(x.to_AirLoopHVACSupplyPlenum())) is None:
+                    continue
+                if C.is_dual_duct(self.known[_idd(terminal)]):
+                    if _key(plenum) not in self.seen:
+                        self.seen.add(_key(plenum))
+                        self.notes.append(f"{plenum.nameString()}: supply plenum of duct {i + 1} left out")
+                else:
+                    found[SUPPLY_PLENUM] = plenum
+        for x in loop.demandComponents(zone, loop.zoneMixer()):
+            if (plenum := _value(x.to_AirLoopHVACReturnPlenum())) is not None:
+                found[DEMAND] = plenum
+        for key, plenum in list(found.items()):
+            if _value(plenum.thermalZone()) is None:
+                self.seen.add(_key(plenum))
+                self.notes.append(f"{plenum.nameString()}: plenum without a thermal zone left out")
+                del found[key]
+        return found
+
+    def plenum(self, obj) -> tuple[str, str]:
+        """The node of a plenum with its zone, made on first use."""
+        if _key(obj) not in self.uids:
+            zones = self.add(THERMAL_ZONES, zones=[obj.thermalZone().get().nameString()])
+            self.link((zones, "zones"), self.node(obj), "zones")
+        return self.uids[_key(obj)], AIR
 
     def branch_of(self, part) -> str:
         """Plant loop of a built-in coil; the coil itself if it shares its branch, as such coils cannot be joined."""
@@ -589,7 +636,9 @@ class _Reader:
             if node is None:
                 out.append(x)
             else:
-                out += self.sorted(node.setpointManagers())
+                managers = self.sorted(node.setpointManagers())
+                self.seen |= {_key(m) for m in managers if m.nameString().endswith(FILLED)}
+                out += [m for m in managers if not m.nameString().endswith(FILLED)]
         return out
 
     def elements(self, components, medium: str, loop=None, side: str = "") -> list[tuple[str, str]]:
@@ -680,11 +729,16 @@ class _Reader:
     def air_loop(self, loop):
         """Supply components, outdoor air system and terminals of an air loop."""
         target = self.node(loop)
-        elements = self.elements(loop.supplyComponents(), AIR)
-        if elements:
-            self.link(self.chain(elements), target, SUPPLY)
-        if loop.supplySplitter().is_initialized():
-            self.notes.append(f"{loop.nameString()}: the second duct of a dual duct system is left out")
+        splitter = _value(loop.supplySplitter())
+        start = None
+        if splitter is not None:
+            start = self.chain(self.elements(loop.supplyComponents(loop.supplyInletNode(), splitter), AIR))
+        for key, outlet in zip(DUCTS, loop.supplyOutletNodes(), strict=False):
+            path = loop.supplyComponents(splitter or loop.supplyInletNode(), outlet)
+            if end := self.chain(self.elements(path, AIR), start):
+                self.link(end, target, key)
+            elif splitter is not None:
+                self.notes.append(f"{loop.nameString()}: nothing in one of the two ducts, left out")
         system = _value(loop.airLoopHVACOutdoorAirSystem())
         if system is not None:
             self.outdoor_stream(system, system.oaComponents(), OUTDOOR_AIR)
@@ -697,7 +751,17 @@ class _Reader:
             if not own:
                 bare.append(zone.nameString())
         for uid in terminals:
-            self.link((uid, AIR), target, DEMAND)
+            plenums = self.plenums.get(uid, {})
+            if SUPPLY_PLENUM in plenums:
+                self.link(self.plenum(plenums[SUPPLY_PLENUM]), uid, SUPPLY_PLENUM)
+            if DEMAND not in plenums:
+                self.link((uid, AIR), target, DEMAND)
+                continue
+            first = _key(plenums[DEMAND]) not in self.uids
+            back = self.plenum(plenums[DEMAND])
+            self.link((uid, AIR), back[0], AIR)
+            if first:
+                self.link(back, target, DEMAND)
         if bare:
             self.notes.append(f"{loop.nameString()}: no air terminal in {listed(bare)}, connection left out")
 

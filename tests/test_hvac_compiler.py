@@ -7,6 +7,8 @@ import pytest
 from hvac_factory import (
     CONDENSER_CHAINS,
     CONDENSER_LOOP,
+    DUAL_OUTDOOR,
+    EACH_FAN,
     FULL_FLOW,
     HEATING,
     HEATING_CHAINS,
@@ -19,9 +21,11 @@ from hvac_factory import (
     VRF_INDOOR,
     VRF_OUTDOOR,
     build,
+    dual,
     heat_floor,
     heating,
     hot_water,
+    plenums,
     radiant,
     unitary,
     vav,
@@ -30,6 +34,7 @@ from hvac_factory import (
 
 openstudio = pytest.importorskip("openstudio")
 
+from zonal.core.hvac import catalog as C
 from zonal.core.hvac.compiler import compile_spec
 from zonal.core.hvac.sockets import THERMAL_ZONES
 from zonal.core.hvac.spec import AUTOSIZE, CurveSpec, HvacSpec, LinkSpec, dumps
@@ -543,6 +548,149 @@ def test_second_radiant_system_of_a_floor_is_left_out(heated):
     )
     assert any("works on the same surfaces" in w for w in run(heated, spec))
     assert len(heated.getZoneHVACLowTemperatureRadiantElectrics()) == 2
+
+
+def add_zones(model, *names):
+    for name in names:
+        osm.ThermalZone(model).setName(name)
+
+
+def way(loop, zone, model):
+    """The components the air of a zone goes through on the demand side."""
+    zone = model.getThermalZoneByName(zone).get()
+    return names([*loop.demandComponents(loop.zoneSplitter(), zone), *loop.demandComponents(zone, loop.zoneMixer())])
+
+
+def test_plenums(model):
+    add_zones(model, "Above", "Below")
+    assert run(model, plenums()) == []
+    (loop,) = model.getAirLoopHVACs()
+    for room in ROOMS:
+        assert way(loop, room, model) == ["Supply Plenum", f"Air Terminal VAV Reheat {room}", "Return Plenum"]
+    (back,), (front,) = model.getAirLoopHVACReturnPlenums(), model.getAirLoopHVACSupplyPlenums()
+    assert back.thermalZone().get().nameString() == "Above" and front.thermalZone().get().nameString() == "Below"
+    assert len(back.inletModelObjects()) == len(front.outletModelObjects()) == 2
+
+
+def test_plenum_only_for_some_rooms_and_after_constant_terminals(model):
+    """OpenStudio puts a supply plenum in front of a terminal it does not know the inlet node of."""
+    add_zones(model, "Above", "Below", "Room 3")
+    types = {"box": "AirTerminalSingleDuctConstantVolumeNoReheat", "z": THERMAL_ZONES}
+    spec = plenums("box > air.demand", "z > box", "front > box.supply_plenum", types=types, zones={"z": ("Room 3",)})
+    assert run(model, spec)[:-1] == []  # Room 3 has no thermostat
+    (loop,) = model.getAirLoopHVACs()
+    assert way(loop, "Room 3", model) == ["Supply Plenum", "Air Terminal Constant Volume Room 3"]
+    assert way(loop, "Room 1", model)[-1] == "Return Plenum"
+
+
+def test_plenum_on_the_second_air_loop_of_a_zone(model):
+    add_zones(model, "Above", "Below")
+    first = vav()
+    second = plenums()
+    rename = lambda x: replace(x, source="p" + x.source, target="p" + x.target)
+    nodes = (*first.nodes, *(replace(n, uid="p" + n.uid) for n in second.nodes))
+    assert run(model, HvacSpec(nodes, (*first.links, *map(rename, second.links)))) == []
+    ways = [way(loop, "Room 1", model) for loop in model.getAirLoopHVACs()]
+    assert sorted(map(len, ways)) == [1, 3]
+
+
+@pytest.mark.parametrize(
+    ("zones", "text"),
+    [
+        ({"above": ("Nowhere",)}, "does not exist"),
+        ({"above": ()}, "serves no thermal zone"),
+        ({"above": ("Above", "Below")}, "is one thermal zone"),
+        ({"above": ("Below",)}, "served twice"),
+        ({"above": ("Room 1",)}, "has equipment of its own"),
+    ],
+)
+def test_plenum_that_cannot_be_built_is_left_out(model, zones, text):
+    add_zones(model, "Above", "Below")
+    warnings = run(model, plenums(zones=zones))
+    assert any(text in w for w in warnings) and any(w.endswith("left out") for w in warnings), warnings
+    (loop,) = model.getAirLoopHVACs()
+    assert len(loop.thermalZones()) == 2
+    assert len(model.getAirLoopHVACReturnPlenums()) + len(model.getAirLoopHVACSupplyPlenums()) == 1
+
+
+def test_plenum_loses_its_ideal_loads(model):
+    add_zones(model, "Above", "Below")
+    model.getThermalZoneByName("Above").get().setUseIdealAirLoads(True)
+    assert ["ideal air loads switched off" in w for w in run(model, plenums())] == [True]
+    assert len(model.getAirLoopHVACReturnPlenums()) == 1
+
+
+def ducts(loop):
+    """Components both ducts share, those of the hot and those of the cold one."""
+    splitter = loop.supplySplitter().get()
+    shared = names(loop.supplyComponents(loop.supplyInletNode(), splitter))
+    return shared, *(names(loop.supplyComponents(splitter, node)) for node in loop.supplyOutletNodes())
+
+
+def setpoints(loop, i):
+    """(node, setpoint manager, its reference and fan nodes) on the way to the end of a duct."""
+    out = []
+    for x in loop.supplyComponents(loop.supplyInletNode(), loop.supplyOutletNodes()[i])[1:]:
+        for m in x.to_Node().get().setpointManagers() if x.to_Node().is_initialized() else ():
+            mixed = m.to_SetpointManagerMixedAir()
+            nodes = ()
+            if mixed.is_initialized():
+                mixed = mixed.get()
+                nodes = [n().get() for n in (mixed.referenceSetpointNode, mixed.fanInletNode, mixed.fanOutletNode)]
+            out.append((x.to_Node().get(), type(m).__name__ if not nodes else "mixed", nodes))
+    return out
+
+
+def test_two_ducts(model):
+    assert run(model, dual()) == []
+    (loop,) = model.getAirLoopHVACs()
+    assert loop.isDualDuct()
+    label = lambda name: C.types()[name].label.replace(",", "")
+    shared = [label("AirLoopHVACOutdoorAirSystem"), label("FanVariableVolume")]
+    assert ducts(loop) == (shared, [label("CoilHeatingGas")], [label("CoilCoolingDXSingleSpeed")])
+    hot, cold = loop.supplyOutletNodes()
+    value = lambda node: node.setpointManagers()[0].to_SetpointManagerScheduled().get().schedule()
+    day = lambda s: s.to_ScheduleRuleset().get().defaultDaySchedule().values()[0]
+    assert (day(value(hot)), round(day(value(cold)), 1)) == (40.0, 12.8)  # the design temperatures of the loop
+    assert len(loop.thermalZones()) == 2
+
+
+def test_setpoints_in_front_of_the_fan_of_their_duct(model):
+    assert run(model, dual(**EACH_FAN)) == []
+    (loop,) = model.getAirLoopHVACs()
+    outlets = loop.supplyOutletNodes()
+    fans = {}
+    for i in (0, 1):
+        path = list(loop.supplyComponents(loop.supplyInletNode(), outlets[i]))
+        at = next(k for k, x in enumerate(path) if "Fan" in x.iddObjectType().valueName())
+        fans[i] = [path[at - 1], path[at + 1]]
+        *between, last = [s for s in setpoints(loop, i)]
+        assert last[0] == outlets[i] and last[1] != "mixed"
+        found = [nodes for _node, kind, nodes in between if kind == "mixed"]
+        assert found[-1] == [outlets[i], *fans[i]]
+        assert found[0] == [outlets[1], *path_fan(loop)]  # the shared part follows the cold duct
+    assert sum(len(names([x])) for x in loop.supplyComponents()) == 5
+
+
+def path_fan(loop):
+    """The nodes around the fan of the cold duct."""
+    path = list(loop.supplyComponents(loop.supplyInletNode(), loop.supplyOutletNodes()[1]))
+    at = next(k for k, x in enumerate(path) if "Fan" in x.iddObjectType().valueName())
+    return [path[at - 1], path[at + 1]]
+
+
+def test_first_duct_with_outdoor_air_has_the_cooling_temperature(model):
+    types = {"cool1": "CoilCoolingDXSingleSpeed"}
+    assert run(model, dual(DUAL_OUTDOOR, hot=("cool1", "s1"), types=types, fields={"air": {}})) == []
+    (loop,) = model.getAirLoopHVACs()
+    manager = loop.supplyOutletNodes()[0].setpointManagers()[0].to_SetpointManagerScheduled().get()
+    assert round(manager.schedule().to_ScheduleRuleset().get().defaultDaySchedule().values()[0], 1) == 12.8
+
+
+def test_loop_with_a_wrong_terminal_is_left_out(model):
+    warnings = run(model, dual("AirTerminalSingleDuctVAVNoReheat"))
+    assert any("2 supply duct(s)" in w for w in warnings)
+    assert len(model.getAirLoopHVACs()) == 0
 
 
 def test_loose_parts_are_not_built(model):

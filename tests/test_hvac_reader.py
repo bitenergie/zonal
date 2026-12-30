@@ -8,6 +8,9 @@ import pytest
 from hvac_factory import (
     CONDENSER_CHAINS,
     CONDENSER_LOOP,
+    DUAL_CONSTANT,
+    DUAL_OUTDOOR,
+    EACH_FAN,
     FULL_FLOW,
     HEATING,
     HEATING_CHAINS,
@@ -23,9 +26,11 @@ from hvac_factory import (
     VRF_INDOOR,
     VRF_OUTDOOR,
     build,
+    dual,
     heat_floor,
     heating,
     hot_water,
+    plenums,
     radiant,
     unitary,
     vav,
@@ -43,6 +48,7 @@ from zonal.core.hvac.spec import AUTOSIZE, CurveSpec, HvacSpec, NodeSpec
 
 osm = openstudio.model
 ROOMS = ("Room 1", "Room 2")
+PLENUM_ZONES = ("Above", "Below")
 SETPOINT = "SetpointManagerScheduled"
 
 
@@ -55,6 +61,8 @@ def zones(model, names=ROOMS):
         zone.setThermostatSetpointDualSetpoint(osm.ThermostatSetpointDualSetpoint(model))
         heat_floor(openstudio, zone)
         out.append(zone)
+    for name in PLENUM_ZONES:
+        osm.ThermalZone(model).setName(name)
     osm.DesignDay(model)
     return out
 
@@ -160,6 +168,28 @@ SPECS = {
         zones={"rooms": ROOMS},
         fields={"fan": {"pressureRise": 80.0}, **COOLING},
     ),
+    "plenums": plenums(),
+    "return plenum": plenums(front=False),
+    "supply plenum": plenums(back=False),
+    "plenum of one room": build(
+        {**VAV, "back": "AirLoopHVACReturnPlenum", "z": THERMAL_ZONES, "above": THERMAL_ZONES}
+        | {"box": "AirTerminalSingleDuctVAVReheat", "coil": "CoilHeatingElectric"},
+        *VAV_CHAINS,
+        "box.air > back.air > air.demand",
+        "coil > box.reheatCoil",
+        "z > box",
+        "above > back.zones",
+        zones={"rooms": ROOMS[:1], "z": ROOMS[1:], "above": PLENUM_ZONES[:1]},
+    ),
+    "two ducts": dual(),
+    "two ducts, two fans": dual(**EACH_FAN),
+    "two ducts, nothing shared": dual(DUAL_CONSTANT, **{**EACH_FAN, "shared": ()}),
+    "two ducts, setpoints between": dual(
+        shared=("oa", "m1", "fan"),
+        cold=("cool", "s3", "cool2", "s2"),
+        types={"m1": "SetpointManagerMixedAir", "s3": SETPOINT, "cool2": "CoilCoolingDXTwoSpeed"},
+    ),
+    "outdoor air duct": dual(DUAL_OUTDOOR, hot=("pre", "s1"), types={"pre": "CoilHeatingGas"}, fields={"air": {}}),
 }
 
 
@@ -196,6 +226,16 @@ def anywhere(t):
         if t.role == C.TERMINAL:
             types["air"] = "AirLoopHVAC"
             chains.append("x > air.demand")
+        if C.is_dual_duct(t.name):
+            spec = dual(t.name)
+            uid = lambda u: "x" if u == "box" else u
+            nodes = tuple(replace(n, uid=uid(n.uid)) for n in spec.nodes)
+            return HvacSpec(nodes, tuple(replace(x, source=uid(x.source), target=uid(x.target)) for x in spec.links))
+    elif t.role == C.PLENUM:
+        types |= {"air": "AirLoopHVAC", "cav": "AirTerminalSingleDuctConstantVolumeNoReheat", "above": THERMAL_ZONES}
+        back = t.name.endswith("ReturnPlenum")
+        chains += ["rooms > cav", "above > x.zones"]
+        chains += ["cav.air > x.air > air.demand"] if back else ["cav > air.demand", "x.air > cav.supply_plenum"]
     elif t.role in (C.MANAGER, C.SCHEME):
         if t.name == NIGHT:  # without any value it would be the field of the loop
             fields["x"] = {"controlType": "CycleOnAny", "cyclingRunTime": 600.0}
@@ -240,7 +280,7 @@ def anywhere(t):
     if not any("rooms" in c for c in chains):
         del types["rooms"]
     ranges = {"x": [(None, ["b"])]} if t.role == C.SCHEME else {}
-    return build(types, *chains, zones={"rooms": ROOMS}, fields=fields, ranges=ranges)
+    return build(types, *chains, zones={"rooms": ROOMS, "above": PLENUM_ZONES[:1]}, fields=fields, ranges=ranges)
 
 
 BUILT_IN_ONLY = {"FanOnOff", "CoilHeatingWaterBaseboard", "CoilCoolingCooledBeam"}
@@ -559,7 +599,7 @@ def test_schedule_of_a_setpoint_is_kept_unless_it_is_the_design_temperature():
 def test_what_is_unknown_is_listed():
     model, _ = compiled(vav())
     loop = model.getAirLoopHVACs()[0]
-    first, second = model.getThermalZones()
+    first, second = (model.getThermalZoneByName(name).get() for name in ROOMS)
     osm.Duct(model).addToNode(loop.supplyOutletNode())
     osm.ZoneHVACEnergyRecoveryVentilator(model).addToThermalZone(first)
     loop.addAvailabilityManager(osm.AvailabilityManagerDifferentialThermostat(model))

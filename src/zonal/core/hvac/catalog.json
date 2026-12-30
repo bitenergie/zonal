@@ -1670,6 +1670,64 @@
    ]
   },
   {
+   "name": "AirTerminalDualDuctVAV",
+   "label": "Air Terminal, Dual Duct VAV",
+   "group": "Air Terminals",
+   "role": "terminal",
+   "places": ["air_demand"],
+   "main": ["maximumDamperAirFlowRate", "zoneMinimumAirFlowFraction"],
+   "note": "Central air system terminal unit, dual duct, variable volume.",
+   "fields": [
+    {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule", "note": "Availability schedule name for this system. Schedule value > 0 means the system is available. If this field is blank, the system is always available."},
+    {"key": "maximumDamperAirFlowRate", "label": "Maximum Damper Air Flow Rate", "kind": "autocalc", "setter": "setMaximumDamperAirFlowRate", "auto_setter": "autosizeMaximumDamperAirFlowRate", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "zoneMinimumAirFlowFraction", "label": "Zone Minimum Air Flow Fraction", "kind": "float", "setter": "setZoneMinimumAirFlowFraction", "default": 0.3, "min": 0, "max": 1, "note": "fraction of maximum air flow"},
+    {"key": "minimumAirFlowTurndownSchedule", "label": "Minimum Air Flow Turndown Schedule", "kind": "ref", "setter": "setMinimumAirFlowTurndownSchedule", "ref": "schedule", "note": "This field adjusts the design minimum flow rate by multiplying it using this schedule of fraction values. This field is used with \"Zone Minimum Air Flow Fraction\". Schedule values are fractions 0.0 to 1.0. This field adjusts the minimum airflow turndown below the design minimum air flow and is intended for use with ASHRAE Standard 170. If this field is left blank, then the turndown minimum air flow fraction value is set to 1 and the VAV air terminal uses fixed fraction specified in the field \"Zone Minimum Air Flow Fraction\"."}
+   ]
+  },
+  {
+   "name": "AirTerminalDualDuctConstantVolume",
+   "label": "Air Terminal, Dual Duct Constant Volume",
+   "group": "Air Terminals",
+   "role": "terminal",
+   "places": ["air_demand"],
+   "main": ["maximumAirFlowRate"],
+   "note": "Central air system terminal unit, dual duct, constant volume.",
+   "fields": [
+    {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule", "note": "Availability schedule name for this system. Schedule value > 0 means the system is available. If this field is blank, the system is always available."},
+    {"key": "maximumAirFlowRate", "label": "Maximum Air Flow Rate", "kind": "autocalc", "setter": "setMaximumAirFlowRate", "auto_setter": "autosizeMaximumAirFlowRate", "auto": true, "unit": "m³/s", "min": 0}
+   ]
+  },
+  {
+   "name": "AirTerminalDualDuctVAVOutdoorAir",
+   "label": "Air Terminal, Dual Duct Outdoor Air",
+   "group": "Air Terminals",
+   "role": "terminal",
+   "places": ["air_demand"],
+   "main": ["maximumTerminalAirFlowRate", "controlForOutdoorAir", "perPersonVentilationRateMode"],
+   "note": "Central air system terminal unit, dual duct, variable volume with special controls. One VAV duct is controlled to supply ventilation air and the other VAV duct is controlled to meet the zone cooling load.",
+   "fields": [
+    {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule", "note": "Availability schedule name for this system. Schedule value > 0 means the system is available. If this field is blank, the system is always available."},
+    {"key": "maximumTerminalAirFlowRate", "label": "Maximum Terminal Air Flow Rate", "kind": "autocalc", "setter": "setMaximumTerminalAirFlowRate", "auto_setter": "autosizeMaximumTerminalAirFlowRate", "auto": true, "unit": "m³/s", "min": 0, "note": "If autosized this is the sum of flow needed for cooling and maximum required outdoor air"},
+    {"key": "controlForOutdoorAir", "label": "Control For Outdoor Air", "kind": "bool", "setter": "setControlForOutdoorAir", "default": true, "note": "This field replaces the E+ field Design Specification Outdoor Air Object Name Refer to OpenStudio API for details At no time will the supply air flow rate exceed the value for Maximum Air Flow Rate."},
+    {"key": "perPersonVentilationRateMode", "label": "Per Person Ventilation Rate Mode", "kind": "enum", "setter": "setPerPersonVentilationRateMode", "choices": ["CurrentOccupancy", "DesignOccupancy"], "default": "CurrentOccupancy", "note": "CurrentOccupancy models demand controlled ventilation using the current number of people DesignOccupancy uses the total Number of People in the zone and is constant"}
+   ]
+  },
+  {
+   "name": "AirLoopHVACSupplyPlenum",
+   "label": "Supply Plenum",
+   "group": "Air Terminals",
+   "role": "plenum",
+   "places": ["air_demand"]
+  },
+  {
+   "name": "AirLoopHVACReturnPlenum",
+   "label": "Return Plenum",
+   "group": "Air Terminals",
+   "role": "plenum",
+   "places": ["air_demand"],
+   "partners": [["air", "AirTerminalSingleDuctVAVReheat"]]
+  },
+  {
    "name": "ZoneHVACUnitHeater",
    "label": "Unit Heater",
    "group": "Zones",

@@ -17,11 +17,12 @@ from itertools import pairwise, takewhile
 from math import ceil
 
 from . import catalog as C
-from .overrides import CONDENSER, MASTER_CONTROL, RADIANT_SURFACES
+from .overrides import CONDENSER, MASTER_CONTROL, OUTDOOR_AIR_TERMINAL, RADIANT_SURFACES
 from .sockets import (
     CONTROLS,
     DEMAND,
     DEMAND_WATER,
+    DUCTS,
     INDOOR_UNIT,
     MIXER,
     NIGHT_CYCLE,
@@ -29,7 +30,10 @@ from .sockets import (
     PART,
     REFRIGERANT,
     RELIEF_AIR,
+    RETURN_PLENUM,
+    SECOND_SUPPLY,
     SUPPLY,
+    SUPPLY_PLENUM,
     SUPPLY_WATER,
     THERMAL_ZONES,
     ZONES,
@@ -70,6 +74,8 @@ SURFACE_TYPES = {
 }
 RADIANT_PUMP = "ratedPowerConsumption"
 HEATING_FLOW = "centralHeatingMaximumSystemAirFlowRatio"  # made for VAV systems, 0.3 by default
+HOT_DUCT = "centralHeatingDesignSupplyAirTemperature"  # OpenStudio starts with 16.7 °C, made for reheat
+HOT_ENOUGH = 25.0  # °C
 IDLE = ("Pump", "HeaderedPump", "Pipe", MIXER)  # on the supply side of a plant, but no equipment
 ZONES_NAMED = 3  # an issue about more zones only counts the others
 
@@ -115,6 +121,15 @@ ISSUES = {
     "NO_SUPPLY": (ERROR, "{0}: has no equipment on the supply side"),
     "NO_DEMAND": (ERROR, "{0}: nothing is linked to the demand side"),
     "NO_SETPOINT": (ERROR, "{0}: has no setpoint manager at the end of the supply side"),
+    "EMPTY_DUCT": (ERROR, "{0}: nothing is linked to '{socket}'"),
+    "DUCT_SETPOINT": (ERROR, "{0}: has no setpoint manager at the end of '{socket}'"),
+    "DUCTS_SWAPPED": (WARNING, "{0}: {1} heats the cold duct and {2} cools the hot one"),
+    "HOT_DUCT": (WARNING, "{0}: '{field}' is too low for a hot duct"),
+    "UNIT_IN_DUCT": (ERROR, "{0}: does not work in an air loop with two ducts"),
+    "OUTDOOR_AIR_IN_DUCT": (ERROR, "{0}: has to be in front of the place where the two ducts split"),
+    "WRONG_TERMINAL": (ERROR, "{0}: does not fit {1}, which has {count} supply duct(s)"),
+    "PLENUM_ZONES": (ERROR, "{0}: is one thermal zone, but {count} are linked"),
+    "PLENUM_CONDITIONED": (ERROR, "{0}: its zone has equipment of its own ({1}): {zone}"),
     "DOUBLE_SETPOINT": (ERROR, "{all}: two setpoint managers for {controlVariable} at the same place"),
     "MIXED_AIR_AT_END": (ERROR, "{0}: belongs between the components, it follows the setpoint at the end of {1}"),
     "NO_HUMIDITY_SETPOINT": (ERROR, "{0}: needs a setpoint manager for the minimum humidity ratio right behind it"),
@@ -186,7 +201,8 @@ def message(issue: Issue, name: Callable[[str], str], translate: Callable[[str],
 class Side:
     """Supply or demand side of a loop, as node uids in flow direction.
 
-    An empty branch is a direct link from the splitter to the mixer: a bypass.
+    An empty branch is a direct link from the splitter to the mixer: a bypass. The demand side of an air loop has its
+    supply plenums before the terminals and its return plenums after them, see `Topology.plenums`.
     """
 
     before: tuple[str, ...] = ()
@@ -207,6 +223,7 @@ class Loop:
     type: str
     supply: Side
     demand: Side
+    dual_duct: bool = False  # the two branches of the supply side end in a hot and a cold duct
 
 
 @dataclass(frozen=True)
@@ -245,6 +262,8 @@ class Topology:
         controls: Loop -> its availability managers and operation schemes, by priority.
         control_zones: Night cycle manager -> names of its control zones.
         indoor: Outdoor unit -> its indoor units.
+        plenums: Air terminal -> its supply and its return plenum, None without one.
+        plenum_zones: Plenum -> name of its zone.
         unit_zones: Unitary system without a controlling zone -> the only zone its loop serves.
         issues: Problems in the order they were found.
     """
@@ -258,6 +277,8 @@ class Topology:
     control_zones: dict[str, tuple[str, ...]] = field(default_factory=dict)
     indoor: dict[str, tuple[str, ...]] = field(default_factory=dict)
     unit_zones: dict[str, str] = field(default_factory=dict)
+    plenums: dict[str, tuple[str | None, str | None]] = field(default_factory=dict)
+    plenum_zones: dict[str, str] = field(default_factory=dict)
     issues: list[Issue] = field(default_factory=list)
 
     @property
@@ -268,6 +289,11 @@ class Topology:
     def served_zones(self, uid: str) -> tuple[str, ...]:
         """Zones a node is copied for: its own or, for a built-in part, those of its host. Empty = exists once."""
         return self.zones.get(self.hosts.get(uid, uid), ())
+
+
+def has_hot_duct(terminals) -> bool:
+    """Whether the first duct of an air loop with these types of terminals is a hot one, not outdoor air."""
+    return OUTDOOR_AIR_TERMINAL not in terminals
 
 
 def scheme_slot(hvac_type: str) -> str:
@@ -322,16 +348,22 @@ class _Analysis:
                 self.read_host(uid, n)
             if self.role(uid) in (C.TERMINAL, C.ZONE_EQUIPMENT, C.UNITARY):
                 self.read_parts(uid, n)
+            if self.role(uid) == C.PLENUM:
+                self.read_plenum(uid)
         self.check_radiant()
         loops = [uid for uid in self.nodes if self.role(uid) == C.LOOP]
         for uid in sorted(loops, key=lambda u: self.nodes[u].type == "AirLoopHVAC"):
-            sides = {side: self.side(uid, side) for side in (SUPPLY, DEMAND)}
-            self.out.loops.append(Loop(uid, self.nodes[uid].type, sides[SUPPLY], sides[DEMAND]))
+            air = self.nodes[uid].type == "AirLoopHVAC"
+            dual = bool(air and self.sources.get((uid, SECOND_SUPPLY)))
+            supply = self.ducts(uid) if dual else self.side(uid, SUPPLY)
+            demand = self.air_demand(uid) if air else self.side(uid, DEMAND)
+            self.out.loops.append(Loop(uid, self.nodes[uid].type, supply, demand, dual))
         for uid in self.nodes:
             if self.role(uid) == C.OUTDOOR_AIR:
                 self.read_streams(uid)
         for loop in self.out.loops:
             self.check_loop(loop)
+            self.check_ducts(loop)
             self.check_controls(loop)
             self.check_units(loop)
         self.check_outdoor_units()
@@ -467,6 +499,70 @@ class _Analysis:
             before, branches, after = self.divide(branches[0], after)
         return Side(before, tuple(branches), after)
 
+    def ducts(self, loop: str) -> Side:
+        """Supply side of an air loop with two ducts: what they share, then the hot and the cold one.
+
+        Without anything in common both begin with the return air.
+        """
+        starts = (loop, SUPPLY), (loop, SECOND_SUPPLY)
+        members = {m: True for start in starts for m in self.members(start)}
+        for element in members:
+            self.uses[element].append(loop)
+            self.check_place(element, loop, SUPPLY)
+        leaving = Counter(s for t in (*members, *starts) for s in self.sources.get(t, ()))
+        branches, joints = [], []
+        for start in starts:
+            chain, element = [], self.source(start)
+            if element is None:
+                self.issue("EMPTY_DUCT", loop, socket=DUCTS[start[1]])
+            while element and leaving[element] < 2:
+                chain.append(element[0])
+                element = self.source(element)
+            branches.append(tuple(reversed(chain)))
+            joints.append(element)
+        before, element = [], joints[0]
+        while element:
+            before.append(element[0])
+            element = self.source(element)
+            if element and leaving[element] > 1:
+                joints.append(element)
+        if len(set(joints)) > 1:
+            self.issue("TWO_SPLITTERS", loop, *(j[0] for j in dict.fromkeys(joints) if j), side=SUPPLY)
+        return Side(tuple(reversed(before)), tuple(branches))
+
+    def air_demand(self, loop: str) -> Side:
+        """Demand side of an air loop: its terminals, each a branch of its own, and the plenums."""
+        found = {}  # terminal -> return plenum
+        supply, back = {}, {}
+        for uid, key in self.sources.get((loop, DEMAND), ()):
+            self.uses[uid, key].append(loop)
+            self.check_place((uid, key), loop, DEMAND)
+            inside = [(uid, None)]
+            if self.nodes[uid].type == RETURN_PLENUM:
+                back[uid] = True
+                inside = [(u, uid) for u, _key in self.sources.get((uid, "air"), ())]
+            for terminal, plenum in inside:
+                if self.role(terminal) != C.TERMINAL:
+                    if plenum or self.role(terminal) == C.PLENUM:  # else `check_place` has told
+                        self.issue("WRONG_SIDE", terminal, loop, place=C.AIR_DEMAND)
+                elif terminal in found:
+                    self.issue("TWO_USES", terminal)
+                else:
+                    found[terminal] = plenum
+        for terminal, plenum in found.items():
+            if plenum:
+                self.uses[terminal, "air"].append(loop)
+            first = self.source((terminal, SUPPLY_PLENUM))
+            if first and self.role(first[0]) != C.PLENUM or first and self.nodes[first[0]].type == RETURN_PLENUM:
+                self.issue("WRONG_SIDE", first[0], loop, place=C.AIR_DEMAND)
+                self.uses[first].append(loop)
+                first = None
+            if first and first[0] not in supply:
+                supply[first[0]] = True
+                self.uses[first].append(loop)
+            self.out.plenums[terminal] = (first[0] if first else None, plenum)
+        return Side(tuple(supply), tuple((u,) for u in found), tuple(back))
+
     def divide(self, chain: tuple[str, ...], after: tuple[str, ...]):
         """Split a plant side without parallel branches as OpenStudio expects it.
 
@@ -522,6 +618,16 @@ class _Analysis:
         for zone in (z for z, n in names.items() if n > 1):
             self.issue("ZONE_TWICE", uid, zone=zone)
 
+    def read_plenum(self, uid: str):
+        """The zone of a plenum."""
+        names = [z for source, _output in self.sources.get((uid, "zones"), ()) for z in self.nodes[source].zones]
+        if not names:
+            self.issue("NO_ZONES", uid)
+        elif len(names) > 1:
+            self.issue("PLENUM_ZONES", uid, count=len(names))
+        else:
+            self.out.plenum_zones[uid] = names[0]
+
     def read_parts(self, uid: str, node: NodeSpec):
         """Built-in parts of a terminal, a piece of zone equipment or a unitary system."""
         parts = self.out.parts[uid] = {}
@@ -575,7 +681,8 @@ class _Analysis:
         air = loop.type == "AirLoopHVAC"
         if air:
             idle = ()
-            if supply and not any(self.has_fan(u) for u in supply):
+            paths = [loop.supply.before + b for b in loop.supply.branches] if loop.dual_duct else [supply]
+            if supply and not all(any(self.has_fan(u) for u in path) for path in paths):
                 self.issue("NO_FAN", loop.uid)
             self.check_humidifiers(supply)
         else:
@@ -588,18 +695,53 @@ class _Analysis:
         if not loop.demand.nodes:
             self.issue("NO_DEMAND", loop.uid)
         managers = [u for u in (supply if air else loop.supply.after) if self.role(u) == C.SETPOINT]
-        for uid in reversed(supply if air else ()):
-            if self.role(uid) != C.SETPOINT:
-                break
+        ends = loop.supply.branches if loop.dual_duct else [supply] if air else []
+        for uid in (u for end in ends for u in self.at_end(end)):
             if self.nodes[uid].type == MIXED_AIR:
                 self.issue("MIXED_AIR_AT_END", uid, loop.uid)
         thermostat = any(self.role(u) == C.UNITARY and not self.keeps_setpoint(u) for u in supply)
-        if not thermostat and all(self.nodes[u].type == MIXED_AIR for u in managers):
+        if not loop.dual_duct and not thermostat and all(self.nodes[u].type == MIXED_AIR for u in managers):
             self.issue("NO_SETPOINT", loop.uid)
         for side in (loop.supply, loop.demand):
             for chain in (side.before, *side.branches, side.after):
                 self.check_setpoints(chain)
                 self.check_parts(chain, loop.uid, chain in side.branches)
+
+    def at_end(self, chain: tuple[str, ...]) -> list[str]:
+        """The setpoint managers behind the last component."""
+        return list(takewhile(lambda u: self.role(u) == C.SETPOINT, reversed(chain)))
+
+    def check_ducts(self, loop: Loop):
+        """Terminals have to fit the number of ducts, and each of two ducts needs its own setpoint."""
+        if loop.type != "AirLoopHVAC":
+            return
+        terminals = [u for branch in loop.demand.branches for u in branch]
+        for uid in terminals:
+            if C.is_dual_duct(self.nodes[uid].type) != loop.dual_duct:
+                self.issue("WRONG_TERMINAL", uid, loop.uid, count=1 + loop.dual_duct)
+        if not loop.dual_duct:
+            return
+        for uid in loop.supply.nodes:
+            if self.role(uid) == C.UNITARY:
+                self.issue("UNIT_IN_DUCT", uid)
+            elif self.role(uid) == C.OUTDOOR_AIR and uid not in loop.supply.before:
+                self.issue("OUTDOOR_AIR_IN_DUCT", uid)
+        for key, duct in zip(DUCTS, loop.supply.branches, strict=True):
+            managers = [u for u in self.at_end(duct) if self.controlled(u) == "Temperature"]
+            if not managers and self.source((loop.uid, key)):
+                self.issue("DUCT_SETPOINT", loop.uid, socket=DUCTS[key])
+        if not has_hot_duct(self.nodes[u].type for u in terminals):
+            return
+        coils = [
+            {kind: [u for u in duct if self.is_a(u, kind)] for kind in ("CoilHeating", "CoilCooling")}
+            for duct in loop.supply.branches
+        ]
+        cools, heats = coils[0]["CoilCooling"], coils[1]["CoilHeating"]
+        if cools and heats and not coils[0]["CoilHeating"]:
+            self.issue("DUCTS_SWAPPED", loop.uid, heats[0], cools[0])
+        f = C.types()["SizingSystem"].field(HOT_DUCT)
+        if self.nodes[loop.uid].fields.get(f"SizingSystem.{HOT_DUCT}", f.default_value) < HOT_ENOUGH:
+            self.issue("HOT_DUCT", loop.uid, field=f.label)
 
     def check_controls(self, loop: Loop):
         """Availability managers and operation schemes of a loop."""
@@ -843,6 +985,7 @@ class _Analysis:
 
     def check_zones(self):
         """Zones across several terminals, and what they need."""
+        plenums = defaultdict(list)
         for loop in self.out.loops:
             terminals = defaultdict(list)
             for uid in loop.demand.nodes:
@@ -852,10 +995,18 @@ class _Analysis:
             for zone, uids in terminals.items():
                 if len(uids) > 1:
                     self.issue("ZONE_TWICE", *uids, zone=zone)
+            for uid in (*loop.demand.before, *loop.demand.after):
+                if zone := self.out.plenum_zones.get(uid):
+                    plenums[zone].append(uid)
             dry = [u for u in loop.supply.nodes if self.is_a(u, "SetpointManagerMultiZoneHumidity")]
             if self.facts.humidistats is not None and not self.facts.humidistats & set(terminals):
                 for uid in dry:
                     self.issue("NO_HUMIDISTAT", uid, loop.uid)
+        for zone, uids in plenums.items():
+            if len(uids) > 1:
+                self.issue("ZONE_TWICE", *uids, zone=zone)
+            if other := next((u for u, zones in self.out.zones.items() if zone in zones), None):
+                self.issue("PLENUM_CONDITIONED", uids[0], other, zone=zone)
         known = self.facts.zones
         if known is not None:
             for uid, node in self.nodes.items():

@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from conftest import requires_bpy
-from hvac_factory import HEATING, heating, vav
+from hvac_factory import EACH_FAN, HEATING, dual, heating, plenums, vav
 from zonal.core.hvac import catalog as C
 from zonal.core.hvac import sockets as S
 from zonal.core.hvac import spec as X
@@ -64,7 +64,7 @@ def room(bpy, name, zone=""):
 def test_every_node_can_be_added(tree):
     from zonal.blender.hvac import nodes as N
 
-    assert len(N.NODE_CLASSES) == 117
+    assert len(N.NODE_CLASSES) == 122
     for name in N.NODE_CLASSES:
         node = add(tree, name)
         sockets = S.sockets(name)
@@ -106,7 +106,7 @@ def test_every_field_round_trips(tree):
             assert N.read_group(group, t) == values, t.name
 
 
-@pytest.mark.parametrize("make", [heating, vav])
+@pytest.mark.parametrize("make", [heating, vav, plenums, dual, lambda: dual(**EACH_FAN, fields={"air": {}})])
 def test_tree_and_specification_are_the_same(tree, make):
     from zonal.blender.hvac.snapshot import read_tree, write_tree
 
@@ -888,7 +888,7 @@ def test_older_files_get_the_controls(tree):
     loop = add(tree, "AirLoopHVAC")
     loop.inputs.remove(loop.socket("controls"))
     settle()
-    assert loop.socket("controls").is_multi_input and len(loop.inputs) == 3
+    assert loop.socket("controls").is_multi_input and len(loop.inputs) == 4
 
 
 def test_older_files_get_the_part_output(tree):
@@ -986,3 +986,45 @@ def test_radiant_schedules_tell_what_an_empty_field_means():
     coil = C.types()["CoilHeatingLowTempRadiantConstFlow"]
     assert [f.constant for f in coil.fields] == [40, 25, 21, 19]
     assert C.types()["SetpointManagerScheduled"].field("schedule").constant is None
+
+
+def test_air_loop_with_two_ducts(tree):
+    """The second input exists only with two ducts, and a new hot duct is designed for hot air."""
+    loop = add(tree, "AirLoopHVAC")
+    supply, second = loop.socket("supply"), loop.socket("second_supply")
+    assert (supply.name, second.hide) == ("Supply", True)
+    assert loop.partner("demand") == "AirTerminalSingleDuctVAVReheat"
+    loop.ducts = "DUAL"
+    assert (supply.name, second.name, second.hide) == ("Supply, Hot", "Supply, Cold", False)
+    assert loop.partner("demand") == "AirTerminalDualDuctVAV"
+    assert loop.SizingSystem.centralHeatingDesignSupplyAirTemperature == 40.0
+    coil = add(tree, "CoilCoolingDXSingleSpeed")
+    link(tree, coil, "air", loop, "second_supply")
+    loop.ducts = "SINGLE"
+    assert second.hide and not tree.links and supply.name == "Supply"
+    loop.SizingSystem.centralHeatingDesignSupplyAirTemperature = 35.0
+    loop.ducts = "DUAL"
+    assert loop.SizingSystem.centralHeatingDesignSupplyAirTemperature == 35.0
+
+
+def test_old_air_loops_and_terminals_get_the_new_inputs(tree):
+    loop, box = add(tree, "AirLoopHVAC"), add(tree, "AirTerminalSingleDuctVAVReheat")
+    loop.inputs.remove(loop.socket("second_supply"))
+    box.inputs.remove(box.socket("supply_plenum"))
+    settle()
+    from zonal.blender.hvac.tree import changed
+
+    changed(tree)
+    settle()
+    assert loop.socket("second_supply").hide and not box.socket("supply_plenum").hide
+
+
+def test_muted_plenum_lets_the_air_through(tree):
+    from zonal.blender.hvac.snapshot import read_tree, write_tree
+
+    write_tree(plenums(), tree)
+    for node in tree.nodes:
+        if "Plenum" in node.hvac_type:
+            node.mute = True
+    t = topology.analyse(read_tree(tree))
+    assert t.plenums == {"vav": (None, None)} and {i.code for i in t.issues} == {"UNUSED_ZONES"}
