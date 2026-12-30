@@ -41,9 +41,19 @@ def facts(scene) -> topology.Facts:
     from ..panels.inspector import store_items
 
     zones = zones_of_spaces(scene)
-    controlled = {z.name for z in store_items(scene, "ThermalZone") if z.heatingSetpoint or z.coolingSetpoint}
-    thermostats = {n for space, zone in zones.items() if zone in controlled for n in (space, zone)}
-    return topology.Facts(frozenset(thermostats), _design_days.get(scene.name), frozenset({*zones, *zones.values()}))
+    items = store_items(scene, "ThermalZone")
+
+    def having(controlled) -> frozenset:
+        """Names of the zones, and of their spaces."""
+        controlled = {z.name for z in items if controlled(z)}
+        return frozenset(n for space, zone in zones.items() if zone in controlled for n in (space, zone))
+
+    return topology.Facts(
+        having(lambda z: z.heatingSetpoint or z.coolingSetpoint),
+        _design_days.get(scene.name),
+        frozenset({*zones, *zones.values()}),
+        having(lambda z: z.humidifyingSetpoint or z.dehumidifyingSetpoint),
+    )
 
 
 def check(tree):

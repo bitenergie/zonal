@@ -1122,4 +1122,8 @@ TRANSLATIONS: dict[str, str] = {
     'VAV with Reheat': "VAV mit Nachheizung",
     'Warm Air Furnace, Electric': "Luftheizung, elektrisch",
     'Warm Air Furnace, Gas': "Luftheizung, Gas",
+    "{0}: '{field}' is empty": "{0}: „{field}“ ist leer",
+    '{0}: belongs between the components, it follows the setpoint at the end of {1}': "{0}: gehört zwischen die Komponenten, da er dem Sollwert am Ende von {1} folgt",
+    '{0}: needs a setpoint manager for the minimum humidity ratio right behind it': "{0}: braucht direkt dahinter einen Sollwert für MinimumHumidityRatio",
+    '{0}: no zone of {1} has a humidistat': "{0}: keine Zone von {1} hat einen Hygrostat",
 }

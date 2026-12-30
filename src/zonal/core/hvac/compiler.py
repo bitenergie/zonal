@@ -13,12 +13,17 @@ from . import catalog as C
 from . import factory
 from .sockets import DEMAND, SUPPLY, THERMAL_ZONES
 from .spec import AUTOSIZE, HvacSpec
-from .topology import Facts, Loop, Side, Streams, analyse, message
+from .topology import MIXED_AIR, Facts, Loop, Side, Streams, analyse, message
 
 # Errors after which a loop, or a terminal or piece of equipment, would be built wrongly
 BREAKS_LOOP = {"RING", "TWO_SPLITTERS", "WRONG_SIDE", "PART_IN_SERIES", "TWO_USES"}
 BREAKS_HOST = {"WRONG_PART", "EMPTY_PART", "NO_ZONES", "TWO_USES"}
-BREAKS_NODE = {"NOT_IN_LOOP"}  # EnergyPlus stops at a water coil without water
+BREAKS_NODE = {
+    "NOT_IN_LOOP",
+    "MIXED_AIR_AT_END",
+    "MISSING_VALUE",
+    "NO_HUMIDITY_SETPOINT",
+}  # EnergyPlus stops at a water coil without water
 
 _OUTLETS = {  # (role, medium or side) -> method that returns what follows the component
     (C.WATER_AIR, "air"): "airOutletModelObject",
@@ -140,9 +145,15 @@ class _Compiler:
     def facts(self) -> Facts:
         """What the checks need to know about the model."""
         zones = self.model.getThermalZones()
-        controlled = [z for z in zones if z.thermostat().is_initialized()]
-        names = {x.nameString() for z in controlled for x in (z, *z.spaces())}
-        return Facts(frozenset(names), bool(len(self.model.getDesignDays())))
+
+        def names(having):
+            return frozenset(x.nameString() for z in zones if having(z) for x in (z, *z.spaces()))
+
+        return Facts(
+            names(lambda z: z.thermostat().is_initialized()),
+            bool(len(self.model.getDesignDays())),
+            humidistats=names(lambda z: z.zoneControlHumidistat().is_initialized()),
+        )
 
     def find_zones(self):
         """Look the zones up once; report the missing ones.
@@ -219,7 +230,7 @@ class _Compiler:
         obj = self.make(uid, zone, {slot: self.make(part, zone) for slot, part in linked.items()})
         for slot in C.types()[self.nodes[uid].type].parts:
             if slot.key not in linked:  # made by the factory with a name of its own
-                getattr(obj, slot.key)().setName(f"{self.name(uid, zone)} {slot.label}")
+                getattr(obj, slot.getter)().setName(f"{self.name(uid, zone)} {slot.label}")
 
     def own_fields(self, uid: str, obj):
         """Values of a new object and of the objects it owns; those of water coil controllers come at the end."""
@@ -273,7 +284,7 @@ class _Compiler:
             if value is None:
                 return False
         elif f.kind in (FLOAT, AUTOCALC):
-            value = float(value)
+            value = round(value) if f.whole else float(value)
         elif f.kind == INT:
             value = int(value)
         elif f.kind == BOOL:
@@ -460,4 +471,17 @@ class _Compiler:
 
     def place_setpoint(self, uid: str, zone: str | None, node: Callable):
         """Put a setpoint manager on its node."""
-        self.put(uid, self.make(uid, zone), node())
+        manager = self.make(uid, zone)
+        if self.put(uid, manager, node()) and self.nodes[uid].type == MIXED_AIR:
+            self.fan_of_mixed_air(manager)
+
+    def fan_of_mixed_air(self, manager):
+        """OpenStudio finds only some kinds of fans for a mixed air setpoint."""
+        if manager.fanInletNode().is_initialized():
+            return
+        loop = manager.setpointNode().get().airLoopHVAC().get()
+        parts = list(loop.supplyComponents())
+        at = next((i for i, x in enumerate(parts) if x.iddObjectType().valueName().startswith("OS_Fan")), None)
+        if at:
+            manager.setFanInletNode(parts[at - 1].to_Node().get())
+            manager.setFanOutletNode(parts[at + 1].to_Node().get())

@@ -33,6 +33,10 @@ UNITS = {
     "m3/s-m2": "m³/s·m²",
     "m3/s-W": "m³/s·W",
     "W/m2": "W/m²",
+    "J/m3-K": "J/m³·K",
+    "m2/m": "m²/m",
+    "W/m-K": "W/m·K",
+    "m3/s-person": "m³/s·person",
     "W/(m3/s)": "W/(m³/s)",
     "W-s/m3-Pa": "W·s/m³·Pa",
     "kg-H2O/kg-Air": "kg/kg",
@@ -56,6 +60,8 @@ REFS = {
     "ScheduleNames": "schedule",
     "UnivariateFunctions": "curve",
     "BivariateFunctions": "curve",
+    "QuadvariateFunctions": "curve",
+    "QuintvariateFunctions": "curve",
     "ThermalZoneNames": "zone",
 }
 
@@ -122,6 +128,8 @@ def places(openstudio, name) -> list[str]:
         C.RELIEF_STREAM: lambda m: outdoor(m).outboardReliefNode().get(),
     }
     found = []
+    if O.TYPES[name].supply_air_only:
+        nodes = {C.AIR_SUPPLY: nodes[C.AIR_SUPPLY]}
     for place, node in nodes.items():
         model = osm.Model()
         if factory.create(openstudio, model, name).addToNode(node(model)):
@@ -154,7 +162,16 @@ def part_slots(openstudio, name) -> list[dict]:
                 accepted = False
             if accepted:
                 allowed.append(other)
-        out.append(dict(key=part.key, label=part.label, setter=setter, default=part.default, allowed=allowed))
+        out.append(
+            dict(
+                key=part.key,
+                label=part.label,
+                setter=setter,
+                getter=part.getter or part.key,
+                default=part.default,
+                allowed=allowed,
+            )
+        )
     return out
 
 
@@ -198,7 +215,7 @@ def field(obj, index: int, idd, setter: str, problems: list) -> dict | None:
         if auto and (type(obj).__name__, auto) not in O.NO_AUTOSIZE:
             if not works(obj, index, auto):
                 problems.append(f"{type(obj).__name__} {auto}: has no effect")
-            f.update(kind=AUTOCALC, auto_setter=auto)
+            f.update(kind=AUTOCALC, auto_setter=auto, whole=True if kind == "IntegerType" else None)
         if text.lower() in ("autosize", "autocalculate"):
             f["auto"] = True
         elif text:
@@ -226,6 +243,8 @@ def fields(openstudio, name, problems: list, used: set) -> list[dict]:
     by_name = {clean(f.name()): i for i, f in enumerate(idd)}
     found = {}
     for setter in (s for s in dir(cls) if re.match("set[A-Z]", s) and s not in general and s not in done):
+        if O.SKIP_PATTERN.fullmatch(setter):
+            continue
         skip = next((k for k in ((name, setter), ("*", setter)) if k in O.SKIP), None)
         if skip:
             used.add(skip)
@@ -259,13 +278,16 @@ def generate(openstudio) -> dict:
         if kind not in (C.LOOP, C.OWNED):
             t["places"] = places(openstudio, name)
         t["owners"], t["partners"], t["main"] = list(o.owners), [list(p) for p in o.partners], list(o.main)
+        t["needs"] = list(o.needs)
         t["parts"] = part_slots(openstudio, name)
         t["fields"] = fields(openstudio, name, problems, used)
         idd = openstudio.IddFactory.instance().getObject(getattr(openstudio.model, name).iddObjectType()).get()
         t["note"] = " ".join(idd.properties().memo.split())
         keys = {f["key"] for f in t["fields"]}
         problems += [
-            f"{name}: main field {k} does not exist, there are {sorted(keys)}" for k in o.main if k not in keys
+            f"{name}: main field {k} does not exist, there are {sorted(keys)}"
+            for k in (*o.main, *o.needs)
+            if k not in keys
         ]
         out.append({k: v for k, v in t.items() if v not in ("", [])})
         out[-1].setdefault("group", "")

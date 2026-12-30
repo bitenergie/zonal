@@ -7,12 +7,13 @@ or `SKIP` (with the reason). Autosize methods that do nothing go into `NO_AUTOSI
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 
 from ..inspector.inspector_schema import ENUM
 
-LOOPS, PLANT, AIR, ZONES, CONTROLS = "Loops", "Plant", "Air", "Zones", "Controls"
-GROUPS = (LOOPS, PLANT, AIR, ZONES, CONTROLS)  # order of the Add menu
+LOOPS, PLANT, AIR, TERMINALS, ZONES, CONTROLS = "Loops", "Plant", "Air", "Air Terminals", "Zones", "Controls"
+GROUPS = (LOOPS, PLANT, AIR, TERMINALS, ZONES, CONTROLS)  # order of the Add menu
 
 # constructor arguments that are not parts
 ALWAYS_ON, TEMPERATURE = "@always_on", "@temperature"
@@ -26,11 +27,13 @@ class Part:
         key: Name of the socket in the specification; the setter is `set<Key>`.
         label: Text of the socket.
         default: Type created when nothing is linked.
+        getter: Method that returns the part if it is not called like the key.
     """
 
     key: str
     label: str
     default: str
+    getter: str = ""
 
 
 @dataclass(frozen=True)
@@ -43,8 +46,11 @@ class Override:
         main: Keys of the fields shown on the node itself, for a type with owners on the node of the owner.
         args: Constructor arguments after the model: `ALWAYS_ON`, `TEMPERATURE` or a `Part`.
         owners: Types whose node also shows the fields of this type, e.g. a loop for its sizing object.
-        getter: Method of the owner that returns this object.
+        getter: Method of the owner that returns this object, or several with dots between them.
         partners: Input socket -> type its plug button adds.
+        late: Parts the constructor makes itself; another one is set afterwards.
+        supply_air_only: True to refuse the plant loops and outdoor air streams, where OpenStudio takes it by mistake.
+        needs: Keys of the fields EnergyPlus cannot do without and OpenStudio leaves empty.
     """
 
     label: str
@@ -54,11 +60,14 @@ class Override:
     owners: tuple[str, ...] = ()
     getter: str = ""
     partners: tuple[tuple[str, str], ...] = ()
+    late: tuple[Part, ...] = ()
+    supply_air_only: bool = False
+    needs: tuple[str, ...] = ()
 
     @property
     def parts(self) -> tuple[Part, ...]:
-        """The built-in components among the constructor arguments."""
-        return tuple(a for a in self.args if isinstance(a, Part))
+        """All built-in components."""
+        return (*(a for a in self.args if isinstance(a, Part)), *self.late)
 
 
 TYPES: dict[str, Override] = {
@@ -115,6 +124,128 @@ TYPES: dict[str, Override] = {
     "DistrictHeatingWater": Override("District Heating", PLANT, main=("nominalCapacity",)),
     "DistrictCooling": Override("District Cooling", PLANT, main=("nominalCapacity",)),
     "PipeAdiabatic": Override("Bypass Pipe", PLANT),
+    "HeaderedPumpsConstantSpeed": Override(
+        "Pumps in Parallel, Constant Speed",
+        PLANT,
+        main=(
+            "numberofPumpsinBank",
+            "totalRatedFlowRate",
+            "ratedPumpHead",
+            "motorEfficiency",
+        ),
+    ),
+    "HeaderedPumpsVariableSpeed": Override(
+        "Pumps in Parallel, Variable Speed",
+        PLANT,
+        main=(
+            "numberofPumpsinBank",
+            "totalRatedFlowRate",
+            "ratedPumpHead",
+            "motorEfficiency",
+        ),
+    ),
+    "HeatPumpPlantLoopEIRHeating": Override(
+        "Heat Pump, Plant Heating",
+        PLANT,
+        main=(
+            "referenceCapacity",
+            "referenceCoefficientofPerformance",
+        ),
+    ),
+    "HeatPumpPlantLoopEIRCooling": Override(
+        "Heat Pump, Plant Cooling",
+        PLANT,
+        main=(
+            "referenceCapacity",
+            "referenceCoefficientofPerformance",
+        ),
+    ),
+    "HeatPumpWaterToWaterEquationFitHeating": Override(
+        "Heat Pump, Water to Water Heating",
+        PLANT,
+        main=("ratedHeatingCapacity", "ratedHeatingPowerConsumption", "referenceCoefficientofPerformance"),
+    ),
+    "HeatPumpWaterToWaterEquationFitCooling": Override(
+        "Heat Pump, Water to Water Cooling",
+        PLANT,
+        main=("ratedCoolingCapacity", "ratedCoolingPowerConsumption", "referenceCoefficientofPerformance"),
+    ),
+    "HeatExchangerFluidToFluid": Override(
+        "Heat Exchanger, Water",
+        PLANT,
+        main=(
+            "heatExchangerUFactorTimesAreaValue",
+            "controlType",
+            "heatTransferMeteringEndUseType",
+        ),
+    ),
+    "GroundHeatExchangerVertical": Override(
+        "Ground Heat Exchanger, Vertical",
+        PLANT,
+        main=(
+            "designFlowRate",
+            "numberofBoreHoles",
+            "boreHoleLength",
+        ),
+    ),
+    "CoolingTowerTwoSpeed": Override(
+        "Cooling Tower, Two Speed",
+        PLANT,
+        main=(
+            "designWaterFlowRate",
+            "highFanSpeedAirFlowRate",
+            "highFanSpeedFanPower",
+        ),
+    ),
+    "CoolingTowerVariableSpeed": Override(
+        "Cooling Tower, Variable Speed",
+        PLANT,
+        main=(
+            "designWaterFlowRate",
+            "designAirFlowRate",
+            "designFanPower",
+        ),
+    ),
+    "FluidCoolerSingleSpeed": Override(
+        "Fluid Cooler, Dry",
+        PLANT,
+        main=(
+            "designWaterFlowRate",
+            "designAirFlowRate",
+            "nominalCapacity",
+        ),
+    ),
+    "EvaporativeFluidCoolerSingleSpeed": Override(
+        "Fluid Cooler, Evaporative",
+        PLANT,
+        main=(
+            "designAirFlowRate",
+            "designWaterFlowRate",
+        ),
+    ),
+    "WaterHeaterMixed": Override(
+        "Water Heater",
+        PLANT,
+        main=(
+            "tankVolume",
+            "heaterMaximumCapacity",
+            "heaterFuelType",
+            "heaterThermalEfficiency",
+        ),
+    ),
+    "WaterUseConnections": Override("Water Use", PLANT),
+    "WaterUseEquipment": Override(
+        "Water Use Schedule",
+        main=("flowRateFractionSchedule",),
+        owners=("WaterUseConnections",),
+        getter="waterUseEquipment",
+    ),
+    "WaterUseEquipmentDefinition": Override(
+        "Water Use Definition",
+        main=("peakFlowRate", "targetTemperatureSchedule"),
+        owners=("WaterUseConnections",),
+        getter="waterUseEquipment.waterUseEquipmentDefinition",
+    ),
     # --- air
     "FanConstantVolume": Override(
         "Fan, Constant Volume", AIR, main=("maximumFlowRate", "pressureRise", "fanTotalEfficiency")
@@ -157,22 +288,84 @@ TYPES: dict[str, Override] = {
             "heatExchangerType",
         ),
     ),
+    "FanSystemModel": Override(
+        "Fan, System Model",
+        AIR,
+        main=(
+            "designMaximumAirFlowRate",
+            "designPressureRise",
+            "fanTotalEfficiency",
+            "speedControlMethod",
+        ),
+    ),
+    "EvaporativeCoolerDirectResearchSpecial": Override(
+        "Evaporative Cooler, Direct",
+        AIR,
+        main=(
+            "coolerDesignEffectiveness",
+            "primaryAirDesignFlowRate",
+        ),
+        args=(ALWAYS_ON,),
+    ),
+    "EvaporativeCoolerIndirectResearchSpecial": Override(
+        "Evaporative Cooler, Indirect",
+        AIR,
+        main=(
+            "coolerMaximumEffectiveness",
+            "primaryDesignAirFlowRate",
+        ),
+    ),
+    "HumidifierSteamElectric": Override(
+        "Humidifier, Electric",
+        AIR,
+        main=(
+            "ratedCapacity",
+            "ratedPower",
+        ),
+        supply_air_only=True,
+    ),
+    "HumidifierSteamGas": Override(
+        "Humidifier, Gas",
+        AIR,
+        main=(
+            "ratedCapacity",
+            "ratedGasUseRate",
+            "thermalEfficiency",
+        ),
+        supply_air_only=True,
+    ),
+    "CoilHeatingWaterToAirHeatPumpEquationFit": Override(
+        "Heating Coil, Water Source Heat Pump",
+        AIR,
+        main=(
+            "ratedHeatingCapacity",
+            "ratedHeatingCoefficientofPerformance",
+        ),
+    ),
+    "CoilCoolingWaterToAirHeatPumpEquationFit": Override(
+        "Cooling Coil, Water Source Heat Pump",
+        AIR,
+        main=(
+            "ratedTotalCoolingCapacity",
+            "ratedCoolingCoefficientofPerformance",
+        ),
+    ),
     # --- zones
     "AirTerminalSingleDuctConstantVolumeNoReheat": Override(
-        "Air Terminal, Constant Volume", ZONES, main=("maximumAirFlowRate",), args=(ALWAYS_ON,)
+        "Air Terminal, Constant Volume", TERMINALS, main=("maximumAirFlowRate",), args=(ALWAYS_ON,)
     ),
     "AirTerminalSingleDuctVAVNoReheat": Override(
-        "Air Terminal, VAV", ZONES, main=("maximumAirFlowRate", "constantMinimumAirFlowFraction"), args=(ALWAYS_ON,)
+        "Air Terminal, VAV", TERMINALS, main=("maximumAirFlowRate", "constantMinimumAirFlowFraction"), args=(ALWAYS_ON,)
     ),
     "AirTerminalSingleDuctVAVReheat": Override(
         "Air Terminal, VAV Reheat",
-        ZONES,
+        TERMINALS,
         main=("maximumAirFlowRate", "constantMinimumAirFlowFraction", "maximumReheatAirTemperature"),
         args=(ALWAYS_ON, Part("reheatCoil", "Reheat Coil", "CoilHeatingWater")),
     ),
     "AirTerminalSingleDuctParallelPIUReheat": Override(
         "Air Terminal, Parallel Fan Powered",
-        ZONES,
+        TERMINALS,
         main=("maximumPrimaryAirFlowRate", "maximumSecondaryAirFlowRate", "minimumPrimaryAirFlowFraction"),
         args=(
             ALWAYS_ON,
@@ -223,6 +416,167 @@ TYPES: dict[str, Override] = {
             Part("supplementalHeatingCoil", "Supplemental Heating Coil", "CoilHeatingElectric"),
         ),
     ),
+    "AirTerminalSingleDuctConstantVolumeReheat": Override(
+        "Air Terminal, Constant Volume Reheat",
+        TERMINALS,
+        main=(
+            "maximumAirFlowRate",
+            "maximumReheatAirTemperature",
+        ),
+        args=(
+            ALWAYS_ON,
+            Part("reheatCoil", "Reheat Coil", "CoilHeatingWater"),
+        ),
+    ),
+    "AirTerminalSingleDuctSeriesPIUReheat": Override(
+        "Air Terminal, Series Fan Powered",
+        TERMINALS,
+        main=(
+            "maximumAirFlowRate",
+            "maximumPrimaryAirFlowRate",
+            "minimumPrimaryAirFlowFraction",
+        ),
+        args=(
+            Part("fan", "Fan", "FanConstantVolume"),
+            Part("reheatCoil", "Reheat Coil", "CoilHeatingElectric"),
+        ),
+    ),
+    "AirTerminalSingleDuctVAVHeatAndCoolNoReheat": Override(
+        "Air Terminal, VAV Heat and Cool",
+        TERMINALS,
+        main=(
+            "maximumAirFlowRate",
+            "zoneMinimumAirFlowFraction",
+        ),
+    ),
+    "AirTerminalSingleDuctVAVHeatAndCoolReheat": Override(
+        "Air Terminal, VAV Heat and Cool Reheat",
+        TERMINALS,
+        main=(
+            "maximumAirFlowRate",
+            "zoneMinimumAirFlowFraction",
+        ),
+        args=(Part("reheatCoil", "Reheat Coil", "CoilHeatingWater"),),
+    ),
+    "AirTerminalSingleDuctConstantVolumeCooledBeam": Override(
+        "Chilled Beam",
+        TERMINALS,
+        main=(
+            "supplyAirVolumetricFlowRate",
+            "cooledBeamType",
+            "numberofBeams",
+        ),
+        args=(
+            ALWAYS_ON,
+            Part("coolingCoil", "Cooling Coil", "CoilCoolingCooledBeam", "coilCoolingCooledBeam"),
+        ),
+    ),
+    "CoilCoolingCooledBeam": Override("Cooling Coil, Chilled Beam", ZONES),
+    "ZoneHVACUnitHeater": Override(
+        "Unit Heater",
+        ZONES,
+        main=(
+            "maximumSupplyAirFlowRate",
+            "fanControlType",
+        ),
+        args=(
+            ALWAYS_ON,
+            Part("supplyAirFan", "Fan", "FanConstantVolume"),
+            Part("heatingCoil", "Heating Coil", "CoilHeatingElectric"),
+        ),
+    ),
+    "ZoneHVACWaterToAirHeatPump": Override(
+        "Water Source Heat Pump",
+        ZONES,
+        main=(
+            "supplyAirFlowRateDuringCoolingOperation",
+            "supplyAirFlowRateDuringHeatingOperation",
+            "fanPlacement",
+        ),
+        args=(
+            ALWAYS_ON,
+            Part("supplyAirFan", "Fan", "FanOnOff"),
+            Part("heatingCoil", "Heating Coil", "CoilHeatingWaterToAirHeatPumpEquationFit"),
+            Part("coolingCoil", "Cooling Coil", "CoilCoolingWaterToAirHeatPumpEquationFit"),
+            Part("supplementalHeatingCoil", "Supplemental Heating Coil", "CoilHeatingElectric"),
+        ),
+    ),
+    "ZoneHVACBaseboardRadiantConvectiveWater": Override(
+        "Baseboard, Radiant Water",
+        ZONES,
+        main=("fractionRadiant",),
+        late=(Part("heatingCoil", "Heating Coil", "CoilHeatingWaterBaseboardRadiant"),),
+    ),
+    "CoilHeatingWaterBaseboardRadiant": Override(
+        "Heating Coil, Radiant Baseboard",
+        ZONES,
+        main=(
+            "heatingDesignCapacity",
+            "maximumWaterFlowRate",
+        ),
+    ),
+    "ZoneHVACBaseboardRadiantConvectiveElectric": Override(
+        "Baseboard, Radiant Electric",
+        ZONES,
+        main=(
+            "heatingDesignCapacity",
+            "efficiency",
+            "fractionRadiant",
+        ),
+    ),
+    "ZoneHVACCoolingPanelRadiantConvectiveWater": Override(
+        "Cooling Panel",
+        ZONES,
+        main=("fractionRadiant",),
+        late=(Part("coolingCoil", "Cooling Coil", "CoilCoolingWaterPanelRadiant"),),
+    ),
+    "CoilCoolingWaterPanelRadiant": Override(
+        "Cooling Coil, Panel",
+        ZONES,
+        main=(
+            "coolingDesignCapacity",
+            "maximumChilledWaterFlowRate",
+            "controlType",
+        ),
+    ),
+    "ZoneHVACHighTemperatureRadiant": Override(
+        "Radiant Heater, High Temperature",
+        ZONES,
+        main=(
+            "maximumPowerInput",
+            "fuelType",
+            "combustionEfficiency",
+            "heatingSetpointTemperatureSchedule",
+        ),
+        needs=("heatingSetpointTemperatureSchedule",),
+    ),
+    "ZoneHVACDehumidifierDX": Override(
+        "Dehumidifier",
+        ZONES,
+        main=(
+            "ratedWaterRemoval",
+            "ratedEnergyFactor",
+            "ratedAirFlowRate",
+        ),
+    ),
+    "FanZoneExhaust": Override(
+        "Exhaust Fan",
+        ZONES,
+        main=(
+            "maximumFlowRate",
+            "pressureRise",
+            "fanTotalEfficiency",
+        ),
+    ),
+    "ZoneVentilationDesignFlowRate": Override(
+        "Zone Ventilation",
+        ZONES,
+        main=(
+            "designFlowRate",
+            "airChangesperHour",
+            "ventilationType",
+        ),
+    ),
     "SizingZone": Override("Zone Sizing", owners=("ThermalZone",), getter="sizingZone"),
     # --- controls
     "SetpointManagerScheduled": Override(
@@ -248,6 +602,91 @@ TYPES: dict[str, Override] = {
         CONTROLS,
         main=("offsetTemperatureDifference", "minimumSetpointTemperature", "maximumSetpointTemperature"),
     ),
+    "SetpointManagerMixedAir": Override("Setpoint, Mixed Air", CONTROLS),
+    "SetpointManagerWarmest": Override(
+        "Setpoint, Warmest Zone",
+        CONTROLS,
+        main=(
+            "minimumSetpointTemperature",
+            "maximumSetpointTemperature",
+            "strategy",
+        ),
+    ),
+    "SetpointManagerColdest": Override(
+        "Setpoint, Coldest Zone",
+        CONTROLS,
+        main=(
+            "minimumSetpointTemperature",
+            "maximumSetpointTemperature",
+            "strategy",
+        ),
+    ),
+    "SetpointManagerSingleZoneCooling": Override(
+        "Setpoint, Single Zone Cooling",
+        CONTROLS,
+        main=(
+            "controlZone",
+            "minimumSupplyAirTemperature",
+            "maximumSupplyAirTemperature",
+        ),
+    ),
+    "SetpointManagerSingleZoneHeating": Override(
+        "Setpoint, Single Zone Heating",
+        CONTROLS,
+        main=(
+            "controlZone",
+            "minimumSupplyAirTemperature",
+            "maximumSupplyAirTemperature",
+        ),
+    ),
+    "SetpointManagerMultiZoneCoolingAverage": Override(
+        "Setpoint, Average Cooling",
+        CONTROLS,
+        main=(
+            "minimumSetpointTemperature",
+            "maximumSetpointTemperature",
+        ),
+    ),
+    "SetpointManagerMultiZoneHeatingAverage": Override(
+        "Setpoint, Average Heating",
+        CONTROLS,
+        main=(
+            "minimumSetpointTemperature",
+            "maximumSetpointTemperature",
+        ),
+    ),
+    "SetpointManagerMultiZoneHumidityMinimum": Override(
+        "Setpoint, Minimum Humidity",
+        CONTROLS,
+        main=(
+            "minimumSetpointHumidityRatio",
+            "maximumSetpointHumidityRatio",
+        ),
+    ),
+    "SetpointManagerMultiZoneHumidityMaximum": Override(
+        "Setpoint, Maximum Humidity",
+        CONTROLS,
+        main=(
+            "minimumSetpointHumidityRatio",
+            "maximumSetpointHumidityRatio",
+        ),
+    ),
+    "SetpointManagerFollowGroundTemperature": Override(
+        "Setpoint, Follow Ground",
+        CONTROLS,
+        main=(
+            "referenceGroundTemperatureObjectType",
+            "offsetTemperatureDifference",
+            "minimumSetpointTemperature",
+            "maximumSetpointTemperature",
+        ),
+    ),
+    "SetpointManagerScheduledDualSetpoint": Override(
+        "Setpoint, Scheduled High and Low",
+        CONTROLS,
+        main=("highSetpointSchedule", "lowSetpointSchedule"),
+        needs=("highSetpointSchedule", "lowSetpointSchedule"),
+    ),
 }
 
 # (type, setter) -> IDD field, where the names differ
@@ -267,6 +706,16 @@ FIELDS = {
         "setElectricInputToCoolingOutputRatioFunctionOfPLR",
     ): "Electric Input to Cooling Output Ratio Function of Part Load Ratio Curve Name",
     ("ChillerElectricEIR", "setBasinHeaterSchedule"): "Basin Heater Operating Schedule Name",
+    ("HeatPumpWaterToWaterEquationFitHeating", "setRatedHeatingCapacity"): "Reference Heating Capacity",
+    (
+        "HeatPumpWaterToWaterEquationFitHeating",
+        "setRatedHeatingPowerConsumption",
+    ): "Reference Heating Power Consumption",
+    ("HeatPumpWaterToWaterEquationFitCooling", "setRatedCoolingCapacity"): "Reference Cooling Capacity",
+    (
+        "HeatPumpWaterToWaterEquationFitCooling",
+        "setRatedCoolingPowerConsumption",
+    ): "Reference Cooling Power Consumption",
     (
         "AirTerminalSingleDuctVAVReheat",
         "setMinimumHotWaterOrStreamFlowRate",
@@ -295,6 +744,8 @@ _ALIAS = "old name of another setter"
 _LATER = "comes with phase 6"
 _COMPILER = "set by the compiler from the links"
 _NODE = "refers to a node of the loop, set by OpenStudio"
+# Coefficients of a curve that has its own field
+SKIP_PATTERN = re.compile(r"set\w+Coefficient\d")
 # (type or "*", setter) -> reason
 SKIP = {
     ("*", "setFanEfficiency"): _ALIAS,
@@ -308,6 +759,29 @@ SKIP = {
     ("*", "setLatentEffectivenessat75HeatingAirFlow"): "writes a curve, which has its own field",
     ("*", "setSensibleEffectivenessat75CoolingAirFlow"): "writes a curve, which has its own field",
     ("*", "setSensibleEffectivenessat75HeatingAirFlow"): "writes a curve, which has its own field",
+    ("*", "setRatedLoadSideFlowRate"): _ALIAS,
+    ("*", "setRatedSourceSideFlowRate"): _ALIAS,
+    ("*", "setCoolerEffectiveness"): _ALIAS,
+    ("*", "setMaximumCyclingRate"): "deprecated, not used any more",
+    ("*", "setHeatPumpTimeConstant"): "deprecated, not used any more",
+    ("*", "setFractionofOnCyclePowerUse"): "deprecated, not used any more",
+    ("*", "setHeatPumpFanDelayTime"): "deprecated, not used any more",
+    ("*", "setCompanionCoolingHeatPump"): _LATER,
+    ("*", "setCompanionHeatingHeatPump"): _LATER,
+    ("GroundHeatExchangerVertical", "setUndisturbedGroundTemperatureModel"): _LATER,
+    ("CoolingTowerVariableSpeed", "setModelCoefficient"): _LATER,
+    ("FanSystemModel", "setSpeeds"): _LATER,
+    ("HeatExchangerFluidToFluid", "setComponentOverrideLoopDemandSideInletNode"): _NODE,
+    ("HeatExchangerFluidToFluid", "setComponentOverrideLoopSupplySideInletNode"): _NODE,
+    ("FluidCoolerSingleSpeed", "setOutdoorAirInletNode"): _NODE,
+    ("EvaporativeCoolerDirectResearchSpecial", "setSensorNode"): _NODE,
+    ("SetpointManagerMixedAir", "setFanInletNode"): _NODE,
+    ("SetpointManagerMixedAir", "setFanOutletNode"): _NODE,
+    ("SetpointManagerMixedAir", "setReferenceSetpointNode"): _NODE,
+    ("WaterUseEquipment", "setDefinition"): _COMPILER,
+    ("WaterUseEquipment", "setWaterUseEquipmentDefinition"): _COMPILER,
+    ("WaterUseEquipment", "setSpace"): "only for the heat gains of the space",
+    ("WaterUseEquipment", "setSpaceType"): "only for the heat gains of the space",
     ("*", "setAvailabilityManagers"): _LATER,
     ("*", "setAvailabilityManagerPriority"): _LATER,
     ("*", "setReturnPlenum"): _LATER,
@@ -317,6 +791,10 @@ SKIP = {
     ("PlantLoop", "setLoopTemperatureSetpointNode"): _NODE,
     ("ControllerOutdoorAir", "setControllerMechanicalVentilation"): _LATER,
     ("ChillerElectricEIR", "setHeatRecoveryLeavingTemperatureSetpointNode"): _LATER,
+    ("HeatPumpPlantLoopEIRHeating", "setCondenserType"): "follows from the link to a source loop, set by OpenStudio",
+    ("HeatPumpPlantLoopEIRCooling", "setCondenserType"): "follows from the link to a source loop, set by OpenStudio",
+    ("AirTerminalSingleDuctSeriesPIUReheat", "setFanControlType"): "the other choice needs a Fan:SystemModel",
+    ("WaterHeaterMixed", "setSourceSideFlowControlMode"): _LATER,
     ("ChillerElectricEIR", "setCondenserType"): "follows from the link to a condenser loop, set by OpenStudio",
     ("AirTerminalSingleDuctParallelPIUReheat", "setFanControlType"): "the other choice needs a Fan:SystemModel",
     ("ControllerOutdoorAir", "setHighHumidityControl"): "deprecated, follows from the humidistat zone",

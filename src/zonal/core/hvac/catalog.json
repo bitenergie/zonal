@@ -351,6 +351,442 @@
    "note": "Passes Inlet Node state variables to Outlet Node state variables"
   },
   {
+   "name": "HeaderedPumpsConstantSpeed",
+   "label": "Pumps in Parallel, Constant Speed",
+   "group": "Plant",
+   "role": "straight",
+   "places": ["plant_supply", "plant_demand"],
+   "main": ["numberofPumpsinBank", "totalRatedFlowRate", "ratedPumpHead", "motorEfficiency"],
+   "note": "This Headered pump object describes a pump bank with more than 1 pump in parallel",
+   "fields": [
+    {"key": "totalRatedFlowRate", "label": "Total Rated Flow Rate", "kind": "autocalc", "setter": "setTotalRatedFlowRate", "auto_setter": "autosizeTotalRatedFlowRate", "auto": true, "unit": "m³/s", "min": 0, "note": "If the field is not autosized set to the flow rate to the total flow when all pumps are running at full load"},
+    {"key": "numberofPumpsinBank", "label": "Number of Pumps in Bank", "kind": "int", "setter": "setNumberofPumpsinBank", "default": 2},
+    {"key": "flowSequencingControlScheme", "label": "Flow Sequencing Control Scheme", "kind": "enum", "setter": "setFlowSequencingControlScheme", "choices": ["Sequential"], "default": "Sequential"},
+    {"key": "ratedPumpHead", "label": "Rated Pump Head", "kind": "float", "setter": "setRatedPumpHead", "default": 179352, "unit": "Pa"},
+    {"key": "ratedPowerConsumption", "label": "Rated Power Consumption", "kind": "autocalc", "setter": "setRatedPowerConsumption", "auto_setter": "autosizeRatedPowerConsumption", "auto": true, "unit": "W", "note": "If the field is not autosized set to the power consumed by the pump bank when all the pumps are running at nominal flow If this field is autosized, an impeller efficiency of 0.78 is assumed. autosized Rated Power Consumption = Total Rated Flow Rate * Rated Pump Head / (0.78 * Motor Efficiency)"},
+    {"key": "motorEfficiency", "label": "Motor Efficiency", "kind": "float", "setter": "setMotorEfficiency", "default": 0.9, "min": 0, "max": 1, "note": "This is the motor efficiency only. When the Rated Power Consumption if autosized, an impeller efficiency of 0.78 is assumed in addition to the motor efficiency."},
+    {"key": "fractionofMotorInefficienciestoFluidStream", "label": "Fraction of Motor Inefficiencies to Fluid Stream", "kind": "float", "setter": "setFractionofMotorInefficienciestoFluidStream", "default": 0, "min": 0, "max": 1},
+    {"key": "pumpControlType", "label": "Pump Control Type", "kind": "enum", "setter": "setPumpControlType", "choices": ["Continuous", "Intermittent"], "default": "Continuous"},
+    {"key": "pumpFlowRateSchedule", "label": "Pump Flow Rate Schedule", "kind": "ref", "setter": "setPumpFlowRateSchedule", "ref": "schedule", "note": "Modifies the rated flow rate of the pump on a time basis. Default is that the pump is on and runs according to its other operational requirements specified above. The schedule is for special pump operations."},
+    {"key": "thermalZone", "label": "Thermal Zone", "kind": "ref", "setter": "setThermalZone", "ref": "zone", "note": "optional, if used pump losses transferred to zone as internal gains"},
+    {"key": "skinLossRadiativeFraction", "label": "Skin Loss Radiative Fraction", "kind": "float", "setter": "setSkinLossRadiativeFraction", "default": 0.1, "min": 0, "max": 1, "note": "optional. If zone identified in previous field then this determines the split between convection and radiation for the skin losses"},
+    {"key": "designPowerSizingMethod", "label": "Design Power Sizing Method", "kind": "enum", "setter": "setDesignPowerSizingMethod", "choices": ["PowerPerFlow", "PowerPerFlowPerPressure"], "default": "PowerPerFlowPerPressure"},
+    {"key": "designElectricPowerPerUnitFlowRate", "label": "Design Electric Power per Unit Flow Rate", "kind": "float", "setter": "setDesignElectricPowerPerUnitFlowRate", "default": 348701.1, "unit": "W/(m³/s)", "min": 0},
+    {"key": "designShaftPowerPerUnitFlowRatePerUnitHead", "label": "Design Shaft Power per Unit Flow Rate per Unit Head", "kind": "float", "setter": "setDesignShaftPowerPerUnitFlowRatePerUnitHead", "default": 1.282051282, "unit": "W·s/m³·Pa", "min": 0},
+    {"key": "endUseSubcategory", "label": "End-Use Subcategory", "kind": "string", "setter": "setEndUseSubcategory", "default": "General", "note": "Any text may be used here to categorize the end-uses in the ABUPS End Uses by Subcategory table."}
+   ]
+  },
+  {
+   "name": "HeaderedPumpsVariableSpeed",
+   "label": "Pumps in Parallel, Variable Speed",
+   "group": "Plant",
+   "role": "straight",
+   "places": ["plant_supply", "plant_demand"],
+   "main": ["numberofPumpsinBank", "totalRatedFlowRate", "ratedPumpHead", "motorEfficiency"],
+   "note": "This Headered pump object describes a pump bank with more than 1 pump in parallel",
+   "fields": [
+    {"key": "totalRatedFlowRate", "label": "Total Rated Flow Rate", "kind": "autocalc", "setter": "setTotalRatedFlowRate", "auto_setter": "autosizeTotalRatedFlowRate", "auto": true, "unit": "m³/s", "min": 0, "note": "If the field is not autosized set to the flow rate to the total flow when all pumps are running at full load"},
+    {"key": "numberofPumpsinBank", "label": "Number of Pumps in Bank", "kind": "int", "setter": "setNumberofPumpsinBank", "default": 2},
+    {"key": "flowSequencingControlScheme", "label": "Flow Sequencing Control Scheme", "kind": "enum", "setter": "setFlowSequencingControlScheme", "choices": ["Sequential"], "default": "Sequential"},
+    {"key": "ratedPumpHead", "label": "Rated Pump Head", "kind": "float", "setter": "setRatedPumpHead", "default": 179352, "unit": "Pa", "note": "default head is 60 feet"},
+    {"key": "ratedPowerConsumption", "label": "Rated Power Consumption", "kind": "autocalc", "setter": "setRatedPowerConsumption", "auto_setter": "autosizeRatedPowerConsumption", "auto": true, "unit": "W", "note": "If the field is not autosized set to the power consumed by the pump bank when all the pumps are running at nominal flow If this field is autosized, an impeller efficiency of 0.78 is assumed. autosized Rated Power Consumption = Total Rated Flow Rate * Rated Pump Head / (0.78 * Motor Efficiency)"},
+    {"key": "motorEfficiency", "label": "Motor Efficiency", "kind": "float", "setter": "setMotorEfficiency", "default": 0.9, "min": 0, "max": 1, "note": "This is the motor efficiency only. When the Rated Power Consumption if autosized, an impeller efficiency of 0.78 is assumed in addition to the motor efficiency."},
+    {"key": "fractionofMotorInefficienciestoFluidStream", "label": "Fraction of Motor Inefficiencies to Fluid Stream", "kind": "float", "setter": "setFractionofMotorInefficienciestoFluidStream", "default": 0, "min": 0, "max": 1},
+    {"key": "coefficient1ofthePartLoadPerformanceCurve", "label": "Coefficient 1 of the Part Load Performance Curve", "kind": "float", "setter": "setCoefficient1ofthePartLoadPerformanceCurve", "default": 0},
+    {"key": "coefficient2ofthePartLoadPerformanceCurve", "label": "Coefficient 2 of the Part Load Performance Curve", "kind": "float", "setter": "setCoefficient2ofthePartLoadPerformanceCurve", "default": 1},
+    {"key": "coefficient3ofthePartLoadPerformanceCurve", "label": "Coefficient 3 of the Part Load Performance Curve", "kind": "float", "setter": "setCoefficient3ofthePartLoadPerformanceCurve", "default": 0},
+    {"key": "coefficient4ofthePartLoadPerformanceCurve", "label": "Coefficient 4 of the Part Load Performance Curve", "kind": "float", "setter": "setCoefficient4ofthePartLoadPerformanceCurve", "default": 0},
+    {"key": "minimumFlowRateFraction", "label": "Minimum Flow Rate Fraction", "kind": "float", "setter": "setMinimumFlowRateFraction", "default": 0, "min": 0, "max": 1, "note": "This value can be zero and will be defaulted to that if not specified."},
+    {"key": "pumpControlType", "label": "Pump Control Type", "kind": "enum", "setter": "setPumpControlType", "choices": ["Continuous", "Intermittent"], "default": "Continuous"},
+    {"key": "pumpFlowRateSchedule", "label": "Pump Flow Rate Schedule", "kind": "ref", "setter": "setPumpFlowRateSchedule", "ref": "schedule", "note": "Modifies the rated flow rate of the pump on a time basis. Default is that the pump is on and runs according to its other operational requirements specified above. The schedule is for special pump operations."},
+    {"key": "thermalZone", "label": "Thermal Zone", "kind": "ref", "setter": "setThermalZone", "ref": "zone", "note": "optional, if used pump losses transferred to zone as internal gains"},
+    {"key": "skinLossRadiativeFraction", "label": "Skin Loss Radiative Fraction", "kind": "float", "setter": "setSkinLossRadiativeFraction", "default": 0.1, "min": 0, "max": 1},
+    {"key": "designPowerSizingMethod", "label": "Design Power Sizing Method", "kind": "enum", "setter": "setDesignPowerSizingMethod", "choices": ["PowerPerFlow", "PowerPerFlowPerPressure"], "default": "PowerPerFlowPerPressure"},
+    {"key": "designElectricPowerPerUnitFlowRate", "label": "Design Electric Power per Unit Flow Rate", "kind": "float", "setter": "setDesignElectricPowerPerUnitFlowRate", "default": 348701.1, "unit": "W/(m³/s)", "min": 0},
+    {"key": "designShaftPowerPerUnitFlowRatePerUnitHead", "label": "Design Shaft Power per Unit Flow Rate per Unit Head", "kind": "float", "setter": "setDesignShaftPowerPerUnitFlowRatePerUnitHead", "default": 1.282051282, "unit": "W·s/m³·Pa", "min": 0},
+    {"key": "endUseSubcategory", "label": "End-Use Subcategory", "kind": "string", "setter": "setEndUseSubcategory", "default": "General", "note": "Any text may be used here to categorize the end-uses in the ABUPS End Uses by Subcategory table."}
+   ]
+  },
+  {
+   "name": "HeatPumpPlantLoopEIRHeating",
+   "label": "Heat Pump, Plant Heating",
+   "group": "Plant",
+   "role": "water_water",
+   "places": ["plant_supply", "plant_demand"],
+   "main": ["referenceCapacity", "referenceCoefficientofPerformance"],
+   "note": "An EIR formulated water to water heat pump model, heating operation",
+   "fields": [
+    {"key": "loadSideReferenceFlowRate", "label": "Load Side Reference Flow Rate", "kind": "autocalc", "setter": "setLoadSideReferenceFlowRate", "auto_setter": "autosizeLoadSideReferenceFlowRate", "auto": true, "unit": "m³/s", "min": 0, "note": "This component is currently a constant-flow device, meaning it will always try to request the full design flow from the central plant manager."},
+    {"key": "sourceSideReferenceFlowRate", "label": "Source Side Reference Flow Rate", "kind": "autocalc", "setter": "setSourceSideReferenceFlowRate", "auto_setter": "autosizeSourceSideReferenceFlowRate", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "heatRecoveryReferenceFlowRate", "label": "Heat Recovery Reference Flow Rate", "kind": "autocalc", "setter": "setHeatRecoveryReferenceFlowRate", "auto_setter": "autosizeHeatRecoveryReferenceFlowRate", "auto": true, "unit": "m³/s", "min": 0, "note": "Not available with water source condenser type"},
+    {"key": "referenceCapacity", "label": "Reference Capacity", "kind": "autocalc", "setter": "setReferenceCapacity", "auto_setter": "autosizeReferenceCapacity", "auto": true, "unit": "W", "min": 0},
+    {"key": "referenceCoefficientofPerformance", "label": "Reference Coefficient of Performance", "kind": "float", "setter": "setReferenceCoefficientofPerformance", "default": 7.5, "unit": "W/W", "min": 0},
+    {"key": "sizingFactor", "label": "Sizing Factor", "kind": "float", "setter": "setSizingFactor", "default": 1, "min": 0, "note": "Multiplies the autosized load side reference flow rate which is then used to autosize the capacity"},
+    {"key": "capacityModifierFunctionofTemperatureCurve", "label": "Capacity Modifier Function of Temperature Curve", "kind": "ref", "setter": "setCapacityModifierFunctionofTemperatureCurve", "ref": "curve", "note": "Heating capacity modifier as a function of CW supply temp and entering condenser temp curve = a + b*CWS + c*CWS**2 + d*ECT + e*ECT**2 + f*CWS*ECT CWS = supply (leaving) hot water temperature(C) ECT = entering condenser fluid temperature(C)"},
+    {"key": "electricInputtoOutputRatioModifierFunctionofTemperatureCurve", "label": "Electric Input to Output Ratio Modifier Function of Temperature Curve", "kind": "ref", "setter": "setElectricInputtoOutputRatioModifierFunctionofTemperatureCurve", "ref": "curve", "note": "Electric Input Ratio (EIR) modifier as a function of temperature EIR = 1/COP curve = a + b*CWS + c*CWS**2 + d*ECT + e*ECT**2 + f*CWS*ECT CWS = supply (leaving) hot water temperature(C) ECT = entering condenser fluid temperature(C)"},
+    {"key": "electricInputtoOutputRatioModifierFunctionofPartLoadRatioCurve", "label": "Electric Input to Output Ratio Modifier Function of Part Load Ratio Curve", "kind": "ref", "setter": "setElectricInputtoOutputRatioModifierFunctionofPartLoadRatioCurve", "ref": "curve", "note": "Electric Input Ratio (EIR) modifier as a function of Part Load Ratio (PLR) EIR = 1/COP quadratic curve = a + b*PLR + c*PLR**2 is typical, other univariate curves may be used PLR = part load ratio (hot load/steady state capacity)"},
+    {"key": "heatingToCoolingCapacitySizingRatio", "label": "Heating To Cooling Capacity Sizing Ratio", "kind": "float", "setter": "setHeatingToCoolingCapacitySizingRatio", "default": 1, "min": 0, "note": "Multiplies the autosized heating capacity"},
+    {"key": "heatPumpSizingMethod", "label": "Heat Pump Sizing Method", "kind": "enum", "setter": "setHeatPumpSizingMethod", "choices": ["CoolingCapacity", "HeatingCapacity", "GreaterOfHeatingOrCooling"], "default": "CoolingCapacity", "note": "Specifies sizing method when companion coil exists"},
+    {"key": "controlType", "label": "Control Type", "kind": "enum", "setter": "setControlType", "choices": ["Setpoint", "Load"], "default": "Load", "note": "Heat pump can be controlled on leaving water temperature set point or plant load"},
+    {"key": "flowMode", "label": "Flow Mode", "kind": "enum", "setter": "setFlowMode", "choices": ["ConstantFlow", "VariableSpeedPumping"], "default": "ConstantFlow", "note": "Select operating mode for fluid flow through the chiller. \"ConstantFlow\" is for constant pumping with flow controlled by chiller to operate at full design flow rate. \"VariableSpeedPumping\" is for variable pumping with flow proportional to chiller operating part load ratio."},
+    {"key": "minimumPartLoadRatio", "label": "Minimum Part Load Ratio", "kind": "float", "setter": "setMinimumPartLoadRatio", "default": 0, "min": 0, "note": "Below this operating limit compressor cycling will occur"},
+    {"key": "minimumSourceInletTemperature", "label": "Minimum Source Inlet Temperature", "kind": "float", "setter": "setMinimumSourceInletTemperature", "default": -100, "unit": "°C", "note": "Enter the minimum inlet outdoor air dry-bulb temperature for air-cooled units or minimum inlet water temperature for water-cooled units. The unit is disabled below this temperature."},
+    {"key": "maximumSourceInletTemperature", "label": "Maximum Source Inlet Temperature", "kind": "float", "setter": "setMaximumSourceInletTemperature", "default": 100, "unit": "°C", "note": "Enter the maximum inlet outdoor air dry-bulb temperature for air-cooled units or maximum inlet water temperature for water-cooled units. The unit is disabled above this temperature."},
+    {"key": "minimumSupplyWaterTemperatureCurve", "label": "Minimum Supply Water Temperature Curve", "kind": "ref", "setter": "setMinimumSupplyWaterTemperatureCurve", "ref": "curve", "note": "quadratic curve = a + b*OAT is typical, other univariate curves may be used OAT = Outdoor Dry-Bulb Temperature"},
+    {"key": "maximumSupplyWaterTemperatureCurve", "label": "Maximum Supply Water Temperature Curve", "kind": "ref", "setter": "setMaximumSupplyWaterTemperatureCurve", "ref": "curve", "note": "quadratic curve = a + b*OAT is typical, other univariate curves may be used OAT = Outdoor Dry-Bulb Temperature"},
+    {"key": "dryOutdoorCorrectionFactorCurve", "label": "Dry Outdoor Correction Factor Curve", "kind": "ref", "setter": "setDryOutdoorCorrectionFactorCurve", "ref": "curve"},
+    {"key": "maximumOutdoorDryBulbTemperatureForDefrostOperation", "label": "Maximum Outdoor Dry Bulb Temperature For Defrost Operation", "kind": "float", "setter": "setMaximumOutdoorDryBulbTemperatureForDefrostOperation", "default": 10, "note": "defrost operation will not be active above this outdoor temperature"},
+    {"key": "heatPumpDefrostControl", "label": "Heat Pump Defrost Control", "kind": "enum", "setter": "setHeatPumpDefrostControl", "choices": ["None", "Timed", "OnDemand", "TimedEmpirical"], "default": "None"},
+    {"key": "heatPumpDefrostTimePeriodFraction", "label": "Heat Pump Defrost Time Period Fraction", "kind": "float", "setter": "setHeatPumpDefrostTimePeriodFraction", "default": 0.058333, "min": 0, "note": "Nominal fraction of time in defrost mode only applicable if Timed or TimedEmpirical heat pump defrost control is specified"},
+    {"key": "defrostEnergyInputRatioFunctionofTemperatureCurve", "label": "Defrost Energy Input Ratio Function of Temperature Curve", "kind": "ref", "setter": "setDefrostEnergyInputRatioFunctionofTemperatureCurve", "ref": "curve", "note": "univariate curve = a + b*OAT is typical, other univariate curves may be used bivariate curve = a + b*WB + c*WB**2 + d*OAT + e*OAT**2 + f*WB*OAT OAT = outdoor air dry-bulb temperature (C) WB = wet-bulb temperature (C) of air entering the indoor coil only required if Timed or OnDemand defrost strategy is specified"},
+    {"key": "timedEmpiricalDefrostFrequencyCurve", "label": "Timed Empirical Defrost Frequency Curve", "kind": "ref", "setter": "setTimedEmpiricalDefrostFrequencyCurve", "ref": "curve", "note": "univariate curve = a + b*OAT is typical, other univariate curves may be used OAT = outdoor air dry-bulb temperature (C) Timed Empirical Defrost Frequency fraction in hours = curve output only applicable if TimedEmpirical defrost control is specified"},
+    {"key": "timedEmpiricalDefrostHeatLoadPenaltyCurve", "label": "Timed Empirical Defrost Heat Load Penalty Curve", "kind": "ref", "setter": "setTimedEmpiricalDefrostHeatLoadPenaltyCurve", "ref": "curve", "note": "univariate curve = a + b*OAT is typical, other univariate curves may be used bivariate curve = a + b*WB + c*WB**2 + d*OAT + e*OAT**2 + f*WB*OAT OAT = outdoor air dry-bulb temperature (C) WB = wet-bulb temperature (C) of air entering the indoor coil Timed Empirical Defrost Heat Load Penalty in watts = hot load * curve output only applicable if TimedEmpirical defrost control is specified"},
+    {"key": "timedEmpiricalDefrostHeatInputEnergyFractionCurve", "label": "Timed Empirical Defrost Heat Input Energy Fraction Curve", "kind": "ref", "setter": "setTimedEmpiricalDefrostHeatInputEnergyFractionCurve", "ref": "curve", "note": "univariate curve = a + b*OAT is typical, other univariate curves may be used bivariate curve = a + b*WB + c*WB**2 + d*OAT + e*OAT**2 + f*WB*OAT OAT = outdoor air dry-bulb temperature (C) WB = wet-bulb temperature (C) of air entering the indoor coil Timed Empirical Defrost Heat Input Energy in watts = rated hot load * curve output only applicable if TimedEmpirical defrost control is specified"},
+    {"key": "minimumHeatRecoveryOutletTemperature", "label": "Minimum Heat Recovery Outlet Temperature", "kind": "float", "setter": "setMinimumHeatRecoveryOutletTemperature", "default": 4.5, "unit": "°C", "note": "Enter the minimum heat recovery leaving water temperature limit The chilled water temperature is not allowed to drop below this value Not available with water source condenser type"},
+    {"key": "heatRecoveryCapacityModifierFunctionofTemperatureCurve", "label": "Heat Recovery Capacity Modifier Function of Temperature Curve", "kind": "ref", "setter": "setHeatRecoveryCapacityModifierFunctionofTemperatureCurve", "ref": "curve", "note": "Heating capacity modifier as a function of HW supply temp and entering condenser fluid temp curve = a + b*HWS + c*HWS**2 + d*ECT + e*ECT**2 + f*HWS*ECT HWS = supply (leaving) hot water temperature(C) ECT = entering condenser fluid temperature(C)"},
+    {"key": "heatRecoveryElectricInputtoOutputRatioModifierFunctionofTemperatureCurve", "label": "Heat Recovery Electric Input to Output Ratio Modifier Function of Temperature Curve", "kind": "ref", "setter": "setHeatRecoveryElectricInputtoOutputRatioModifierFunctionofTemperatureCurve", "ref": "curve", "note": "Electric Input Ratio (EIR) modifier as a function of temperature EIR = 1/COP curve = a + b*HWS + c*HWS**2 + d*ECT + e*ECT**2 + f*HWS*ECT HWS = supply (leaving) hot water temperature(C) ECT = entering condenser fluid temperature(C) If this field is blank, the AWHP curve without heat recovery will be used"}
+   ]
+  },
+  {
+   "name": "HeatPumpPlantLoopEIRCooling",
+   "label": "Heat Pump, Plant Cooling",
+   "group": "Plant",
+   "role": "water_water",
+   "places": ["plant_supply", "plant_demand"],
+   "main": ["referenceCapacity", "referenceCoefficientofPerformance"],
+   "note": "An EIR formulated water to water heat pump model, cooling operation.",
+   "fields": [
+    {"key": "loadSideReferenceFlowRate", "label": "Load Side Reference Flow Rate", "kind": "autocalc", "setter": "setLoadSideReferenceFlowRate", "auto_setter": "autosizeLoadSideReferenceFlowRate", "auto": true, "unit": "m³/s", "min": 0, "note": "This component is currently a constant-flow device, meaning it will always try to request the full design flow from the central plant manager."},
+    {"key": "sourceSideReferenceFlowRate", "label": "Source Side Reference Flow Rate", "kind": "autocalc", "setter": "setSourceSideReferenceFlowRate", "auto_setter": "autosizeSourceSideReferenceFlowRate", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "heatRecoveryReferenceFlowRate", "label": "Heat Recovery Reference Flow Rate", "kind": "autocalc", "setter": "setHeatRecoveryReferenceFlowRate", "auto_setter": "autosizeHeatRecoveryReferenceFlowRate", "auto": true, "unit": "m³/s", "min": 0, "note": "Not available with water source condenser type"},
+    {"key": "referenceCapacity", "label": "Reference Capacity", "kind": "autocalc", "setter": "setReferenceCapacity", "auto_setter": "autosizeReferenceCapacity", "auto": true, "unit": "W", "min": 0},
+    {"key": "referenceCoefficientofPerformance", "label": "Reference Coefficient of Performance", "kind": "float", "setter": "setReferenceCoefficientofPerformance", "default": 7.5, "unit": "W/W", "min": 0},
+    {"key": "sizingFactor", "label": "Sizing Factor", "kind": "float", "setter": "setSizingFactor", "default": 1, "min": 0, "note": "Multiplies the autosized load side reference flow rate which is then used to autosize the capacity"},
+    {"key": "capacityModifierFunctionofTemperatureCurve", "label": "Capacity Modifier Function of Temperature Curve", "kind": "ref", "setter": "setCapacityModifierFunctionofTemperatureCurve", "ref": "curve", "note": "Cooling capacity modifier as a function of CW supply temp and entering condenser temp curve = a + b*CWS + c*CWS**2 + d*ECT + e*ECT**2 + f*CWS*ECT CWS = supply (leaving) chilled water temperature(C) ECT = entering condenser fluid temperature(C)"},
+    {"key": "electricInputtoOutputRatioModifierFunctionofTemperatureCurve", "label": "Electric Input to Output Ratio Modifier Function of Temperature Curve", "kind": "ref", "setter": "setElectricInputtoOutputRatioModifierFunctionofTemperatureCurve", "ref": "curve", "note": "Electric Input Ratio (EIR) modifier as a function of temperature EIR = 1/COP curve = a + b*CWS + c*CWS**2 + d*ECT + e*ECT**2 + f*CWS*ECT CWS = supply (leaving) chilled water temperature(C) ECT = entering condenser fluid temperature(C)"},
+    {"key": "electricInputtoOutputRatioModifierFunctionofPartLoadRatioCurve", "label": "Electric Input to Output Ratio Modifier Function of Part Load Ratio Curve", "kind": "ref", "setter": "setElectricInputtoOutputRatioModifierFunctionofPartLoadRatioCurve", "ref": "curve", "note": "Electric Input Ratio (EIR) modifier as a function of Part Load Ratio (PLR) EIR = 1/COP quadratic curve = a + b*PLR + c*PLR**2 is typical, other univariate curves may be used PLR = part load ratio (cooling load/steady state capacity)"},
+    {"key": "controlType", "label": "Control Type", "kind": "enum", "setter": "setControlType", "choices": ["Setpoint", "Load"], "default": "Load", "note": "Heat pump can be controlled on leaving water temperature set point or plant load"},
+    {"key": "flowMode", "label": "Flow Mode", "kind": "enum", "setter": "setFlowMode", "choices": ["ConstantFlow", "VariableSpeedPumping"], "default": "ConstantFlow", "note": "Select operating mode for fluid flow through the chiller. \"ConstantFlow\" is for constant pumping with flow controlled by chiller to operate at full design flow rate. \"VariableSpeedPumping\" is for variable pumping with flow proportional to chiller operating part load ratio."},
+    {"key": "minimumPartLoadRatio", "label": "Minimum Part Load Ratio", "kind": "float", "setter": "setMinimumPartLoadRatio", "default": 0, "min": 0, "note": "Below this operating limit compressor cycling will occur"},
+    {"key": "minimumSourceInletTemperature", "label": "Minimum Source Inlet Temperature", "kind": "float", "setter": "setMinimumSourceInletTemperature", "default": -100, "unit": "°C", "note": "Enter the minimum inlet outdoor air dry-bulb temperature for air-cooled units or minimum inlet water temperature for water-cooled units. The unit is disabled below this temperature."},
+    {"key": "maximumSourceInletTemperature", "label": "Maximum Source Inlet Temperature", "kind": "float", "setter": "setMaximumSourceInletTemperature", "default": 100, "unit": "°C", "note": "Enter the maximum inlet outdoor air dry-bulb temperature for air-cooled units or maximum inlet water temperature for water-cooled units. The unit is disabled above this temperature."},
+    {"key": "minimumSupplyWaterTemperatureCurve", "label": "Minimum Supply Water Temperature Curve", "kind": "ref", "setter": "setMinimumSupplyWaterTemperatureCurve", "ref": "curve", "note": "quadratic curve = a + b*OAT is typical, other univariate curves may be used OAT = Outdoor Dry-Bulb Temperature"},
+    {"key": "maximumSupplyWaterTemperatureCurve", "label": "Maximum Supply Water Temperature Curve", "kind": "ref", "setter": "setMaximumSupplyWaterTemperatureCurve", "ref": "curve", "note": "quadratic curve = a + b*OAT is typical, other univariate curves may be used OAT = Outdoor Dry-Bulb Temperature"},
+    {"key": "maximumHeatRecoveryOutletTemperature", "label": "Maximum Heat Recovery Outlet Temperature", "kind": "float", "setter": "setMaximumHeatRecoveryOutletTemperature", "default": 60, "unit": "°C", "note": "Enter the maximum heat recovery leaving water temperature limit The hot water temperature is not allowed to exceed this value Not available with water source condenser type"},
+    {"key": "heatRecoveryCapacityModifierFunctionofTemperatureCurve", "label": "Heat Recovery Capacity Modifier Function of Temperature Curve", "kind": "ref", "setter": "setHeatRecoveryCapacityModifierFunctionofTemperatureCurve", "ref": "curve", "note": "Cooling capacity modifier as a function of CW supply temp and condenser entering fluid temp curve = a + b*CWS + c*CWS**2 + d*ECT + e*ECT**2 + f*CWS*ECT CWS = supply (leaving) chilled water temperature(C) ECT = entering condenser fluid temperature(C) If this field is blank, the AWHP curve without heat recovery will be used"},
+    {"key": "heatRecoveryElectricInputtoOutputRatioModifierFunctionofTemperatureCurve", "label": "Heat Recovery Electric Input to Output Ratio Modifier Function of Temperature Curve", "kind": "ref", "setter": "setHeatRecoveryElectricInputtoOutputRatioModifierFunctionofTemperatureCurve", "ref": "curve", "note": "Electric Input Ratio (EIR) modifier as a function of temperature EIR = 1/COP curve = a + b*CWS + c*CWS**2 + d*ECT + e*ECT**2 + f*CWS*ECT CWS = supply (leaving) chilled water temperature(C) ECT = entering condenser fluid temperature(C) If this field is blank, the AWHP curve without heat recovery will be used"},
+    {"key": "thermosiphonCapacityFractionCurve", "label": "Thermosiphon Capacity Fraction Curve", "kind": "ref", "setter": "setThermosiphonCapacityFractionCurve", "ref": "curve", "note": "quadratic curve = a + b * (Tevap, out - Tcond, in) is typical, other univariate curves may be used Tevap, out = evaporator outlet temperature Tcond, in = condenser inlet temperature If this field is blank the thermosiphon model is disabled."},
+    {"key": "thermosiphonMinimumTemperatureDifference", "label": "Thermosiphon Minimum Temperature Difference", "kind": "float", "setter": "setThermosiphonMinimumTemperatureDifference", "default": 0, "min": 0, "note": "Thermosiphon model is disabled below this minimum limit and when the load is greater than calculated using the previous field."}
+   ]
+  },
+  {
+   "name": "HeatPumpWaterToWaterEquationFitHeating",
+   "label": "Heat Pump, Water to Water Heating",
+   "group": "Plant",
+   "role": "water_water",
+   "places": ["plant_supply", "plant_demand"],
+   "main": ["ratedHeatingCapacity", "ratedHeatingPowerConsumption", "referenceCoefficientofPerformance"],
+   "fields": [
+    {"key": "referenceLoadSideFlowRate", "label": "Reference Load Side Flow Rate", "kind": "autocalc", "setter": "setReferenceLoadSideFlowRate", "auto_setter": "autosizeReferenceLoadSideFlowRate", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "referenceSourceSideFlowRate", "label": "Reference Source Side Flow Rate", "kind": "autocalc", "setter": "setReferenceSourceSideFlowRate", "auto_setter": "autosizeReferenceSourceSideFlowRate", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "ratedHeatingCapacity", "label": "Reference Heating Capacity", "kind": "autocalc", "setter": "setRatedHeatingCapacity", "auto_setter": "autosizeRatedHeatingCapacity", "auto": true, "unit": "W", "min": 0},
+    {"key": "ratedHeatingPowerConsumption", "label": "Reference Heating Power Consumption", "kind": "autocalc", "setter": "setRatedHeatingPowerConsumption", "auto_setter": "autosizeRatedHeatingPowerConsumption", "auto": true, "unit": "W", "min": 0},
+    {"key": "heatingCapacityCurve", "label": "Heating Capacity Curve", "kind": "ref", "setter": "setHeatingCapacityCurve", "ref": "curve"},
+    {"key": "heatingCompressorPowerCurve", "label": "Heating Compressor Power Curve", "kind": "ref", "setter": "setHeatingCompressorPowerCurve", "ref": "curve"},
+    {"key": "referenceCoefficientofPerformance", "label": "Reference Coefficient of Performance", "kind": "float", "setter": "setReferenceCoefficientofPerformance", "default": 7.5, "unit": "W/W", "min": 0, "note": "This optional field is used to autosize Reference Heating Power Consumption COP = Reference Heating Capacity / Reference Heating Power Consumption"},
+    {"key": "sizingFactor", "label": "Sizing Factor", "kind": "float", "setter": "setSizingFactor", "default": 1, "min": 0, "note": "Multiplies the autosized capacity and flow rates"}
+   ]
+  },
+  {
+   "name": "HeatPumpWaterToWaterEquationFitCooling",
+   "label": "Heat Pump, Water to Water Cooling",
+   "group": "Plant",
+   "role": "water_water",
+   "places": ["plant_supply", "plant_demand"],
+   "main": ["ratedCoolingCapacity", "ratedCoolingPowerConsumption", "referenceCoefficientofPerformance"],
+   "fields": [
+    {"key": "referenceLoadSideFlowRate", "label": "Reference Load Side Flow Rate", "kind": "autocalc", "setter": "setReferenceLoadSideFlowRate", "auto_setter": "autosizeReferenceLoadSideFlowRate", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "referenceSourceSideFlowRate", "label": "Reference Source Side Flow Rate", "kind": "autocalc", "setter": "setReferenceSourceSideFlowRate", "auto_setter": "autosizeReferenceSourceSideFlowRate", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "ratedCoolingCapacity", "label": "Reference Cooling Capacity", "kind": "autocalc", "setter": "setRatedCoolingCapacity", "auto_setter": "autosizeRatedCoolingCapacity", "auto": true, "unit": "W", "min": 0},
+    {"key": "ratedCoolingPowerConsumption", "label": "Reference Cooling Power Consumption", "kind": "autocalc", "setter": "setRatedCoolingPowerConsumption", "auto_setter": "autosizeRatedCoolingPowerConsumption", "auto": true, "unit": "W", "min": 0},
+    {"key": "coolingCapacityCurve", "label": "Cooling Capacity Curve", "kind": "ref", "setter": "setCoolingCapacityCurve", "ref": "curve"},
+    {"key": "coolingCompressorPowerCurve", "label": "Cooling Compressor Power Curve", "kind": "ref", "setter": "setCoolingCompressorPowerCurve", "ref": "curve"},
+    {"key": "referenceCoefficientofPerformance", "label": "Reference Coefficient of Performance", "kind": "float", "setter": "setReferenceCoefficientofPerformance", "default": 8, "unit": "W/W", "min": 0, "note": "This optional field is used to autosize Reference Cooling Power Consumption COP = Rated Cooling Capacity / Rated Cooling Power Consumption"},
+    {"key": "sizingFactor", "label": "Sizing Factor", "kind": "float", "setter": "setSizingFactor", "default": 1, "min": 0, "note": "Multiplies the autosized capacity and flow rates"}
+   ]
+  },
+  {
+   "name": "HeatExchangerFluidToFluid",
+   "label": "Heat Exchanger, Water",
+   "group": "Plant",
+   "role": "water_water",
+   "places": ["plant_supply", "plant_demand"],
+   "main": ["heatExchangerUFactorTimesAreaValue", "controlType", "heatTransferMeteringEndUseType"],
+   "fields": [
+    {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule", "note": "Availability schedule name for this system. Schedule value > 0 means the system is available. If this field is blank, the system is always available. default is that heat exchanger is on"},
+    {"key": "loopDemandSideDesignFlowRate", "label": "Loop Demand Side Design Flow Rate", "kind": "autocalc", "setter": "setLoopDemandSideDesignFlowRate", "auto_setter": "autosizeLoopDemandSideDesignFlowRate", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "loopSupplySideDesignFlowRate", "label": "Loop Supply Side Design Flow Rate", "kind": "autocalc", "setter": "setLoopSupplySideDesignFlowRate", "auto_setter": "autosizeLoopSupplySideDesignFlowRate", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "heatExchangeModelType", "label": "Heat Exchange Model Type", "kind": "enum", "setter": "setHeatExchangeModelType", "choices": ["CrossFlowBothUnMixed", "CrossFlowBothMixed", "CrossFlowSupplyMixedDemandUnMixed", "CrossFlowSupplyUnMixedDemandMixed", "ParallelFlow", "CounterFlow", "Ideal"], "default": "Ideal"},
+    {"key": "heatExchangerUFactorTimesAreaValue", "label": "Heat Exchanger U-Factor Times Area Value", "kind": "autocalc", "setter": "setHeatExchangerUFactorTimesAreaValue", "auto_setter": "autosizeHeatExchangerUFactorTimesAreaValue", "auto": true, "unit": "W/K", "min": 0},
+    {"key": "controlType", "label": "Control Type", "kind": "enum", "setter": "setControlType", "choices": ["UncontrolledOn", "OperationSchemeModulated", "OperationSchemeOnOff", "HeatingSetpointModulated", "HeatingSetpointOnOff", "CoolingSetpointModulated", "CoolingSetpointOnOff", "DualDeadbandSetpointModulated", "DualDeadbandSetpointOnOff", "CoolingDifferentialOnOff", "CoolingSetpointOnOffWithComponentOverride"], "default": "UncontrolledOn"},
+    {"key": "minimumTemperatureDifferencetoActivateHeatExchanger", "label": "Minimum Temperature Difference to Activate Heat Exchanger", "kind": "float", "setter": "setMinimumTemperatureDifferencetoActivateHeatExchanger", "default": 0.01, "unit": "K", "min": 0, "max": 50, "note": "Tolerance between control temperatures used to determine if heat exchanger should run."},
+    {"key": "heatTransferMeteringEndUseType", "label": "Heat Transfer Metering End Use Type", "kind": "enum", "setter": "setHeatTransferMeteringEndUseType", "choices": ["FreeCooling", "HeatRecovery", "HeatRejection", "HeatRecoveryForCooling", "HeatRecoveryForHeating", "LoopToLoop"], "default": "LoopToLoop", "note": "This feild controls end use reporting for heat transfer meters"},
+    {"key": "componentOverrideCoolingControlTemperatureMode", "label": "Component Override Cooling Control Temperature Mode", "kind": "enum", "setter": "setComponentOverrideCoolingControlTemperatureMode", "choices": ["WetBulbTemperature", "DryBulbTemperature", "Loop"], "default": "Loop", "note": "This field is only used if Control Type is set to CoolingSetpointOnOffWithComponentOverride"},
+    {"key": "sizingFactor", "label": "Sizing Factor", "kind": "float", "setter": "setSizingFactor", "default": 1, "min": 0, "note": "Multiplies the autosized flow rates for this device"},
+    {"key": "operationMinimumTemperatureLimit", "label": "Operation Minimum Temperature Limit", "kind": "float", "setter": "setOperationMinimumTemperatureLimit", "default": 0, "unit": "°C", "note": "Lower limit on inlet temperatures, heat exchanger will not operate if either inlet is below this limit"},
+    {"key": "operationMaximumTemperatureLimit", "label": "Operation Maximum Temperature Limit", "kind": "float", "setter": "setOperationMaximumTemperatureLimit", "default": 100, "unit": "°C", "note": "Upper limit on inlet temperatures, heat exchanger will not operate if either inlet is above this limit"}
+   ]
+  },
+  {
+   "name": "GroundHeatExchangerVertical",
+   "label": "Ground Heat Exchanger, Vertical",
+   "group": "Plant",
+   "role": "straight",
+   "places": ["plant_supply"],
+   "main": ["designFlowRate", "numberofBoreHoles", "boreHoleLength"],
+   "note": "Variable short time step vertical ground heat exchanger model based on Yavuztruk, C., J.D.Spitler. 1999. A Short Time Step response Factor Model for Vertical Ground Loop Heat Exchangers The Fluid Type in the associated condenser loop must be same for which the g-functions below are calculated.",
+   "fields": [
+    {"key": "designFlowRate", "label": "Design Flow Rate", "kind": "float", "setter": "setDesignFlowRate", "default": 0.0033, "unit": "m³/s", "min": 0},
+    {"key": "numberofBoreHoles", "label": "Number of Bore Holes", "kind": "int", "setter": "setNumberofBoreHoles", "default": 120, "min": 0},
+    {"key": "boreHoleTopDepth", "label": "Bore Hole Top Depth", "kind": "float", "setter": "setBoreHoleTopDepth", "default": 1, "unit": "m", "min": 0},
+    {"key": "boreHoleLength", "label": "Bore Hole Length", "kind": "float", "setter": "setBoreHoleLength", "default": 76.2, "unit": "m", "min": 0},
+    {"key": "boreHoleRadius", "label": "Bore Hole Radius", "kind": "float", "setter": "setBoreHoleRadius", "default": 0.063508, "unit": "m", "min": 0},
+    {"key": "groundThermalConductivity", "label": "Ground Thermal Conductivity", "kind": "float", "setter": "setGroundThermalConductivity", "default": 0.692626, "unit": "W/m·K", "min": 0},
+    {"key": "groundThermalHeatCapacity", "label": "Ground Thermal Heat Capacity", "kind": "float", "setter": "setGroundThermalHeatCapacity", "default": 2347000, "unit": "J/m³·K", "min": 0},
+    {"key": "groundTemperature", "label": "Ground Temperature", "kind": "float", "setter": "setGroundTemperature", "default": 13.375, "unit": "°C", "min": 0},
+    {"key": "groutThermalConductivity", "label": "Grout Thermal Conductivity", "kind": "float", "setter": "setGroutThermalConductivity", "default": 0.692626, "unit": "W/m·K", "min": 0},
+    {"key": "pipeThermalConductivity", "label": "Pipe Thermal Conductivity", "kind": "float", "setter": "setPipeThermalConductivity", "default": 0.391312, "unit": "W/m·K", "min": 0},
+    {"key": "pipeOutDiameter", "label": "Pipe Out Diameter", "kind": "float", "setter": "setPipeOutDiameter", "default": 0.0266667, "unit": "m", "min": 0},
+    {"key": "uTubeDistance", "label": "U-Tube Distance", "kind": "float", "setter": "setUTubeDistance", "default": 0.0253977, "unit": "m", "min": 0},
+    {"key": "pipeThickness", "label": "Pipe Thickness", "kind": "float", "setter": "setPipeThickness", "default": 0.00241285, "unit": "m", "min": 0},
+    {"key": "maximumLengthofSimulation", "label": "Maximum Length of Simulation", "kind": "float", "setter": "setMaximumLengthofSimulation", "default": 2, "min": 0},
+    {"key": "gFunctionReferenceRatio", "label": "G-Function Reference Ratio", "kind": "float", "setter": "setGFunctionReferenceRatio", "default": 0.0005, "min": 0}
+   ]
+  },
+  {
+   "name": "CoolingTowerTwoSpeed",
+   "label": "Cooling Tower, Two Speed",
+   "group": "Plant",
+   "role": "straight",
+   "places": ["plant_supply"],
+   "main": ["designWaterFlowRate", "highFanSpeedAirFlowRate", "highFanSpeedFanPower"],
+   "note": "This tower model is based on Merkel's theory, which is also the basis for the tower model in ASHRAE's HVAC1 Toolkit. The closed-circuit cooling tower is modeled as a counter flow heat exchanger with a two-speed fan drawing air through the tower (induced-draft configuration). For a multi-cell tower, the capacity and air/water flow rate inputs are for the entire tower.",
+   "fields": [
+    {"key": "designWaterFlowRate", "label": "Design Water Flow Rate", "kind": "autocalc", "setter": "setDesignWaterFlowRate", "auto_setter": "autosizeDesignWaterFlowRate", "auto": true, "unit": "m³/s", "min": 0, "note": "Leave field blank if Tower Performance Input Method is NominalCapacity"},
+    {"key": "highFanSpeedAirFlowRate", "label": "High Fan Speed Air Flow Rate", "kind": "autocalc", "setter": "setHighFanSpeedAirFlowRate", "auto_setter": "autosizeHighFanSpeedAirFlowRate", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "highFanSpeedFanPower", "label": "High Fan Speed Fan Power", "kind": "autocalc", "setter": "setHighFanSpeedFanPower", "auto_setter": "autosizeHighFanSpeedFanPower", "auto": true, "unit": "W", "min": 0, "note": "This is the fan motor electric input power at high speed"},
+    {"key": "highFanSpeedUFactorTimesAreaValue", "label": "High Fan Speed U-Factor Times Area Value", "kind": "autocalc", "setter": "setHighFanSpeedUFactorTimesAreaValue", "auto_setter": "autosizeHighFanSpeedUFactorTimesAreaValue", "auto": true, "unit": "W/K", "min": 0, "max": 2100000, "note": "Leave field blank if Tower Performance Input Method is NominalCapacity"},
+    {"key": "lowFanSpeedAirFlowRate", "label": "Low Fan Speed Air Flow Rate", "kind": "autocalc", "setter": "setLowFanSpeedAirFlowRate", "auto_setter": "autosizeLowFanSpeedAirFlowRate", "auto": true, "unit": "m³/s", "min": 0, "note": "Low speed air flow rate must be less than high speed air flow rate Low speed air flow rate must be greater than free convection air flow rate"},
+    {"key": "lowFanSpeedAirFlowRateSizingFactor", "label": "Low Fan Speed Air Flow Rate Sizing Factor", "kind": "float", "setter": "setLowFanSpeedAirFlowRateSizingFactor", "default": 0.5, "min": 0, "max": 1, "note": "This field is only used if the previous field is set to autocalculate."},
+    {"key": "lowFanSpeedFanPower", "label": "Low Fan Speed Fan Power", "kind": "autocalc", "setter": "setLowFanSpeedFanPower", "auto_setter": "autosizeLowFanSpeedFanPower", "auto": true, "unit": "W", "min": 0, "note": "This is the fan motor electric input power at low speed"},
+    {"key": "lowFanSpeedFanPowerSizingFactor", "label": "Low Fan Speed Fan Power Sizing Factor", "kind": "float", "setter": "setLowFanSpeedFanPowerSizingFactor", "default": 0.16, "min": 0, "max": 1, "note": "This field is only used if the previous field is set to autocalculate."},
+    {"key": "lowFanSpeedUFactorTimesAreaValue", "label": "Low Fan Speed U-Factor Times Area Value", "kind": "autocalc", "setter": "setLowFanSpeedUFactorTimesAreaValue", "auto_setter": "autosizeLowFanSpeedUFactorTimesAreaValue", "auto": true, "unit": "W/K", "min": 0, "max": 300000, "note": "Leave field blank if tower Performance Input Method is NominalCapacity Low speed tower UA must be less than high speed tower UA Low speed tower UA must be greater than free convection tower UA"},
+    {"key": "lowFanSpeedUFactorTimesAreaSizingFactor", "label": "Low Fan Speed U-Factor Times Area Sizing Factor", "kind": "float", "setter": "setLowFanSpeedUFactorTimesAreaSizingFactor", "default": 0.6, "min": 0, "max": 1, "note": "This field is only used if the previous field is set to autocalculate and the Performance Input Method is UFactorTimesAreaAndDesignWaterFlowRate"},
+    {"key": "freeConvectionRegimeAirFlowRate", "label": "Free Convection Regime Air Flow Rate", "kind": "autocalc", "setter": "setFreeConvectionRegimeAirFlowRate", "auto_setter": "autosizeFreeConvectionRegimeAirFlowRate", "default": 0, "unit": "m³/s", "min": 0},
+    {"key": "freeConvectionRegimeAirFlowRateSizingFactor", "label": "Free Convection Regime Air Flow Rate Sizing Factor", "kind": "float", "setter": "setFreeConvectionRegimeAirFlowRateSizingFactor", "default": 0.1, "min": 0, "max": 1, "note": "This field is only used if the previous field is set to autocalculate."},
+    {"key": "freeConvectionRegimeUFactorTimesAreaValue", "label": "Free Convection Regime U-Factor Times Area Value", "kind": "autocalc", "setter": "setFreeConvectionRegimeUFactorTimesAreaValue", "auto_setter": "autosizeFreeConvectionRegimeUFactorTimesAreaValue", "default": 0, "unit": "W/K", "min": 0, "max": 300000, "note": "Leave field blank if Tower Performance Input Method is NominalCapacity"},
+    {"key": "freeConvectionUFactorTimesAreaValueSizingFactor", "label": "Free Convection U-Factor Times Area Value Sizing Factor", "kind": "float", "setter": "setFreeConvectionUFactorTimesAreaValueSizingFactor", "default": 0.1, "min": 0, "max": 1, "note": "This field is only used if the previous field is set to autocalculate and the Performance Input Method is UFactorTimesAreaAndDesignWaterFlowRate"},
+    {"key": "performanceInputMethod", "label": "Performance Input Method", "kind": "enum", "setter": "setPerformanceInputMethod", "choices": ["UFactorTimesAreaAndDesignWaterFlowRate", "NominalCapacity"], "default": "UFactorTimesAreaAndDesignWaterFlowRate", "note": "User can define tower thermal performance by specifying the tower UA, the Design Air Flow Rate and the Design Water Flow Rate, or by specifying the tower nominal capacity"},
+    {"key": "heatRejectionCapacityandNominalCapacitySizingRatio", "label": "Heat Rejection Capacity and Nominal Capacity Sizing Ratio", "kind": "float", "setter": "setHeatRejectionCapacityandNominalCapacitySizingRatio", "default": 1.25},
+    {"key": "highSpeedNominalCapacity", "label": "High Speed Nominal Capacity", "kind": "float", "setter": "setHighSpeedNominalCapacity", "unit": "W", "min": 0, "note": "Nominal tower capacity with entering water at 35C (95F), leaving water at 29.44C (85F), entering air at 25.56C (78F) wet-bulb temperature and 35C (95F) dry-bulb temperature, with the tower fan operating at high speed. Design water flow rate assumed to be 5.382E-8 m3/s per watt(3 gpm/ton). Nominal tower capacity times the Heat Rejection Capacity and Nominal Capacity Sizing Ratio (e.g. 1.25) gives the actual tower heat rejection at these operating conditions."},
+    {"key": "lowSpeedNominalCapacity", "label": "Low Speed Nominal Capacity", "kind": "autocalc", "setter": "setLowSpeedNominalCapacity", "auto_setter": "autosizeLowSpeedNominalCapacity", "unit": "W", "min": 0, "note": "Nominal tower capacity with entering water at 35C (95F), leaving water at 29.44C (85F), entering air at 25.56C (78F) wet-bulb temperature and 35C (95F) dry-bulb temperature, with the tower fan operating at low speed. Design water flow rate assumed to be 5.382E-8 m3/s per watt of tower high-speed nominal capacity (3 gpm/ton). Nominal tower capacity times the Heat Rejection Capacity and Nominal Capacity Sizing Ratio (e.g. 1.25) gives the actual tower heat rejection at these operating conditions."},
+    {"key": "lowSpeedNominalCapacitySizingFactor", "label": "Low Speed Nominal Capacity Sizing Factor", "kind": "float", "setter": "setLowSpeedNominalCapacitySizingFactor", "default": 0.5, "min": 0, "max": 1, "note": "This field is only used if the previous field is set to autocalculate"},
+    {"key": "freeConvectionNominalCapacity", "label": "Free Convection Nominal Capacity", "kind": "autocalc", "setter": "setFreeConvectionNominalCapacity", "auto_setter": "autosizeFreeConvectionNominalCapacity", "unit": "W", "min": 0, "note": "Tower capacity in free convection regime with entering water at 35C (95F), leaving water at 29.44C (85F), entering air at 25.56C (78F) wet-bulb temperature and 35C (95F) dry-bulb temperature. Design water flow rate assumed to be 5.382E-8 m3/s per watt of tower high-speed nominal capacity (3 gpm/ton). Tower free convection capacity times the Heat Rejection Capacity and Nominal Capacity Sizing Ratio (e.g. 1.25) gives the actual tower heat rejection at these operating conditions"},
+    {"key": "freeConvectionNominalCapacitySizingFactor", "label": "Free Convection Nominal Capacity Sizing Factor", "kind": "float", "setter": "setFreeConvectionNominalCapacitySizingFactor", "default": 0.1, "min": 0, "max": 1, "note": "This field is only used if the previous field is set to autocalculate"},
+    {"key": "basinHeaterCapacity", "label": "Basin Heater Capacity", "kind": "float", "setter": "setBasinHeaterCapacity", "default": 0, "unit": "W/K", "min": 0, "note": "This heater maintains the basin water temperature at the basin heater setpoint temperature when the outdoor air temperature falls below the setpoint temperature. The basin heater only operates when water is not flowing through the tower."},
+    {"key": "basinHeaterSetpointTemperature", "label": "Basin Heater Setpoint Temperature", "kind": "float", "setter": "setBasinHeaterSetpointTemperature", "default": 2, "unit": "°C", "min": 2, "note": "Enter the outdoor dry-bulb temperature when the basin heater turns on"},
+    {"key": "basinHeaterOperatingSchedule", "label": "Basin Heater Operating Schedule", "kind": "ref", "setter": "setBasinHeaterOperatingSchedule", "ref": "schedule", "note": "Schedule values greater than 0 allow the basin heater to operate whenever the outdoor air dry-bulb temperature is below the basin heater setpoint temperature. If a schedule name is not entered, the basin heater is allowed to operate throughout the entire simulation."},
+    {"key": "evaporationLossMode", "label": "Evaporation Loss Mode", "kind": "enum", "setter": "setEvaporationLossMode", "choices": ["LossFactor", "SaturatedExit"], "default": "SaturatedExit"},
+    {"key": "evaporationLossFactor", "label": "Evaporation Loss Factor", "kind": "float", "setter": "setEvaporationLossFactor", "default": 0.2, "unit": "%/K", "note": "Rate of water evaporated from the cooling tower and lost to the outdoor air [%/K] Evaporation loss is calculated as percentage of the circulating condenser water rate Value entered here is percent-per-degree K of temperature drop in the condenser water Typical values are from 0.15 to 0.27 [%/K]."},
+    {"key": "driftLossPercent", "label": "Drift Loss Percent", "kind": "float", "setter": "setDriftLossPercent", "default": 0.008, "unit": "%", "note": "Rate of drift loss as a percentage of circulating condenser water flow rate Typical values are between 0.002 and 0.2% The default value is 0.008%"},
+    {"key": "blowdownCalculationMode", "label": "Blowdown Calculation Mode", "kind": "enum", "setter": "setBlowdownCalculationMode", "choices": ["ConcentrationRatio", "ScheduledRate"], "default": "ConcentrationRatio"},
+    {"key": "blowdownConcentrationRatio", "label": "Blowdown Concentration Ratio", "kind": "float", "setter": "setBlowdownConcentrationRatio", "default": 3, "min": 2, "note": "Characterizes the rate of blowdown in the cooling tower. Blowdown is water intentionally drained from the tower in order to offset the build up of solids in the water that would otherwise occur because of evaporation. Ratio of solids in the blowdown water to solids in the make up water. Typical values for tower operation are 3 to 5. The default value is 3."},
+    {"key": "blowdownMakeupWaterUsageSchedule", "label": "Blowdown Makeup Water Usage Schedule", "kind": "ref", "setter": "setBlowdownMakeupWaterUsageSchedule", "ref": "schedule", "note": "Makeup water usage due to blowdown results from occasionally draining some amount of water in the tower basin to purge scale or other contaminants to reduce their concentration in order to maintain an acceptable level of water quality. Schedule values should reflect water usage in m3/s."},
+    {"key": "numberofCells", "label": "Number of Cells", "kind": "int", "setter": "setNumberofCells", "default": 1, "min": 1},
+    {"key": "cellControl", "label": "Cell Control", "kind": "enum", "setter": "setCellControl", "choices": ["MinimalCell", "MaximalCell"], "default": "MinimalCell"},
+    {"key": "cellMinimumWaterFlowRateFraction", "label": "Cell Minimum  Water Flow Rate Fraction", "kind": "float", "setter": "setCellMinimumWaterFlowRateFraction", "default": 0.33, "min": 0, "max": 1, "note": "The allowable mininal fraction of the nominal flow rate per cell"},
+    {"key": "cellMaximumWaterFlowRateFraction", "label": "Cell Maximum Water Flow Rate Fraction", "kind": "float", "setter": "setCellMaximumWaterFlowRateFraction", "default": 2.5, "min": 1, "note": "The allowable maximal fraction of the nominal flow rate per cell"},
+    {"key": "sizingFactor", "label": "Sizing Factor", "kind": "float", "setter": "setSizingFactor", "default": 1, "min": 0, "note": "Multiplies the autosized capacity and flow rates"},
+    {"key": "designInletAirDryBulbTemperature", "label": "Design Inlet Air Dry-Bulb Temperature", "kind": "float", "setter": "setDesignInletAirDryBulbTemperature", "default": 35, "unit": "°C", "min": 20},
+    {"key": "designInletAirWetBulbTemperature", "label": "Design Inlet Air Wet-Bulb Temperature", "kind": "float", "setter": "setDesignInletAirWetBulbTemperature", "default": 25.6, "unit": "°C", "min": 20},
+    {"key": "designApproachTemperature", "label": "Design Approach Temperature", "kind": "autocalc", "setter": "setDesignApproachTemperature", "auto_setter": "autosizeDesignApproachTemperature", "auto": true, "unit": "K", "min": 0},
+    {"key": "designRangeTemperature", "label": "Design Range Temperature", "kind": "autocalc", "setter": "setDesignRangeTemperature", "auto_setter": "autosizeDesignRangeTemperature", "auto": true, "unit": "K", "min": 0},
+    {"key": "endUseSubcategory", "label": "End-Use Subcategory", "kind": "string", "setter": "setEndUseSubcategory", "default": "General"}
+   ]
+  },
+  {
+   "name": "CoolingTowerVariableSpeed",
+   "label": "Cooling Tower, Variable Speed",
+   "group": "Plant",
+   "role": "straight",
+   "places": ["plant_supply"],
+   "main": ["designWaterFlowRate", "designAirFlowRate", "designFanPower"],
+   "fields": [
+    {"key": "modelType", "label": "Model Type", "kind": "enum", "setter": "setModelType", "choices": ["CoolToolsCrossFlow", "CoolToolsUserDefined", "YorkCalc", "YorkCalcUserDefined"], "default": "CoolToolsCrossFlow"},
+    {"key": "designInletAirWetBulbTemperature", "label": "Design Inlet Air Wet-Bulb Temperature", "kind": "float", "setter": "setDesignInletAirWetBulbTemperature", "default": 25.5556, "unit": "°C", "min": 20, "note": "Enter the tower's design inlet air wet-bulb temperature"},
+    {"key": "designApproachTemperature", "label": "Design Approach Temperature", "kind": "float", "setter": "setDesignApproachTemperature", "default": 3.8889, "unit": "K", "min": 0, "note": "Enter the approach temperature corresponding to the design inlet air wet-bulb temperature and design range temperature. Design approach temp = outlet water temperature minus inlet air wet-bulb temperature at design conditions."},
+    {"key": "designRangeTemperature", "label": "Design Range Temperature", "kind": "float", "setter": "setDesignRangeTemperature", "default": 5.5556, "unit": "K", "min": 0, "note": "Enter the range temperature corresponding to the design inlet air wet-bulb temperature and design approach temperature. Design range = inlet water temperature minus outlet water temperature at design conditions."},
+    {"key": "designWaterFlowRate", "label": "Design Water Flow Rate", "kind": "autocalc", "setter": "setDesignWaterFlowRate", "auto_setter": "autosizeDesignWaterFlowRate", "auto": true, "unit": "m³/s", "min": 0, "note": "Water flow rate through the tower at design conditions"},
+    {"key": "designAirFlowRate", "label": "Design Air Flow Rate", "kind": "autocalc", "setter": "setDesignAirFlowRate", "auto_setter": "autosizeDesignAirFlowRate", "auto": true, "unit": "m³/s", "min": 0, "note": "Design (maximum) air flow rate through the tower"},
+    {"key": "designFanPower", "label": "Design Fan Power", "kind": "autocalc", "setter": "setDesignFanPower", "auto_setter": "autosizeDesignFanPower", "auto": true, "unit": "W", "min": 0, "note": "Enter the fan motor electric input power at design (max) air flow through the tower Standard conversion for horsepower is 1 HP = 745.7 W"},
+    {"key": "fanPowerRatioFunctionofAirFlowRateRatioCurve", "label": "Fan Power Ratio Function of Air Flow Rate Ratio Curve", "kind": "ref", "setter": "setFanPowerRatioFunctionofAirFlowRateRatioCurve", "ref": "curve", "note": "Any curve or table with one independent variable can be used cubic curve = a + b*AFR + c*AFR**2 + d*AFR**3 quartic curve = a + b*AFR + c*AFR**2 + d*AFR**3 + e*AFR**4 x = AFR = Ratio of current operating air flow rate to Design Air Flow Rate"},
+    {"key": "minimumAirFlowRateRatio", "label": "Minimum Air Flow Rate Ratio", "kind": "float", "setter": "setMinimumAirFlowRateRatio", "default": 0.2, "min": 0.2, "max": 0.5, "note": "Enter the minimum air flow rate ratio. This is typically determined by the variable speed drive that controls the fan motor speed. Valid entries are from 0.2 to 0.5."},
+    {"key": "fractionofTowerCapacityinFreeConvectionRegime", "label": "Fraction of Tower Capacity in Free Convection Regime", "kind": "float", "setter": "setFractionofTowerCapacityinFreeConvectionRegime", "default": 0.125, "min": 0, "max": 0.2, "note": "Enter the fraction of tower capacity in the free convection regime. This is the fraction of the tower capacity, at the current inlet air wet-bulb temperature, that is available when the tower fan is off. Manufacturers typically estimate the free convection capacity at approximately 10-15%. Values are entered as a fraction and can range from 0 to 0.2."},
+    {"key": "basinHeaterCapacity", "label": "Basin Heater Capacity", "kind": "float", "setter": "setBasinHeaterCapacity", "default": 0, "unit": "W/K", "min": 0, "note": "This heater maintains the basin water temperature at the basin heater setpoint temperature when the outdoor air temperature falls below the setpoint temperature. The basin heater only operates when water is not flowing through the tower."},
+    {"key": "basinHeaterSetpointTemperature", "label": "Basin Heater Setpoint Temperature", "kind": "float", "setter": "setBasinHeaterSetpointTemperature", "default": 2, "unit": "°C", "min": 2, "note": "Enter the outdoor dry-bulb temperature when the basin heater turns on"},
+    {"key": "basinHeaterOperatingSchedule", "label": "Basin Heater Operating Schedule", "kind": "ref", "setter": "setBasinHeaterOperatingSchedule", "ref": "schedule", "note": "Schedule values greater than 0 allow the basin heater to operate whenever the outdoor air dry-bulb temperature is below the basin heater setpoint temperature. If a schedule name is not entered, the basin heater is allowed to operate throughout the entire simulation."},
+    {"key": "evaporationLossMode", "label": "Evaporation Loss Mode", "kind": "enum", "setter": "setEvaporationLossMode", "choices": ["LossFactor", "SaturatedExit"], "default": "SaturatedExit"},
+    {"key": "evaporationLossFactor", "label": "Evaporation Loss Factor", "kind": "float", "setter": "setEvaporationLossFactor", "default": 0.2, "unit": "%/K", "note": "Rate of water evaporated from the cooling tower and lost to the outdoor air [%/K] Evaporation loss is calculated as percentage of the circulating condenser water rate Value entered here is percent-per-degree K of temperature drop in the condenser water Typical values are from 0.15 to 0.27 [percent/K]."},
+    {"key": "driftLossPercent", "label": "Drift Loss Percent", "kind": "float", "setter": "setDriftLossPercent", "default": 0.008, "unit": "%", "note": "Rate of drift loss as a percentage of circulating condenser water flow rate Typical values are between 0.002 and 0.2% The default value is 0.008%"},
+    {"key": "blowdownCalculationMode", "label": "Blowdown Calculation Mode", "kind": "enum", "setter": "setBlowdownCalculationMode", "choices": ["ConcentrationRatio", "ScheduledRate"], "default": "ConcentrationRatio"},
+    {"key": "blowdownConcentrationRatio", "label": "Blowdown Concentration Ratio", "kind": "float", "setter": "setBlowdownConcentrationRatio", "default": 3, "min": 2, "note": "Characterizes the rate of blowdown in the cooling tower. Blowdown is water intentionally drained from the tower in order to offset the build up of solids in the water that would otherwise occur because of evaporation. Ratio of solids in the blowdown water to solids in the make up water. Typical values for tower operation are 3 to 5. The default value is 3."},
+    {"key": "blowdownMakeupWaterUsageSchedule", "label": "Blowdown Makeup Water Usage Schedule", "kind": "ref", "setter": "setBlowdownMakeupWaterUsageSchedule", "ref": "schedule", "note": "Makeup water usage due to blowdown results from occasionally draining a small amount of water in the tower basin to purge scale or other contaminants to reduce their concentration in order to maintain an acceptable level of water quality. Schedule values should reflect water usage in m3/s."},
+    {"key": "numberofCells", "label": "Number of Cells", "kind": "int", "setter": "setNumberofCells", "min": 1},
+    {"key": "cellControl", "label": "Cell Control", "kind": "enum", "setter": "setCellControl", "choices": ["MinimalCell", "MaximalCell"], "default": "MinimalCell"},
+    {"key": "cellMinimumWaterFlowRateFraction", "label": "Cell Minimum  Water Flow Rate Fraction", "kind": "float", "setter": "setCellMinimumWaterFlowRateFraction", "min": 0, "max": 1, "note": "The allowable mininal fraction of the nominal flow rate per cell"},
+    {"key": "cellMaximumWaterFlowRateFraction", "label": "Cell Maximum Water Flow Rate Fraction", "kind": "float", "setter": "setCellMaximumWaterFlowRateFraction", "min": 1, "note": "The allowable maximal fraction of the nominal flow rate per cell"},
+    {"key": "sizingFactor", "label": "Sizing Factor", "kind": "float", "setter": "setSizingFactor", "default": 1, "min": 0, "note": "Multiplies the autosized capacity and flow rates"},
+    {"key": "endUseSubcategory", "label": "End-Use Subcategory", "kind": "string", "setter": "setEndUseSubcategory", "default": "General"}
+   ]
+  },
+  {
+   "name": "FluidCoolerSingleSpeed",
+   "label": "Fluid Cooler, Dry",
+   "group": "Plant",
+   "role": "straight",
+   "places": ["plant_supply"],
+   "main": ["designWaterFlowRate", "designAirFlowRate", "nominalCapacity"],
+   "note": "The fluid cooler is modeled as a cross flow heat exchanger (both streams unmixed) with single-speed fans (induced draft configuration).",
+   "fields": [
+    {"key": "performanceInputMethod", "label": "Performance Input Method", "kind": "enum", "setter": "setPerformanceInputMethod", "choices": ["UFactorTimesAreaAndDesignWaterFlowRate", "NominalCapacity"], "default": "NominalCapacity", "note": "User can define fluid cooler thermal performance by specifying the fluid cooler UA and the Design Water Flow Rate, or by specifying the fluid cooler nominal capacity"},
+    {"key": "designAirFlowRateUfactorTimesAreaValue", "label": "Design Air Flow Rate U-factor Times Area Value", "kind": "autocalc", "setter": "setDesignAirFlowRateUfactorTimesAreaValue", "auto_setter": "autosizeDesignAirFlowRateUfactorTimesAreaValue", "auto": true, "unit": "W/K", "min": 0, "max": 2100000, "note": "Leave field blank if fluid cooler Performance Input Method is NominalCapacity"},
+    {"key": "nominalCapacity", "label": "Nominal Capacity", "kind": "float", "setter": "setNominalCapacity", "default": 58601, "unit": "W", "min": 0, "note": "Nominal fluid cooler capacity"},
+    {"key": "designEnteringWaterTemperature", "label": "Design Entering Water Temperature", "kind": "float", "setter": "setDesignEnteringWaterTemperature", "default": 51.67, "unit": "°C", "min": 0, "note": "Design Entering Water Temperature must be specified for both the performance input methods and its value must be greater than Design Entering Air Temperature."},
+    {"key": "designEnteringAirTemperature", "label": "Design Entering Air Temperature", "kind": "float", "setter": "setDesignEnteringAirTemperature", "default": 35, "unit": "°C", "min": 0, "note": "Design Entering Air Temperature must be specified for both the performance input methods and its value must be greater than Design Entering Air Wet-bulb Temperature."},
+    {"key": "designEnteringAirWetbulbTemperature", "label": "Design Entering Air Wetbulb Temperature", "kind": "float", "setter": "setDesignEnteringAirWetbulbTemperature", "default": 25.6, "unit": "°C", "min": 0, "note": "Design Entering Air Wet-bulb Temperature must be specified for both the performance input methods and its value must be less than Design Entering Air Temperature."},
+    {"key": "designWaterFlowRate", "label": "Design Water Flow Rate", "kind": "autocalc", "setter": "setDesignWaterFlowRate", "auto_setter": "autosizeDesignWaterFlowRate", "default": 0.001388, "unit": "m³/s", "min": 0},
+    {"key": "designAirFlowRate", "label": "Design Air Flow Rate", "kind": "autocalc", "setter": "setDesignAirFlowRate", "auto_setter": "autosizeDesignAirFlowRate", "default": 9.911, "unit": "m³/s", "min": 0},
+    {"key": "designAirFlowRateFanPower", "label": "Design Air Flow Rate Fan Power", "kind": "autocalc", "setter": "setDesignAirFlowRateFanPower", "auto_setter": "autosizeDesignAirFlowRateFanPower", "auto": true, "unit": "W", "min": 0, "note": "This is the fan motor electric input power"}
+   ]
+  },
+  {
+   "name": "EvaporativeFluidCoolerSingleSpeed",
+   "label": "Fluid Cooler, Evaporative",
+   "group": "Plant",
+   "role": "straight",
+   "places": ["plant_supply"],
+   "main": ["designAirFlowRate", "designWaterFlowRate"],
+   "note": "This model is based on Merkel's theory, which is also the basis for the cooling tower model in EnergyPlus. The Evaporative fluid cooler is modeled as a counter flow heat exchanger.",
+   "fields": [
+    {"key": "designAirFlowRate", "label": "Design Air Flow Rate", "kind": "autocalc", "setter": "setDesignAirFlowRate", "auto_setter": "autosizeDesignAirFlowRate", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "fanPoweratDesignAirFlowRate", "label": "Fan Power at Design Air Flow Rate", "kind": "autocalc", "setter": "setFanPoweratDesignAirFlowRate", "auto_setter": "autosizeFanPoweratDesignAirFlowRate", "auto": true, "unit": "W", "min": 0, "note": "This is the fan motor electric input power"},
+    {"key": "designSprayWaterFlowRate", "label": "Design Spray Water Flow Rate", "kind": "float", "setter": "setDesignSprayWaterFlowRate", "default": 0.03, "unit": "m³/s", "min": 0},
+    {"key": "performanceInputMethod", "label": "Performance Input Method", "kind": "enum", "setter": "setPerformanceInputMethod", "choices": ["UFactorTimesAreaAndDesignWaterFlowRate", "StandardDesignCapacity", "UserSpecifiedDesignCapacity"], "default": "UFactorTimesAreaAndDesignWaterFlowRate", "note": "User can define fluid cooler thermal performance by specifying the fluid cooler UA and the Design Water Flow Rate, or by specifying the fluid cooler Standard Design Capacity or by specifying Design Capacity for Non standard conditions."},
+    {"key": "heatRejectionCapacityandNominalCapacitySizingRatio", "label": "Heat Rejection Capacity and Nominal Capacity Sizing Ratio", "kind": "float", "setter": "setHeatRejectionCapacityandNominalCapacitySizingRatio", "default": 1.25},
+    {"key": "standardDesignCapacity", "label": "Standard Design Capacity", "kind": "float", "setter": "setStandardDesignCapacity", "unit": "W", "min": 0, "note": "Standard design capacity with entering water at 35C (95F), leaving water at 29.44C (85F), entering air at 25.56C (78F) wet-bulb temperature and 35C (95F) dry-bulb temperature. Design water flow rate assumed to be 5.382E-8 m3/s per watt (3 gpm/ton). Standard design capacity times (1.25) gives the actual fluid cooler heat rejection at these operating conditions. Only used for Performance Input Method = StandardDesignCapacity; for other input methods, this field is ignored. The standard conditions mentioned above for Standard design capacity are already specified in the EnergyPlus. So the input fields such as design entering water temp., design entering air wet-bulb and dry-bulb temp. and design water flow rate, if provided in the input, will be ignored for the StandardDesignCapacity performance input method. Also, the standard conditions are for water as a fluid type so this performance input method can only be used with water as a fluid type (as specified in CondenserLoop object)."},
+    {"key": "ufactorTimesAreaValueatDesignAirFlowRate", "label": "U-factor Times Area Value at Design Air Flow Rate", "kind": "autocalc", "setter": "setUfactorTimesAreaValueatDesignAirFlowRate", "auto_setter": "autosizeUfactorTimesAreaValueatDesignAirFlowRate", "auto": true, "unit": "W/K", "min": 0, "max": 2100000, "note": "Only used for Performance Input Method = UFactorTimesAreaAndDesignWaterFlowRate; for other Performance Input Methods, this field is ignored."},
+    {"key": "designWaterFlowRate", "label": "Design Water Flow Rate", "kind": "autocalc", "setter": "setDesignWaterFlowRate", "auto_setter": "autosizeDesignWaterFlowRate", "auto": true, "unit": "m³/s", "min": 0, "note": "Input value is ignored if fluid cooler Performance Input Method= StandardDesignCapacity."},
+    {"key": "userSpecifiedDesignCapacity", "label": "User Specified Design Capacity", "kind": "float", "setter": "setUserSpecifiedDesignCapacity", "unit": "W", "min": 0, "note": "Only used for Performance Input Method = UserSpecifiedDesignCapacity; for other Performance Input Methods, this field is ignored."},
+    {"key": "designEnteringWaterTemperature", "label": "Design Entering Water Temperature", "kind": "autocalc", "setter": "setDesignEnteringWaterTemperature", "auto_setter": "autosizeDesignEnteringWaterTemperature", "auto": true, "unit": "°C", "min": 0, "note": "Only used for Performance Input Method = UserSpecifiedDesignCapacity; for other Performance Input Methods, this field is ignored. Design Entering Water Temperature must be greater than Design Entering Air Temperature."},
+    {"key": "designEnteringAirTemperature", "label": "Design Entering Air Temperature", "kind": "float", "setter": "setDesignEnteringAirTemperature", "default": 35, "unit": "°C", "min": 0, "note": "Only used for Performance Input Method = UserSpecifiedDesignCapacity; for other Performance Input Methods, this field is ignored. Design Entering Air Temperature must be greater than Design Entering Air Wet-bulb Temperature."},
+    {"key": "designEnteringAirWetbulbTemperature", "label": "Design Entering Air Wet-bulb Temperature", "kind": "float", "setter": "setDesignEnteringAirWetbulbTemperature", "default": 25.6, "unit": "°C", "min": 0, "note": "Only used for Performance Input Method = UserSpecifiedDesignCapacity; for other Performance Input Methods, this field is ignored. Design Entering Air Wet-bulb Temperature must be less than Design Entering Air Temperature."},
+    {"key": "capacityControl", "label": "Capacity Control", "kind": "enum", "setter": "setCapacityControl", "choices": ["FanCycling", "FluidBypass"], "default": "FanCycling"},
+    {"key": "sizingFactor", "label": "Sizing Factor", "kind": "float", "setter": "setSizingFactor", "default": 1, "min": 0, "note": "Multiplies the autosized capacity and flow rates"},
+    {"key": "evaporationLossMode", "label": "Evaporation Loss Mode", "kind": "enum", "setter": "setEvaporationLossMode", "choices": ["LossFactor", "SaturatedExit"], "default": "SaturatedExit"},
+    {"key": "evaporationLossFactor", "label": "Evaporation Loss Factor", "kind": "float", "setter": "setEvaporationLossFactor", "unit": "%/K", "note": "Rate of water evaporation from the Fluid Cooler and lost to the outdoor air [%/K] Empirical correlation is used to calculate default loss factor if it not explicitly provided."},
+    {"key": "driftLossPercent", "label": "Drift Loss Percent", "kind": "float", "setter": "setDriftLossPercent", "default": 0.008, "unit": "%", "note": "Rate of drift loss as a percentage of circulating spray water flow rate Default value for this field in under investigation. For now Cooling tower's drift loss percent default value is taken here."},
+    {"key": "blowdownCalculationMode", "label": "Blowdown Calculation Mode", "kind": "enum", "setter": "setBlowdownCalculationMode", "choices": ["ConcentrationRatio", "ScheduledRate"], "default": "ConcentrationRatio"},
+    {"key": "blowdownConcentrationRatio", "label": "Blowdown Concentration Ratio", "kind": "float", "setter": "setBlowdownConcentrationRatio", "default": 3, "min": 2, "note": "Characterizes the rate of blowdown in the Evaporative Fluid Cooler. Blowdown is water intentionally drained from the basin in order to offset the build up of solids in the water that would otherwise occur because of evaporation. Ratio of solids in the blowdown water to solids in the make up water. Default value for this field in under investigation. For now Cooling tower's Blowdown Concentration Ratio percent default value is taken here."},
+    {"key": "blowdownMakeupWaterUsageSchedule", "label": "Blowdown Makeup Water Usage Schedule", "kind": "ref", "setter": "setBlowdownMakeupWaterUsageSchedule", "ref": "schedule", "note": "Makeup water usage due to blowdown results from occasionally draining a small amount of water in the Fluid Cooler basin to purge scale or other contaminants to reduce their concentration in order to maintain an acceptable level of water quality. Schedule values should reflect water usage in m3/s."}
+   ]
+  },
+  {
+   "name": "WaterHeaterMixed",
+   "label": "Water Heater",
+   "group": "Plant",
+   "role": "water_water",
+   "places": ["plant_supply", "plant_demand"],
+   "main": ["tankVolume", "heaterMaximumCapacity", "heaterFuelType", "heaterThermalEfficiency"],
+   "fields": [
+    {"key": "tankVolume", "label": "Tank Volume", "kind": "autocalc", "setter": "setTankVolume", "auto_setter": "autosizeTankVolume", "default": 0.3785, "unit": "m³", "min": 0},
+    {"key": "setpointTemperatureSchedule", "label": "Setpoint Temperature Schedule", "kind": "ref", "setter": "setSetpointTemperatureSchedule", "ref": "schedule"},
+    {"key": "deadbandTemperatureDifference", "label": "Deadband Temperature Difference", "kind": "float", "setter": "setDeadbandTemperatureDifference", "default": 2, "unit": "K", "min": 0},
+    {"key": "maximumTemperatureLimit", "label": "Maximum Temperature Limit", "kind": "float", "setter": "setMaximumTemperatureLimit", "default": 82.22, "unit": "°C"},
+    {"key": "heaterControlType", "label": "Heater Control Type", "kind": "enum", "setter": "setHeaterControlType", "choices": ["Cycle", "Modulate"], "default": "Cycle"},
+    {"key": "heaterMaximumCapacity", "label": "Heater Maximum Capacity", "kind": "autocalc", "setter": "setHeaterMaximumCapacity", "auto_setter": "autosizeHeaterMaximumCapacity", "default": 845000, "unit": "W", "min": 0},
+    {"key": "heaterMinimumCapacity", "label": "Heater Minimum Capacity", "kind": "float", "setter": "setHeaterMinimumCapacity", "unit": "W", "min": 0, "note": "Only used when Heater Control Type is set to Modulate"},
+    {"key": "heaterIgnitionMinimumFlowRate", "label": "Heater Ignition Minimum Flow Rate", "kind": "float", "setter": "setHeaterIgnitionMinimumFlowRate", "default": 0, "unit": "m³/s", "min": 0, "note": "Not yet implemented"},
+    {"key": "heaterIgnitionDelay", "label": "Heater Ignition Delay", "kind": "float", "setter": "setHeaterIgnitionDelay", "default": 0, "unit": "s", "min": 0, "note": "Not yet implemented"},
+    {"key": "heaterFuelType", "label": "Heater Fuel Type", "kind": "enum", "setter": "setHeaterFuelType", "choices": ["Electricity", "NaturalGas", "Propane", "FuelOilNo1", "FuelOilNo2", "Coal", "Diesel", "Gasoline", "OtherFuel1", "OtherFuel2", "DistrictHeatingSteam", "DistrictHeatingWater"], "default": "NaturalGas"},
+    {"key": "heaterThermalEfficiency", "label": "Heater Thermal Efficiency", "kind": "float", "setter": "setHeaterThermalEfficiency", "default": 0.8, "min": 0},
+    {"key": "partLoadFactorCurve", "label": "Part Load Factor Curve", "kind": "ref", "setter": "setPartLoadFactorCurve", "ref": "curve"},
+    {"key": "offCycleParasiticFuelConsumptionRate", "label": "Off Cycle Parasitic Fuel Consumption Rate", "kind": "float", "setter": "setOffCycleParasiticFuelConsumptionRate", "default": 20, "unit": "W", "min": 0},
+    {"key": "offCycleParasiticFuelType", "label": "Off Cycle Parasitic Fuel Type", "kind": "enum", "setter": "setOffCycleParasiticFuelType", "choices": ["Electricity", "NaturalGas", "Propane", "FuelOilNo1", "FuelOilNo2", "Coal", "Diesel", "Gasoline", "OtherFuel1", "OtherFuel2", "DistrictHeatingSteam", "DistrictHeatingWater"], "default": "NaturalGas"},
+    {"key": "offCycleParasiticHeatFractiontoTank", "label": "Off Cycle Parasitic Heat Fraction to Tank", "kind": "float", "setter": "setOffCycleParasiticHeatFractiontoTank", "default": 0.8, "min": 0, "max": 1},
+    {"key": "onCycleParasiticFuelConsumptionRate", "label": "On Cycle Parasitic Fuel Consumption Rate", "kind": "float", "setter": "setOnCycleParasiticFuelConsumptionRate", "default": 0, "unit": "W", "min": 0},
+    {"key": "onCycleParasiticFuelType", "label": "On Cycle Parasitic Fuel Type", "kind": "enum", "setter": "setOnCycleParasiticFuelType", "choices": ["Electricity", "NaturalGas", "Propane", "FuelOilNo1", "FuelOilNo2", "Coal", "Diesel", "Gasoline", "OtherFuel1", "OtherFuel2", "DistrictHeatingSteam", "DistrictHeatingWater"], "default": "NaturalGas"},
+    {"key": "onCycleParasiticHeatFractiontoTank", "label": "On Cycle Parasitic Heat Fraction to Tank", "kind": "float", "setter": "setOnCycleParasiticHeatFractiontoTank", "default": 0, "min": 0, "max": 1},
+    {"key": "ambientTemperatureIndicator", "label": "Ambient Temperature Indicator", "kind": "enum", "setter": "setAmbientTemperatureIndicator", "choices": ["Schedule", "ThermalZone", "Outdoors"], "default": "Schedule"},
+    {"key": "ambientTemperatureSchedule", "label": "Ambient Temperature Schedule", "kind": "ref", "setter": "setAmbientTemperatureSchedule", "ref": "schedule"},
+    {"key": "ambientTemperatureThermalZone", "label": "Ambient Temperature Thermal Zone", "kind": "ref", "setter": "setAmbientTemperatureThermalZone", "ref": "zone"},
+    {"key": "ambientTemperatureOutdoorAirNodeName", "label": "Ambient Temperature Outdoor Air Node", "kind": "string", "setter": "setAmbientTemperatureOutdoorAirNodeName", "note": "required for Ambient Temperature Indicator=Outdoors"},
+    {"key": "offCycleLossCoefficienttoAmbientTemperature", "label": "Off Cycle Loss Coefficient to Ambient Temperature", "kind": "float", "setter": "setOffCycleLossCoefficienttoAmbientTemperature", "default": 6, "unit": "W/K", "min": 0},
+    {"key": "offCycleLossFractiontoThermalZone", "label": "Off Cycle Loss Fraction to Thermal Zone", "kind": "float", "setter": "setOffCycleLossFractiontoThermalZone", "default": 1, "min": 0, "max": 1},
+    {"key": "onCycleLossCoefficienttoAmbientTemperature", "label": "On Cycle Loss Coefficient to Ambient Temperature", "kind": "float", "setter": "setOnCycleLossCoefficienttoAmbientTemperature", "default": 6, "unit": "W/K", "min": 0},
+    {"key": "onCycleLossFractiontoThermalZone", "label": "On Cycle Loss Fraction to Thermal Zone", "kind": "float", "setter": "setOnCycleLossFractiontoThermalZone", "default": 1, "min": 0, "max": 1},
+    {"key": "peakUseFlowRate", "label": "Peak Use Flow Rate", "kind": "float", "setter": "setPeakUseFlowRate", "unit": "m³/s", "min": 0, "note": "Only used if Use Side Node connections are blank"},
+    {"key": "useFlowRateFractionSchedule", "label": "Use Flow Rate Fraction Schedule", "kind": "ref", "setter": "setUseFlowRateFractionSchedule", "ref": "schedule", "note": "Only used if Use Side Node connections are blank"},
+    {"key": "coldWaterSupplyTemperatureSchedule", "label": "Cold Water Supply Temperature Schedule", "kind": "ref", "setter": "setColdWaterSupplyTemperatureSchedule", "ref": "schedule", "note": "Only used if Use Side Node connections are blank Defaults to water temperatures calculated by Site:WaterMainsTemperature object"},
+    {"key": "useSideEffectiveness", "label": "Use Side Effectiveness", "kind": "float", "setter": "setUseSideEffectiveness", "default": 1, "min": 0, "max": 1},
+    {"key": "sourceSideEffectiveness", "label": "Source Side Effectiveness", "kind": "float", "setter": "setSourceSideEffectiveness", "default": 1, "min": 0, "max": 1},
+    {"key": "useSideDesignFlowRate", "label": "Use Side Design Flow Rate", "kind": "autocalc", "setter": "setUseSideDesignFlowRate", "auto_setter": "autosizeUseSideDesignFlowRate", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "sourceSideDesignFlowRate", "label": "Source Side Design Flow Rate", "kind": "autocalc", "setter": "setSourceSideDesignFlowRate", "auto_setter": "autosizeSourceSideDesignFlowRate", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "indirectWaterHeatingRecoveryTime", "label": "Indirect Water Heating Recovery Time", "kind": "float", "setter": "setIndirectWaterHeatingRecoveryTime", "default": 1.5, "unit": "hr", "min": 0, "note": "Parameter for autosizing design flow rates for indirectly heated water tanks Time required to raise temperature of entire tank from 14.4C to 57.2C"},
+    {"key": "indirectAlternateSetpointTemperatureSchedule", "label": "Indirect Alternate Setpoint Temperature Schedule", "kind": "ref", "setter": "setIndirectAlternateSetpointTemperatureSchedule", "ref": "schedule", "note": "This field is only used if the previous is set to IndirectHeatAlternateSetpoint"},
+    {"key": "endUseSubcategory", "label": "End-Use Subcategory", "kind": "string", "setter": "setEndUseSubcategory", "default": "General", "note": "Any text may be used here to categorize the end-uses in the ABUPS End Uses by Subcategory table."}
+   ]
+  },
+  {
+   "name": "WaterUseConnections",
+   "label": "Water Use",
+   "group": "Plant",
+   "role": "straight",
+   "places": ["plant_demand"],
+   "fields": [
+    {"key": "hotWaterSupplyTemperatureSchedule", "label": "Hot Water Supply Temperature Schedule", "kind": "ref", "setter": "setHotWaterSupplyTemperatureSchedule", "ref": "schedule", "note": "Defaults to cold water supply temperature"},
+    {"key": "coldWaterSupplyTemperatureSchedule", "label": "Cold Water Supply Temperature Schedule", "kind": "ref", "setter": "setColdWaterSupplyTemperatureSchedule", "ref": "schedule", "note": "Defaults to water temperatures calculated by Site:WaterMainsTemperature object"},
+    {"key": "drainWaterHeatExchangerType", "label": "Drain Water Heat Exchanger Type", "kind": "enum", "setter": "setDrainWaterHeatExchangerType", "choices": ["None", "Ideal", "CounterFlow", "CrossFlow"], "default": "None"},
+    {"key": "drainWaterHeatExchangerDestination", "label": "Drain Water Heat Exchanger Destination", "kind": "enum", "setter": "setDrainWaterHeatExchangerDestination", "choices": ["Plant", "Equipment", "PlantAndEquipment"], "default": "Plant"},
+    {"key": "drainWaterHeatExchangerUFactorTimesArea", "label": "Drain Water Heat Exchanger U-Factor Times Area", "kind": "float", "setter": "setDrainWaterHeatExchangerUFactorTimesArea", "unit": "W/K", "min": 0}
+   ]
+  },
+  {
+   "name": "WaterUseEquipment",
+   "label": "Water Use Schedule",
+   "role": "owned",
+   "owners": ["WaterUseConnections"],
+   "main": ["flowRateFractionSchedule"],
+   "group": "",
+   "fields": [
+    {"key": "flowRateFractionSchedule", "label": "Flow Rate Fraction Schedule", "kind": "ref", "setter": "setFlowRateFractionSchedule", "ref": "schedule", "note": "Defaults to 1.0 at all times"}
+   ]
+  },
+  {
+   "name": "WaterUseEquipmentDefinition",
+   "label": "Water Use Definition",
+   "role": "owned",
+   "owners": ["WaterUseConnections"],
+   "main": ["peakFlowRate", "targetTemperatureSchedule"],
+   "group": "",
+   "fields": [
+    {"key": "endUseSubcategory", "label": "End-Use Subcategory", "kind": "string", "setter": "setEndUseSubcategory", "default": "General"},
+    {"key": "peakFlowRate", "label": "Peak Flow Rate", "kind": "float", "setter": "setPeakFlowRate", "default": 0, "unit": "m³/s", "min": 0},
+    {"key": "targetTemperatureSchedule", "label": "Target Temperature Schedule", "kind": "ref", "setter": "setTargetTemperatureSchedule", "ref": "schedule", "note": "Defaults to hot water supply temperature"},
+    {"key": "sensibleFractionSchedule", "label": "Sensible Fraction Schedule", "kind": "ref", "setter": "setSensibleFractionSchedule", "ref": "schedule", "note": "Defaults to 0.0 at all times"},
+    {"key": "latentFractionSchedule", "label": "Latent Fraction Schedule", "kind": "ref", "setter": "setLatentFractionSchedule", "ref": "schedule", "note": "Defaults to 0.0 at all times"}
+   ]
+  },
+  {
    "name": "FanConstantVolume",
    "label": "Fan, Constant Volume",
    "group": "Air",
@@ -386,11 +822,6 @@
     {"key": "fanPowerMinimumAirFlowRate", "label": "Fan Power Minimum Air Flow Rate", "kind": "float", "setter": "setFanPowerMinimumAirFlowRate", "default": 0, "unit": "m³/s", "min": 0},
     {"key": "motorEfficiency", "label": "Motor Efficiency", "kind": "float", "setter": "setMotorEfficiency", "default": 0.93, "min": 0, "max": 1},
     {"key": "motorInAirstreamFraction", "label": "Motor In Airstream Fraction", "kind": "float", "setter": "setMotorInAirstreamFraction", "default": 1, "min": 0, "max": 1, "note": "0.0 means fan motor outside of air stream, 1.0 means motor inside of air stream"},
-    {"key": "fanPowerCoefficient1", "label": "Fan Power Coefficient 1", "kind": "float", "setter": "setFanPowerCoefficient1", "default": 0.040759894, "note": "all Fan Power Coefficients should not be 0.0 or no fan power will be consumed. Fan Power Coefficients are specified as function of full flow rate/power Equation:"},
-    {"key": "fanPowerCoefficient2", "label": "Fan Power Coefficient 2", "kind": "float", "setter": "setFanPowerCoefficient2", "default": 0.08804497},
-    {"key": "fanPowerCoefficient3", "label": "Fan Power Coefficient 3", "kind": "float", "setter": "setFanPowerCoefficient3", "default": -0.07292612},
-    {"key": "fanPowerCoefficient4", "label": "Fan Power Coefficient 4", "kind": "float", "setter": "setFanPowerCoefficient4", "default": 0.943739823},
-    {"key": "fanPowerCoefficient5", "label": "Fan Power Coefficient 5", "kind": "float", "setter": "setFanPowerCoefficient5", "default": 0},
     {"key": "endUseSubcategory", "label": "End-Use Subcategory", "kind": "string", "setter": "setEndUseSubcategory", "default": "General", "note": "Any text may be used here to categorize the end-uses in the ABUPS End Uses by Subcategory table."}
    ]
   },
@@ -520,7 +951,6 @@
     {"key": "minimumOutdoorDryBulbTemperatureforCompressorOperation", "label": "Minimum Outdoor Dry-Bulb Temperature for Compressor Operation", "kind": "float", "setter": "setMinimumOutdoorDryBulbTemperatureforCompressorOperation", "default": -25, "unit": "°C"},
     {"key": "nominalTimeForCondensateRemovalToBegin", "label": "Nominal Time for Condensate Removal to Begin", "kind": "float", "setter": "setNominalTimeForCondensateRemovalToBegin", "default": 0, "unit": "s", "min": 0, "max": 3000, "note": "The nominal time for condensate to begin leaving the coil's condensate drain line at the coil's rated air flow rate and temperature conditions. Nominal time is equal to the ratio of the energy of the coil's maximum condensate holding capacity (J) to the coil's steady state latent capacity (W). Suggested value is 1000; zero value means latent degradation model is disabled."},
     {"key": "ratioOfInitialMoistureEvaporationRateAndSteadyStateLatentCapacity", "label": "Ratio of Initial Moisture Evaporation Rate and Steady State Latent Capacity", "kind": "float", "setter": "setRatioOfInitialMoistureEvaporationRateAndSteadyStateLatentCapacity", "default": 0, "min": 0, "max": 5, "note": "Ratio of the initial moisture evaporation rate from the cooling coil (when the compressor first turns off) and the coil's steady state latent capacity at rated air flow rate and temperature conditions. Suggested value is 1.5; zero value means latent degradation model is disabled."},
-    {"key": "maximumCyclingRate", "label": "Maximum Cycling Rate", "kind": "float", "setter": "setMaximumCyclingRate", "default": 0, "unit": "1/h", "min": 0, "max": 5, "note": "The maximum on-off cycling Rate for the compressor, which occurs at 50% run time fraction. Suggested value is 3; zero value means latent degradation model is disabled."},
     {"key": "latentCapacityTimeConstant", "label": "Latent Capacity Time Constant", "kind": "float", "setter": "setLatentCapacityTimeConstant", "default": 0, "unit": "s", "min": 0, "max": 500, "note": "Time constant for the cooling coil's latent capacity to reach steady state after startup. Suggested value is 45; zero value means latent degradation model is disabled."},
     {"key": "condenserType", "label": "Condenser Type", "kind": "enum", "setter": "setCondenserType", "choices": ["AirCooled", "EvaporativelyCooled"], "default": "AirCooled"},
     {"key": "evaporativeCondenserEffectiveness", "label": "Evaporative Condenser Effectiveness", "kind": "float", "setter": "setEvaporativeCondenserEffectiveness", "default": 0.9, "min": 0, "max": 1},
@@ -637,9 +1067,174 @@
    ]
   },
   {
+   "name": "FanSystemModel",
+   "label": "Fan, System Model",
+   "group": "Air",
+   "role": "straight",
+   "places": ["air_supply", "outdoor_stream", "relief_stream"],
+   "main": ["designMaximumAirFlowRate", "designPressureRise", "fanTotalEfficiency", "speedControlMethod"],
+   "note": "Versatile simple fan that can be used in variable air volume, constant volume, on-off cycling, two-speed or multi-speed applications. Performance at different flow rates, or speed levels, is determined using separate performance curve or table or prescribed power fractions at discrete speed levels for two-speed or multi-speed fans.",
+   "fields": [
+    {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule", "note": "Availability schedule name for this fan. Schedule value > 0 means the fan is available. If this field is blank, the fan is always available."},
+    {"key": "designMaximumAirFlowRate", "label": "Design Maximum Air Flow Rate", "kind": "autocalc", "setter": "setDesignMaximumAirFlowRate", "auto_setter": "autosizeDesignMaximumAirFlowRate", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "speedControlMethod", "label": "Speed Control Method", "kind": "enum", "setter": "setSpeedControlMethod", "choices": ["Continuous", "Discrete"], "default": "Discrete"},
+    {"key": "electricPowerMinimumFlowRateFraction", "label": "Electric Power Minimum Flow Rate Fraction", "kind": "float", "setter": "setElectricPowerMinimumFlowRateFraction", "default": 0.2, "min": 0, "max": 1},
+    {"key": "designPressureRise", "label": "Design Pressure Rise", "kind": "float", "setter": "setDesignPressureRise", "default": 500, "unit": "Pa", "min": 0},
+    {"key": "motorEfficiency", "label": "Motor Efficiency", "kind": "float", "setter": "setMotorEfficiency", "default": 0.9, "min": 0, "max": 1},
+    {"key": "motorInAirStreamFraction", "label": "Motor In Air Stream Fraction", "kind": "float", "setter": "setMotorInAirStreamFraction", "default": 1, "min": 0, "max": 1, "note": "0.0 means fan motor outside of air stream, 1.0 means motor inside of air stream"},
+    {"key": "designElectricPowerConsumption", "label": "Design Electric Power Consumption", "kind": "autocalc", "setter": "setDesignElectricPowerConsumption", "auto_setter": "autosizeDesignElectricPowerConsumption", "auto": true, "unit": "W", "min": 0, "note": "Fan power consumption at maximum air flow rate. If autosized the method used to scale power is chosen in the following field"},
+    {"key": "designPowerSizingMethod", "label": "Design Power Sizing Method", "kind": "enum", "setter": "setDesignPowerSizingMethod", "choices": ["PowerPerFlow", "PowerPerFlowPerPressure", "TotalEfficiencyAndPressure"], "default": "PowerPerFlowPerPressure"},
+    {"key": "electricPowerPerUnitFlowRate", "label": "Electric Power Per Unit Flow Rate", "kind": "float", "setter": "setElectricPowerPerUnitFlowRate", "default": 840, "unit": "W/(m³/s)", "min": 0},
+    {"key": "electricPowerPerUnitFlowRatePerUnitPressure", "label": "Electric Power Per Unit Flow Rate Per Unit Pressure", "kind": "float", "setter": "setElectricPowerPerUnitFlowRatePerUnitPressure", "default": 1.66667, "unit": "W·s/m³·Pa", "min": 0},
+    {"key": "fanTotalEfficiency", "label": "Fan Total Efficiency", "kind": "float", "setter": "setFanTotalEfficiency", "default": 0.7, "min": 0, "max": 1},
+    {"key": "electricPowerFunctionofFlowFractionCurve", "label": "Electric Power Function of Flow Fraction Curve", "kind": "ref", "setter": "setElectricPowerFunctionofFlowFractionCurve", "ref": "curve", "note": "independent variable is normalized flow rate, current flow divided by Design Maximum Air Flow Rate. dependent variable is modification factor multiplied by Design Power Consumption. This field is required if Speed Control Method is set to Continuous or if the Number of Speeds is greater than 1 and Speed Electric Power Fraction fields are not used."},
+    {"key": "nightVentilationModePressureRise", "label": "Night Ventilation Mode Pressure Rise", "kind": "float", "setter": "setNightVentilationModePressureRise", "unit": "Pa", "min": 0, "note": "Total system fan pressure rise at the fan when in night mode using AvailabilityManager:NightVentilation"},
+    {"key": "nightVentilationModeFlowFraction", "label": "Night Ventilation Mode Flow Fraction", "kind": "float", "setter": "setNightVentilationModeFlowFraction", "min": 0, "max": 1, "note": "Fraction of Design Maximum Air Flow Rate to use when in night mode using AvailabilityManager:NightVentilation"},
+    {"key": "motorLossZone", "label": "Motor Loss Zone", "kind": "ref", "setter": "setMotorLossZone", "ref": "zone", "note": "optional, if used fan motor heat losses that not added to air stream are transferred to zone as internal gains"},
+    {"key": "motorLossRadiativeFraction", "label": "Motor Loss Radiative Fraction", "kind": "float", "setter": "setMotorLossRadiativeFraction", "default": 0, "min": 0, "max": 1, "note": "optional. If zone identified in previous field then this determines the split between convection and radiation for the fan motor's skin losses"},
+    {"key": "endUseSubcategory", "label": "End-Use Subcategory", "kind": "string", "setter": "setEndUseSubcategory", "default": "General", "note": "Any text may be used here to categorize the end-uses in the ABUPS End Uses by Subcategory table."}
+   ]
+  },
+  {
+   "name": "EvaporativeCoolerDirectResearchSpecial",
+   "label": "Evaporative Cooler, Direct",
+   "group": "Air",
+   "role": "straight",
+   "places": ["air_supply", "outdoor_stream", "relief_stream"],
+   "main": ["coolerDesignEffectiveness", "primaryAirDesignFlowRate"],
+   "note": "Direct evaporative cooler with user-specified effectiveness (can represent rigid pad or similar media), and recirculating water pump, and secondary air fan. This model is controlled to meet the primary air outlet temperature setpoint.",
+   "fields": [
+    {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule"},
+    {"key": "coolerDesignEffectiveness", "label": "Cooler Design Effectiveness", "kind": "float", "setter": "setCoolerDesignEffectiveness", "default": 1, "min": 0, "max": 1, "note": "effectiveness with respect to wetbulb depression"},
+    {"key": "recirculatingWaterPumpPowerConsumption", "label": "Recirculating Water Pump Power Consumption", "kind": "autocalc", "setter": "setRecirculatingWaterPumpPowerConsumption", "auto_setter": "autosizeRecirculatingWaterPumpPowerConsumption", "default": 0, "unit": "W", "min": 0},
+    {"key": "primaryAirDesignFlowRate", "label": "Primary Air Design Flow Rate", "kind": "autocalc", "setter": "setPrimaryAirDesignFlowRate", "auto_setter": "autosizePrimaryAirDesignFlowRate", "unit": "m³/s", "min": 0},
+    {"key": "driftLossFraction", "label": "Drift Loss Fraction", "kind": "float", "setter": "setDriftLossFraction", "default": 0, "min": 0, "note": "Rate of drift loss as a fraction of evaporated water flow rate"},
+    {"key": "blowdownConcentrationRatio", "label": "Blowdown Concentration Ratio", "kind": "float", "setter": "setBlowdownConcentrationRatio", "default": 0, "min": 0, "note": "Characterizes the rate of blowdown in the evaporative cooler. Blowdown is water intentionally drained from the cooler in order to offset the build up of solids in the water that would otherwise occur because of evaporation. Ratio of solids in the blowdown water to solids in the make up water. A typical value is 3. If left blank then there is no blowdown. In OpenStudio a value less than 2 gets translated into a blank field by the EnergyPlus translator"},
+    {"key": "effectivenessFlowRatioModifierCurve", "label": "Effectiveness Flow Ratio Modifier Curve", "kind": "ref", "setter": "setEffectivenessFlowRatioModifierCurve", "ref": "curve", "note": "this curve modifies the design effectiveness in the previous field by multiplying the value by the result of this curve. The effectiveness flow modifier curve is a function of flow fraction. Flow fraction is the ratio of current primary air flow rate to the primary air design flow rate. If this input field is left blank then, the effectiveness is assumed to be constant. Any curve or table with one independent variable can be used: Curve:Linear, Curve:Quadratic, Curve:Cubic, Curve:Quartic, Curve:Exponent, Curve:ExponentialSkewNormal, Curve:Sigmoid, Curve:RectuangularHyperbola1, Curve:RectangularHyperbola2, Curve:ExponentialDecay, Curve:DoubleExponentialDecay, Table:OneIndependentVariable"},
+    {"key": "waterPumpPowerSizingFactor", "label": "Water Pump Power Sizing Factor", "kind": "float", "setter": "setWaterPumpPowerSizingFactor", "default": 0.1, "unit": "W/(m³/s)", "note": "this field is used when the previous field is set to autosize. The pump power is scaled with Primary Air Design Air Flow Rate This value was backed out from inputs in energy plus example files. Average Pump Power sizing factor was estimated from pump power and primary air design flow rates inputs from energyplus example files is about 90.0 [W/(m3/s)] (=90.0 ~ Pump Power / Primary Air Design Flow Rate). The factor ranges from 55.0 to 150.0 [W/(m3/s)]. The pump power can be sized to zero by setting this factor to zero."},
+    {"key": "waterPumpPowerModifierCurve", "label": "Water Pump Power Modifier Curve", "kind": "ref", "setter": "setWaterPumpPowerModifierCurve", "ref": "curve", "note": "this curve modifies the pump power in the previous field by multiplying the design power by the result of this curve. x = ff = flow fraction on the primary air. The flow fraction is the primary air flow rate during current operation divided by Primary Air Design Flow Rate Any curve or table with one independent variable can be used: Curve:Linear, Curve:Quadratic, Curve:Cubic, Curve:Quartic, Curve:Exponent, Curve:ExponentialSkewNormal, Curve:Sigmoid, Curve:RectuangularHyperbola1, Curve:RectangularHyperbola2, Curve:ExponentialDecay, Curve:DoubleExponentialDecay, Table:OneIndependentVariable"},
+    {"key": "evaporativeOperationMinimumDrybulbTemperature", "label": "Evaporative Operation Minimum Drybulb Temperature", "kind": "float", "setter": "setEvaporativeOperationMinimumDrybulbTemperature", "default": 16, "min": -99, "note": "This numeric field defines the evaporative cooler air inlet node drybulb temperature minimum limit in degrees Celsius. The evaporative cooler will be turned off when the evaporator cooler air inlet node dry-bulb temperature falls below this limit. The typical minimum value is 16degC. Users are allowed to specify their own limits. If this field is left blank, then there is no drybulb lower temperature limit for evaporative cooler operation."},
+    {"key": "evaporativeOperationMaximumLimitWetbulbTemperature", "label": "Evaporative Operation Maximum Limit Wetbulb Temperature", "kind": "float", "setter": "setEvaporativeOperationMaximumLimitWetbulbTemperature", "default": 24, "note": "when outdoor wetbulb temperature rises above this limit the cooler shuts down. This numeric field defines the evaporative cooler air inlet node wet-bulb temperature maximum limit in degrees Celsius. The evaporative cooler will be turned off when the evaporative cooler air inlet node wet-bulb temperature exceeds this limit. The typical maximum value is 24degC. Users are allowed to specify their own limits. If this field is left blank, then there is no upper wetbulb temperature limit for evaporative cooler operation."},
+    {"key": "evaporativeOperationMaximumLimitDrybulbTemperature", "label": "Evaporative Operation Maximum Limit Drybulb Temperature", "kind": "float", "setter": "setEvaporativeOperationMaximumLimitDrybulbTemperature", "default": 28, "note": "This numeric field defines the evaporative cooler air inlet node dry-bulb temperature maximum limit in degrees Celsius. The evaporative cooler will be turned off when its air inlet node drybulb temperature exceeds this limit. The typical maximum value is 26degC. Users are allowed to specify their own limits. If this field is left blank, then there is no upper temperature limit for evaporative cooler operation."}
+   ]
+  },
+  {
+   "name": "EvaporativeCoolerIndirectResearchSpecial",
+   "label": "Evaporative Cooler, Indirect",
+   "group": "Air",
+   "role": "straight",
+   "places": ["air_supply", "outdoor_stream", "relief_stream"],
+   "main": ["coolerMaximumEffectiveness", "primaryDesignAirFlowRate"],
+   "fields": [
+    {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule", "note": "Availability schedule name for this system. Schedule value > 0 means the system is available. If this field is blank, the system is always available."},
+    {"key": "coolerMaximumEffectiveness", "label": "Cooler Maximum Effectiveness", "kind": "float", "setter": "setCoolerMaximumEffectiveness", "default": 0.75, "min": 0, "max": 2},
+    {"key": "recirculatingWaterPumpPowerConsumption", "label": "Recirculating Water Pump Power Consumption", "kind": "autocalc", "setter": "setRecirculatingWaterPumpPowerConsumption", "auto_setter": "autosizeRecirculatingWaterPumpPowerConsumption", "default": 30, "unit": "W"},
+    {"key": "secondaryFanFlowRate", "label": "Secondary Fan Flow Rate", "kind": "autocalc", "setter": "setSecondaryFanFlowRate", "auto_setter": "autosizeSecondaryFanFlowRate", "unit": "m³/s", "min": 0},
+    {"key": "secondaryFanTotalEfficiency", "label": "Secondary Fan Total Efficiency", "kind": "float", "setter": "setSecondaryFanTotalEfficiency", "default": 0.6, "min": 0, "max": 1},
+    {"key": "secondaryFanDeltaPressure", "label": "Secondary Fan Delta Pressure", "kind": "float", "setter": "setSecondaryFanDeltaPressure", "default": 124.6, "unit": "Pa", "min": 0},
+    {"key": "dewpointEffectivenessFactor", "label": "Dewpoint Effectiveness Factor", "kind": "float", "setter": "setDewpointEffectivenessFactor", "default": 0.9},
+    {"key": "driftLossFraction", "label": "Drift Loss Fraction", "kind": "float", "setter": "setDriftLossFraction", "default": 0, "min": 0, "note": "Rate of drift loss as a fraction of evaporated water flow rate"},
+    {"key": "blowdownConcentrationRatio", "label": "Blowdown Concentration Ratio", "kind": "float", "setter": "setBlowdownConcentrationRatio", "min": 2, "note": "Characterizes the rate of blowdown in the evaporative cooler. Blowdown is water intentionally drained from the cooler in order to offset the build up of solids in the water that would otherwise occur because of evaporation. Ratio of solids in the blowdown water to solids in the make up water. A typical value is 3. If left blank then there is no blowdown."},
+    {"key": "wetbulbEffectivenessFlowRatioModifierCurve", "label": "Wetbulb Effectiveness Flow Ratio Modifier Curve", "kind": "ref", "setter": "setWetbulbEffectivenessFlowRatioModifierCurve", "ref": "curve", "note": "this curve modifies the wetbulb effectiveness in the previous field (eff_wb_design) by multiplying the value by the result of this curve, eff_wb = eff_wb_design * func(HXFlowRatio) x = HXFlowRatio = sum of the primary and secondary flow rates divided by the sum of the design flow rates Any curve or table with one independent variable can be used: Curve:Linear, Curve:Quadratic, Curve:Cubic, Curve:Quartic, Curve:Exponent, Curve:ExponentialSkewNormal, Curve:Sigmoid, Curve:RectuangularHyperbola1, Curve:RectangularHyperbola2, Curve:ExponentialDecay, Curve:DoubleExponentialDecay, Table:OneIndependentVariable"},
+    {"key": "coolerDrybulbDesignEffectiveness", "label": "Cooler Drybulb Design Effectiveness", "kind": "float", "setter": "setCoolerDrybulbDesignEffectiveness", "min": 0, "note": "dry operation effectiveness with respect to drybulb temperature difference this is the nominal design drybulb effectiveness at design air flow rates, no evaporation water active"},
+    {"key": "drybulbEffectivenessFlowRatioModifierCurve", "label": "Drybulb Effectiveness Flow Ratio Modifier Curve", "kind": "ref", "setter": "setDrybulbEffectivenessFlowRatioModifierCurve", "ref": "curve", "note": "this curve modifies the drybulb effectiveness in the previous field (eff_db_design) by multiplying the value by the result of this curve, eff_db = eff_db_design * f(HXFlowRatio) x = HXFlowRatio = sum of the primary and secondary flow rates divided by the sum of the design flow rates Any curve or table with one independent variable can be used: Curve:Linear, Curve:Quadratic, Curve:Cubic, Curve:Quartic, Curve:Exponent, Curve:ExponentialSkewNormal, Curve:Sigmoid, Curve:RectuangularHyperbola1, Curve:RectangularHyperbola2, Curve:ExponentialDecay, Curve:DoubleExponentialDecay, Table:OneIndependentVariable"},
+    {"key": "waterPumpPowerSizingFactor", "label": "Water Pump Power Sizing Factor", "kind": "float", "setter": "setWaterPumpPowerSizingFactor", "default": 0.1, "unit": "W/(m³/s)", "note": "this field is used when the previous field is set to autosize. The pump power is scaled with Secondary Design Air Flow Rate"},
+    {"key": "waterPumpPowerModifierCurve", "label": "Water Pump Power Modifier Curve", "kind": "ref", "setter": "setWaterPumpPowerModifierCurve", "ref": "curve", "note": "this curve modifies the pump power in the previous field by multiplying the design power by the result of this curve. x = ff = flow fraction on the secondary side, secondary air flow rate during operation divided by Secondary Design Air Flow Rate Any curve or table with one independent variable can be used: Curve:Linear, Curve:Quadratic, Curve:Cubic, Curve:Quartic, Curve:Exponent, Curve:ExponentialSkewNormal, Curve:Sigmoid, Curve:RectuangularHyperbola1, Curve:RectangularHyperbola2, Curve:ExponentialDecay, Curve:DoubleExponentialDecay, Table:OneIndependentVariable"},
+    {"key": "secondaryAirFlowScalingFactor", "label": "Secondary Air Flow Scaling Factor", "kind": "float", "setter": "setSecondaryAirFlowScalingFactor", "default": 1, "note": "This field is used when the previous field is set to autosize. The Primary Design Air Flow Rate is scaled using this factor to calculate the secondary design air flow rate."},
+    {"key": "secondaryAirFanDesignPower", "label": "Secondary Air Fan Design Power", "kind": "autocalc", "setter": "setSecondaryAirFanDesignPower", "auto_setter": "autosizeSecondaryAirFanDesignPower", "unit": "W", "note": "This is the fan power at Secondary Design Air Flow Rate this is the nominal design power at full speed."},
+    {"key": "secondaryAirFanPowerModifierCurve", "label": "Secondary Air Fan Power Modifier Curve", "kind": "ref", "setter": "setSecondaryAirFanPowerModifierCurve", "ref": "curve", "note": "this curve modifies the design fan power in the previous field by multiplying the value by the result of this curve. It should have a value of 1.0 at a x = 1.0. x = ff = flow fraction on the secondary side, secondary air flow rate during operation divided by Secondary Design Air Flow Rate Any curve or table with one independent variable can be used: Curve:Linear, Curve:Quadratic, Curve:Cubic, Curve:Quartic, Curve:Exponent, Curve:ExponentialSkewNormal, Curve:Sigmoid, Curve:RectuangularHyperbola1, Curve:RectangularHyperbola2, Curve:ExponentialDecay, Curve:DoubleExponentialDecay, Table:OneIndependentVariable"},
+    {"key": "primaryDesignAirFlowRate", "label": "Primary Design Air Flow Rate", "kind": "autocalc", "setter": "setPrimaryDesignAirFlowRate", "auto_setter": "autosizePrimaryDesignAirFlowRate", "unit": "m³/s", "min": 0}
+   ]
+  },
+  {
+   "name": "HumidifierSteamElectric",
+   "label": "Humidifier, Electric",
+   "group": "Air",
+   "role": "straight",
+   "places": ["air_supply"],
+   "main": ["ratedCapacity", "ratedPower"],
+   "note": "Electrically heated steam humidifier with fan.",
+   "fields": [
+    {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule", "note": "Availability schedule name for this system. Schedule value > 0 means the system is available. If this field is blank, the system is always available."},
+    {"key": "ratedCapacity", "label": "Rated Capacity", "kind": "autocalc", "setter": "setRatedCapacity", "auto_setter": "autosizeRatedCapacity", "auto": true, "unit": "m³/s", "min": 0, "note": "Capacity is m3/s of water at 5.05 C"},
+    {"key": "ratedPower", "label": "Rated Power", "kind": "autocalc", "setter": "setRatedPower", "auto_setter": "autosizeRatedPower", "default": 10200, "unit": "W", "min": 0, "note": "if autosized the rated power is calculated from the rated capacity and enthalpy rise of water from 20.0C to 100.0C steam and assumes electric to thermal energy conversion efficiency of 100.0%"},
+    {"key": "ratedFanPower", "label": "Rated Fan Power", "kind": "float", "setter": "setRatedFanPower", "unit": "W", "min": 0},
+    {"key": "standbyPower", "label": "Standby Power", "kind": "float", "setter": "setStandbyPower", "unit": "W", "min": 0}
+   ]
+  },
+  {
+   "name": "HumidifierSteamGas",
+   "label": "Humidifier, Gas",
+   "group": "Air",
+   "role": "straight",
+   "places": ["air_supply"],
+   "main": ["ratedCapacity", "ratedGasUseRate", "thermalEfficiency"],
+   "note": "Natural gas fired steam humidifier with optional blower fan.",
+   "fields": [
+    {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule", "note": "Availability schedule name for this system. Schedule value > 0 means the system is available. If this field is blank, the system is always available."},
+    {"key": "ratedCapacity", "label": "Rated Capacity", "kind": "autocalc", "setter": "setRatedCapacity", "auto_setter": "autosizeRatedCapacity", "auto": true, "unit": "m³/s", "min": 0, "note": "Capacity is m3/s of water at 5.05 C The nominal full capacity water addition rate in m3/s of water at 5.05 C"},
+    {"key": "ratedGasUseRate", "label": "Rated Gas Use Rate", "kind": "autocalc", "setter": "setRatedGasUseRate", "auto_setter": "autosizeRatedGasUseRate", "default": 104000, "unit": "W", "min": 0, "note": "if auto-sized, the rated gas use rate is calculated from the rated capacity and enthalpy rise of water from 20.0C to 100.0C steam and user input thermal efficiency value specified in the next input field. If this input field is hard-sized and Inlet Water Temperature Option input field is selected as FixedInletWaterTemperature, then the thermal efficiency input field will not be used or else if the Inlet Water Temperature Option input field is selected as VariableInletWaterTemperature, then the thermal efficiency input value is overridden by a value calculated from the capacity, rated gas use rate and design condition."},
+    {"key": "thermalEfficiency", "label": "Thermal Efficiency", "kind": "float", "setter": "setThermalEfficiency", "default": 0.8, "min": 0, "max": 1, "note": "Based on the higher heating value of fuel. If \"Rated Gas Use Rate\" in the field above is not auto-sized and the Inlet Water Temperature Option input field is specified as FixedInletWaterTemperature, then the thermal efficiency specified will not be used in the calculation, or else if the Inlet Water Temperature Option input field is selected as VariableInletWaterTemperature, then the thermal efficiency value is overridden by a value calculated from the capacity, rated gas use rate and design condition."},
+    {"key": "thermalEfficiencyModifierCurve", "label": "Thermal Efficiency Modifier Curve", "kind": "ref", "setter": "setThermalEfficiencyModifierCurve", "ref": "curve", "note": "Linear, Quadratic and Cubic efficiency curves are solely a function of PLR. Linear = C1 + C2*PLR Quadratic = C1 + C2*PLR + C3*PLR^2 Cubic = C1 + C2*PLR + C3*PLR^2 + C4*PLR^3 This is thermal efficiency modifier curve name of gas fired steam humidifier. This curve is normalized, i.e., curve output value at rated condition is 1.0."},
+    {"key": "ratedFanPower", "label": "Rated Fan Power", "kind": "float", "setter": "setRatedFanPower", "unit": "W", "min": 0, "note": "The nominal full capacity electric power input to the blower fan in Watts. If no blower fan is required to inject the dry steam to the supply air stream, then this input field is set to zero."},
+    {"key": "auxiliaryElectricPower", "label": "Auxiliary Electric Power", "kind": "float", "setter": "setAuxiliaryElectricPower", "default": 0, "unit": "W", "min": 0, "note": "The auxiliary electric power input in watts. This amount of power will be consumed whenever the unit is available (as defined by the availability schedule). This electric power is used for control purpose only."},
+    {"key": "inletWaterTemperatureOption", "label": "Inlet Water Temperature Option", "kind": "enum", "setter": "setInletWaterTemperatureOption", "choices": ["FixedInletWaterTemperature", "VariableInletWaterTemperature"], "default": "FixedInletWaterTemperature", "note": "The inlet water temperature can be fixed at 20C as it is done for electric steam humidifier or it can be allowed to vary with temperature of the water source. Currently allowed water sources are main water or water storage tank in water use objects. if FixedInletWaterTemperature is specified, then a fixed 20C water temperature will be used, or else if VariableInletWaterTemperature is specified, then inlet water will vary depending the source water temperature. If this input field is left blank, then fixed inlet water temperature of 20C will be assumed."}
+   ]
+  },
+  {
+   "name": "CoilHeatingWaterToAirHeatPumpEquationFit",
+   "label": "Heating Coil, Water Source Heat Pump",
+   "group": "Air",
+   "role": "water_air",
+   "places": ["air_supply", "plant_demand", "outdoor_stream", "relief_stream"],
+   "main": ["ratedHeatingCapacity", "ratedHeatingCoefficientofPerformance"],
+   "note": "Direct expansion (DX) heating coil for water-to-air heat pump (includes electric compressor), single-speed, equation-fit model. Equation-fit model uses normalized curves to describe the heat pump performance.",
+   "fields": [
+    {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule", "note": "Availability schedule name for this system. Schedule value > 0 means the system is available. If this field is blank, the system is always available."},
+    {"key": "ratedAirFlowRate", "label": "Rated Air Flow Rate", "kind": "autocalc", "setter": "setRatedAirFlowRate", "auto_setter": "autosizeRatedAirFlowRate", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "ratedWaterFlowRate", "label": "Rated Water Flow Rate", "kind": "autocalc", "setter": "setRatedWaterFlowRate", "auto_setter": "autosizeRatedWaterFlowRate", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "ratedHeatingCapacity", "label": "Rated Heating Capacity", "kind": "autocalc", "setter": "setRatedHeatingCapacity", "auto_setter": "autosizeRatedHeatingCapacity", "auto": true, "unit": "W", "min": 0, "note": "Heating capacity at rated conditions not accounting for the effect of supply air fan heat"},
+    {"key": "ratedHeatingCoefficientofPerformance", "label": "Rated Heating Coefficient of Performance", "kind": "float", "setter": "setRatedHeatingCoefficientofPerformance", "default": 3, "unit": "W/W", "min": 0, "note": "Gross heating COP at rated conditions"},
+    {"key": "ratedEnteringWaterTemperature", "label": "Rated Entering Water Temperature", "kind": "float", "setter": "setRatedEnteringWaterTemperature", "default": 20, "unit": "°C", "note": "Rated entering water temperature corresponding to the water-to -air application for which this coil is used. For example: for water loop applications, the rated temperature is 20 degree Celsius."},
+    {"key": "ratedEnteringAirDryBulbTemperature", "label": "Rated Entering Air Dry-Bulb Temperature", "kind": "float", "setter": "setRatedEnteringAirDryBulbTemperature", "default": 20, "unit": "°C", "min": 0, "note": "Rated entering air dry-bulb temperature corresponding to the water-to-air application for which this coil is used. For example: for water loop applications, the rated temperature is 20 degree Celsius."},
+    {"key": "ratioofRatedHeatingCapacitytoRatedCoolingCapacity", "label": "Ratio of Rated Heating Capacity to Rated Cooling Capacity", "kind": "float", "setter": "setRatioofRatedHeatingCapacitytoRatedCoolingCapacity", "default": 1, "min": 0, "note": "Ratio of rated heating capacity to rated cooling capacity. This input is used to calculate the heating or cooling capacity when autosizing. This input is only used if a companion cooling coil of the same type (Coil:Cooling:WaterToAirHeatPump:EquationFit) is used. This input is only used when a sizing run for the system which uses this object is requested and when the coil capacity is autosized."},
+    {"key": "heatingCapacityCurve", "label": "Heating Capacity Curve", "kind": "ref", "setter": "setHeatingCapacityCurve", "ref": "curve"},
+    {"key": "heatingPowerConsumptionCurve", "label": "Heating Power Consumption Curve", "kind": "ref", "setter": "setHeatingPowerConsumptionCurve", "ref": "curve"},
+    {"key": "partLoadFractionCorrelationCurve", "label": "Part Load Fraction Correlation Curve", "kind": "ref", "setter": "setPartLoadFractionCorrelationCurve", "ref": "curve", "note": "quadratic curve = a + b*PLR + c*PLR**2 cubic curve = a + b*PLR + c*PLR**2 + d*PLR**3 PLR = part load ratio (heat load/steady state capacity)"}
+   ]
+  },
+  {
+   "name": "CoilCoolingWaterToAirHeatPumpEquationFit",
+   "label": "Cooling Coil, Water Source Heat Pump",
+   "group": "Air",
+   "role": "water_air",
+   "places": ["air_supply", "plant_demand", "outdoor_stream", "relief_stream"],
+   "main": ["ratedTotalCoolingCapacity", "ratedCoolingCoefficientofPerformance"],
+   "note": "Direct expansion (DX) cooling coil for water-to-air heat pump (includes electric compressor), single-speed, equation-fit model. Optional inputs for moisture evaporation from wet coil when compressor cycles off with continuous fan operation. Equation-fit model uses normalized curves to describe the heat pump performance.",
+   "fields": [
+    {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule", "note": "Availability schedule name for this system. Schedule value > 0 means the system is available. If this field is blank, the system is always available."},
+    {"key": "ratedAirFlowRate", "label": "Rated Air Flow Rate", "kind": "autocalc", "setter": "setRatedAirFlowRate", "auto_setter": "autosizeRatedAirFlowRate", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "ratedWaterFlowRate", "label": "Rated Water Flow Rate", "kind": "autocalc", "setter": "setRatedWaterFlowRate", "auto_setter": "autosizeRatedWaterFlowRate", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "ratedTotalCoolingCapacity", "label": "Rated Total Cooling Capacity", "kind": "autocalc", "setter": "setRatedTotalCoolingCapacity", "auto_setter": "autosizeRatedTotalCoolingCapacity", "auto": true, "unit": "W", "min": 0, "note": "Total cooling capacity at rated conditions not accounting for the effect of supply air fan heat"},
+    {"key": "ratedSensibleCoolingCapacity", "label": "Rated Sensible Cooling Capacity", "kind": "autocalc", "setter": "setRatedSensibleCoolingCapacity", "auto_setter": "autosizeRatedSensibleCoolingCapacity", "auto": true, "unit": "W", "min": 0},
+    {"key": "ratedCoolingCoefficientofPerformance", "label": "Rated Cooling Coefficient of Performance", "kind": "float", "setter": "setRatedCoolingCoefficientofPerformance", "default": 3, "unit": "W/W", "min": 0, "note": "Gross cooling COP at rated conditions"},
+    {"key": "ratedEnteringWaterTemperature", "label": "Rated Entering Water Temperature", "kind": "float", "setter": "setRatedEnteringWaterTemperature", "default": 30, "unit": "°C", "min": 0, "note": "Rated entering water temperature corresponding to the water-to -air application for which this coil is used. For example: for water loop applications, the rated temperature is 30 degree Celsius"},
+    {"key": "ratedEnteringAirDryBulbTemperature", "label": "Rated Entering Air Dry-Bulb Temperature", "kind": "float", "setter": "setRatedEnteringAirDryBulbTemperature", "default": 27, "unit": "°C", "min": 0, "note": "Rated entering air dry-bulb temperature corresponding to the water-to-air application for which this coil is used. For example: for water loop applications, the rated temperature is 27 degree Celsius"},
+    {"key": "ratedEnteringAirWetBulbTemperature", "label": "Rated Entering Air Wet-Bulb Temperature", "kind": "float", "setter": "setRatedEnteringAirWetBulbTemperature", "default": 19, "unit": "°C", "min": 0, "note": "Rated entering air wet-bulb temperature corresponding to the water-to-air application for which this coil is used. For example: for water loop applications, the rated temperature is 19 degree Celsius"},
+    {"key": "totalCoolingCapacityCurve", "label": "Total Cooling Capacity Curve", "kind": "ref", "setter": "setTotalCoolingCapacityCurve", "ref": "curve"},
+    {"key": "sensibleCoolingCapacityCurve", "label": "Sensible Cooling Capacity Curve", "kind": "ref", "setter": "setSensibleCoolingCapacityCurve", "ref": "curve"},
+    {"key": "coolingPowerConsumptionCurve", "label": "Cooling Power Consumption Curve", "kind": "ref", "setter": "setCoolingPowerConsumptionCurve", "ref": "curve"},
+    {"key": "partLoadFractionCorrelationCurve", "label": "Part Load Fraction Correlation Curve", "kind": "ref", "setter": "setPartLoadFractionCorrelationCurve", "ref": "curve", "note": "quadratic curve = a + b*PLR + c*PLR**2 cubic curve = a + b*PLR + c*PLR**2 + d*PLR**3 PLR = part load ratio (cooling load/steady state capacity)"},
+    {"key": "nominalTimeforCondensateRemovaltoBegin", "label": "Nominal Time for Condensate Removal to Begin", "kind": "float", "setter": "setNominalTimeforCondensateRemovaltoBegin", "default": 0, "unit": "s", "min": 0, "max": 3000, "note": "The nominal time for condensate to begin leaving the coil's condensate drain line at the coil's rated air flow and temperature conditions. Nominal time is equal to the ratio of the energy of the coil's maximum condensate holding capacity (J) to the coil's steady state latent capacity (W). Suggested value is 1000; zero value means latent degradation model is disabled."},
+    {"key": "ratioofInitialMoistureEvaporationRateandSteadyStateLatentCapacity", "label": "Ratio of Initial Moisture Evaporation Rate and Steady State Latent Capacity", "kind": "float", "setter": "setRatioofInitialMoistureEvaporationRateandSteadyStateLatentCapacity", "default": 0, "min": 0, "max": 5, "note": "Ratio of the initial moisture evaporation rate from the cooling coil (when the compressor first turns off) and the coil's steady state latent capacity at rated air flow rate and temperature conditions. Suggested value is 1.5; zero value means latent degradation model is disabled."},
+    {"key": "latentCapacityTimeConstant", "label": "Latent Capacity Time Constant", "kind": "float", "setter": "setLatentCapacityTimeConstant", "default": 60, "unit": "s", "min": 0, "max": 500, "note": "Time constant for the cooling coil's latent capacity to reach steady state after startup. Suggested value is 45; zero value means latent degradation model is disabled."},
+    {"key": "fanDelayTime", "label": "Fan Delay Time", "kind": "float", "setter": "setFanDelayTime", "default": 60, "unit": "s", "min": 0, "note": "Programmed time delay for heat pump fan to shut off after compressor cycle off. Only required when fan operating mode is cycling Enter 0 when fan operating mode is continuous"}
+   ]
+  },
+  {
    "name": "AirTerminalSingleDuctConstantVolumeNoReheat",
    "label": "Air Terminal, Constant Volume",
-   "group": "Zones",
+   "group": "Air Terminals",
    "role": "terminal",
    "places": ["air_demand"],
    "main": ["maximumAirFlowRate"],
@@ -652,7 +1247,7 @@
   {
    "name": "AirTerminalSingleDuctVAVNoReheat",
    "label": "Air Terminal, VAV",
-   "group": "Zones",
+   "group": "Air Terminals",
    "role": "terminal",
    "places": ["air_demand"],
    "main": ["maximumAirFlowRate", "constantMinimumAirFlowFraction"],
@@ -670,12 +1265,12 @@
   {
    "name": "AirTerminalSingleDuctVAVReheat",
    "label": "Air Terminal, VAV Reheat",
-   "group": "Zones",
+   "group": "Air Terminals",
    "role": "terminal",
    "places": ["air_demand"],
    "main": ["maximumAirFlowRate", "constantMinimumAirFlowFraction", "maximumReheatAirTemperature"],
    "parts": [
-    {"key": "reheatCoil", "label": "Reheat Coil", "setter": "setReheatCoil", "default": "CoilHeatingWater", "allowed": ["CoilHeatingWater", "CoilHeatingElectric", "CoilHeatingGas"]}
+    {"key": "reheatCoil", "label": "Reheat Coil", "setter": "setReheatCoil", "getter": "reheatCoil", "default": "CoilHeatingWater", "allowed": ["CoilHeatingWater", "CoilHeatingElectric", "CoilHeatingGas"]}
    ],
    "fields": [
     {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule"},
@@ -698,13 +1293,13 @@
   {
    "name": "AirTerminalSingleDuctParallelPIUReheat",
    "label": "Air Terminal, Parallel Fan Powered",
-   "group": "Zones",
+   "group": "Air Terminals",
    "role": "terminal",
    "places": ["air_demand"],
    "main": ["maximumPrimaryAirFlowRate", "maximumSecondaryAirFlowRate", "minimumPrimaryAirFlowFraction"],
    "parts": [
-    {"key": "fan", "label": "Fan", "setter": "setFan", "default": "FanConstantVolume", "allowed": ["FanConstantVolume"]},
-    {"key": "reheatCoil", "label": "Reheat Coil", "setter": "setReheatCoil", "default": "CoilHeatingElectric", "allowed": ["CoilHeatingWater", "CoilHeatingElectric", "CoilHeatingGas"]}
+    {"key": "fan", "label": "Fan", "setter": "setFan", "getter": "fan", "default": "FanConstantVolume", "allowed": ["FanConstantVolume", "FanSystemModel"]},
+    {"key": "reheatCoil", "label": "Reheat Coil", "setter": "setReheatCoil", "getter": "reheatCoil", "default": "CoilHeatingElectric", "allowed": ["CoilHeatingWater", "CoilHeatingElectric", "CoilHeatingGas"]}
    ],
    "fields": [
     {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule"},
@@ -729,9 +1324,9 @@
    "places": ["zone"],
    "main": ["maximumSupplyAirFlowRate", "maximumOutdoorAirFlowRate", "capacityControlMethod"],
    "parts": [
-    {"key": "supplyAirFan", "label": "Fan", "setter": "setSupplyAirFan", "default": "FanOnOff", "allowed": ["FanOnOff"]},
-    {"key": "coolingCoil", "label": "Cooling Coil", "setter": "setCoolingCoil", "default": "CoilCoolingWater", "allowed": ["CoilCoolingWater"]},
-    {"key": "heatingCoil", "label": "Heating Coil", "setter": "setHeatingCoil", "default": "CoilHeatingWater", "allowed": ["CoilHeatingWater", "CoilHeatingElectric"]}
+    {"key": "supplyAirFan", "label": "Fan", "setter": "setSupplyAirFan", "getter": "supplyAirFan", "default": "FanOnOff", "allowed": ["FanOnOff", "FanSystemModel"]},
+    {"key": "coolingCoil", "label": "Cooling Coil", "setter": "setCoolingCoil", "getter": "coolingCoil", "default": "CoilCoolingWater", "allowed": ["CoilCoolingWater"]},
+    {"key": "heatingCoil", "label": "Heating Coil", "setter": "setHeatingCoil", "getter": "heatingCoil", "default": "CoilHeatingWater", "allowed": ["CoilHeatingWater", "CoilHeatingElectric"]}
    ],
    "fields": [
     {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule"},
@@ -759,7 +1354,7 @@
    "role": "zone_equipment",
    "places": ["zone"],
    "parts": [
-    {"key": "heatingCoil", "label": "Heating Coil", "setter": "setHeatingCoil", "default": "CoilHeatingWaterBaseboard", "allowed": ["CoilHeatingWaterBaseboard"]}
+    {"key": "heatingCoil", "label": "Heating Coil", "setter": "setHeatingCoil", "getter": "heatingCoil", "default": "CoilHeatingWaterBaseboard", "allowed": ["CoilHeatingWaterBaseboard"]}
    ],
    "fields": [
     {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule"}
@@ -803,9 +1398,9 @@
    "places": ["zone"],
    "main": ["supplyAirFlowRateDuringCoolingOperation", "supplyAirFlowRateDuringHeatingOperation", "fanPlacement"],
    "parts": [
-    {"key": "supplyAirFan", "label": "Fan", "setter": "setSupplyAirFan", "default": "FanOnOff", "allowed": ["FanConstantVolume", "FanOnOff"]},
-    {"key": "heatingCoil", "label": "Heating Coil", "setter": "setHeatingCoil", "default": "CoilHeatingElectric", "allowed": ["CoilHeatingWater", "CoilHeatingElectric", "CoilHeatingGas"]},
-    {"key": "coolingCoil", "label": "Cooling Coil", "setter": "setCoolingCoil", "default": "CoilCoolingDXSingleSpeed", "allowed": ["CoilCoolingDXSingleSpeed"]}
+    {"key": "supplyAirFan", "label": "Fan", "setter": "setSupplyAirFan", "getter": "supplyAirFan", "default": "FanOnOff", "allowed": ["FanConstantVolume", "FanOnOff", "FanSystemModel"]},
+    {"key": "heatingCoil", "label": "Heating Coil", "setter": "setHeatingCoil", "getter": "heatingCoil", "default": "CoilHeatingElectric", "allowed": ["CoilHeatingWater", "CoilHeatingElectric", "CoilHeatingGas"]},
+    {"key": "coolingCoil", "label": "Cooling Coil", "setter": "setCoolingCoil", "getter": "coolingCoil", "default": "CoilCoolingDXSingleSpeed", "allowed": ["CoilCoolingDXSingleSpeed"]}
    ],
    "fields": [
     {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule", "note": "Schedule values of 0 denote the unit is off."},
@@ -828,10 +1423,10 @@
    "places": ["zone"],
    "main": ["supplyAirFlowRateDuringCoolingOperation", "supplyAirFlowRateDuringHeatingOperation", "fanPlacement"],
    "parts": [
-    {"key": "supplyAirFan", "label": "Fan", "setter": "setSupplyAirFan", "default": "FanOnOff", "allowed": ["FanConstantVolume", "FanOnOff"]},
-    {"key": "heatingCoil", "label": "Heating Coil", "setter": "setHeatingCoil", "default": "CoilHeatingDXSingleSpeed", "allowed": ["CoilHeatingDXSingleSpeed"]},
-    {"key": "coolingCoil", "label": "Cooling Coil", "setter": "setCoolingCoil", "default": "CoilCoolingDXSingleSpeed", "allowed": ["CoilCoolingDXSingleSpeed"]},
-    {"key": "supplementalHeatingCoil", "label": "Supplemental Heating Coil", "setter": "setSupplementalHeatingCoil", "default": "CoilHeatingElectric", "allowed": ["CoilHeatingWater", "CoilHeatingElectric", "CoilHeatingGas"]}
+    {"key": "supplyAirFan", "label": "Fan", "setter": "setSupplyAirFan", "getter": "supplyAirFan", "default": "FanOnOff", "allowed": ["FanConstantVolume", "FanOnOff", "FanSystemModel"]},
+    {"key": "heatingCoil", "label": "Heating Coil", "setter": "setHeatingCoil", "getter": "heatingCoil", "default": "CoilHeatingDXSingleSpeed", "allowed": ["CoilHeatingDXSingleSpeed"]},
+    {"key": "coolingCoil", "label": "Cooling Coil", "setter": "setCoolingCoil", "getter": "coolingCoil", "default": "CoilCoolingDXSingleSpeed", "allowed": ["CoilCoolingDXSingleSpeed"]},
+    {"key": "supplementalHeatingCoil", "label": "Supplemental Heating Coil", "setter": "setSupplementalHeatingCoil", "getter": "supplementalHeatingCoil", "default": "CoilHeatingElectric", "allowed": ["CoilHeatingWater", "CoilHeatingElectric", "CoilHeatingGas"]}
    ],
    "fields": [
     {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule", "note": "Schedule values of 0 denote the unit is off."},
@@ -850,6 +1445,363 @@
     {"key": "fanPlacement", "label": "Fan Placement", "kind": "enum", "setter": "setFanPlacement", "choices": ["BlowThrough", "DrawThrough"], "default": "DrawThrough", "note": "Select fan placement as either blow through or draw through."},
     {"key": "supplyAirFanOperatingModeSchedule", "label": "Supply Air Fan Operating Mode Schedule", "kind": "ref", "setter": "setSupplyAirFanOperatingModeSchedule", "ref": "schedule", "note": "Enter the name of a schedule that controls fan operation. Schedule values of 0 denote cycling fan operation (fan cycles with cooling or heating coil). Schedule Name values greater than 0 denote constant fan operation (fan runs continually regardless of coil operation). The fan operating mode defaults to cycling fan operation if this field is left blank."},
     {"key": "dXHeatingCoilSizingRatio", "label": "DX Heating Coil Sizing Ratio", "kind": "float", "setter": "setDXHeatingCoilSizingRatio", "default": 1, "min": 0, "note": "Used to adjust heat pump heating capacity with respect to DX cooling capacity used only for heat pump configurations (i.e., a DX cooling and DX heating coil is used)."}
+   ]
+  },
+  {
+   "name": "AirTerminalSingleDuctConstantVolumeReheat",
+   "label": "Air Terminal, Constant Volume Reheat",
+   "group": "Air Terminals",
+   "role": "terminal",
+   "places": ["air_demand"],
+   "main": ["maximumAirFlowRate", "maximumReheatAirTemperature"],
+   "parts": [
+    {"key": "reheatCoil", "label": "Reheat Coil", "setter": "setReheatCoil", "getter": "reheatCoil", "default": "CoilHeatingWater", "allowed": ["CoilHeatingWater", "CoilHeatingElectric", "CoilHeatingGas"]}
+   ],
+   "fields": [
+    {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule"},
+    {"key": "maximumAirFlowRate", "label": "Maximum Air Flow Rate", "kind": "autocalc", "setter": "setMaximumAirFlowRate", "auto_setter": "autosizeMaximumAirFlowRate", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "maximumHotWaterorSteamFlowRate", "label": "Maximum Hot Water or Steam Flow Rate", "kind": "autocalc", "setter": "setMaximumHotWaterorSteamFlowRate", "auto_setter": "autosizeMaximumHotWaterorSteamFlowRate", "auto": true, "unit": "m³/s", "min": 0, "note": "Not used when reheat coil type is gas or electric"},
+    {"key": "minimumHotWaterorSteamFlowRate", "label": "Minimum Hot Water or Steam Flow Rate", "kind": "float", "setter": "setMinimumHotWaterorSteamFlowRate", "default": 0, "unit": "m³/s", "min": 0, "note": "Not used when reheat coil type is gas or electric"},
+    {"key": "convergenceTolerance", "label": "Convergence Tolerance", "kind": "float", "setter": "setConvergenceTolerance", "default": 0.001, "min": 0},
+    {"key": "maximumReheatAirTemperature", "label": "Maximum Reheat Air Temperature", "kind": "float", "setter": "setMaximumReheatAirTemperature", "default": 35, "unit": "°C", "min": 0, "note": "Specifies the maximum allowable supply air temperature leaving the reheat coil. If left blank, there is no limit and no default. If unknown, 35C (95F) is recommended."}
+   ]
+  },
+  {
+   "name": "AirTerminalSingleDuctSeriesPIUReheat",
+   "label": "Air Terminal, Series Fan Powered",
+   "group": "Air Terminals",
+   "role": "terminal",
+   "places": ["air_demand"],
+   "main": ["maximumAirFlowRate", "maximumPrimaryAirFlowRate", "minimumPrimaryAirFlowFraction"],
+   "parts": [
+    {"key": "fan", "label": "Fan", "setter": "setFan", "getter": "fan", "default": "FanConstantVolume", "allowed": ["FanConstantVolume", "FanSystemModel"]},
+    {"key": "reheatCoil", "label": "Reheat Coil", "setter": "setReheatCoil", "getter": "reheatCoil", "default": "CoilHeatingElectric", "allowed": ["CoilHeatingWater", "CoilHeatingElectric", "CoilHeatingGas"]}
+   ],
+   "fields": [
+    {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule", "note": "Availability schedule name for this system. Schedule value > 0 means the system is available. If this field is blank, the system is always available."},
+    {"key": "maximumAirFlowRate", "label": "Maximum Air Flow Rate", "kind": "autocalc", "setter": "setMaximumAirFlowRate", "auto_setter": "autosizeMaximumAirFlowRate", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "maximumPrimaryAirFlowRate", "label": "Maximum Primary Air Flow Rate", "kind": "autocalc", "setter": "setMaximumPrimaryAirFlowRate", "auto_setter": "autosizeMaximumPrimaryAirFlowRate", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "minimumPrimaryAirFlowFraction", "label": "Minimum Primary Air Flow Fraction", "kind": "autocalc", "setter": "setMinimumPrimaryAirFlowFraction", "auto_setter": "autosizeMinimumPrimaryAirFlowFraction", "auto": true, "min": 0, "max": 1},
+    {"key": "maximumHotWaterorSteamFlowRate", "label": "Maximum Hot Water or Steam Flow Rate", "kind": "autocalc", "setter": "setMaximumHotWaterorSteamFlowRate", "auto_setter": "autosizeMaximumHotWaterorSteamFlowRate", "auto": true, "unit": "m³/s", "note": "Not used when reheat coil type is gas or electric"},
+    {"key": "minimumHotWaterorSteamFlowRate", "label": "Minimum Hot Water or Steam Flow Rate", "kind": "float", "setter": "setMinimumHotWaterorSteamFlowRate", "default": 0, "unit": "m³/s", "min": 0, "note": "Not used when reheat coil type is gas or electric"},
+    {"key": "convergenceTolerance", "label": "Convergence Tolerance", "kind": "float", "setter": "setConvergenceTolerance", "default": 0.001, "min": 0},
+    {"key": "minimumFanTurnDownRatio", "label": "Minimum Fan Turn Down Ratio", "kind": "float", "setter": "setMinimumFanTurnDownRatio", "default": 0.3, "min": 0, "max": 1, "note": "flow through terminal at minimum fan speed is this ratio multiplied by Maximum Air Flow Rate"},
+    {"key": "heatingControlType", "label": "Heating Control Type", "kind": "enum", "setter": "setHeatingControlType", "choices": ["Staged", "Modulated"], "default": "Staged"},
+    {"key": "designHeatingDischargeAirTemperature", "label": "Design Heating Discharge Air Temperature", "kind": "float", "setter": "setDesignHeatingDischargeAirTemperature", "default": 32.1, "unit": "°C", "note": "Only used if Heating Control Type is Modulated Used to control second stage heating, typically zone heat setpoint plus 20F"},
+    {"key": "highLimitHeatingDischargeAirTemperature", "label": "High Limit Heating Discharge Air Temperature", "kind": "float", "setter": "setHighLimitHeatingDischargeAirTemperature", "default": 37.7, "unit": "°C", "note": "Only used if Heating Control Type is Modulated Used to determine end of third stage heating"}
+   ]
+  },
+  {
+   "name": "AirTerminalSingleDuctVAVHeatAndCoolNoReheat",
+   "label": "Air Terminal, VAV Heat and Cool",
+   "group": "Air Terminals",
+   "role": "terminal",
+   "places": ["air_demand"],
+   "main": ["maximumAirFlowRate", "zoneMinimumAirFlowFraction"],
+   "fields": [
+    {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule"},
+    {"key": "maximumAirFlowRate", "label": "Maximum Air Flow Rate", "kind": "autocalc", "setter": "setMaximumAirFlowRate", "auto_setter": "autosizeMaximumAirFlowRate", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "zoneMinimumAirFlowFraction", "label": "Zone Minimum Air Flow Fraction", "kind": "float", "setter": "setZoneMinimumAirFlowFraction", "default": 0, "min": 0, "max": 1},
+    {"key": "minimumAirFlowTurndownSchedule", "label": "Minimum Air Flow Turndown Schedule", "kind": "ref", "setter": "setMinimumAirFlowTurndownSchedule", "ref": "schedule", "note": "This field adjusts the design minimum flow rate by multiplying it using this schedule of fraction values. This field is used with \"Zone Minimum Air Flow Fraction\". Schedule values are fractions 0.0 to 1.0. This field adjusts the minimum airflow turndown below the design minimum air flow and is intended for use with ASHRAE Standard 170. If this field is left blank, then the turndown minimum air flow fraction value is set to 1 and the model uses the fixed fraction specified in in the field \"Zone Minimum Air Flow Fraction\"."}
+   ]
+  },
+  {
+   "name": "AirTerminalSingleDuctVAVHeatAndCoolReheat",
+   "label": "Air Terminal, VAV Heat and Cool Reheat",
+   "group": "Air Terminals",
+   "role": "terminal",
+   "places": ["air_demand"],
+   "main": ["maximumAirFlowRate", "zoneMinimumAirFlowFraction"],
+   "parts": [
+    {"key": "reheatCoil", "label": "Reheat Coil", "setter": "setReheatCoil", "getter": "reheatCoil", "default": "CoilHeatingWater", "allowed": ["CoilHeatingWater", "CoilHeatingElectric", "CoilHeatingGas"]}
+   ],
+   "fields": [
+    {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule"},
+    {"key": "maximumAirFlowRate", "label": "Maximum Air Flow Rate", "kind": "autocalc", "setter": "setMaximumAirFlowRate", "auto_setter": "autosizeMaximumAirFlowRate", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "zoneMinimumAirFlowFraction", "label": "Zone Minimum Air Flow Fraction", "kind": "float", "setter": "setZoneMinimumAirFlowFraction", "default": 0, "min": 0, "max": 1},
+    {"key": "maximumHotWaterorSteamFlowRate", "label": "Maximum Hot Water or Steam Flow Rate", "kind": "autocalc", "setter": "setMaximumHotWaterorSteamFlowRate", "auto_setter": "autosizeMaximumHotWaterorSteamFlowRate", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "minimumHotWaterorSteamFlowRate", "label": "Minimum Hot Water or Steam Flow Rate", "kind": "float", "setter": "setMinimumHotWaterorSteamFlowRate", "default": 0, "unit": "m³/s", "min": 0},
+    {"key": "convergenceTolerance", "label": "Convergence Tolerance", "kind": "float", "setter": "setConvergenceTolerance", "default": 0.001, "min": 0},
+    {"key": "maximumReheatAirTemperature", "label": "Maximum Reheat Air Temperature", "kind": "float", "setter": "setMaximumReheatAirTemperature", "default": 1000, "unit": "°C", "min": 0},
+    {"key": "minimumAirFlowTurndownSchedule", "label": "Minimum Air Flow Turndown Schedule", "kind": "ref", "setter": "setMinimumAirFlowTurndownSchedule", "ref": "schedule", "note": "This field adjusts the design minimum flow rate by multiplying it using this schedule of fraction values. This field is used with \"Zone Minimum Air Flow Fraction\". Schedule values are fractions 0.0 to 1.0. This field adjusts the minimum airflow turndown below the design minimum air flow and is intended for use with ASHRAE Standard 170. If this field is left blank, then the turndown minimum air flow fraction value is set to 1 and the model uses the fixed fraction specified in in the field \"Zone Minimum Air Flow Fraction\"."}
+   ]
+  },
+  {
+   "name": "AirTerminalSingleDuctConstantVolumeCooledBeam",
+   "label": "Chilled Beam",
+   "group": "Air Terminals",
+   "role": "terminal",
+   "places": ["air_demand"],
+   "main": ["supplyAirVolumetricFlowRate", "cooledBeamType", "numberofBeams"],
+   "note": "Central air system terminal unit, single duct, constant volume, with cooled beam (active or passive).",
+   "parts": [
+    {"key": "coolingCoil", "label": "Cooling Coil", "setter": "setCoolingCoil", "getter": "coilCoolingCooledBeam", "default": "CoilCoolingCooledBeam", "allowed": ["CoilCoolingCooledBeam"]}
+   ],
+   "fields": [
+    {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule"},
+    {"key": "cooledBeamType", "label": "Cooled Beam Type", "kind": "enum", "setter": "setCooledBeamType", "choices": ["Active", "Passive"], "default": "Passive"},
+    {"key": "supplyAirVolumetricFlowRate", "label": "Supply Air Volumetric Flow Rate", "kind": "autocalc", "setter": "setSupplyAirVolumetricFlowRate", "auto_setter": "autosizeSupplyAirVolumetricFlowRate", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "maximumTotalChilledWaterVolumetricFlowRate", "label": "Maximum Total Chilled Water Volumetric Flow Rate", "kind": "autocalc", "setter": "setMaximumTotalChilledWaterVolumetricFlowRate", "auto_setter": "autosizeMaximumTotalChilledWaterVolumetricFlowRate", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "numberofBeams", "label": "Number of Beams", "kind": "autocalc", "setter": "setNumberofBeams", "auto_setter": "autosizeNumberofBeams", "whole": true, "auto": true, "min": 0, "note": "Number of individual beam units in the zone"},
+    {"key": "beamLength", "label": "Beam Length", "kind": "autocalc", "setter": "setBeamLength", "auto_setter": "autosizeBeamLength", "auto": true, "unit": "m", "min": 0, "note": "Length of an individual beam unit"},
+    {"key": "designInletWaterTemperature", "label": "Design Inlet Water Temperature", "kind": "float", "setter": "setDesignInletWaterTemperature", "default": 15, "unit": "°C", "min": 0},
+    {"key": "designOutletWaterTemperature", "label": "Design Outlet Water Temperature", "kind": "float", "setter": "setDesignOutletWaterTemperature", "default": 17, "unit": "°C", "min": 0},
+    {"key": "coefficientofInductionKin", "label": "Coefficient of Induction Kin", "kind": "autocalc", "setter": "setCoefficientofInductionKin", "auto_setter": "autocalculateCoefficientofInductionKin", "auto": true, "min": 0, "max": 4}
+   ]
+  },
+  {
+   "name": "CoilCoolingCooledBeam",
+   "label": "Cooling Coil, Chilled Beam",
+   "group": "Zones",
+   "role": "straight",
+   "places": ["plant_demand"],
+   "fields": [
+    {"key": "coilSurfaceAreaperCoilLength", "label": "Coil Surface Area per Coil Length", "kind": "float", "setter": "setCoilSurfaceAreaperCoilLength", "default": 5.422, "unit": "m²/m", "min": 0},
+    {"key": "modelParametera", "label": "Model Parameter a", "kind": "float", "setter": "setModelParametera", "default": 15.3, "min": 0},
+    {"key": "modelParametern1", "label": "Model Parameter n1", "kind": "float", "setter": "setModelParametern1", "default": 0, "min": 0},
+    {"key": "modelParametern2", "label": "Model Parameter n2", "kind": "float", "setter": "setModelParametern2", "default": 0.84, "min": 0},
+    {"key": "modelParametern3", "label": "Model Parameter n3", "kind": "float", "setter": "setModelParametern3", "default": 0.12, "min": 0},
+    {"key": "modelParametera0", "label": "Model Parameter a0", "kind": "float", "setter": "setModelParametera0", "default": 0.171, "unit": "m²/m", "min": 0, "note": "Free area of the coil in plan view per unit beam length"},
+    {"key": "modelParameterK1", "label": "Model Parameter K1", "kind": "float", "setter": "setModelParameterK1", "default": 0.0057, "min": 0},
+    {"key": "modelParametern", "label": "Model Parameter n", "kind": "float", "setter": "setModelParametern", "default": 0.4, "min": 0},
+    {"key": "leavingPipeInsideDiameter", "label": "Leaving Pipe Inside Diameter", "kind": "float", "setter": "setLeavingPipeInsideDiameter", "default": 0.0145, "unit": "m", "min": 0}
+   ]
+  },
+  {
+   "name": "ZoneHVACUnitHeater",
+   "label": "Unit Heater",
+   "group": "Zones",
+   "role": "zone_equipment",
+   "places": ["zone"],
+   "main": ["maximumSupplyAirFlowRate", "fanControlType"],
+   "parts": [
+    {"key": "supplyAirFan", "label": "Fan", "setter": "setSupplyAirFan", "getter": "supplyAirFan", "default": "FanConstantVolume", "allowed": ["FanConstantVolume", "FanVariableVolume", "FanOnOff", "FanSystemModel"]},
+    {"key": "heatingCoil", "label": "Heating Coil", "setter": "setHeatingCoil", "getter": "heatingCoil", "default": "CoilHeatingElectric", "allowed": ["CoilHeatingWater", "CoilHeatingElectric", "CoilHeatingGas"]}
+   ],
+   "fields": [
+    {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule", "note": "Schedule values of 0 denote the unit is off."},
+    {"key": "maximumSupplyAirFlowRate", "label": "Maximum Supply Air Flow Rate", "kind": "autocalc", "setter": "setMaximumSupplyAirFlowRate", "auto_setter": "autosizeMaximumSupplyAirFlowRate", "auto": true, "unit": "m³/s", "min": 0, "note": "Must be less than or equal to fan size."},
+    {"key": "fanControlType", "label": "Fan Control Type", "kind": "enum", "setter": "setFanControlType", "choices": ["OnOff", "Continuous"], "default": "OnOff"},
+    {"key": "maximumHotWaterFlowRate", "label": "Maximum Hot Water Flow Rate", "kind": "autocalc", "setter": "setMaximumHotWaterFlowRate", "auto_setter": "autosizeMaximumHotWaterFlowRate", "auto": true, "unit": "m³/s", "min": 0, "note": "Not used when heating coil is gas or electric"},
+    {"key": "minimumHotWaterFlowRate", "label": "Minimum Hot Water Flow Rate", "kind": "float", "setter": "setMinimumHotWaterFlowRate", "default": 0, "unit": "m³/s", "min": 0, "note": "Not used when heating coil is gas or electric"},
+    {"key": "heatingConvergenceTolerance", "label": "Heating Convergence Tolerance", "kind": "float", "setter": "setHeatingConvergenceTolerance", "default": 0.001, "min": 0}
+   ]
+  },
+  {
+   "name": "ZoneHVACWaterToAirHeatPump",
+   "label": "Water Source Heat Pump",
+   "group": "Zones",
+   "role": "zone_equipment",
+   "places": ["zone"],
+   "main": ["supplyAirFlowRateDuringCoolingOperation", "supplyAirFlowRateDuringHeatingOperation", "fanPlacement"],
+   "parts": [
+    {"key": "supplyAirFan", "label": "Fan", "setter": "setSupplyAirFan", "getter": "supplyAirFan", "default": "FanOnOff", "allowed": ["FanOnOff", "FanSystemModel"]},
+    {"key": "heatingCoil", "label": "Heating Coil", "setter": "setHeatingCoil", "getter": "heatingCoil", "default": "CoilHeatingWaterToAirHeatPumpEquationFit", "allowed": ["CoilHeatingWaterToAirHeatPumpEquationFit"]},
+    {"key": "coolingCoil", "label": "Cooling Coil", "setter": "setCoolingCoil", "getter": "coolingCoil", "default": "CoilCoolingWaterToAirHeatPumpEquationFit", "allowed": ["CoilCoolingWaterToAirHeatPumpEquationFit"]},
+    {"key": "supplementalHeatingCoil", "label": "Supplemental Heating Coil", "setter": "setSupplementalHeatingCoil", "getter": "supplementalHeatingCoil", "default": "CoilHeatingElectric", "allowed": ["CoilHeatingWater", "CoilHeatingElectric", "CoilHeatingGas"]}
+   ],
+   "fields": [
+    {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule"},
+    {"key": "supplyAirFlowRateDuringCoolingOperation", "label": "Supply Air Flow Rate During Cooling Operation", "kind": "autocalc", "setter": "setSupplyAirFlowRateDuringCoolingOperation", "auto_setter": "autosizeSupplyAirFlowRateDuringCoolingOperation", "auto": true, "unit": "m³/s", "min": 0, "note": "Must be less than or equal to fan size."},
+    {"key": "supplyAirFlowRateDuringHeatingOperation", "label": "Supply Air Flow Rate During Heating Operation", "kind": "autocalc", "setter": "setSupplyAirFlowRateDuringHeatingOperation", "auto_setter": "autosizeSupplyAirFlowRateDuringHeatingOperation", "auto": true, "unit": "m³/s", "min": 0, "note": "Must be less than or equal to fan size."},
+    {"key": "supplyAirFlowRateWhenNoCoolingorHeatingisNeeded", "label": "Supply Air Flow Rate When No Cooling or Heating is Needed", "kind": "autocalc", "setter": "setSupplyAirFlowRateWhenNoCoolingorHeatingisNeeded", "auto_setter": "autosizeSupplyAirFlowRateWhenNoCoolingorHeatingisNeeded", "auto": true, "unit": "m³/s", "min": 0, "note": "Must be less than or equal to fan size. Only used when heat pump fan operating mode is continuous. This air flow rate is used when no heating or cooling is required and the DX coil compressor is off. If this field is left blank or zero, the supply air flow rate from the previous on cycle (either cooling or heating) is used."},
+    {"key": "noLoadSupplyAirFlowRateControlSetToLowSpeed", "label": "No Load Supply Air Flow Rate Control Set To Low Speed", "kind": "bool", "setter": "setNoLoadSupplyAirFlowRateControlSetToLowSpeed", "default": true, "note": "When Yes is selected the minimum air flow rate is used. When No is selected the maximum air flow rate is used."},
+    {"key": "outdoorAirFlowRateDuringCoolingOperation", "label": "Outdoor Air Flow Rate During Cooling Operation", "kind": "autocalc", "setter": "setOutdoorAirFlowRateDuringCoolingOperation", "auto_setter": "autosizeOutdoorAirFlowRateDuringCoolingOperation", "auto": true, "unit": "m³/s", "min": 0, "note": "Must be less than or equal to supply air flow rate during cooling operation."},
+    {"key": "outdoorAirFlowRateDuringHeatingOperation", "label": "Outdoor Air Flow Rate During Heating Operation", "kind": "autocalc", "setter": "setOutdoorAirFlowRateDuringHeatingOperation", "auto_setter": "autosizeOutdoorAirFlowRateDuringHeatingOperation", "auto": true, "unit": "m³/s", "min": 0, "note": "Must be less than or equal to supply air flow rate during heating operation."},
+    {"key": "outdoorAirFlowRateWhenNoCoolingorHeatingisNeeded", "label": "Outdoor Air Flow Rate When No Cooling or Heating is Needed", "kind": "autocalc", "setter": "setOutdoorAirFlowRateWhenNoCoolingorHeatingisNeeded", "auto_setter": "autosizeOutdoorAirFlowRateWhenNoCoolingorHeatingisNeeded", "auto": true, "unit": "m³/s", "min": 0, "note": "Only used when heat pump Fan operating mode is continuous. This air flow rate is used when no heating or cooling is required and the DX coil compressor is off. If this field is left blank or zero, the outdoor air flow rate from the previous on cycle (either cooling or heating) is used."},
+    {"key": "maximumSupplyAirTemperaturefromSupplementalHeater", "label": "Maximum Supply Air Temperature from Supplemental Heater", "kind": "autocalc", "setter": "setMaximumSupplyAirTemperaturefromSupplementalHeater", "auto_setter": "autosizeMaximumSupplyAirTemperaturefromSupplementalHeater", "auto": true, "unit": "°C"},
+    {"key": "maximumOutdoorDryBulbTemperatureforSupplementalHeaterOperation", "label": "Maximum Outdoor Dry-Bulb Temperature for Supplemental Heater Operation", "kind": "float", "setter": "setMaximumOutdoorDryBulbTemperatureforSupplementalHeaterOperation", "default": 21, "unit": "°C", "max": 21},
+    {"key": "fanPlacement", "label": "Fan Placement", "kind": "enum", "setter": "setFanPlacement", "choices": ["BlowThrough", "DrawThrough"], "default": "BlowThrough"},
+    {"key": "supplyAirFanOperatingModeSchedule", "label": "Supply Air Fan Operating Mode Schedule", "kind": "ref", "setter": "setSupplyAirFanOperatingModeSchedule", "ref": "schedule", "note": "Enter the name of a schedule that controls fan operation. Schedule values of 0 denote cycling fan operation (fan cycles with cooling or heating coil). Schedule values greater than 0 denote constant fan operation (fan runs continually regardless of coil operation). The fan operating mode defaults to cycling fan operation if this field is left blank."},
+    {"key": "heatPumpCoilWaterFlowMode", "label": "Heat Pump Coil Water Flow Mode", "kind": "enum", "setter": "setHeatPumpCoilWaterFlowMode", "choices": ["Constant", "Cycling", "ConstantOnDemand"], "default": "Cycling", "note": "used only when the heat pump coils are of the type WaterToAirHeatPump:EquationFit Constant results in 100% water flow regardless of compressor PLR Cycling results in water flow that matches compressor PLR ConstantOnDemand results in 100% water flow whenever the coil is on, but is 0% whenever the coil has no load"},
+    {"key": "dXHeatingCoilSizingRatio", "label": "DX Heating Coil Sizing Ratio", "kind": "float", "setter": "setDXHeatingCoilSizingRatio", "default": 1, "min": 0, "note": "Used to adjust heat pump heating capacity with respect to DX cooling capacity used only for heat pump configurations (i.e., a DX cooling and DX heating coil is used)."}
+   ]
+  },
+  {
+   "name": "ZoneHVACBaseboardRadiantConvectiveWater",
+   "label": "Baseboard, Radiant Water",
+   "group": "Zones",
+   "role": "zone_equipment",
+   "places": ["zone"],
+   "main": ["fractionRadiant"],
+   "parts": [
+    {"key": "heatingCoil", "label": "Heating Coil", "setter": "setHeatingCoil", "getter": "heatingCoil", "default": "CoilHeatingWaterBaseboardRadiant", "allowed": ["CoilHeatingWaterBaseboardRadiant"]}
+   ],
+   "fields": [
+    {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule"},
+    {"key": "fractionRadiant", "label": "Fraction Radiant", "kind": "float", "setter": "setFractionRadiant", "default": 0.3, "min": 0, "max": 1},
+    {"key": "fractionofRadiantEnergyIncidentonPeople", "label": "Fraction of Radiant Energy Incident on People", "kind": "float", "setter": "setFractionofRadiantEnergyIncidentonPeople", "default": 0.3, "min": 0, "max": 1}
+   ]
+  },
+  {
+   "name": "CoilHeatingWaterBaseboardRadiant",
+   "label": "Heating Coil, Radiant Baseboard",
+   "group": "Zones",
+   "role": "straight",
+   "places": ["plant_demand"],
+   "main": ["heatingDesignCapacity", "maximumWaterFlowRate"],
+   "fields": [
+    {"key": "ratedAverageWaterTemperature", "label": "Rated Average Water Temperature", "kind": "float", "setter": "setRatedAverageWaterTemperature", "default": 87.78, "unit": "°C", "min": 20, "max": 150},
+    {"key": "ratedWaterMassFlowRate", "label": "Rated Water Mass Flow Rate", "kind": "float", "setter": "setRatedWaterMassFlowRate", "default": 0.063, "unit": "kg/s", "min": 0, "max": 10},
+    {"key": "heatingDesignCapacityMethod", "label": "Heating Design Capacity Method", "kind": "enum", "setter": "setHeatingDesignCapacityMethod", "choices": ["HeatingDesignCapacity", "CapacityPerFloorArea", "FractionOfAutosizedHeatingCapacity"], "default": "HeatingDesignCapacity"},
+    {"key": "heatingDesignCapacity", "label": "Heating Design Capacity", "kind": "autocalc", "setter": "setHeatingDesignCapacity", "auto_setter": "autosizeHeatingDesignCapacity", "auto": true, "unit": "W", "min": 0},
+    {"key": "heatingDesignCapacityPerFloorArea", "label": "Heating Design Capacity Per Floor Area", "kind": "float", "setter": "setHeatingDesignCapacityPerFloorArea", "default": 0, "unit": "W/m²", "min": 0},
+    {"key": "fractionofAutosizedHeatingDesignCapacity", "label": "Fraction of Autosized Heating Design Capacity", "kind": "float", "setter": "setFractionofAutosizedHeatingDesignCapacity", "default": 1, "min": 0},
+    {"key": "maximumWaterFlowRate", "label": "Maximum Water Flow Rate", "kind": "autocalc", "setter": "setMaximumWaterFlowRate", "auto_setter": "autosizeMaximumWaterFlowRate", "auto": true, "unit": "m³/s"},
+    {"key": "convergenceTolerance", "label": "Convergence Tolerance", "kind": "float", "setter": "setConvergenceTolerance", "default": 0.001, "min": 0}
+   ]
+  },
+  {
+   "name": "ZoneHVACBaseboardRadiantConvectiveElectric",
+   "label": "Baseboard, Radiant Electric",
+   "group": "Zones",
+   "role": "zone_equipment",
+   "places": ["zone"],
+   "main": ["heatingDesignCapacity", "efficiency", "fractionRadiant"],
+   "fields": [
+    {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule"},
+    {"key": "heatingDesignCapacityMethod", "label": "Heating Design Capacity Method", "kind": "enum", "setter": "setHeatingDesignCapacityMethod", "choices": ["HeatingDesignCapacity", "CapacityPerFloorArea", "FractionOfAutosizedHeatingCapacity"], "default": "HeatingDesignCapacity"},
+    {"key": "heatingDesignCapacity", "label": "Heating Design Capacity", "kind": "autocalc", "setter": "setHeatingDesignCapacity", "auto_setter": "autosizeHeatingDesignCapacity", "auto": true, "unit": "W", "min": 0},
+    {"key": "heatingDesignCapacityPerFloorArea", "label": "Heating Design Capacity Per Floor Area", "kind": "float", "setter": "setHeatingDesignCapacityPerFloorArea", "default": 0, "unit": "W/m²", "min": 0},
+    {"key": "fractionofAutosizedHeatingDesignCapacity", "label": "Fraction of Autosized Heating Design Capacity", "kind": "float", "setter": "setFractionofAutosizedHeatingDesignCapacity", "default": 1, "min": 0},
+    {"key": "efficiency", "label": "Efficiency", "kind": "float", "setter": "setEfficiency", "default": 1, "min": 0, "max": 1},
+    {"key": "fractionRadiant", "label": "Fraction Radiant", "kind": "float", "setter": "setFractionRadiant", "default": 0.2, "min": 0, "max": 1},
+    {"key": "fractionofRadiantEnergyIncidentonPeople", "label": "Fraction of Radiant Energy Incident on People", "kind": "float", "setter": "setFractionofRadiantEnergyIncidentonPeople", "default": 0.3, "min": 0, "max": 1}
+   ]
+  },
+  {
+   "name": "ZoneHVACCoolingPanelRadiantConvectiveWater",
+   "label": "Cooling Panel",
+   "group": "Zones",
+   "role": "zone_equipment",
+   "places": ["zone"],
+   "main": ["fractionRadiant"],
+   "parts": [
+    {"key": "coolingCoil", "label": "Cooling Coil", "setter": "setCoolingCoil", "getter": "coolingCoil", "default": "CoilCoolingWaterPanelRadiant", "allowed": ["CoilCoolingWaterPanelRadiant"]}
+   ],
+   "fields": [
+    {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule"},
+    {"key": "fractionRadiant", "label": "Fraction Radiant", "kind": "float", "setter": "setFractionRadiant", "default": 0.65, "min": 0, "max": 1},
+    {"key": "fractionofRadiantEnergyIncidentonPeople", "label": "Fraction of Radiant Energy Incident on People", "kind": "float", "setter": "setFractionofRadiantEnergyIncidentonPeople", "default": 0.2, "min": 0, "max": 1}
+   ]
+  },
+  {
+   "name": "CoilCoolingWaterPanelRadiant",
+   "label": "Cooling Coil, Panel",
+   "group": "Zones",
+   "role": "straight",
+   "places": ["plant_demand"],
+   "main": ["coolingDesignCapacity", "maximumChilledWaterFlowRate", "controlType"],
+   "fields": [
+    {"key": "ratedInletWaterTemperature", "label": "Rated Inlet Water Temperature", "kind": "float", "setter": "setRatedInletWaterTemperature", "default": 5, "unit": "°C"},
+    {"key": "ratedInletSpaceTemperature", "label": "Rated Inlet Space Temperature", "kind": "float", "setter": "setRatedInletSpaceTemperature", "default": 24, "unit": "°C"},
+    {"key": "ratedWaterMassFlowRate", "label": "Rated Water Mass Flow Rate", "kind": "float", "setter": "setRatedWaterMassFlowRate", "default": 0.063, "unit": "kg/s", "min": 0},
+    {"key": "coolingDesignCapacityMethod", "label": "Cooling Design Capacity Method", "kind": "enum", "setter": "setCoolingDesignCapacityMethod", "choices": ["None", "CoolingDesignCapacity", "CapacityPerFloorArea", "FractionOfAutosizedCoolingCapacity"], "default": "CoolingDesignCapacity", "note": "Enter the method used to determine the cooling design capacity for scalable sizing. CoolingDesignCapacity => selected when the design cooling capacity value is specified or auto-sized. CapacityPerFloorArea => selected when the design cooling capacity is determined from user specified cooling capacity per floor area and total floor area of cooled zone served by the hydraulic unit. FractionOfAutosizedCoolingCapacity => is selected when the design cooling capacity is determined from a user specified fraction and the auto-sized design cooling capacity of the system."},
+    {"key": "coolingDesignCapacity", "label": "Cooling Design Capacity", "kind": "autocalc", "setter": "setCoolingDesignCapacity", "auto_setter": "autosizeCoolingDesignCapacity", "auto": true, "unit": "W", "min": 0, "note": "Enter the design cooling capacity. Required field when the cooling design capacity method CoolingDesignCapacity."},
+    {"key": "coolingDesignCapacityPerFloorArea", "label": "Cooling Design Capacity Per Floor Area", "kind": "float", "setter": "setCoolingDesignCapacityPerFloorArea", "default": 0, "unit": "W/m²", "min": 0, "note": "Enter the cooling design capacity per total floor area of cooled zones served by the unit. Required field when the cooling design capacity method field is CapacityPerFloorArea."},
+    {"key": "fractionofAutosizedCoolingDesignCapacity", "label": "Fraction of Autosized Cooling Design Capacity", "kind": "float", "setter": "setFractionofAutosizedCoolingDesignCapacity", "default": 1, "min": 0, "note": "Enter the fraction of auto-sized cooling design capacity. Required field when the cooling design capacity method field is FractionOfAutosizedCoolingCapacity."},
+    {"key": "maximumChilledWaterFlowRate", "label": "Maximum Chilled Water Flow Rate", "kind": "autocalc", "setter": "setMaximumChilledWaterFlowRate", "auto_setter": "autosizeMaximumChilledWaterFlowRate", "auto": true, "unit": "m³/s"},
+    {"key": "controlType", "label": "Control Type", "kind": "enum", "setter": "setControlType", "choices": ["MeanAirTemperature", "MeanRadiantTemperature", "OperativeTemperature", "OutdoorDryBulbTemperature", "OutdoorWetBulbTemperature", "ZoneTotalLoad", "ZoneConvectiveLoad"], "default": "MeanAirTemperature", "note": "Temperature on which unit is controlled"},
+    {"key": "coolingControlThrottlingRange", "label": "Cooling Control Throttling Range", "kind": "float", "setter": "setCoolingControlThrottlingRange", "default": 0.5, "unit": "K", "min": 0.5},
+    {"key": "coolingControlTemperatureSchedule", "label": "Cooling Control Temperature Schedule", "kind": "ref", "setter": "setCoolingControlTemperatureSchedule", "ref": "schedule"},
+    {"key": "condensationControlType", "label": "Condensation Control Type", "kind": "enum", "setter": "setCondensationControlType", "choices": ["Off", "SimpleOff", "VariableOff"], "default": "SimpleOff"},
+    {"key": "condensationControlDewpointOffset", "label": "Condensation Control Dewpoint Offset", "kind": "float", "setter": "setCondensationControlDewpointOffset", "default": 1, "unit": "°C"}
+   ]
+  },
+  {
+   "name": "ZoneHVACHighTemperatureRadiant",
+   "label": "Radiant Heater, High Temperature",
+   "group": "Zones",
+   "role": "zone_equipment",
+   "places": ["zone"],
+   "main": ["maximumPowerInput", "fuelType", "combustionEfficiency", "heatingSetpointTemperatureSchedule"],
+   "needs": ["heatingSetpointTemperatureSchedule"],
+   "fields": [
+    {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule", "note": "Availability schedule name for this system. Schedule value > 0 means the system is available. If this field is blank, the system is always available."},
+    {"key": "maximumPowerInput", "label": "Maximum Power Input", "kind": "autocalc", "setter": "setMaximumPowerInput", "auto_setter": "autosizeMaximumPowerInput", "auto": true, "unit": "W", "min": 0},
+    {"key": "fuelType", "label": "Fuel Type", "kind": "enum", "setter": "setFuelType", "choices": ["NaturalGas", "Electricity"], "default": "NaturalGas", "note": "Natural gas or electricity"},
+    {"key": "combustionEfficiency", "label": "Combustion Efficiency", "kind": "float", "setter": "setCombustionEfficiency", "default": 0.9, "min": 0, "max": 1, "note": "Not used for non-gas radiant heaters"},
+    {"key": "fractionofInputConvertedtoRadiantEnergy", "label": "Fraction of Input Converted to Radiant Energy", "kind": "float", "setter": "setFractionofInputConvertedtoRadiantEnergy", "default": 0.7, "min": 0, "max": 1, "note": "Radiant+latent+lost fractions must sum to 1 or less, remainder is considered convective heat"},
+    {"key": "fractionofInputConvertedtoLatentEnergy", "label": "Fraction of Input Converted to Latent Energy", "kind": "float", "setter": "setFractionofInputConvertedtoLatentEnergy", "default": 0, "min": 0, "max": 1},
+    {"key": "fractionofInputthatIsLost", "label": "Fraction of Input that Is Lost", "kind": "float", "setter": "setFractionofInputthatIsLost", "default": 0, "min": 0, "max": 1, "note": "Fraction of input vented to outdoor environment"},
+    {"key": "temperatureControlType", "label": "Temperature Control Type", "kind": "enum", "setter": "setTemperatureControlType", "choices": ["MeanAirTemperature", "MeanRadiantTemperature", "OperativeTemperature", "MeanAirTemperatureSetpoint", "MeanRadiantTemperatureSetpoint", "OperativeTemperatureSetpoint"], "default": "OperativeTemperature", "note": "Temperature type used to control unit"},
+    {"key": "heatingThrottlingRange", "label": "Heating Throttling Range", "kind": "float", "setter": "setHeatingThrottlingRange", "default": 2, "unit": "K", "min": 0},
+    {"key": "heatingSetpointTemperatureSchedule", "label": "Heating Setpoint Temperature Schedule", "kind": "ref", "setter": "setHeatingSetpointTemperatureSchedule", "ref": "schedule", "note": "This setpoint is an \"operative temperature\" setpoint"},
+    {"key": "fractionofRadiantEnergyIncidentonPeople", "label": "Fraction of Radiant Energy Incident on People", "kind": "float", "setter": "setFractionofRadiantEnergyIncidentonPeople", "default": 0.04, "min": 0, "max": 1, "note": "This will affect thermal comfort but from an energy balance standpoint this value gets added to the convective gains from the radiant heater"}
+   ]
+  },
+  {
+   "name": "ZoneHVACDehumidifierDX",
+   "label": "Dehumidifier",
+   "group": "Zones",
+   "role": "zone_equipment",
+   "places": ["zone"],
+   "main": ["ratedWaterRemoval", "ratedEnergyFactor", "ratedAirFlowRate"],
+   "fields": [
+    {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule"},
+    {"key": "ratedWaterRemoval", "label": "Rated Water Removal", "kind": "float", "setter": "setRatedWaterRemoval", "default": 50.16, "unit": "L/day", "min": 0},
+    {"key": "ratedEnergyFactor", "label": "Rated Energy Factor", "kind": "float", "setter": "setRatedEnergyFactor", "default": 3.412, "unit": "L/kWh", "min": 0},
+    {"key": "ratedAirFlowRate", "label": "Rated Air Flow Rate", "kind": "float", "setter": "setRatedAirFlowRate", "default": 0.12036, "unit": "m³/s", "min": 0},
+    {"key": "waterRemovalCurve", "label": "Water Removal Curve", "kind": "ref", "setter": "setWaterRemovalCurve", "ref": "curve"},
+    {"key": "energyFactorCurve", "label": "Energy Factor Curve", "kind": "ref", "setter": "setEnergyFactorCurve", "ref": "curve"},
+    {"key": "partLoadFractionCorrelationCurve", "label": "Part Load Fraction Correlation Curve", "kind": "ref", "setter": "setPartLoadFractionCorrelationCurve", "ref": "curve"},
+    {"key": "minimumDryBulbTemperatureforDehumidifierOperation", "label": "Minimum Dry-Bulb Temperature for Dehumidifier Operation", "kind": "float", "setter": "setMinimumDryBulbTemperatureforDehumidifierOperation", "default": 10, "unit": "°C"},
+    {"key": "maximumDryBulbTemperatureforDehumidifierOperation", "label": "Maximum Dry-Bulb Temperature for Dehumidifier Operation", "kind": "float", "setter": "setMaximumDryBulbTemperatureforDehumidifierOperation", "default": 32, "unit": "°C"},
+    {"key": "offCycleParasiticElectricLoad", "label": "Off-Cycle Parasitic Electric Load", "kind": "float", "setter": "setOffCycleParasiticElectricLoad", "default": 0, "unit": "W", "min": 0}
+   ]
+  },
+  {
+   "name": "FanZoneExhaust",
+   "label": "Exhaust Fan",
+   "group": "Zones",
+   "role": "zone_equipment",
+   "places": ["zone"],
+   "main": ["maximumFlowRate", "pressureRise", "fanTotalEfficiency"],
+   "note": "Models a fan that exhausts air from a zone.",
+   "fields": [
+    {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule", "note": "Availability schedule name for this system. Schedule value > 0 means the system is available. If this field is blank, the system is always available."},
+    {"key": "fanTotalEfficiency", "label": "Fan Total Efficiency", "kind": "float", "setter": "setFanTotalEfficiency", "default": 0.6, "min": 0, "max": 1},
+    {"key": "pressureRise", "label": "Pressure Rise", "kind": "float", "setter": "setPressureRise", "default": 0, "unit": "Pa"},
+    {"key": "maximumFlowRate", "label": "Maximum Flow Rate", "kind": "float", "setter": "setMaximumFlowRate", "unit": "m³/s", "min": 0},
+    {"key": "endUseSubcategory", "label": "End-Use Subcategory", "kind": "string", "setter": "setEndUseSubcategory", "default": "General"},
+    {"key": "flowFractionSchedule", "label": "Flow Fraction Schedule", "kind": "ref", "setter": "setFlowFractionSchedule", "ref": "schedule", "note": "If field is used, then when fan runs the exhausted air flow rate is controlled to be the scheduled fraction times the Maximum Flow Rate"},
+    {"key": "systemAvailabilityManagerCouplingMode", "label": "System Availability Manager Coupling Mode", "kind": "enum", "setter": "setSystemAvailabilityManagerCouplingMode", "choices": ["Coupled", "Decoupled"], "default": "Decoupled", "note": "Control if fan is to be interlocked with HVAC system Availability Managers or not."},
+    {"key": "minimumZoneTemperatureLimitSchedule", "label": "Minimum Zone Temperature Limit Schedule", "kind": "ref", "setter": "setMinimumZoneTemperatureLimitSchedule", "ref": "schedule", "note": "If field is used, the exhaust fan will not run if the zone temperature is lower than this limit"},
+    {"key": "balancedExhaustFractionSchedule", "label": "Balanced Exhaust Fraction Schedule", "kind": "ref", "setter": "setBalancedExhaustFractionSchedule", "ref": "schedule", "note": "Used to control fan's impact on flow at the return air node. Enter the portion of the exhaust that is balanced by simple airflows."}
+   ]
+  },
+  {
+   "name": "ZoneVentilationDesignFlowRate",
+   "label": "Zone Ventilation",
+   "group": "Zones",
+   "role": "zone_equipment",
+   "places": ["zone"],
+   "main": ["designFlowRate", "airChangesperHour", "ventilationType"],
+   "fields": [
+    {"key": "schedule", "label": "Schedule", "kind": "ref", "setter": "setSchedule", "ref": "schedule"},
+    {"key": "designFlowRate", "label": "Design Flow Rate", "kind": "float", "setter": "setDesignFlowRate", "default": 0, "unit": "m³/s", "min": 0},
+    {"key": "flowRateperZoneFloorArea", "label": "Flow Rate per Zone Floor Area", "kind": "float", "setter": "setFlowRateperZoneFloorArea", "default": 0, "unit": "m³/s·m²", "min": 0},
+    {"key": "flowRateperPerson", "label": "Flow Rate per Person", "kind": "float", "setter": "setFlowRateperPerson", "default": 0, "unit": "m³/s·person", "min": 0},
+    {"key": "airChangesperHour", "label": "Air Changes per Hour", "kind": "float", "setter": "setAirChangesperHour", "default": 5, "unit": "1/hr", "min": 0},
+    {"key": "ventilationType", "label": "Ventilation Type", "kind": "enum", "setter": "setVentilationType", "choices": ["Natural", "Intake", "Exhaust", "Balanced"], "default": "Natural"},
+    {"key": "fanPressureRise", "label": "Fan Pressure Rise", "kind": "float", "setter": "setFanPressureRise", "default": 0, "unit": "Pa", "min": 0, "note": "pressure rise across the fan"},
+    {"key": "fanTotalEfficiency", "label": "Fan Total Efficiency", "kind": "float", "setter": "setFanTotalEfficiency", "default": 1, "min": 0},
+    {"key": "constantTermCoefficient", "label": "Constant Term Coefficient", "kind": "float", "setter": "setConstantTermCoefficient", "default": 0.606, "note": "\"A\" in Equation"},
+    {"key": "temperatureTermCoefficient", "label": "Temperature Term Coefficient", "kind": "float", "setter": "setTemperatureTermCoefficient", "default": 0.03636, "note": "\"B\" in Equation"},
+    {"key": "velocityTermCoefficient", "label": "Velocity Term Coefficient", "kind": "float", "setter": "setVelocityTermCoefficient", "default": 0.1177, "note": "\"C\" in Equation"},
+    {"key": "velocitySquaredTermCoefficient", "label": "Velocity Squared Term Coefficient", "kind": "float", "setter": "setVelocitySquaredTermCoefficient", "default": 0, "note": "\"D\" in Equation"},
+    {"key": "minimumIndoorTemperature", "label": "Minimum Indoor Temperature", "kind": "float", "setter": "setMinimumIndoorTemperature", "default": 18, "unit": "°C", "min": -100, "max": 100, "note": "this is the indoor temperature below which ventilation is shutoff"},
+    {"key": "minimumIndoorTemperatureSchedule", "label": "Minimum Indoor Temperature Schedule", "kind": "ref", "setter": "setMinimumIndoorTemperatureSchedule", "ref": "schedule", "note": "This schedule contains the indoor temperature versus time below which ventilation is shutoff."},
+    {"key": "maximumIndoorTemperature", "label": "Maximum Indoor Temperature", "kind": "float", "setter": "setMaximumIndoorTemperature", "default": 100, "unit": "°C", "min": -100, "max": 100, "note": "this is the indoor temperature above which ventilation is shutoff"},
+    {"key": "maximumIndoorTemperatureSchedule", "label": "Maximum Indoor Temperature Schedule", "kind": "ref", "setter": "setMaximumIndoorTemperatureSchedule", "ref": "schedule", "note": "This schedule contains the indoor temperature versus time above which ventilation is shutoff."},
+    {"key": "deltaTemperature", "label": "Delta Temperature", "kind": "float", "setter": "setDeltaTemperature", "default": 1, "unit": "K", "min": -100, "note": "This is the temperature differential between indoor and outdoor below which ventilation is shutoff. If ((IndoorTemp - OutdoorTemp) < DeltaTemperature) then ventilation is not allowed. For example, if delta temperature is 2C, ventilation is assumed to be available if the outside air temperature is at least 2C cooler than the zone air temperature. The values for this field can include negative numbers. This allows ventilation to occur even if the outdoor temperature is above the indoor temperature."},
+    {"key": "deltaTemperatureSchedule", "label": "Delta Temperature Schedule", "kind": "ref", "setter": "setDeltaTemperatureSchedule", "ref": "schedule", "note": "This schedule contains the temperature differential between indoor and outdoor versus time below which ventilation is shutoff."},
+    {"key": "minimumOutdoorTemperature", "label": "Minimum Outdoor Temperature", "kind": "float", "setter": "setMinimumOutdoorTemperature", "default": -100, "unit": "°C", "min": -100, "max": 100, "note": "this is the outdoor temperature below which ventilation is shutoff"},
+    {"key": "minimumOutdoorTemperatureSchedule", "label": "Minimum Outdoor Temperature Schedule", "kind": "ref", "setter": "setMinimumOutdoorTemperatureSchedule", "ref": "schedule", "note": "This schedule contains the outdoor temperature versus time below which ventilation is shutoff."},
+    {"key": "maximumOutdoorTemperature", "label": "Maximum Outdoor Temperature", "kind": "float", "setter": "setMaximumOutdoorTemperature", "default": 100, "unit": "°C", "min": -100, "max": 100, "note": "this is the outdoor temperature above which ventilation is shutoff"},
+    {"key": "maximumOutdoorTemperatureSchedule", "label": "Maximum Outdoor Temperature Schedule", "kind": "ref", "setter": "setMaximumOutdoorTemperatureSchedule", "ref": "schedule", "note": "This schedule contains the outdoor temperature versus time above which ventilation is shutoff."},
+    {"key": "maximumWindSpeed", "label": "Maximum Wind Speed", "kind": "float", "setter": "setMaximumWindSpeed", "default": 40, "unit": "m/s", "min": 0, "max": 40, "note": "this is the outdoor wind speed above which ventilation is shutoff"},
+    {"key": "densityBasis", "label": "Density Basis", "kind": "enum", "setter": "setDensityBasis", "choices": ["Outdoor", "Standard", "Indoor"], "default": "Outdoor", "note": "The air density to use when converting from volume flow to mass flow."}
    ]
   },
   {
@@ -960,6 +1912,162 @@
     {"key": "offsetTemperatureDifference", "label": "Offset Temperature Difference", "kind": "float", "setter": "setOffsetTemperatureDifference", "default": 1.5, "unit": "K"},
     {"key": "maximumSetpointTemperature", "label": "Maximum Setpoint Temperature", "kind": "float", "setter": "setMaximumSetpointTemperature", "default": 80, "unit": "°C"},
     {"key": "minimumSetpointTemperature", "label": "Minimum Setpoint Temperature", "kind": "float", "setter": "setMinimumSetpointTemperature", "default": 6, "unit": "°C"}
+   ]
+  },
+  {
+   "name": "SetpointManagerMixedAir",
+   "label": "Setpoint, Mixed Air",
+   "group": "Controls",
+   "role": "setpoint",
+   "places": ["air_supply"],
+   "fields": [
+    {"key": "controlVariable", "label": "Control Variable", "kind": "enum", "setter": "setControlVariable", "choices": ["Temperature"], "default": "Temperature"}
+   ]
+  },
+  {
+   "name": "SetpointManagerWarmest",
+   "label": "Setpoint, Warmest Zone",
+   "group": "Controls",
+   "role": "setpoint",
+   "places": ["air_supply"],
+   "main": ["minimumSetpointTemperature", "maximumSetpointTemperature", "strategy"],
+   "fields": [
+    {"key": "controlVariable", "label": "Control Variable", "kind": "enum", "setter": "setControlVariable", "choices": ["Temperature"], "default": "Temperature"},
+    {"key": "minimumSetpointTemperature", "label": "Minimum Setpoint Temperature", "kind": "float", "setter": "setMinimumSetpointTemperature", "default": 12.2, "unit": "°C", "min": 0},
+    {"key": "maximumSetpointTemperature", "label": "Maximum Setpoint Temperature", "kind": "float", "setter": "setMaximumSetpointTemperature", "default": 15.6, "unit": "°C", "min": 0},
+    {"key": "strategy", "label": "Strategy", "kind": "enum", "setter": "setStrategy", "choices": ["MaximumTemperature"], "default": "MaximumTemperature"}
+   ]
+  },
+  {
+   "name": "SetpointManagerColdest",
+   "label": "Setpoint, Coldest Zone",
+   "group": "Controls",
+   "role": "setpoint",
+   "places": ["air_supply"],
+   "main": ["minimumSetpointTemperature", "maximumSetpointTemperature", "strategy"],
+   "note": "This SetpointManager is used in dual duct systems to reset the setpoint temperature of the air in the heating supply duct. Usually it is used in conjunction with a SetpointManager:Warmest resetting the temperature of the air in the cooling supply duct.",
+   "fields": [
+    {"key": "controlVariable", "label": "Control Variable", "kind": "enum", "setter": "setControlVariable", "choices": ["Temperature"], "default": "Temperature"},
+    {"key": "minimumSetpointTemperature", "label": "Minimum Setpoint Temperature", "kind": "float", "setter": "setMinimumSetpointTemperature", "default": 20, "unit": "°C", "min": 0},
+    {"key": "maximumSetpointTemperature", "label": "Maximum Setpoint Temperature", "kind": "float", "setter": "setMaximumSetpointTemperature", "default": 50, "unit": "°C", "min": 0},
+    {"key": "strategy", "label": "Strategy", "kind": "enum", "setter": "setStrategy", "choices": ["MinimumTemperature"], "default": "MinimumTemperature"}
+   ]
+  },
+  {
+   "name": "SetpointManagerSingleZoneCooling",
+   "label": "Setpoint, Single Zone Cooling",
+   "group": "Controls",
+   "role": "setpoint",
+   "places": ["air_supply"],
+   "main": ["controlZone", "minimumSupplyAirTemperature", "maximumSupplyAirTemperature"],
+   "note": "This setpoint manager detects the control zone load to meet the current cooling setpoint, zone inlet node flow rate, and zone node temperature, and calculates a setpoint temperature for the supply air that will satisfy the zone cooling load for the control zone.",
+   "fields": [
+    {"key": "controlVariable", "label": "Control Variable", "kind": "enum", "setter": "setControlVariable", "choices": ["Temperature"], "default": "Temperature"},
+    {"key": "minimumSupplyAirTemperature", "label": "Minimum Supply Air Temperature", "kind": "float", "setter": "setMinimumSupplyAirTemperature", "default": -99, "unit": "°C"},
+    {"key": "maximumSupplyAirTemperature", "label": "Maximum Supply Air Temperature", "kind": "float", "setter": "setMaximumSupplyAirTemperature", "default": 99, "unit": "°C"},
+    {"key": "controlZone", "label": "Control Zone", "kind": "ref", "setter": "setControlZone", "ref": "zone"}
+   ]
+  },
+  {
+   "name": "SetpointManagerSingleZoneHeating",
+   "label": "Setpoint, Single Zone Heating",
+   "group": "Controls",
+   "role": "setpoint",
+   "places": ["air_supply"],
+   "main": ["controlZone", "minimumSupplyAirTemperature", "maximumSupplyAirTemperature"],
+   "note": "This setpoint manager detects the control zone load to meet the current heating setpoint, zone inlet node flow rate, and zone node temperature, and calculates a setpoint temperature for the supply air that will satisfy the zone heating load for the control zone.",
+   "fields": [
+    {"key": "controlVariable", "label": "Control Variable", "kind": "enum", "setter": "setControlVariable", "choices": ["Temperature"], "default": "Temperature"},
+    {"key": "minimumSupplyAirTemperature", "label": "Minimum Supply Air Temperature", "kind": "float", "setter": "setMinimumSupplyAirTemperature", "default": -99, "unit": "°C"},
+    {"key": "maximumSupplyAirTemperature", "label": "Maximum Supply Air Temperature", "kind": "float", "setter": "setMaximumSupplyAirTemperature", "default": 99, "unit": "°C"},
+    {"key": "controlZone", "label": "Control Zone", "kind": "ref", "setter": "setControlZone", "ref": "zone"}
+   ]
+  },
+  {
+   "name": "SetpointManagerMultiZoneCoolingAverage",
+   "label": "Setpoint, Average Cooling",
+   "group": "Controls",
+   "role": "setpoint",
+   "places": ["air_supply"],
+   "main": ["minimumSetpointTemperature", "maximumSetpointTemperature"],
+   "note": "This setpoint manager sets the average supply air temperature based on the cooling load requirements of all controlled zones in an air loop served by a central air-conditioner.",
+   "fields": [
+    {"key": "controlVariable", "label": "Control Variable", "kind": "enum", "setter": "setControlVariable", "choices": ["Temperature"], "default": "Temperature"},
+    {"key": "minimumSetpointTemperature", "label": "Minimum Setpoint Temperature", "kind": "float", "setter": "setMinimumSetpointTemperature", "default": 12, "unit": "°C", "min": 0},
+    {"key": "maximumSetpointTemperature", "label": "Maximum Setpoint Temperature", "kind": "float", "setter": "setMaximumSetpointTemperature", "default": 18, "unit": "°C", "min": 0}
+   ]
+  },
+  {
+   "name": "SetpointManagerMultiZoneHeatingAverage",
+   "label": "Setpoint, Average Heating",
+   "group": "Controls",
+   "role": "setpoint",
+   "places": ["air_supply"],
+   "main": ["minimumSetpointTemperature", "maximumSetpointTemperature"],
+   "note": "This setpoint manager sets the average supply air temperature based on the heating load requirements of all controlled zones in an air loop served by a central air-conditioner.",
+   "fields": [
+    {"key": "controlVariable", "label": "Control Variable", "kind": "enum", "setter": "setControlVariable", "choices": ["Temperature"], "default": "Temperature"},
+    {"key": "minimumSetpointTemperature", "label": "Minimum Setpoint Temperature", "kind": "float", "setter": "setMinimumSetpointTemperature", "default": 20, "unit": "°C", "min": 0},
+    {"key": "maximumSetpointTemperature", "label": "Maximum Setpoint Temperature", "kind": "float", "setter": "setMaximumSetpointTemperature", "default": 50, "unit": "°C", "min": 0}
+   ]
+  },
+  {
+   "name": "SetpointManagerMultiZoneHumidityMinimum",
+   "label": "Setpoint, Minimum Humidity",
+   "group": "Controls",
+   "role": "setpoint",
+   "places": ["air_supply"],
+   "main": ["minimumSetpointHumidityRatio", "maximumSetpointHumidityRatio"],
+   "note": "This setpoint manager sets the minimum supply air humidity ratio based on humidification requirements of a controlled zone with critical humidity ratio setpoint (i.e., a zone with the highest humidity ratio setpoint) in an air loop served by a central air-conditioner.",
+   "fields": [
+    {"key": "minimumSetpointHumidityRatio", "label": "Minimum Setpoint Humidity Ratio", "kind": "float", "setter": "setMinimumSetpointHumidityRatio", "default": 0.005, "unit": "kg/kg", "min": 0},
+    {"key": "maximumSetpointHumidityRatio", "label": "Maximum Setpoint Humidity Ratio", "kind": "float", "setter": "setMaximumSetpointHumidityRatio", "default": 0.012, "unit": "kg/kg", "min": 0},
+    {"key": "controlVariable", "label": "Control Variable", "kind": "enum", "setter": "setControlVariable", "choices": ["MinimumHumidityRatio"], "default": "MinimumHumidityRatio"}
+   ]
+  },
+  {
+   "name": "SetpointManagerMultiZoneHumidityMaximum",
+   "label": "Setpoint, Maximum Humidity",
+   "group": "Controls",
+   "role": "setpoint",
+   "places": ["air_supply"],
+   "main": ["minimumSetpointHumidityRatio", "maximumSetpointHumidityRatio"],
+   "note": "This setpoint manager sets the maximum supply air humidity ratio based on dehumidification requirements of a controlled zone with critical humidity ratio setpoint (i.e., a zone with the lowest humidity ratio setpoint) in an air loop served by a central air-conditioner.",
+   "fields": [
+    {"key": "controlVariable", "label": "Control Variable", "kind": "enum", "setter": "setControlVariable", "choices": ["MaximumHumidityRatio"], "default": "MaximumHumidityRatio"},
+    {"key": "minimumSetpointHumidityRatio", "label": "Minimum Setpoint Humidity Ratio", "kind": "float", "setter": "setMinimumSetpointHumidityRatio", "default": 0.008, "unit": "kg/kg", "min": 0},
+    {"key": "maximumSetpointHumidityRatio", "label": "Maximum Setpoint Humidity Ratio", "kind": "float", "setter": "setMaximumSetpointHumidityRatio", "default": 0.015, "unit": "kg/kg", "min": 0}
+   ]
+  },
+  {
+   "name": "SetpointManagerFollowGroundTemperature",
+   "label": "Setpoint, Follow Ground",
+   "group": "Controls",
+   "role": "setpoint",
+   "places": ["air_supply", "plant_supply", "plant_demand"],
+   "main": ["referenceGroundTemperatureObjectType", "offsetTemperatureDifference", "minimumSetpointTemperature", "maximumSetpointTemperature"],
+   "note": "This setpoint manager is used to place a temperature setpoint on a system node that is derived from a current ground temperature. The ground temperatures are specified in different Site:GroundTemperature:* objects and used during the simulation. This setpoint manager is primarily intended for condenser or plant loops using some type of ground heat exchanger.",
+   "fields": [
+    {"key": "controlVariable", "label": "Control Variable", "kind": "enum", "setter": "setControlVariable", "choices": ["Temperature", "MinimumTemperature", "MaximumTemperature"], "default": "Temperature"},
+    {"key": "offsetTemperatureDifference", "label": "Offset Temperature Difference", "kind": "float", "setter": "setOffsetTemperatureDifference", "default": 0, "unit": "K"},
+    {"key": "maximumSetpointTemperature", "label": "Maximum Setpoint Temperature", "kind": "float", "setter": "setMaximumSetpointTemperature", "default": 80, "unit": "°C"},
+    {"key": "minimumSetpointTemperature", "label": "Minimum Setpoint Temperature", "kind": "float", "setter": "setMinimumSetpointTemperature", "default": 10, "unit": "°C"},
+    {"key": "referenceGroundTemperatureObjectType", "label": "Reference Ground Temperature Object Type", "kind": "enum", "setter": "setReferenceGroundTemperatureObjectType", "choices": ["Site:GroundTemperature:BuildingSurface", "Site:GroundTemperature:Shallow", "Site:GroundTemperature:Deep", "Site:GroundTemperature:FCfactorMethod"], "default": "Site:GroundTemperature:BuildingSurface"}
+   ]
+  },
+  {
+   "name": "SetpointManagerScheduledDualSetpoint",
+   "label": "Setpoint, Scheduled High and Low",
+   "group": "Controls",
+   "role": "setpoint",
+   "places": ["air_supply", "plant_supply", "plant_demand"],
+   "main": ["highSetpointSchedule", "lowSetpointSchedule"],
+   "needs": ["highSetpointSchedule", "lowSetpointSchedule"],
+   "note": "This setpoint manager places a high and low schedule value on one or more nodes.",
+   "fields": [
+    {"key": "controlVariable", "label": "Control Variable", "kind": "enum", "setter": "setControlVariable", "choices": ["Temperature"], "default": "Temperature"},
+    {"key": "highSetpointSchedule", "label": "High Setpoint Schedule", "kind": "ref", "setter": "setHighSetpointSchedule", "ref": "schedule"},
+    {"key": "lowSetpointSchedule", "label": "Low Setpoint Schedule", "kind": "ref", "setter": "setLowSetpointSchedule", "ref": "schedule"}
    ]
   }
  ]

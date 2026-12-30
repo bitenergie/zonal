@@ -240,6 +240,55 @@ def test_plant_setpoint_must_be_behind_the_mixer():
     assert "NO_SETPOINT" in codes(build(PLANT, "pump > b1 > sp > loop.supply", "pump > b2 > loop.supply"))
 
 
+def test_mixed_air_setpoint_is_no_end():
+    types = {"air": "AirLoopHVAC", "cool": "CoilCoolingDXSingleSpeed", "fan": "FanConstantVolume"}
+    types |= {"mixed": "SetpointManagerMixedAir", "sp": "SetpointManagerScheduled"}
+    assert codes(build(types, "cool > mixed > fan > sp.air > air.supply")) == ["NO_DEMAND"]
+    alone = build({k: v for k, v in types.items() if k != "sp"}, "cool > mixed > fan > air.supply")
+    assert "NO_SETPOINT" in codes(alone)
+    last = build(types, "cool > fan > sp.air > mixed > air.supply")
+    assert the(last, "MIXED_AIR_AT_END").uids == ("mixed", "air")
+
+
+def test_humidifier_needs_a_setpoint():
+    types = {"air": "AirLoopHVAC", "hum": "HumidifierSteamElectric", "fan": "FanConstantVolume"}
+    types |= {"sp": "SetpointManagerScheduled", "wet": "SetpointManagerMultiZoneHumidityMinimum"}
+    types |= {"dry": "SetpointManagerMultiZoneHumidityMaximum"}
+    assert codes(build(types, "hum > dry > wet > fan > sp.air > air.supply")) == ["NO_DEMAND"]
+    assert the(build(types, "hum > dry > fan > wet > sp.air > air.supply"), "NO_HUMIDITY_SETPOINT").uids == ("hum",)
+    chain = "hum > sp.air > fan > wet > dry > air.supply"
+    moist = build(types, chain, fields={"sp": {"controlVariable": "MinimumHumidityRatio"}})
+    assert "NO_HUMIDITY_SETPOINT" not in codes(moist)
+
+
+def test_humidity_setpoint_needs_a_humidistat():
+    spec = vav("cool > wet.air > fan", types={"wet": "SetpointManagerMultiZoneHumidityMaximum"})
+    links = [x for x in spec.links if (x.source, x.target) != ("cool", "fan") or x.output != "air" or x.order]
+    spec = HvacSpec(spec.nodes, tuple(type(x)(x.source, x.output, x.target, x.input) for x in links))
+    assert the(spec, "NO_HUMIDISTAT", Facts(humidistats=frozenset())).uids == ("wet", "air")
+    assert codes(spec, Facts(humidistats=frozenset({"Room 2"}))) == codes(spec) == []
+
+
+def test_missing_value():
+    types = {**PLANT, "sp": "SetpointManagerScheduledDualSetpoint"}
+    spec = build(types, "pump > b1 > sp.water > loop.supply", fields={"sp": {"highSetpointSchedule": "High"}})
+    assert the(spec, "MISSING_VALUE").values == {"field": "Low Setpoint Schedule"}
+
+
+def test_loop_with_boiler_and_tower():
+    types = {**PLANT, "tower": "FluidCoolerSingleSpeed"}
+    chain = "pump > b1 > tower > sp > loop.supply"
+    for kind in ("Heating", "Condenser"):
+        assert "WRONG_LOOP_TYPE" not in codes(build(types, chain, fields={"loop": {"SizingPlant.loopType": kind}}))
+    assert "WRONG_LOOP_TYPE" in codes(build(types, chain, fields={"loop": {"SizingPlant.loopType": "Cooling"}}))
+
+
+def test_heat_exchanger_needs_a_second_loop():
+    types = {"loop": "PlantLoop", "x": "HeatExchangerFluidToFluid"}
+    assert "NOT_IN_LOOP" in codes(build(types, "x.supply_water > loop.supply"))
+    assert "NOT_IN_LOOP" not in codes(build({**types, "x": "ChillerElectricEIR"}, "x.supply_water > loop.supply"))
+
+
 def test_double_setpoint():
     chain = "pump > b1 > sp > sp2 > loop.supply"
     types = {**PLANT, "sp2": "SetpointManagerOutdoorAirReset"}

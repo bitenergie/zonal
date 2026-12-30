@@ -41,6 +41,7 @@ class HvacField:
         max: Upper limit, None = no limit.
         auto_setter: Method that switches back to autosizing (`AUTOCALC` only).
         auto: True if a new object is autosized (`AUTOCALC` only).
+        whole: True for a number without decimals (`AUTOCALC` only, else the kind tells).
         note: Explanation from the data dictionary.
     """
 
@@ -56,6 +57,7 @@ class HvacField:
     max: float | None = None
     auto_setter: str = ""
     auto: bool = False
+    whole: bool = False
     note: str = ""
 
     @property
@@ -74,6 +76,7 @@ class PartSlot:
         key: Name in the specification.
         label: Text of the socket.
         setter: OpenStudio method that replaces the part.
+        getter: OpenStudio method that returns the part.
         default: Type created when nothing is linked.
         allowed: Types OpenStudio accepts here.
     """
@@ -81,6 +84,7 @@ class PartSlot:
     key: str
     label: str
     setter: str
+    getter: str
     default: str
     allowed: tuple[str, ...]
 
@@ -100,6 +104,7 @@ class HvacType:
         parts: Built-in components.
         owners: Types whose node shows the fields of this one (`OWNED` only).
         partners: Input socket -> type its plug button adds.
+        needs: Keys of the fields EnergyPlus cannot do without.
         note: Explanation from the data dictionary.
     """
 
@@ -113,6 +118,7 @@ class HvacType:
     parts: tuple[PartSlot, ...] = ()
     owners: tuple[str, ...] = ()
     partners: tuple[tuple[str, str], ...] = ()
+    needs: tuple[str, ...] = ()
     note: str = ""
 
     def field(self, key: str) -> HvacField | None:

@@ -15,6 +15,7 @@ openstudio = pytest.importorskip("openstudio")
 from zonal.core.hvac import ready_made
 from zonal.core.hvac.sockets import THERMAL_ZONES
 from zonal.core.hvac.spec import dumps
+from zonal.core.inspector.inspector_schema import dumps_model
 from zonal.core.osm import ddy
 from zonal.core.osm.gltf_reader import Face, GltfScene
 from zonal.core.osm.osm_builder import build_model
@@ -22,6 +23,15 @@ from zonal.core.osm.osm_builder import build_model
 pytestmark = [pytest.mark.slow, needs_cli]
 ROOMS = ("Room 1", "Room 2")
 SETPOINT = "SetpointManagerScheduled"
+
+
+def loop_size(kind, exit_, delta):
+    """Sizing of a plant loop."""
+    return {
+        "SizingPlant.loopType": kind,
+        "SizingPlant.designLoopExitTemperature": exit_,
+        "SizingPlant.loopDesignTemperatureDifference": delta,
+    }
 
 
 def two_rooms(spec):
@@ -44,7 +54,10 @@ def two_rooms(spec):
             if (kind, i) in (("Wall E", 0), ("Wall W", 1)):
                 extras["outsideBoundaryCondition"] = "Adiabatic"
             faces.append(Face(f"{kind} {i}", polygon, extras, node_name=f"{kind} {i}"))
-    return GltfScene(faces, {"zonalHvac": dumps(spec)})
+    values = {"Low": 18.0, "High": 30.0, "Tap": 0.3, "Forty": 40.0, "Moist": 0.006}
+    schedules = [{"type": "ScheduleConstant", "name": n, "values": {"scheduleValue": v}} for n, v in values.items()]
+    store = dumps_model(schedules)
+    return GltfScene(faces, {"zonalHvac": dumps(spec), "zonalModel": store})
 
 
 def complete(model):
@@ -179,4 +192,203 @@ def test_fan_coils_with_outdoor_air_loop_and_tower(tmp_path):
         zones={"rooms": ROOMS},
         fields={"cw": size("Cooling", 7.0, 6.0), "tw": size("Condenser", 29.0, 5.0)},
     )
+    check(spec, tmp_path)
+
+
+def test_heat_pumps_in_the_zones(tmp_path):
+    """A loop of water source heat pumps with a boiler and an evaporative cooler, held between two setpoints."""
+    spec = build(
+        {
+            "loop": "PlantLoop", "pumps": "HeaderedPumpsVariableSpeed", "b": "BoilerHotWater",
+            "cooler": "EvaporativeFluidCoolerSingleSpeed", "sp": "SetpointManagerScheduledDualSetpoint",
+            "hp": "ZoneHVACWaterToAirHeatPump", "cool": "CoilCoolingWaterToAirHeatPumpEquationFit",
+            "heat": "CoilHeatingWaterToAirHeatPumpEquationFit", "rooms": THERMAL_ZONES,
+        },
+        "pumps > cooler > b > sp.water > loop.supply",
+        "cool.water > loop.demand",
+        "heat.water > loop.demand",
+        "cool.part > hp.coolingCoil",
+        "heat.part > hp.heatingCoil",
+        "rooms > hp",
+        zones={"rooms": ROOMS},
+        fields={
+            "loop": loop_size("Condenser", 30.0, 5.0),
+            "sp": {"highSetpointSchedule": "High", "lowSetpointSchedule": "Low"},
+        },
+    )  # fmt: skip
+    check(spec, tmp_path)
+
+
+def test_water_use_and_radiant_equipment(tmp_path):
+    spec = build(
+        {
+            "tap": "PlantLoop", "p1": "PumpConstantSpeed", "heater": "WaterHeaterMixed", "s1": SETPOINT,
+            "use": "WaterUseConnections", "hot": "PlantLoop", "p2": "PumpVariableSpeed",
+            "hp": "HeatPumpPlantLoopEIRHeating", "s2": SETPOINT, "base": "ZoneHVACBaseboardRadiantConvectiveWater",
+            "coil": "CoilHeatingWaterBaseboardRadiant", "cold": "PlantLoop", "p3": "PumpVariableSpeed",
+            "chp": "HeatPumpPlantLoopEIRCooling", "s3": SETPOINT, "panel": "ZoneHVACCoolingPanelRadiantConvectiveWater",
+            "pcoil": "CoilCoolingWaterPanelRadiant", "fan": "FanZoneExhaust", "vent": "ZoneVentilationDesignFlowRate",
+            "rooms": THERMAL_ZONES,
+        },
+        "p1.water > heater.supply_water > s1.water > tap.supply",
+        "use > tap.demand",
+        "p2.water > hp.supply_water > s2.water > hot.supply",
+        "coil.water > hot.demand",
+        "coil.part > base.heatingCoil",
+        "p3.water > chp.supply_water > s3.water > cold.supply",
+        "pcoil.water > cold.demand",
+        "pcoil.part > panel.coolingCoil",
+        *(f"rooms > {x}" for x in ("base", "panel", "fan", "vent")),
+        zones={"rooms": ROOMS},
+        fields={
+            "tap": loop_size("Heating", 55.0, 5.0),
+            "hot": loop_size("Heating", 45.0, 5.0),
+            "cold": loop_size("Cooling", 15.0, 3.0),
+            "use": {
+                "WaterUseEquipmentDefinition.peakFlowRate": 0.0001,
+                "WaterUseEquipmentDefinition.targetTemperatureSchedule": "Forty",
+                "WaterUseEquipment.flowRateFractionSchedule": "Tap",
+            },
+            "panel": {},
+            "pcoil": {"coolingControlTemperatureSchedule": "High"},
+            "fan": {"maximumFlowRate": 0.01},
+            "vent": {"airChangesperHour": 0.2},
+        },
+    )  # fmt: skip
+    severe, _heating, text = simulate(spec, tmp_path)
+    assert severe == 0, text[:3000]
+    table = (tmp_path / "run" / "eplustbl.htm").read_text("utf-8", "replace")
+    row = re.search(r"<td[^>]*>Water Systems</td>(.*?)</tr>", table, re.DOTALL).group(1)
+    assert sum(map(float, re.findall(r">\s*([\d.]+)<", row))) > 0.05
+
+
+def test_air_side_components(tmp_path):
+    """Mixed air setpoints between the components, evaporative cooling, humidifier and a fan with all options."""
+    spec = build(
+        {
+            "air": "AirLoopHVAC", "oa": "AirLoopHVACOutdoorAirSystem", "ev": "EvaporativeCoolerDirectResearchSpecial",
+            "in": "EvaporativeCoolerIndirectResearchSpecial", "m1": "SetpointManagerMixedAir",
+            "m2": "SetpointManagerMixedAir", "cool": "CoilCoolingDXSingleSpeed", "m3": "SetpointManagerMixedAir",
+            "hum": "HumidifierSteamElectric", "wet": SETPOINT, "fan": "FanSystemModel", "sp": "SetpointManagerWarmest",
+            "cv": "AirTerminalSingleDuctConstantVolumeReheat", "coil": "CoilHeatingElectric", "rooms": THERMAL_ZONES,
+        },
+        "oa > in > m1 > ev > m2 > cool > m3 > hum > wet.air > fan.air > sp > air.supply",
+        "cv > air.demand",
+        "coil.part > cv.reheatCoil",
+        "rooms > cv",
+        zones={"rooms": ROOMS},
+        fields={"wet": {"controlVariable": "MinimumHumidityRatio", "schedule": "Moist"}},
+    )  # fmt: skip
+    check(spec, tmp_path)
+
+
+def test_plant_side_components(tmp_path):
+    """Ground heat exchanger, water to water heat pump, and a heat exchanger to the loop of the chilled beams."""
+    spec = build(
+        {
+            "ground": "PlantLoop", "p1": "PumpConstantSpeed", "ghx": "GroundHeatExchangerVertical",
+            "s1": "SetpointManagerFollowGroundTemperature", "hot": "PlantLoop", "p2": "PumpConstantSpeed",
+            "hp": "HeatPumpWaterToWaterEquationFitHeating", "s2": SETPOINT, "heat": "CoilHeatingWater",
+            "uh": "ZoneHVACUnitHeater", "cold": "PlantLoop", "p3": "PumpVariableSpeed", "ch": "ChillerElectricEIR",
+            "s3": SETPOINT, "beamloop": "PlantLoop", "p4": "PumpVariableSpeed", "hx": "HeatExchangerFluidToFluid",
+            "s4": SETPOINT, "tower": "CoolingTowerVariableSpeed", "cw": "PlantLoop", "p5": "PumpConstantSpeed",
+            "s5": "SetpointManagerFollowOutdoorAirTemperature", "air": "AirLoopHVAC",
+            "oa": "AirLoopHVACOutdoorAirSystem", "dx": "CoilCoolingDXTwoSpeed", "fan": "FanConstantVolume",
+            "s6": SETPOINT, "beam": "AirTerminalSingleDuctConstantVolumeCooledBeam", "bc": "CoilCoolingCooledBeam",
+            "rooms": THERMAL_ZONES,
+        },
+        "p1 > ghx > s1.water > ground.supply",
+        "hp.demand_water > ground.demand",
+        "p2.water > hp.supply_water > s2.water > hot.supply",
+        "heat.water > hot.demand",
+        "heat.part > uh.heatingCoil",
+        "p3.water > ch.supply_water > s3.water > cold.supply",
+        "ch.demand_water > cw.demand",
+        "p5 > tower > s5.water > cw.supply",
+        "hx.demand_water > cold.demand",
+        "p4.water > hx.supply_water > s4.water > beamloop.supply",
+        "bc.water > beamloop.demand",
+        "bc.part > beam.coolingCoil",
+        "oa > dx > fan > s6.air > air.supply",
+        "beam > air.demand",
+        "rooms > beam",
+        "rooms > uh",
+        zones={"rooms": ROOMS},
+        fields={
+            "ground": loop_size("Condenser", 20.0, 5.0),
+            "hot": loop_size("Heating", 45.0, 5.0),
+            "cold": loop_size("Cooling", 7.0, 5.0),
+            "beamloop": loop_size("Cooling", 15.0, 3.0),
+            "cw": loop_size("Condenser", 29.0, 5.0),
+        },
+    )  # fmt: skip
+    check(spec, tmp_path)
+
+
+AIR = {
+    "air": "AirLoopHVAC", "h": "CoilHeatingElectric", "fan": "FanConstantVolume", "sp": SETPOINT,
+    "cav": "AirTerminalSingleDuctConstantVolumeNoReheat", "rooms": THERMAL_ZONES,
+}  # fmt: skip
+
+
+@pytest.mark.parametrize("kind", ["Coldest", "SingleZoneCooling", "SingleZoneHeating", "MultiZoneCoolingAverage"])
+def test_setpoint_managers(kind, tmp_path):
+    chains = ("h.air > fan > sp > air.supply", "cav > air.demand", "rooms > cav")
+    check(build({**AIR, "sp": f"SetpointManager{kind}"}, *chains, zones={"rooms": ROOMS}), tmp_path)
+
+
+def test_other_terminals(tmp_path):
+    spec = build(
+        {
+            **{k: v for k, v in AIR.items() if k != "cav"},
+            "v": "AirTerminalSingleDuctVAVHeatAndCoolReheat", "r": "CoilHeatingGas",
+            "s": "AirTerminalSingleDuctSeriesPIUReheat", "room2": THERMAL_ZONES,
+        },
+        "h.air > fan > sp.air > air.supply",
+        "v > air.demand",
+        "s > air.demand",
+        "r.part > v.reheatCoil",
+        "rooms > v",
+        "room2 > s",
+        zones={"rooms": ROOMS[:1], "room2": ROOMS[1:]},
+    )  # fmt: skip
+    check(spec, tmp_path)
+
+
+def test_towers_in_parallel_and_gas_humidifier(tmp_path):
+    spec = build(
+        {
+            **AIR, "oa": "AirLoopHVACOutdoorAirSystem", "cc": "CoilCoolingWater", "g": "HumidifierSteamGas",
+            "w": SETPOINT, "tw": "PlantLoop", "pp": "HeaderedPumpsConstantSpeed", "t": "CoolingTowerTwoSpeed",
+            "fc": "FluidCoolerSingleSpeed", "mix": "Mixer", "s2": "SetpointManagerFollowOutdoorAirTemperature",
+            "cw": "PlantLoop", "p3": "PumpConstantSpeed", "ch": "ChillerElectricEIR", "s3": SETPOINT,
+        },
+        "oa > cc.air > h.air > g > w.air > fan.air > sp.air > air.supply",
+        "cav > air.demand",
+        "rooms > cav",
+        "pp > t > mix > s2.water > tw.supply",
+        "pp > fc > mix",
+        "ch.demand_water > tw.demand",
+        "p3.water > ch.supply_water > s3.water > cw.supply",
+        "cc.water > cw.demand",
+        zones={"rooms": ROOMS},
+        fields={
+            "w": {"controlVariable": "MinimumHumidityRatio", "schedule": "Moist"},
+            "tw": loop_size("Condenser", 29.0, 5.0),
+            "cw": loop_size("Cooling", 7.0, 5.0),
+        },
+    )  # fmt: skip
+    check(spec, tmp_path)
+
+
+def test_equipment_without_loops(tmp_path):
+    spec = build(
+        {
+            "dry": "ZoneHVACDehumidifierDX", "radiant": "ZoneHVACHighTemperatureRadiant",
+            "base": "ZoneHVACBaseboardRadiantConvectiveElectric", "rooms": THERMAL_ZONES,
+        },
+        *(f"rooms > {x}" for x in ("dry", "radiant", "base")),
+        zones={"rooms": ROOMS},
+        fields={"radiant": {"heatingSetpointTemperatureSchedule": "Low"}},
+    )  # fmt: skip
     check(spec, tmp_path)

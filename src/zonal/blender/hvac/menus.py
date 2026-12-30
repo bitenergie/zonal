@@ -18,7 +18,7 @@ def _menu(group: str, base: type, kind: str) -> type:
             if cls.hvac_group == group:
                 self.node_operator(self.layout, cls.bl_idname, translate=False)
 
-    name = f"NODE_MT_zonal_hvac_{kind}_{group.lower()}"
+    name = f"NODE_MT_zonal_hvac_{kind}_{group.lower().replace(' ', '_')}"
     return type(name, (base,), {"bl_idname": name, "bl_label": group, "__doc__": f"{group}.", "draw": draw})
 
 

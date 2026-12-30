@@ -81,7 +81,7 @@ def test_setters_accept_defaults_and_choices(fresh):
 def test_autosize_switches_back(fresh):
     t, obj = fresh
     for f in (f for f in t.fields if f.kind == AUTOCALC):
-        getattr(obj, f.setter)(0.5)
+        getattr(obj, f.setter)(2 if f.whole else 0.5)
         getattr(obj, f.auto_setter)()
         suffix = "Autosized" if f.auto_setter.startswith("autosize") else "Autocalculated"
         assert getattr(obj, "is" + f.setter[3:] + suffix)(), f.key
@@ -115,7 +115,7 @@ def test_every_allowed_part_can_be_built_in():
                 model = openstudio.model.Model()
                 part = factory.create(openstudio, model, name)
                 host = factory.create(openstudio, model, t.name, {p.key: part})
-                assert _plain(getattr(host, p.key)()).handle() == part.handle(), (t.name, p.key, name)
+                assert _plain(getattr(host, p.getter)()).handle() == part.handle(), (t.name, p.key, name)
 
 
 def test_places():

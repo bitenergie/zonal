@@ -64,7 +64,7 @@ def room(bpy, name, zone=""):
 def test_every_node_can_be_added(tree):
     from zonal.blender.hvac import nodes as N
 
-    assert len(N.NODE_CLASSES) == 38
+    assert len(N.NODE_CLASSES) == 87
     for name in N.NODE_CLASSES:
         node = add(tree, name)
         sockets = S.sockets(name)
@@ -398,6 +398,7 @@ def test_menus_offer_every_node(tree):
     from zonal.blender.hvac import menus
     from zonal.blender.hvac import nodes as N
 
+    assert all(menu.__name__.isidentifier() for menu in menus.CLASSES)
     for kinds in (menus.ADD, menus.SWAP):
         found = []
         for menu in kinds:
@@ -617,7 +618,7 @@ def model_file(tree, rooms, addon, tmp_path):
     addon.ops.export_scene.openstudio_osm(filepath=str(path), use_selection=False)
     m = openstudio.osversion.VersionTranslator().loadModel(openstudio.path(str(path))).get()
     loop = m.getAirLoopHVACs()[0]
-    openstudio.model.HumidifierSteamElectric(m).addToNode(loop.supplyOutletNode())
+    openstudio.model.Duct(m).addToNode(loop.supplyOutletNode())
     schedule = openstudio.model.ScheduleRuleset(m, 60.0)
     schedule.setName("Heating Water")
     limits = openstudio.model.ScheduleTypeLimits(m)
@@ -648,7 +649,7 @@ def test_import_hvac(tree, model_file, addon, tmp_path):
     settle()
     assert sorted(n.type for n in read(found).nodes) == sorted(n.type for n in expected.nodes)
     messages = "\n".join(preferences.LAST_MESSAGES)
-    assert "Humidifier:Steam:Electric is not supported yet, left out: Humidifier" in messages
+    assert "Duct is not supported yet, left out: Duct" in messages
     assert "add the file as a template, the systems use its schedules: Heating Water" in messages
     out = tmp_path / "again.osm"
     assert addon.ops.export_scene.openstudio_osm(filepath=str(out), use_selection=False) == {"FINISHED"}

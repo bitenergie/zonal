@@ -13,6 +13,7 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from itertools import takewhile
 
 from . import catalog as C
 from .sockets import (
@@ -40,7 +41,17 @@ LOOP_TYPES = {
     "Chiller": "Cooling",
     "DistrictCooling": "Cooling",
     "CoolingTower": "Condenser",
+    "FluidCooler": "Condenser",
+    "EvaporativeFluidCooler": "Condenser",
+    "HeatPumpPlantLoopEIRHeating": "Heating",
+    "HeatPumpPlantLoopEIRCooling": "Cooling",
+    "HeatPumpWaterToWaterEquationFitHeating": "Heating",
+    "HeatPumpWaterToWaterEquationFitCooling": "Cooling",
+    "WaterHeater": "Heating",
 }
+# Equipment between two loops; without the second one a chiller or heat pump works with outdoor air instead
+NEEDS_DEMAND = ("HeatExchangerFluidToFluid", "HeatPumpWaterToWater")
+MIXED_AIR = "SetpointManagerMixedAir"
 
 # code -> (severity, English text). {0}, {1}: names of the nodes; {all}: all of them; the rest: `Issue.values`
 ISSUES = {
@@ -59,6 +70,10 @@ ISSUES = {
     "NO_DEMAND": (ERROR, "{0}: nothing is linked to the demand side"),
     "NO_SETPOINT": (ERROR, "{0}: has no setpoint manager at the end of the supply side"),
     "DOUBLE_SETPOINT": (ERROR, "{all}: two setpoint managers for {controlVariable} at the same place"),
+    "MIXED_AIR_AT_END": (ERROR, "{0}: belongs between the components, it follows the setpoint at the end of {1}"),
+    "NO_HUMIDITY_SETPOINT": (ERROR, "{0}: needs a setpoint manager for the minimum humidity ratio right behind it"),
+    "NO_HUMIDISTAT": (ERROR, "{0}: no zone of {1} has a humidistat"),
+    "MISSING_VALUE": (ERROR, "{0}: '{field}' is empty"),
     "WRONG_LOOP_TYPE": (WARNING, "{0}: is sized for {loopType}, but has {1}"),
     "EMPTY_PART": (ERROR, "{0}: link a coil to '{slot}', it needs a water loop"),
     "WRONG_PART": (ERROR, "{0}: {1} does not fit into '{slot}'"),
@@ -139,6 +154,7 @@ class Facts:
     thermostats: frozenset[str] | None = None  # names of the zones that have one
     design_days: bool | None = None
     zones: frozenset[str] | None = None  # names of all zones and of the spaces
+    humidistats: frozenset[str] | None = None  # names of the zones that have one
 
 
 @dataclass
@@ -208,6 +224,7 @@ class _Analysis:
         for loop in self.out.loops:
             self.check_loop(loop)
         self.check_uses()
+        self.check_values()
         self.check_zones()
         self.join_zones()
         return self.out
@@ -415,6 +432,7 @@ class _Analysis:
             idle = ()
             if supply and not any(self.is_a(u, "Fan") for u in supply):
                 self.issue("NO_FAN", loop.uid)
+            self.check_humidifiers(supply)
         else:
             idle = ("Pump", "HeaderedPump", "Pipe", MIXER)
             if not any(self.is_a(u, *idle[:2]) for u in (*supply, *loop.demand.nodes)):
@@ -424,22 +442,39 @@ class _Analysis:
             self.issue("NO_SUPPLY", loop.uid)
         if not loop.demand.nodes:
             self.issue("NO_DEMAND", loop.uid)
-        if not any(self.role(u) == C.SETPOINT for u in (supply if air else loop.supply.after)):
+        managers = [u for u in (supply if air else loop.supply.after) if self.role(u) == C.SETPOINT]
+        for uid in reversed(supply if air else ()):
+            if self.role(uid) != C.SETPOINT:
+                break
+            if self.nodes[uid].type == MIXED_AIR:
+                self.issue("MIXED_AIR_AT_END", uid, loop.uid)
+        if all(self.nodes[u].type == MIXED_AIR for u in managers):
             self.issue("NO_SETPOINT", loop.uid)
         for side in (loop.supply, loop.demand):
             for chain in (side.before, *side.branches, side.after):
                 self.check_setpoints(chain)
                 self.check_parts(chain, loop.uid, chain in side.branches)
 
+    def check_humidifiers(self, chain: tuple[str, ...]):
+        """EnergyPlus stops at a humidifier without a humidity setpoint on its outlet node."""
+        for i, uid in enumerate(chain):
+            if self.is_a(uid, "Humidifier"):
+                behind = takewhile(lambda u: self.role(u) == C.SETPOINT, chain[i + 1 :])
+                if not any(self.controlled(u) == "MinimumHumidityRatio" for u in behind):
+                    self.issue("NO_HUMIDITY_SETPOINT", uid)
+
+    def controlled(self, uid: str) -> str:
+        """Control variable of a setpoint manager."""
+        default = self.type(uid).field("controlVariable").default_value
+        return self.nodes[uid].fields.get("controlVariable", default)
+
     def check_loop_type(self, loop: Loop):
         """A chilled water loop sized as a heating loop does not work, and Heating is the default."""
         default = C.types()["SizingPlant"].field("loopType").default_value
         chosen = self.nodes[loop.uid].fields.get("SizingPlant.loopType", default)
-        for uid in loop.supply.nodes:
-            wanted = next((w for prefix, w in LOOP_TYPES.items() if self.is_a(uid, prefix)), chosen)
-            if wanted != chosen:
-                self.issue("WRONG_LOOP_TYPE", loop.uid, uid, loopType=chosen)
-                return
+        wanted = {u: w for u in loop.supply.nodes for start, w in LOOP_TYPES.items() if self.is_a(u, start)}
+        if wanted and chosen not in wanted.values():  # a loop of heat pumps has a boiler and a tower
+            self.issue("WRONG_LOOP_TYPE", loop.uid, next(iter(wanted)), loopType=chosen)
 
     def check_setpoints(self, chain: tuple[str, ...]):
         """Setpoint managers without a component between them sit on the same OpenStudio node."""
@@ -448,8 +483,7 @@ class _Analysis:
             if self.role(uid) != C.SETPOINT:
                 here = {}
                 continue
-            f = self.type(uid).field("controlVariable")
-            variable = self.nodes[uid].fields.get("controlVariable", f.default_value if f else "")
+            variable = self.controlled(uid)
             if variable in here:
                 self.issue("DOUBLE_SETPOINT", here[variable], uid, controlVariable=variable)
             here[variable] = uid
@@ -480,11 +514,19 @@ class _Analysis:
             elif "air" in keys:
                 keys = [k for k in keys if k != "part"]  # else it exists only built in, like a baseboard coil
             for k in keys:
-                if k not in used and k != DEMAND_WATER:  # a chiller without condenser loop is air cooled
+                if k not in used and (k != DEMAND_WATER or self.is_a(uid, *NEEDS_DEMAND)):
                     self.issue("NOT_IN_LOOP", uid, socket=k)
             one_place = role == C.SETPOINT and len(used) > 1
             if one_place or ("part" in used and "air" in used) or any(len(u) > 1 for u in used.values()):
                 self.issue("TWO_USES", uid)
+
+    def check_values(self):
+        """Fields EnergyPlus cannot do without and OpenStudio does not fill."""
+        for uid, n in self.nodes.items():
+            t = self.type(uid)
+            for key in t.needs if t else ():
+                if not n.fields.get(key):
+                    self.issue("MISSING_VALUE", uid, field=t.field(key).label)
 
     def check_zones(self):
         """Zones across several terminals, and what they need."""
@@ -497,6 +539,10 @@ class _Analysis:
             for zone, uids in terminals.items():
                 if len(uids) > 1:
                     self.issue("ZONE_TWICE", *uids, zone=zone)
+            dry = [u for u in loop.supply.nodes if self.is_a(u, "SetpointManagerMultiZoneHumidity")]
+            if self.facts.humidistats is not None and not self.facts.humidistats & set(terminals):
+                for uid in dry:
+                    self.issue("NO_HUMIDISTAT", uid, loop.uid)
         known = self.facts.zones
         if known is not None:
             for uid, node in self.nodes.items():

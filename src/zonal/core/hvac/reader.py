@@ -209,6 +209,8 @@ class _Reader:
         if _key(obj) not in self.seen:
             self.seen.add(_key(obj))
             self.unknown[obj.iddObject().name().removeprefix("OS:")].append(obj.nameString())
+            parent = _value(obj.to_ParentObject())
+            self.seen |= {_key(x) for x in parent.children()} if parent is not None else set()  # not on their own
 
     def add(self, type_name: str, name: str = "", fields: dict | None = None, zones=()) -> str:
         """Make a node."""
@@ -250,6 +252,9 @@ class _Reader:
             owned = factory.owned(obj, t.name)
             if owned is not None:
                 out |= {f"{t.name}.{k}": v for k, v in self.own_fields(owned, t.name).items()}
+        if type_name == "WaterUseConnections" and len(uses := obj.waterUseEquipment()) > 1:
+            more = listed(x.nameString() for x in uses[1:])
+            self.notes.append(f"{obj.nameString()}: only the first water use is read, left out: {more}")
         if type_name == "SetpointManagerScheduled":
             self.setpoint_schedule(obj, out)
         return out
@@ -360,7 +365,7 @@ class _Reader:
         fields = self.fields(obj, type_name)
         parts = {}
         for slot in t.parts:
-            item = _value(getattr(obj, slot.key)())
+            item = _value(getattr(obj, slot.getter)())
             part = self.concrete(item) if item is not None else None
             if part is not None:
                 part_type = self.known[_idd(part)]

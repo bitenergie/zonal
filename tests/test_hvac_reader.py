@@ -8,6 +8,7 @@ from hvac_factory import HEATING, HEATING_CHAINS, VAV, VAV_CHAINS, build, heatin
 
 openstudio = pytest.importorskip("openstudio")
 
+from zonal.core.hvac import catalog as C
 from zonal.core.hvac import ready_made, topology
 from zonal.core.hvac.compiler import compile_spec
 from zonal.core.hvac.reader import natural, read_systems
@@ -24,6 +25,7 @@ def zones(model, names=ROOMS):
     for name in names:
         zone = osm.ThermalZone(model)
         zone.setName(name)
+        zone.setZoneControlHumidistat(osm.ZoneControlHumidistat(model))
         zone.setThermostatSetpointDualSetpoint(osm.ThermostatSetpointDualSetpoint(model))
         out.append(zone)
     osm.DesignDay(model)
@@ -34,6 +36,7 @@ def compiled(spec):
     """(model with the systems, warnings)"""
     model, warnings = osm.Model(), []
     zones(model)
+    osm.ScheduleRuleset(model, 20.0).setName("Twenty")
 
     def schedule(name):
         found = model.getScheduleByName(name)
@@ -145,6 +148,69 @@ def test_round_trip(name):
     assert graph(again.spec) == graph(spec)
 
 
+def anywhere(t):
+    """A small system around one component, wherever it fits."""
+    types = {"x": t.name, "rooms": THERMAL_ZONES}
+    chains, fields = [], {"x": dict.fromkeys(t.needs, "Twenty")}
+    if t.role in (C.TERMINAL, C.ZONE_EQUIPMENT):
+        chains.append("rooms > x")
+        for i, slot in enumerate(t.parts):
+            types[f"part{i}"] = slot.default
+            chains.append(f"part{i}.part > x.{slot.key}")
+            if C.PLANT_DEMAND in C.types()[slot.default].places:
+                types[f"plant{i}"] = "PlantLoop"
+                chains.append(f"part{i}.water > plant{i}.demand")
+        if t.role == C.TERMINAL:
+            types["air"] = "AirLoopHVAC"
+            chains.append("x > air.demand")
+    elif C.AIR_SUPPLY in t.places:
+        types |= {"air": "AirLoopHVAC", "fan": "FanSystemModel", "cav": "AirTerminalSingleDuctConstantVolumeNoReheat"}
+        chains += ["x.air > fan.air > air.supply", "rooms > cav", "cav > air.demand"]
+        if t.role == C.WATER_AIR:
+            types["plant"] = "PlantLoop"
+            chains.append("x.water > plant.demand")
+        if t.role == C.SETPOINT:  # needs something in front
+            types["coil"] = "CoilHeatingElectric"
+            chains.append("coil.air > x.air")
+        if t.name.startswith("Humidifier"):
+            types["wet"] = "SetpointManagerMultiZoneHumidityMinimum"
+            chains[-3:] = ["x.air > wet.air > fan.air > air.supply", "rooms > cav", "cav > air.demand"]
+    elif C.PLANT_SUPPLY in t.places:
+        key = "supply_water" if t.role == C.WATER_WATER else "water"
+        types |= {"plant": "PlantLoop"}
+        chains.append(f"x.{key} > plant.supply")
+        if t.role == C.WATER_WATER:
+            types["second"] = "PlantLoop"
+            chains.append("x.demand_water > second.demand")
+    elif C.OUTDOOR_STREAM in t.places:
+        types |= {"air": "AirLoopHVAC", "oa": "AirLoopHVACOutdoorAirSystem"}
+        chains += ["oa.air > air.supply", "x.outdoor_air > oa.outdoor_air", "x.relief_air > oa.relief_air"]
+    elif C.PLANT_DEMAND in t.places:
+        types["plant"] = "PlantLoop"
+        chains.append("x.water > plant.demand")
+    if not any("rooms" in c for c in chains):
+        del types["rooms"]
+    return build(types, *chains, zones={"rooms": ROOMS}, fields=fields)
+
+
+BUILT_IN_ONLY = {"FanOnOff", "CoilHeatingWaterBaseboard", "CoilCoolingCooledBeam"}
+BUILT_IN_ONLY |= {"CoilHeatingWaterBaseboardRadiant", "CoilCoolingWaterPanelRadiant", "PipeAdiabatic"}
+PLACED = [t for t in C.types().values() if t.group and t.role != C.LOOP and t.name not in BUILT_IN_ONLY]
+
+
+@pytest.mark.parametrize("t", PLACED, ids=lambda t: t.name)
+def test_every_component_comes_back(t):
+    model, warnings = compiled(anywhere(t))
+    loops = ("has no", "nothing is linked", "leads to no loop", "is sized for")  # the systems are not complete
+    assert [w for w in warnings if not any(x in w for x in loops)] == []
+    found = read(model)
+    assert (found.unknown, found.notes) == ({}, [])
+    node = next(n for n in found.spec.nodes if n.type == t.name)
+    assert node.fields.pop("controlZone", ROOMS[0]) == ROOMS[0]  # chosen by OpenStudio
+    assert node.fields == dict.fromkeys(t.needs, "Twenty")
+    assert sum(x.source == node.uid or x.target == node.uid for x in found.spec.links) > 0
+
+
 def test_values():
     fields = {
         "b1": {"nominalCapacity": 12345.6, "nominalThermalEfficiency": 0.95, "fuelType": "Propane"},
@@ -212,24 +278,23 @@ def test_what_is_unknown_is_listed():
     model, _ = compiled(vav())
     loop = model.getAirLoopHVACs()[0]
     first, second = model.getThermalZones()
-    osm.HumidifierSteamElectric(model).addToNode(loop.supplyOutletNode())
-    osm.FanZoneExhaust(model).addToThermalZone(first)
+    osm.Duct(model).addToNode(loop.supplyOutletNode())
+    osm.ZoneHVACEnergyRecoveryVentilator(model).addToThermalZone(first)
     loop.addAvailabilityManager(osm.AvailabilityManagerOptimumStart(model))
     osm.CoilHeatingElectric(model).setName("Spare")
     plant = osm.PlantLoop(model)
     plant.addSupplyBranchForComponent(osm.BoilerSteam(model))
-    unit = osm.ZoneHVACUnitHeater(
-        model, model.alwaysOnDiscreteSchedule(), osm.FanConstantVolume(model), coil := osm.CoilHeatingWater(model)
-    )
+    unit, coil = osm.ZoneHVACUnitVentilator(model), osm.CoilHeatingWater(model)
+    unit.setHeatingCoil(coil)
     unit.addToThermalZone(second)
     plant.addDemandBranchForComponent(coil)
     found = read(model)
     assert set(found.unknown) == {
-        "Humidifier:Steam:Electric",
-        "Fan:ZoneExhaust",
+        "Duct",
+        "ZoneHVAC:EnergyRecoveryVentilator",
         "AvailabilityManager:OptimumStart",
         "Boiler:Steam",
-        "ZoneHVAC:UnitHeater",
+        "ZoneHVAC:UnitVentilator",
     }
     assert [n for n in found.notes if "Spare" in n] == ["Not connected and left out: Spare"]
     assert len(found.notes) == 1
@@ -255,6 +320,22 @@ def test_heat_recovery_loop_of_a_chiller():
     found = read(model)
     assert [n for n in found.notes if "heat recovery to Recovery" in n]
     assert sum(x.output == "demand_water" for x in found.spec.links) == 1
+
+
+def test_only_the_first_water_use_is_read():
+    model = osm.Model()
+    uses = osm.WaterUseConnections(model)
+    for name, flow in (("Shower", 0.0002), ("Sink", 0.0001)):
+        definition = osm.WaterUseEquipmentDefinition(model)
+        definition.setPeakFlowRate(flow)
+        equipment = osm.WaterUseEquipment(definition)
+        equipment.setName(name)
+        uses.addWaterUseEquipment(equipment)
+    osm.PlantLoop(model).addDemandBranchForComponent(uses)
+    found = read(model)
+    assert found.notes == ["Water Use Connections 1: only the first water use is read, left out: Sink"]
+    node = next(n for n in found.spec.nodes if n.type == "WaterUseConnections")
+    assert node.fields == {"WaterUseEquipmentDefinition.peakFlowRate": 0.0002}
 
 
 def test_empty_model():

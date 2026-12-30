@@ -62,7 +62,8 @@ def test_sockets():
     assert _keys("BoilerHotWater") == (["water"], ["water"])
     assert _keys("CoilHeatingWater") == (["air", "water"], ["air", "water", "part"])
     assert _keys("FanOnOff") == ([], ["part"])
-    assert _keys("FanVariableVolume") == (["air"], ["air"])
+    assert _keys("CoilCoolingDXTwoSpeed") == (["air"], ["air"])
+    assert _keys("HumidifierSteamElectric") == (["air"], ["air"])  # OpenStudio would take it on a plant, too
     assert _keys("ChillerElectricEIR") == (["supply_water", "demand_water"],) * 2
     assert _keys("HeatExchangerAirToAirSensibleAndLatent") == (["outdoor_air", "relief_air"],) * 2
     assert _keys("SetpointManagerScheduled") == (["air", "water"],) * 2

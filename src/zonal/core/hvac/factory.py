@@ -40,7 +40,16 @@ def create(openstudio, model, name: str, parts: dict | None = None):
             args.append(_temperature_schedule(openstudio, model))
         elif isinstance(arg, Part):
             args.append((parts or {}).get(arg.key) or create(openstudio, model, arg.default))
-    return getattr(openstudio.model, name)(model, *args)
+    obj = getattr(openstudio.model, name)(model, *args)
+    for part in TYPES[name].late:
+        if part.key in (parts or {}):
+            old = getattr(obj, part.getter or part.key)()
+            getattr(obj, f"set{part.key[0].upper()}{part.key[1:]}")(parts[part.key])
+            old.remove()
+    if name == "WaterUseConnections":  # useless without an equipment, which has all the values
+        equipment = openstudio.model.WaterUseEquipment(openstudio.model.WaterUseEquipmentDefinition(model))
+        obj.addWaterUseEquipment(equipment)
+    return obj
 
 
 def owned(owner, name: str):
@@ -48,8 +57,12 @@ def owned(owner, name: str):
 
     A water coil has its controller only once it is on a plant loop.
     """
-    getter = getattr(owner, TYPES[name].getter, None)
-    found = getter() if getter else None
-    if hasattr(found, "is_initialized"):
-        return found.get() if found.is_initialized() else None
+    found = owner
+    for step in TYPES[name].getter.split("."):
+        getter = getattr(found, step, None)
+        found = getter() if getter else None
+        if hasattr(found, "is_initialized"):
+            found = found.get() if found.is_initialized() else None
+        elif isinstance(found, tuple):  # a list, of which the first counts
+            found = found[0] if found else None
     return found
