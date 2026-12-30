@@ -1,0 +1,331 @@
+"""Loops found in HVAC specifications, and one case for every issue code."""
+
+import random
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from hvac_factory import HEATING, HEATING_CHAINS, build, heating, vav
+from zonal.core.hvac import topology
+from zonal.core.hvac.sockets import THERMAL_ZONES
+from zonal.core.hvac.spec import HvacSpec, LinkSpec, NodeSpec
+from zonal.core.hvac.topology import Facts, Side, Streams, analyse
+
+PLANT = {"loop": "PlantLoop", "pump": "PumpConstantSpeed", "b1": "BoilerHotWater", "b2": "BoilerHotWater"}
+PLANT |= {"pipe": "PipeAdiabatic", "mix": "Mixer", "sp": "SetpointManagerScheduled"}
+
+
+def supply(*chains, **types):
+    """Supply side of a plant loop drawn with `chains`, and the codes of its issues that concern the shape."""
+    names = " ".join(chains).replace(".", " ").split()
+    used = {k: v for k, v in {**PLANT, **types}.items() if k in names}
+    t = analyse(build(used, *chains))
+    return t.loops[0].supply, {i.code for i in t.issues} - {"NO_DEMAND", "NO_SETPOINT", "NO_PUMP"}
+
+
+def codes(spec, facts=None):
+    return [i.code for i in analyse(spec, facts).issues]
+
+
+def the(spec, code, facts=None):
+    """The only issue with this code."""
+    (issue,) = [i for i in analyse(spec, facts).issues if i.code == code]
+    return issue
+
+
+# --- shape of a side
+
+
+def test_heating_system():
+    t = analyse(heating(), Facts(frozenset({"Room 1", "Room 2"}), design_days=True))
+    assert t.issues == []
+    (loop,) = t.loops
+    assert loop.supply == Side(("pump",), (("b1",), ("b2",)), ("sp",))
+    assert loop.demand == Side((), (("coil",),), ())
+    assert t.parts == {"base": {"heatingCoil": "coil"}} and t.hosts == {"coil": "base"}
+    assert t.served_zones("coil") == t.served_zones("base") == ("Room 1", "Room 2")
+    assert t.served_zones("pump") == ()
+
+
+def test_series():
+    assert supply("pump > b1 > b2 > sp > loop.supply") == (Side(("pump",), (("b1", "b2"),), ("sp",)), set())
+
+
+def test_parallel_into_the_loop_without_mixer():
+    side, issues = supply("pump > b1 > loop.supply", "pump > b2 > loop.supply")
+    assert side == Side(("pump",), (("b1",), ("b2",)), ()) and not issues
+
+
+def test_branch_pumps():
+    side, issues = supply("p1 > b1 > mix > sp > loop.supply", "p2 > b2 > mix", p1=PLANT["pump"], p2=PLANT["pump"])
+    assert side == Side((), (("p1", "b1"), ("p2", "b2")), ("sp",)) and not issues
+
+
+def test_bypass_as_pipe_and_as_plain_link():
+    side, issues = supply("pump > b1 > mix > loop.supply", "pump > pipe > mix", "pump > mix")
+    assert side.branches == (("b1",), ("pipe",), ()) and side.before == ("pump",) and not issues
+
+
+def test_mixer_with_a_single_branch():
+    assert supply("pump > b1 > mix > sp > loop.supply") == (Side(("pump",), (("b1",),), ("sp",)), set())
+
+
+def test_two_components_before_the_splitter():
+    side, issues = supply("pump > pipe > b1 > loop.supply", "pipe > b2 > loop.supply")
+    assert side == Side(("pump", "pipe"), (("b1",), ("b2",)), ()) and not issues
+
+
+def test_branches_follow_the_order_of_the_links_not_of_the_list():
+    spec = heating()
+    for seed in range(5):
+        links = list(spec.links)
+        random.Random(seed).shuffle(links)
+        assert analyse(HvacSpec(spec.nodes, tuple(links))).loops[0].supply.branches == (("b1",), ("b2",))
+
+
+def test_chiller_on_two_loops():
+    types = {"chw": "PlantLoop", "cw": "PlantLoop", "ch": "ChillerElectricEIR", "tower": "CoolingTowerSingleSpeed"}
+    types |= {"p1": "PumpConstantSpeed", "p2": "PumpConstantSpeed", "s1": PLANT["sp"], "s2": PLANT["sp"]}
+    spec = build(
+        types,
+        "p1.water > ch.supply_water",
+        "ch.supply_water > s1.water",
+        "s1.water > chw.supply",
+        "ch.demand_water > cw.demand",
+        "p2 > tower > s2 > cw.supply",
+    )
+    t = analyse(spec)
+    chw, cw = t.loops
+    assert chw.supply == Side(("p1",), (("ch",),), ("s1",)) and cw.demand.branches == (("ch",),)
+    assert [i.code for i in t.issues] == ["NO_DEMAND"]  # nothing uses the chilled water
+
+
+def test_air_loop():
+    t = analyse(vav())
+    assert t.issues == []
+    (loop,) = t.loops
+    assert loop.supply.branches == (("oa", "cool", "fan", "sp"),) and loop.demand.branches == (("vav",),)
+    assert t.outdoor == {"oa": Streams()}
+
+
+def test_outdoor_streams_run_with_the_air():
+    types = {
+        "hx": "HeatExchangerAirToAirSensibleAndLatent",
+        "pre": "CoilHeatingElectric",
+        "exhaust": "FanConstantVolume",
+    }
+    spec = vav(
+        "hx.outdoor_air > pre.air",
+        "pre.air > oa.outdoor_air",
+        "exhaust.air > hx.relief_air",
+        "hx.relief_air > oa.relief_air",
+        types=types,
+    )
+    t = analyse(spec)
+    assert t.outdoor["oa"] == Streams(("hx", "pre"), ("hx", "exhaust")) and t.issues == []
+
+
+def test_plant_loops_come_first():
+    types = {"reheat": "CoilHeatingWater", "loop": "PlantLoop"}
+    t = analyse(vav("reheat.water > loop.demand", types=types))
+    assert [x.uid for x in t.loops] == ["loop", "air"]
+    assert t.loops[0].demand.branches == (("reheat",),) and t.served_zones("reheat") == ("Room 1", "Room 2")
+
+
+# --- issues
+
+
+def test_unknown_type():
+    spec = heating()
+    nodes = tuple(NodeSpec(n.uid, "Future") if n.uid == "b2" else n for n in spec.nodes)
+    issue = the(HvacSpec(nodes, spec.links), "UNKNOWN_TYPE")
+    assert issue.uids == ("b2",) and issue.values == {"type": "Future"}
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        LinkSpec("b1", "steam", "loop", "supply", 9),
+        LinkSpec("b1", "water", "loop", "steam", 9),
+        LinkSpec("nobody", "water", "loop", "supply", 9),
+        LinkSpec("pump", "water", "b1", "water", 9),  # twice
+        LinkSpec("b2", "water", "b1", "water", 9),  # input is taken
+    ],
+)
+def test_invalid_link(link):
+    spec = heating()
+    assert codes(HvacSpec(spec.nodes, (*spec.links, link))) == ["INVALID_LINK"]
+
+
+def test_wrong_medium():
+    spec = vav()
+    issue = the(HvacSpec(spec.nodes, (*spec.links, LinkSpec("fan", "air", "vav", "zones", 9))), "WRONG_MEDIUM")
+    assert issue.values == {"source": "air", "target": "zones"}
+
+
+def test_ring():
+    types = {**PLANT, "p2": "PipeAdiabatic"}
+    spec = build(types, "b1 > pipe > pump > b1", "pipe > sp > loop.supply", "b2 > p2 > mix")
+    t = analyse(spec)
+    assert t.issues[0].code == "RING" and t.issues[0].uids == ("b1", "pipe", "pump")
+
+
+def test_not_in_loop():
+    assert the(heating(extra="BoilerHotWater"), "NOT_IN_LOOP").uids == ("extra",)
+    issue = the(vav(types={"reheat": "CoilHeatingWater"}), "NOT_IN_LOOP")
+    assert issue.uids == ("reheat",) and issue.values == {"socket": "water"}
+    assert the(vav(types={"spare": "FanOnOff"}), "NOT_IN_LOOP").values == {"socket": "part"}
+    assert the(vav(types={"spare": "AirTerminalSingleDuctVAVNoReheat"}), "NOT_IN_LOOP").uids == ("spare",)
+
+
+def test_baseboard_coil_without_baseboard():
+    chains = [c for c in HEATING_CHAINS if "base" not in c]
+    spec = build({k: v for k, v in HEATING.items() if k not in ("base", "rooms")}, *chains)
+    assert the(spec, "NOT_IN_LOOP").values == {"socket": "part"}
+
+
+def test_unused_zones_is_only_a_warning():
+    t = analyse(heating(more=THERMAL_ZONES))
+    assert [i.code for i in t.issues] == ["UNUSED_ZONES"] and t.errors == []
+
+
+def test_two_uses():
+    assert the(vav("reheat.air > oa.air"), "TWO_USES").uids == ("reheat",)  # built in and in the stream
+    spec = build({**HEATING, "loop2": "PlantLoop"}, *HEATING_CHAINS, "sp.water > loop2.supply", zones={"rooms": ("A",)})
+    assert "TWO_USES" in codes(spec)
+    types = {"loop": "PlantLoop"}
+    assert the(vav("sp.water > loop.supply", types=types), "TWO_USES").uids == ("sp",)  # air and water
+
+
+def test_wrong_side():
+    spec = build({**HEATING, "b3": "BoilerHotWater"}, *HEATING_CHAINS, "b3 > loop.demand", zones={"rooms": ("A",)})
+    issue = the(spec, "WRONG_SIDE")
+    assert issue.uids == ("b3", "loop") and issue.values == {"place": "plant_demand"}
+    chiller = build({"loop": "PlantLoop", "ch": "ChillerElectricEIR"}, "ch.supply_water > loop.demand")
+    assert "WRONG_SIDE" in codes(chiller)
+    assert the(vav("sp2.air > oa.outdoor_air", types={"sp2": PLANT["sp"]}), "WRONG_SIDE").values == {
+        "place": "outdoor_stream"
+    }
+
+
+@pytest.mark.parametrize(
+    "chains",
+    [
+        ("pump > pipe > b1 > mix > loop.supply", "pump > b2 > mix", "pipe > mix"),  # splits again in a branch
+        ("pump > b1 > mix > pipe > loop.supply", "pump > b2 > mix", "p3 > b3 > loop.supply"),  # mixer in a branch
+        ("p3 > pump > b1 > loop.supply", "pump > b2 > loop.supply", "p3 > b3 > loop.supply"),
+    ],
+)
+def test_two_splitters(chains):
+    _side, issues = supply(*chains, p3="PumpConstantSpeed", b3="BoilerHotWater")
+    assert issues == {"TWO_SPLITTERS"}
+
+
+def test_empty_loops():
+    assert codes(build({"loop": "PlantLoop"})) == ["NO_PUMP", "NO_SUPPLY", "NO_DEMAND", "NO_SETPOINT"]
+    assert codes(build({"air": "AirLoopHVAC"})) == ["NO_SUPPLY", "NO_DEMAND", "NO_SETPOINT"]
+
+
+def test_no_fan():
+    spec = build({"air": "AirLoopHVAC", "cool": "CoilCoolingDXSingleSpeed"}, "cool > air.supply")
+    assert the(spec, "NO_FAN").uids == ("air",)
+
+
+def test_plant_setpoint_must_be_behind_the_mixer():
+    side, _ = supply("pump > b1 > sp > loop.supply", "pump > b2 > loop.supply")
+    assert side.after == ()
+    assert "NO_SETPOINT" in codes(build(PLANT, "pump > b1 > sp > loop.supply", "pump > b2 > loop.supply"))
+
+
+def test_double_setpoint():
+    chain = "pump > b1 > sp > sp2 > loop.supply"
+    types = {**PLANT, "sp2": "SetpointManagerOutdoorAirReset"}
+    assert the(build(types, chain), "DOUBLE_SETPOINT").uids == ("sp", "sp2")
+    other = build(types, chain, fields={"sp2": {"controlVariable": "MaximumTemperature"}})
+    assert "DOUBLE_SETPOINT" not in codes(other)
+    apart = build(types, "pump > sp > b1 > sp2 > loop.supply")
+    assert "DOUBLE_SETPOINT" not in codes(apart)
+
+
+def test_empty_part_matters_only_if_the_default_needs_water():
+    terminal = {"vav": "AirTerminalSingleDuctVAVReheat"}
+    assert the(build(terminal), "EMPTY_PART").values == {"slot": "Reheat Coil"}
+    assert "EMPTY_PART" not in codes(build({"ac": "ZoneHVACPackagedTerminalAirConditioner"}))
+
+
+def test_wrong_part():
+    issue = the(vav(types={"reheat": "FanOnOff"}), "WRONG_PART")
+    assert issue.uids == ("vav", "reheat") and issue.values == {"slot": "Reheat Coil"}
+
+
+def test_part_in_series():
+    chains = [c.replace("coil.water >", "coil.water > pipe >") for c in HEATING_CHAINS]
+    spec = build({**HEATING, "pipe": "PipeAdiabatic"}, *chains, zones={"rooms": ("A",)})
+    assert the(spec, "PART_IN_SERIES").uids == ("coil", "loop")
+
+
+def test_no_zones():
+    assert the(vav(zones={"rooms": ()}), "NO_ZONES").uids == ("vav",)
+
+
+def test_zone_twice():
+    more = {"more": THERMAL_ZONES}
+    issue = the(vav("more > vav", types=more, zones={"more": ("Room 2", "Room 3")}), "ZONE_TWICE")
+    assert issue.uids == ("vav",) and issue.values == {"zone": "Room 2"}
+    types = {"cav": "AirTerminalSingleDuctConstantVolumeNoReheat"}
+    issues = analyse(vav("cav > air.demand", "rooms > cav", types=types)).issues
+    assert [(i.code, i.uids) for i in issues] == [("ZONE_TWICE", ("vav", "cav"))] * 2
+
+
+def test_same_zone_on_two_air_loops_is_fine():
+    types = {"air2": "AirLoopHVAC", "cav": "AirTerminalSingleDuctConstantVolumeNoReheat"}
+    assert "ZONE_TWICE" not in codes(vav("cav > air2.demand", "rooms > cav", types=types))
+
+
+def test_facts_about_the_building():
+    assert codes(vav()) == []  # nothing known, nothing checked
+    issue = the(vav(), "NO_THERMOSTAT", Facts(thermostats=frozenset({"Room 1"})))
+    assert issue.uids == ("vav",) and issue.values == {"zone": "Room 2"} and issue.severity == topology.WARNING
+    assert codes(vav(), Facts(design_days=False)) == ["NO_DESIGN_DAYS"]
+    assert codes(HvacSpec(), Facts(design_days=False)) == []
+
+
+def test_every_code_has_a_test():
+    text = Path(__file__).read_text(encoding="utf-8")
+    assert [c for c in topology.ISSUES if f'"{c}"' not in text] == []
+
+
+def test_random_links_never_raise():
+    rng = random.Random(1)
+    base = [*heating().nodes, *(NodeSpec("a_" + n.uid, n.type, zones=n.zones) for n in vav().nodes)]
+    keys = [
+        "air",
+        "water",
+        "part",
+        "zones",
+        "supply",
+        "demand",
+        "outdoor_air",
+        "relief_air",
+        "reheatCoil",
+        "heatingCoil",
+    ]
+    for _ in range(300):
+        links = [
+            LinkSpec(rng.choice(base).uid, rng.choice(keys), rng.choice(base).uid, rng.choice(keys), rng.randrange(5))
+            for _ in range(200)
+        ]
+        analyse(HvacSpec(tuple(base), tuple(links)))
+
+
+def test_works_without_blender_and_openstudio():
+    code = (
+        "import sys; sys.path[:0] = ['src', 'tests']\n"
+        "from hvac_factory import vav\n"
+        "from zonal.core.hvac.topology import analyse\n"
+        "assert not analyse(vav()).issues\n"
+        "assert not {'bpy', 'openstudio'} & set(sys.modules)"
+    )
+    subprocess.run([sys.executable, "-c", code], check=True)

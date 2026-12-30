@@ -1,0 +1,462 @@
+"""Find the loops in a specification and check them.
+
+`analyse` turns nodes and links into loops with a supply and a demand side, each of the form
+
+    before -> branches in parallel -> after
+
+and lists everything OpenStudio or EnergyPlus would not accept. It never raises because of what the user drew.
+Components are listed in flow direction, setpoint managers at their place between them.
+"""
+
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from dataclasses import dataclass, field
+
+from . import catalog as C
+from .sockets import (
+    DEMAND,
+    DEMAND_WATER,
+    MIXER,
+    OUTDOOR_AIR,
+    PART,
+    RELIEF_AIR,
+    SUPPLY,
+    SUPPLY_WATER,
+    THERMAL_ZONES,
+    ZONES,
+    sockets,
+)
+from .spec import HvacSpec, NodeSpec
+
+ERROR, WARNING = "error", "warning"
+
+# code -> severity. The texts are in the Blender layer; the comment says what `uids` and `values` hold.
+ISSUES = {
+    "UNKNOWN_TYPE": ERROR,  # node; type
+    "INVALID_LINK": ERROR,  # both nodes; a socket does not exist or is already in use
+    "WRONG_MEDIUM": ERROR,  # both nodes; source and target medium
+    "RING": ERROR,  # nodes of the ring
+    "NOT_IN_LOOP": ERROR,  # node; socket that leads to no loop
+    "UNUSED_ZONES": WARNING,  # Thermal Zones node without link
+    "TWO_USES": ERROR,  # node that is in several places at once
+    "WRONG_SIDE": ERROR,  # node, loop; place
+    "TWO_SPLITTERS": ERROR,  # loop, nodes behind which it splits or joins again; side
+    "NO_PUMP": ERROR,  # plant loop
+    "NO_FAN": ERROR,  # air loop
+    "NO_SUPPLY": ERROR,  # loop without equipment on the supply side
+    "NO_DEMAND": ERROR,  # loop with an empty demand side
+    "NO_SETPOINT": ERROR,  # loop without setpoint manager at the supply outlet
+    "DOUBLE_SETPOINT": ERROR,  # two setpoint managers on one node; controlVariable
+    "EMPTY_PART": ERROR,  # node; slot whose default part needs water
+    "WRONG_PART": ERROR,  # node, part; slot
+    "PART_IN_SERIES": ERROR,  # built-in coil, loop: it exists once per zone and needs a branch of its own
+    "NO_ZONES": ERROR,  # terminal or equipment
+    "ZONE_TWICE": ERROR,  # nodes; zone
+    "NO_THERMOSTAT": WARNING,  # nodes serving the zone; zone
+    "NO_DESIGN_DAYS": ERROR,  # nothing
+}
+
+
+@dataclass(frozen=True)
+class Issue:
+    """One problem.
+
+    Attributes:
+        code: Key of `ISSUES`.
+        uids: Nodes to mark, the main one first.
+        values: Details for the text.
+    """
+
+    code: str
+    uids: tuple[str, ...] = ()
+    values: dict = field(default_factory=dict)
+
+    @property
+    def severity(self) -> str:
+        """`ERROR` or `WARNING`."""
+        return ISSUES[self.code]
+
+
+@dataclass(frozen=True)
+class Side:
+    """Supply or demand side of a loop, as node uids in flow direction.
+
+    An empty branch is a direct link from the splitter to the mixer: a bypass.
+    """
+
+    before: tuple[str, ...] = ()
+    branches: tuple[tuple[str, ...], ...] = ()
+    after: tuple[str, ...] = ()
+
+    @property
+    def nodes(self) -> tuple[str, ...]:
+        """All nodes of the side."""
+        return (*self.before, *(uid for b in self.branches for uid in b), *self.after)
+
+
+@dataclass(frozen=True)
+class Loop:
+    """An air or plant loop."""
+
+    uid: str
+    type: str
+    supply: Side
+    demand: Side
+
+
+@dataclass(frozen=True)
+class Streams:
+    """Components in the outdoor and the relief air stream of an outdoor air system, in flow direction."""
+
+    outdoor: tuple[str, ...] = ()
+    relief: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class Facts:
+    """What the checks need to know about the building; None = unknown, not checked."""
+
+    thermostats: frozenset[str] | None = None  # names of the zones that have one
+    design_days: bool | None = None
+
+
+@dataclass
+class Topology:
+    """Result of `analyse`.
+
+    Attributes:
+        loops: Plant loops first, then air loops: air loops need the plants for their coils.
+        outdoor: Outdoor air system -> its streams.
+        zones: Terminal or zone equipment -> names of the zones it serves.
+        parts: Terminal or zone equipment -> slot -> linked component. Missing slots get their default.
+        hosts: Built-in component -> node it is built into.
+        issues: Problems in the order they were found.
+    """
+
+    loops: list[Loop] = field(default_factory=list)
+    outdoor: dict[str, Streams] = field(default_factory=dict)
+    zones: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    parts: dict[str, dict[str, str]] = field(default_factory=dict)
+    hosts: dict[str, str] = field(default_factory=dict)
+    issues: list[Issue] = field(default_factory=list)
+
+    @property
+    def errors(self) -> list[Issue]:
+        """The problems that prevent a correct model."""
+        return [i for i in self.issues if i.severity == ERROR]
+
+    def served_zones(self, uid: str) -> tuple[str, ...]:
+        """Zones a node is copied for: its own or, for a built-in part, those of its host. Empty = exists once."""
+        return self.zones.get(self.hosts.get(uid, uid), ())
+
+
+def analyse(spec: HvacSpec, facts: Facts | None = None) -> Topology:
+    """Find loops, streams, zones and parts of a specification and check them."""
+    return _Analysis(spec, facts or Facts()).run()
+
+
+class _Analysis:
+    """State of one `analyse` call. A stream element is a pair (node uid, socket key)."""
+
+    def __init__(self, spec: HvacSpec, facts: Facts):
+        self.facts = facts
+        self.out = Topology()
+        self.nodes: dict[str, NodeSpec] = {}
+        self.sources = defaultdict(list)  # (target, input) -> [(source, output)], top first
+        self.uses = defaultdict(list)  # element -> loops or systems it is in
+        for n in spec.nodes:
+            if sockets(n.type) is None:
+                self.issue("UNKNOWN_TYPE", n.uid, type=n.type)
+            else:
+                self.nodes[n.uid] = n
+        self.read_links(spec)
+
+    def run(self) -> Topology:
+        """All steps; the later ones use what the earlier ones found."""
+        self.cut_rings()
+        for uid, n in self.nodes.items():
+            if self.role(uid) in (C.TERMINAL, C.ZONE_EQUIPMENT):
+                self.read_host(uid, n)
+        loops = [uid for uid in self.nodes if self.role(uid) == C.LOOP]
+        for uid in sorted(loops, key=lambda u: self.nodes[u].type == "AirLoopHVAC"):
+            sides = {side: self.side(uid, side) for side in (SUPPLY, DEMAND)}
+            self.out.loops.append(Loop(uid, self.nodes[uid].type, sides[SUPPLY], sides[DEMAND]))
+        for uid in self.nodes:
+            if self.role(uid) == C.OUTDOOR_AIR:
+                self.read_streams(uid)
+        for loop in self.out.loops:
+            self.check_loop(loop)
+        self.check_uses()
+        self.check_zones()
+        return self.out
+
+    # --- small helpers
+
+    def issue(self, code: str, *uids: str, **values):
+        """Add a problem."""
+        self.out.issues.append(Issue(code, uids, values))
+
+    def type(self, uid: str) -> C.HvacType | None:
+        """Catalogue type, None for Mixer and Thermal Zones."""
+        return C.types().get(self.nodes[uid].type)
+
+    def role(self, uid: str) -> str:
+        """Role in the catalogue, "" for Mixer and Thermal Zones."""
+        t = self.type(uid)
+        return t.role if t else ""
+
+    def is_a(self, uid: str, *prefixes: str) -> bool:
+        """True if the OpenStudio class starts with one of the prefixes."""
+        return self.nodes[uid].type.startswith(prefixes)
+
+    # --- links
+
+    def read_links(self, spec: HvacSpec):
+        """Fill `sources` with the usable links."""
+        known = {n.uid for n in spec.nodes}
+        for x in sorted(spec.links, key=lambda x: x.order):
+            if x.source not in self.nodes or x.target not in self.nodes:
+                if not {x.source, x.target} <= known:  # else the node has its own issue already
+                    self.issue("INVALID_LINK", *(u for u in (x.source, x.target) if u in known))
+                continue
+            out = sockets(self.nodes[x.source].type).output(x.output)
+            into = sockets(self.nodes[x.target].type).input(x.input)
+            found = self.sources[x.target, x.input]
+            if out is None or into is None or (found and not into.multi) or (x.source, x.output) in found:
+                self.issue("INVALID_LINK", x.source, x.target)
+            elif out.medium != into.medium:
+                self.issue("WRONG_MEDIUM", x.source, x.target, source=out.medium, target=into.medium)
+            else:
+                found.append((x.source, x.output))
+
+    def cut_rings(self):
+        """Report streams that run in a circle and remove their links, so every walk upstream ends."""
+        links = {(s, t) for t, found in self.sources.items() for s in found}
+        while True:  # peel off everything that is only before or behind a ring
+            starts, ends = {s for s, _t in links}, {t for _s, t in links}
+            rest = {(s, t) for s, t in links if s in ends and t in starts}
+            if rest == links:
+                break
+            links = rest
+        if links:
+            self.issue("RING", *sorted({t[0] for _s, t in links}))
+            for s, t in links:
+                self.sources[t].remove(s)
+
+    def source(self, element):
+        """Element upstream of a component with a single input, None at the start of a chain."""
+        found = self.sources.get(element)
+        return found[0] if found else None
+
+    # --- sides and streams
+
+    def members(self, start) -> dict:
+        """All elements upstream of a socket, as keys in a stable order."""
+        found, todo = {}, list(self.sources.get(start, ()))
+        while todo:
+            element = todo.pop()
+            if element not in found:
+                found[element] = True
+                todo += self.sources.get(element, ())
+        return found
+
+    def side(self, loop: str, side: str) -> Side:
+        """One side of a loop."""
+        start = (loop, side)
+        members = self.members(start)
+        for element in members:
+            self.uses[element].append(loop)
+            self.check_place(element, loop, side)
+        leaving = Counter(s for t in (*members, start) for s in self.sources.get(t, ()))
+
+        def walk(element):
+            """Chain upstream of and with `element` (flow direction) and the splitter or mixer it stops at."""
+            chain = []
+            while element and self.nodes[element[0]].type != MIXER and leaving[element] < 2:
+                chain.append(element[0])
+                element = self.source(element)
+            return tuple(reversed(chain)), element
+
+        tails, after, joints = self.sources.get(start, []), (), []
+        if len(tails) == 1:
+            chain, joint = walk(tails[0])
+            if joint and self.nodes[joint[0]].type == MIXER:
+                after, tails = chain, self.sources.get(joint, [])
+        branches = []
+        for tail in tails:
+            chain, joint = walk(tail)
+            branches.append(chain)
+            if joint and joint not in joints:
+                joints.append(joint)
+        before = ()
+        if len(joints) == 1 and self.nodes[joints[0][0]].type != MIXER:
+            before, joint = walk(self.source(joints[0]))
+            before += (joints[0][0],)
+            if joint:
+                joints.append(joint)
+        if len(joints) > 1 or (joints and not before):
+            self.issue("TWO_SPLITTERS", loop, *(j[0] for j in joints), side=side)
+        if len(branches) == 1 and not before and self.nodes[loop].type != "AirLoopHVAC":
+            before, branches, after = self.divide(branches[0], after)
+        return Side(before, tuple(branches), after)
+
+    def divide(self, chain: tuple[str, ...], after: tuple[str, ...]):
+        """Split a plant side without parallel branches as OpenStudio expects it.
+
+        Leading pumps go before the splitter, closing setpoint managers behind the mixer, equipment on one branch.
+        """
+        first = next((i for i, u in enumerate(chain) if not self.is_a(u, "Pump", "HeaderedPump")), len(chain))
+        last = len(chain)
+        while not after and last > first and self.role(chain[last - 1]) == C.SETPOINT:
+            last -= 1
+        middle = chain[first:last]
+        return chain[:first], [middle] if middle else [], chain[last:] or after
+
+    def check_place(self, element, loop: str, side: str):
+        """Report a component on a side where OpenStudio refuses it."""
+        uid, key = element
+        t = self.type(uid)
+        if t is None:  # a mixer
+            return
+        place = ("air_" if self.nodes[loop].type == "AirLoopHVAC" else "plant_") + side
+        crossed = (key, side) in ((SUPPLY_WATER, DEMAND), (DEMAND_WATER, SUPPLY))
+        if place not in t.places or crossed:
+            self.issue("WRONG_SIDE", uid, loop, place=place)
+
+    def read_streams(self, uid: str):
+        """Outdoor and relief stream of an outdoor air system.
+
+        Both are drawn from outdoors towards the system, else heat recovery would form a ring. Relief air flows the
+        other way, so that chain is turned round.
+        """
+        chains = {}
+        for key, place in ((OUTDOOR_AIR, C.OUTDOOR_STREAM), (RELIEF_AIR, C.RELIEF_STREAM)):
+            chain, element = [], self.source((uid, key))
+            while element:
+                chain.append(element[0])
+                self.uses[element].append(uid)
+                crossed = element[1] in (OUTDOOR_AIR, RELIEF_AIR) and element[1] != key
+                if place not in self.type(element[0]).places or crossed:
+                    self.issue("WRONG_SIDE", element[0], uid, place=place)
+                element = self.source(element)
+            chains[key] = tuple(chain)
+        self.out.outdoor[uid] = Streams(chains[OUTDOOR_AIR][::-1], chains[RELIEF_AIR])
+
+    # --- terminals and zone equipment
+
+    def read_host(self, uid: str, node: NodeSpec):
+        """Zones and built-in parts of a terminal or a piece of zone equipment."""
+        names = Counter()
+        for source, _output in self.sources.get((uid, "zones"), ()):
+            names.update(self.nodes[source].zones)
+        self.out.zones[uid] = tuple(names)
+        if not names:
+            self.issue("NO_ZONES", uid)
+        for zone in (z for z, n in names.items() if n > 1):
+            self.issue("ZONE_TWICE", uid, zone=zone)
+        parts = self.out.parts[uid] = {}
+        for slot in C.types()[node.type].parts:
+            linked = self.source((uid, slot.key))
+            if linked is None:
+                if C.PLANT_DEMAND in C.types()[slot.default].places:
+                    self.issue("EMPTY_PART", uid, slot=slot.label)
+                continue
+            part = linked[0]
+            self.uses[part, PART].append(uid)
+            parts[slot.key] = part
+            self.out.hosts.setdefault(part, uid)
+            if self.nodes[part].type not in slot.allowed:
+                self.issue("WRONG_PART", uid, part, slot=slot.label)
+
+    # --- checks
+
+    def check_loop(self, loop: Loop):
+        """Equipment every loop needs."""
+        supply = loop.supply.nodes
+        air = loop.type == "AirLoopHVAC"
+        if air:
+            idle = ()
+            if supply and not any(self.is_a(u, "Fan") for u in supply):
+                self.issue("NO_FAN", loop.uid)
+        else:
+            idle = ("Pump", "HeaderedPump", "Pipe", MIXER)
+            if not any(self.is_a(u, *idle[:2]) for u in (*supply, *loop.demand.nodes)):
+                self.issue("NO_PUMP", loop.uid)
+        if all(self.role(u) == C.SETPOINT or (idle and self.is_a(u, *idle)) for u in supply):
+            self.issue("NO_SUPPLY", loop.uid)
+        if not loop.demand.nodes:
+            self.issue("NO_DEMAND", loop.uid)
+        if not any(self.role(u) == C.SETPOINT for u in (supply if air else loop.supply.after)):
+            self.issue("NO_SETPOINT", loop.uid)
+        for side in (loop.supply, loop.demand):
+            for chain in (side.before, *side.branches, side.after):
+                self.check_setpoints(chain)
+                self.check_parts(chain, loop.uid, chain in side.branches)
+
+    def check_setpoints(self, chain: tuple[str, ...]):
+        """Setpoint managers without a component between them sit on the same OpenStudio node."""
+        here = {}
+        for uid in chain:
+            if self.role(uid) != C.SETPOINT:
+                here = {}
+                continue
+            f = self.type(uid).field("controlVariable")
+            variable = self.nodes[uid].fields.get("controlVariable", f.default_value if f else "")
+            if variable in here:
+                self.issue("DOUBLE_SETPOINT", here[variable], uid, controlVariable=variable)
+            here[variable] = uid
+
+    def check_parts(self, chain: tuple[str, ...], loop: str, branch: bool):
+        """A built-in coil is copied for every zone, so nothing else can be in its branch."""
+        equipment = [u for u in chain if self.role(u) != C.SETPOINT]
+        for uid in equipment:
+            if uid in self.out.hosts and (len(equipment) > 1 or not branch):
+                self.issue("PART_IN_SERIES", uid, loop)
+
+    def check_uses(self):
+        """Every component must be in exactly one place per stream."""
+        for uid, n in self.nodes.items():
+            role = self.role(uid)
+            if n.type == THERMAL_ZONES:
+                if not any((uid, "zones") in found for found in self.sources.values()):
+                    self.issue("UNUSED_ZONES", uid)
+                continue
+            if role in (C.LOOP, C.ZONE_EQUIPMENT):
+                continue
+            keys = [s.key for s in sockets(n.type).outputs if s.medium != ZONES]
+            used = {k: self.uses[uid, k] for k in keys if self.uses.get((uid, k))}
+            if "part" in used:
+                keys = [k for k in keys if k not in ("air", "part")]  # the host leads the air
+            elif role == C.SETPOINT and used:
+                keys = list(used)  # works in air or in water, needs only one
+            elif "air" in keys:
+                keys = [k for k in keys if k != "part"]  # else it exists only built in, like a baseboard coil
+            for k in keys:
+                if k not in used and k != DEMAND_WATER:  # a chiller without condenser loop is air cooled
+                    self.issue("NOT_IN_LOOP", uid, socket=k)
+            one_place = role == C.SETPOINT and len(used) > 1
+            if one_place or ("part" in used and "air" in used) or any(len(u) > 1 for u in used.values()):
+                self.issue("TWO_USES", uid)
+
+    def check_zones(self):
+        """Zones across several terminals, and what they need."""
+        for loop in self.out.loops:
+            terminals = defaultdict(list)
+            for uid in loop.demand.nodes:
+                if self.role(uid) == C.TERMINAL:
+                    for zone in self.out.zones[uid]:
+                        terminals[zone].append(uid)
+            for zone, uids in terminals.items():
+                if len(uids) > 1:
+                    self.issue("ZONE_TWICE", *uids, zone=zone)
+        if self.facts.thermostats is not None:
+            served = defaultdict(list)
+            for uid, zones in self.out.zones.items():
+                for zone in zones:
+                    served[zone].append(uid)
+            for zone, uids in served.items():
+                if zone not in self.facts.thermostats:
+                    self.issue("NO_THERMOSTAT", *uids, zone=zone)
+        if self.facts.design_days is False and (self.out.loops or self.out.zones):
+            self.issue("NO_DESIGN_DAYS")

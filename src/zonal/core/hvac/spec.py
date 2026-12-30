@@ -1,0 +1,104 @@
+"""Plain description of the HVAC systems of a building: nodes and links, independent of Blender and OpenStudio.
+
+It travels as JSON from the node editor to the model builder and back.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import asdict, dataclass, field
+
+VERSION = 1
+AUTOSIZE = "autosize"  # value of a field that is autosized although a new object is not
+
+
+class SpecError(ValueError):
+    """The JSON text is not a usable specification."""
+
+
+@dataclass(frozen=True)
+class NodeSpec:
+    """One node.
+
+    Attributes:
+        uid: Identifier that stays the same when the node is renamed.
+        type: OpenStudio class, or `sockets.MIXER` / `sockets.THERMAL_ZONES`.
+        name: Name given by the user; "" = none.
+        fields: Values that differ from the default, by field key. Fields of an owned object have its type in front:
+            `SizingPlant.designLoopExitTemperature`. `AUTOSIZE` switches a number to autosizing.
+        zones: Names of the thermal zones (`sockets.THERMAL_ZONES` only).
+        location: Position in the node editor, None = to be arranged.
+    """
+
+    uid: str
+    type: str
+    name: str = ""
+    fields: dict = field(default_factory=dict)
+    zones: tuple[str, ...] = ()
+    location: tuple[float, float] | None = None
+
+
+@dataclass(frozen=True)
+class LinkSpec:
+    """One link.
+
+    Attributes:
+        source: Node the link starts at.
+        output: Key of its output.
+        target: Node the link ends at.
+        input: Key of its input.
+        order: Position among the links of the same input, 0 = top.
+    """
+
+    source: str
+    output: str
+    target: str
+    input: str
+    order: int = 0
+
+
+@dataclass(frozen=True)
+class HvacSpec:
+    """All systems of a building."""
+
+    nodes: tuple[NodeSpec, ...] = ()
+    links: tuple[LinkSpec, ...] = ()
+
+
+def dumps(spec: HvacSpec) -> str:
+    """The specification as JSON text; empty values are left out."""
+
+    def short(item):
+        return {k: v for k, v in asdict(item).items() if v not in ("", None, {}, ())}
+
+    links = [[x.source, x.output, x.target, x.input, x.order] for x in spec.links]
+    return json.dumps({"version": VERSION, "nodes": [short(n) for n in spec.nodes], "links": links}, ensure_ascii=False)
+
+
+def _node(data: dict) -> NodeSpec:
+    """A node from its JSON object."""
+    location = data.get("location")
+    return NodeSpec(
+        **{
+            **data,
+            "zones": tuple(data.get("zones", ())),
+            "location": None if location is None else (float(location[0]), float(location[1])),
+        }
+    )
+
+
+def loads(text: str) -> HvacSpec:
+    """The specification from JSON text. Raises SpecError if it is damaged or from a newer version."""
+    try:
+        data = json.loads(text)
+        version = data["version"]
+        if version > VERSION:
+            raise SpecError(f"made by a newer version of Zonal (format {version}, known {VERSION})")
+        spec = HvacSpec(tuple(_node(n) for n in data["nodes"]), tuple(LinkSpec(*x) for x in data["links"]))
+    except SpecError:
+        raise
+    except (ValueError, KeyError, TypeError, IndexError, AttributeError) as e:
+        raise SpecError(f"not a valid HVAC description: {e}") from e
+    if len({n.uid for n in spec.nodes}) != len(spec.nodes):
+        raise SpecError("two nodes have the same uid")
+    return spec

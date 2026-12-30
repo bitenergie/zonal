@@ -26,7 +26,7 @@ Every process that loads Blender needs `BLENDER_USER_RESOURCES` set to an empty 
 
 ## Architecture
 
-- Folders: `core/geom` (polygon maths), `core/rooms` (Rebuild Rooms, shell, checks), `core/osm` (builder, readers, gbXML), `core/inspector` (schema, schedules), `core/hvac` (HVAC component catalogue); `blender/data`, `blender/io` (export, import), `blender/edit` (geometry commands), `blender/panels`. Only modules shared by several folders sit at the top of `core/` and `blender/`. `core/geom` imports nothing from the other folders. Notes name modules without their folder.
+- Folders: `core/geom` (polygon maths), `core/rooms` (Rebuild Rooms, shell, checks), `core/osm` (builder, readers, gbXML), `core/inspector` (schema, schedules), `core/hvac` (HVAC component catalogue, system description and checks); `blender/data`, `blender/io` (export, import), `blender/edit` (geometry commands), `blender/panels`. Only modules shared by several folders sit at the top of `core/` and `blender/`. `core/geom` imports nothing from the other folders. Notes name modules without their folder.
 - Pipeline (`blender/io/exporters.py` `EXPORT_SCENE_OT_openstudio_osm`): `blender/data/scene.collect_scene` (evaluated meshes + props -> `Face`s, no glTF file) -> `core/osm/osm_builder.build_model` -> `scene_to_osm`.
 - `blender/*` imports `bpy`; `__init__` imports the UI lazily so the package stays importable in pytest. `core/` never imports openstudio at module level (`openstudio_env.load`, always in-process).
 - Performance beats bpy-freedom, also in `core/`: numpy, `foreach_get`, mathutils; vectorise hot loops.
