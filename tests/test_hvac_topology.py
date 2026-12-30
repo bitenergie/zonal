@@ -9,6 +9,8 @@ from pathlib import Path
 import pytest
 
 from hvac_factory import (
+    CONDENSER_CHAINS,
+    CONDENSER_LOOP,
     FULL_FLOW,
     HEATING,
     HEATING_CHAINS,
@@ -17,11 +19,14 @@ from hvac_factory import (
     UNIT_BYPASS,
     UNIT_HEAT_PUMP,
     UNIT_PARTS,
+    VRF_INDOOR,
+    VRF_OUTDOOR,
     build,
     heating,
     hot_water,
     unitary,
     vav,
+    vrf,
 )
 from zonal.core.hvac import topology
 from zonal.core.hvac.sockets import THERMAL_ZONES
@@ -554,6 +559,52 @@ def test_water_coil_in_a_unitary_system(fields, expected):
     types = {**HOT_WATER, "c2": "CoilHeatingWaterBaseboard", "b": "ZoneHVACBaseboardConvectiveWater"}
     shared = unitary(UNIT, WATER_UNIT, *row, "c2.part > b.heatingCoil", "rooms > b", types=types, fields=fields)
     assert set(codes(shared)) == {"PART_IN_SERIES", *expected}  # only the coil of the baseboard
+
+
+DEFROST = "defrostEnergyInputRatioModifierFunctionofTemperatureCurve"
+LOW_LOAD = "coolingEnergyInputRatioModifierFunctionofLowPartLoadRatioCurve"
+LOW_CURVE = CurveSpec("Low", "CurveCubic", {"minimumValueofx": 0.2})
+
+
+@pytest.mark.parametrize(
+    ("fields", "curves", "expected"),
+    [
+        ({}, (), []),
+        ({"condenserType": "EvaporativelyCooled"}, (), []),
+        ({"masterThermostatPriorityControlType": "ZonePriority"}, (), []),
+        ({"masterThermostatPriorityControlType": "MasterThermostatPriority"}, (), ["MISSING_VALUE"]),
+        ({"zoneforMasterThermostatLocation": "Room 2"}, (), []),
+        ({"zoneforMasterThermostatLocation": "Attic"}, (), ["MASTER_ZONE"]),
+        ({"defrostStrategy": "ReverseCycle"}, (), ["MISSING_VALUE"]),
+        ({"defrostStrategy": "ReverseCycle", DEFROST: "D"}, (CurveSpec("D", "CurveBiquadratic"),), []),
+        ({"minimumHeatPumpPartLoadRatio": 0.25}, (), ["PART_LOAD", "PART_LOAD"]),  # for cooling and for heating
+        ({"minimumHeatPumpPartLoadRatio": 0.25, LOW_LOAD: "Low"}, (LOW_CURVE,), ["PART_LOAD"]),
+    ],
+)
+def test_vrf_outdoor_unit(fields, curves, expected):
+    assert codes(replace(vrf(fields={"o": fields}), curves=curves)) == expected
+
+
+def test_vrf_units_belong_together():
+    t = analyse(vrf())
+    assert t.indoor == {"o": ("i",)} and t.zones["i"] == ("Room 1", "Room 2")
+    assert codes(build({"o": VRF_OUTDOOR})) == ["NO_INDOOR_UNIT"]
+    assert codes(build({"i": VRF_INDOOR, "z": THERMAL_ZONES}, "z > i", zones={"z": ("A",)})) == ["NO_OUTDOOR_UNIT"]
+    more = vrf("o.refrigerant > j", "attic > j", types={"j": VRF_INDOOR, "attic": THERMAL_ZONES})
+    assert analyse(more).indoor == {"o": ("i", "j")} and codes(more) == ["NO_ZONES"]
+
+
+def test_water_cooled_vrf():
+    water = {
+        "loop": {"SizingPlant.loopType": "Cooling"},
+        "m": {"highSetpointSchedule": "a", "lowSetpointSchedule": "b"},
+    }
+    assert codes(vrf(*CONDENSER_CHAINS, types=CONDENSER_LOOP, fields=water)) == []
+    chosen = {**water, "o": {"condenserType": "EvaporativelyCooled"}}
+    assert codes(vrf(*CONDENSER_CHAINS, types=CONDENSER_LOOP, fields=chosen)) == ["WATER_COOLED"]
+    assert "WRONG_SIDE" in codes(vrf("o.water > loop.supply", types={"loop": "PlantLoop"}))
+    two = {"loop": "PlantLoop", "loop2": "PlantLoop"}
+    assert "TWO_USES" in codes(vrf("o.water > loop.demand", "o.water > loop2.demand", types=two))
 
 
 def test_every_code_has_a_test():

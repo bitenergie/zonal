@@ -57,6 +57,7 @@ BASE_ROLES = (  # first match wins
     ("WaterToWaterComponent", C.WATER_WATER),
     ("AirToAirComponent", C.AIR_AIR),
     ("StraightComponent", C.STRAIGHT),
+    ("HVACComponent", C.STRAIGHT),  # coils that exist only built in
 )
 REFS = {
     "ScheduleNames": "schedule",
@@ -108,6 +109,8 @@ def role(openstudio, name) -> str:
         return C.OUTDOOR_AIR
     if name.startswith("AirLoopHVACUnitary"):
         return C.UNITARY
+    if name.startswith("AirConditioner"):
+        return C.OUTDOOR_UNIT
     bases = {b.__name__ for b in getattr(openstudio.model, name).__mro__}
     return next(r for b, r in BASE_ROLES if b in bases)
 
@@ -169,9 +172,12 @@ def part_slots(openstudio, name) -> list[dict]:
             if not other.startswith(("Coil", "Fan")) or override.owners or (part.types and other not in part.types):
                 continue
             model = openstudio.model.Model()
-            host = factory.create(openstudio, model, name)
+            candidate = factory.create(openstudio, model, other)
             try:
-                accepted = getattr(host, setter)(factory.create(openstudio, model, other))
+                if hasattr(getattr(openstudio.model, name), setter):
+                    accepted = getattr(factory.create(openstudio, model, name), setter)(candidate)
+                else:  # only the constructor takes it, which fails for a type missing in `Part.types`
+                    accepted = factory.create(openstudio, model, name, {part.key: candidate})
             except TypeError:  # the argument type is narrower than HVACComponent
                 accepted = False
             if accepted:

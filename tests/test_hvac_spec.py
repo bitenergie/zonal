@@ -82,6 +82,9 @@ def test_sockets():
         ["air"],
     )
     assert _keys("ZoneHVACFourPipeFanCoil") == (["zones", "supplyAirFan", "coolingCoil", "heatingCoil"], [])
+    assert _keys("AirConditionerVariableRefrigerantFlow") == (["water"], ["water", "refrigerant"])
+    assert _keys(S.INDOOR_UNIT)[0][:3] == ["zones", "refrigerant", "coolingCoil"] and not _keys(S.INDOOR_UNIT)[1]
+    assert _keys("CoilCoolingDXVariableRefrigerantFlow") == ([], ["part"])
     assert _keys(S.MIXER) == (["water"], ["water"])
     assert S.sockets("PlantLoop").input("supply").multi and not S.sockets("AirLoopHVAC").input("supply").multi
     assert S.sockets("SizingPlant") is None and S.sockets("Nothing") is None

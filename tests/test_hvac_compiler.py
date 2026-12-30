@@ -5,6 +5,8 @@ from dataclasses import replace
 import pytest
 
 from hvac_factory import (
+    CONDENSER_CHAINS,
+    CONDENSER_LOOP,
     FULL_FLOW,
     HEATING,
     HEATING_CHAINS,
@@ -12,11 +14,14 @@ from hvac_factory import (
     UNIT,
     UNIT_HEAT_PUMP,
     UNIT_PARTS,
+    VRF_INDOOR,
+    VRF_OUTDOOR,
     build,
     heating,
     hot_water,
     unitary,
     vav,
+    vrf,
 )
 
 openstudio = pytest.importorskip("openstudio")
@@ -409,6 +414,58 @@ def test_air_loop_is_left_out_with_its_unitary_system(model, parts, fields):
     """Without it nothing would move or heat the air."""
     assert any("Air Loop: left out" in w for w in run(model, unitary(UNIT, parts, fields={"u": fields})))
     assert not model.getAirLoopHVACs() and not model.getAirLoopHVACUnitarySystems() and not model.getFanOnOffs()
+
+
+def test_vrf(model):
+    """One outdoor unit, and in every zone an indoor unit with its own coils and fan."""
+    parts = {"supplementalHeatingCoil": "CoilHeatingGas"}
+    assert run(model, vrf(parts=parts, fields={"i": {"supplyAirFanPlacement": "BlowThrough"}})) == []
+    (outdoor,) = model.getAirConditionerVariableRefrigerantFlows()
+    assert outdoor.condenserType() == "AirCooled" and outdoor.minimumHeatPumpPartLoadRatio() == 0.5
+    assert [x.nameString() for x in outdoor.terminals()] == [f"VRF Indoor Unit {room}" for room in ROOMS]
+    for unit in outdoor.terminals():
+        zone = unit.thermalZone().get().nameString()
+        assert unit.supplyAirFanPlacement() == "BlowThrough"
+        assert unit.coolingCoil().get().nameString() == f"VRF Indoor Unit {zone} Cooling Coil"
+        assert unit.supplementalHeatingCoil().get().nameString() == f"Heating Coil Gas {zone}"
+    assert len(model.getFanOnOffs()) == len(model.getCoilCoolingDXVariableRefrigerantFlows()) == 2
+
+
+def test_water_cooled_vrf(model):
+    """The link to a loop decides, whatever was chosen; EnergyPlus takes no wet bulb temperature then."""
+    for name in ("High", "Low"):
+        osm.ScheduleRuleset(model, 20.0).setName(name)
+    fields = {
+        "loop": {"SizingPlant.loopType": "Cooling"},
+        "m": {"highSetpointSchedule": "High", "lowSetpointSchedule": "Low"},
+        "o": {"condenserType": "EvaporativelyCooled"},
+    }
+    warnings = run(model, vrf(*CONDENSER_CHAINS, types=CONDENSER_LOOP, fields=fields))
+    assert len(warnings) == 1 and "is cooled by the water of" in warnings[0]
+    (outdoor,) = model.getAirConditionerVariableRefrigerantFlows()
+    assert outdoor.plantLoop().is_initialized() and outdoor.condenserType() == "WaterCooled"
+    assert outdoor.heatingPerformanceCurveOutdoorTemperatureType() == "DryBulbTemperature"
+    assert len(outdoor.terminals()) == 2
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        build({"o": VRF_OUTDOOR}),
+        build({"i": VRF_INDOOR, "rooms": THERMAL_ZONES}, "rooms > i", zones={"rooms": ROOMS}),
+        vrf(fields={"o": {"minimumHeatPumpPartLoadRatio": 0.1}}),
+        vrf(parts={"supplyAirFan": "FanVariableVolume"}),
+        vrf("o.water > loop.supply", types={"loop": "PlantLoop"}),
+        build(
+            {"o": VRF_OUTDOOR, "i": VRF_INDOOR, "z": THERMAL_ZONES}, "o > i.refrigerant", "z > i", zones={"z": ("X",)}
+        ),
+    ],
+    ids=["no indoor", "no outdoor", "part load", "fan", "loop", "unknown zone"],
+)
+def test_vrf_is_left_out_as_a_whole(model, spec):
+    assert any(w.endswith(("left out", "left out because of these problems")) for w in run(model, spec))
+    assert not model.getAirConditionerVariableRefrigerantFlows()
+    assert not model.getZoneHVACTerminalUnitVariableRefrigerantFlows() and not model.getFanOnOffs()
 
 
 def test_loose_parts_are_not_built(model):

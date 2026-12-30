@@ -19,6 +19,7 @@ SOCKETS = {
     S.ZONES: "ZonalSocketZones",
     S.PART: "ZonalSocketPart",
     S.CONTROL: "ZonalSocketControl",
+    S.REFRIGERANT: "ZonalSocketRefrigerant",
 }
 COLOURS = {
     S.AIR: (0.45, 0.8, 0.95, 1.0),
@@ -26,6 +27,7 @@ COLOURS = {
     S.ZONES: (0.3, 0.75, 0.35, 1.0),
     S.PART: (0.6, 0.6, 0.6, 1.0),
     S.CONTROL: (0.9, 0.6, 0.15, 1.0),
+    S.REFRIGERANT: (0.75, 0.35, 0.8, 1.0),
 }
 DELAY = 0.05  # seconds until the listeners run
 

@@ -64,7 +64,7 @@ def room(bpy, name, zone=""):
 def test_every_node_can_be_added(tree):
     from zonal.blender.hvac import nodes as N
 
-    assert len(N.NODE_CLASSES) == 106
+    assert len(N.NODE_CLASSES) == 110
     for name in N.NODE_CLASSES:
         node = add(tree, name)
         sockets = S.sockets(name)
@@ -930,3 +930,21 @@ def test_unitary_system(tree):
     found = topology.analyse(read_tree(tree))
     assert set(found.parts[unit.uid]) == {"supplyFan", "coolingCoil"}
     assert [i.code for i in found.issues] == ["NOT_IN_LOOP"]
+
+
+def test_vrf_system(tree):
+    """An indoor unit asks for its outdoor unit, which the plug button adds; one outdoor unit serves several."""
+    import bpy
+
+    from zonal.blender.hvac import nodes as N
+    from zonal.blender.hvac.snapshot import read_tree
+
+    unit, more = add(tree, S.INDOOR_UNIT), add(tree, S.INDOOR_UNIT)
+    assert [s.key for s in N.required(S.INDOOR_UNIT)] == ["zones", S.REFRIGERANT]
+    bpy.ops.node.zonal_hvac_partner(tree=tree.name, node=unit.name, socket=S.REFRIGERANT)
+    outdoor = unit.socket(S.REFRIGERANT).links[0].from_node
+    assert outdoor.hvac_type == "AirConditionerVariableRefrigerantFlow"
+    link(tree, outdoor, S.REFRIGERANT, more, S.REFRIGERANT)
+    found = topology.analyse(read_tree(tree))
+    assert set(found.indoor[outdoor.uid]) == {unit.uid, more.uid}
+    assert {i.code for i in found.issues} == {"NO_ZONES"}

@@ -16,14 +16,17 @@ from dataclasses import dataclass, field
 from itertools import pairwise, takewhile
 
 from . import catalog as C
+from .overrides import CONDENSER, MASTER_CONTROL
 from .sockets import (
     CONTROLS,
     DEMAND,
     DEMAND_WATER,
+    INDOOR_UNIT,
     MIXER,
     NIGHT_CYCLE,
     OUTDOOR_AIR,
     PART,
+    REFRIGERANT,
     RELIEF_AIR,
     SUPPLY,
     SUPPLY_WATER,
@@ -46,6 +49,17 @@ CYCLING_FANS = {
     "AirLoopHVACUnitaryHeatPumpAirToAir": ("FanOnOff",),
 }
 FAN_SCHEDULE = "supplyAirFanOperatingModeSchedule"
+MASTER_ZONE = "zoneforMasterThermostatLocation"  # of an outdoor unit
+# Fields an outdoor unit needs for some choices: (field, choice, needed field)
+UNIT_NEEDS = (
+    (MASTER_CONTROL, "MasterThermostatPriority", MASTER_ZONE),
+    ("defrostStrategy", "ReverseCycle", "defrostEnergyInputRatioModifierFunctionofTemperatureCurve"),
+)
+PART_LOAD = "minimumHeatPumpPartLoadRatio"
+PART_LOAD_CURVES = (  # EnergyPlus stops if they begin above that ratio
+    "coolingEnergyInputRatioModifierFunctionofLowPartLoadRatioCurve",
+    "heatingEnergyInputRatioModifierFunctionofLowPartLoadRatioCurve",
+)
 HEATING_FLOW = "centralHeatingMaximumSystemAirFlowRatio"  # made for VAV systems, 0.3 by default
 IDLE = ("Pump", "HeaderedPump", "Pipe", MIXER)  # on the supply side of a plant, but no equipment
 ZONES_NAMED = 3  # an issue about more zones only counts the others
@@ -105,6 +119,11 @@ ISSUES = {
     "EMPTY_PART": (ERROR, "{0}: link a coil to '{slot}', it needs a water loop"),
     "NO_COIL": (ERROR, "{0}: has neither a cooling nor a heating coil"),
     "FAN_CANNOT_CYCLE": (ERROR, "{0}: '{field}' is empty, but {1} cannot switch on and off with the coils"),
+    "NO_OUTDOOR_UNIT": (ERROR, "{0}: is linked to no outdoor unit"),
+    "NO_INDOOR_UNIT": (ERROR, "{0}: is linked to no indoor unit"),
+    "MASTER_ZONE": (ERROR, "{0}: has no indoor unit in the zone of the master thermostat: {zone}"),
+    "PART_LOAD": (ERROR, "{0}: '{field}' is below {limit}, where the '{curve}' begins"),
+    "WATER_COOLED": (WARNING, "{0}: is cooled by the water of {1}, '{field}' has no effect"),
     "HEATING_FLOW": (WARNING, "{0}: set '{field}' to 1, else EnergyPlus may not find a size for the water coil in {1}"),
     "WRONG_PART": (ERROR, "{0}: {1} does not fit into '{slot}'"),
     "PART_IN_SERIES": (ERROR, "{0}: exists once per zone, so it needs a branch of its own on {1}"),
@@ -209,6 +228,7 @@ class Topology:
         hosts: Built-in component -> node it is built into.
         controls: Loop -> its availability managers and operation schemes, by priority.
         control_zones: Night cycle manager -> names of its control zones.
+        indoor: Outdoor unit -> its indoor units.
         unit_zones: Unitary system without a controlling zone -> the only zone its loop serves.
         issues: Problems in the order they were found.
     """
@@ -220,6 +240,7 @@ class Topology:
     hosts: dict[str, str] = field(default_factory=dict)
     controls: dict[str, tuple[str, ...]] = field(default_factory=dict)
     control_zones: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    indoor: dict[str, tuple[str, ...]] = field(default_factory=dict)
     unit_zones: dict[str, str] = field(default_factory=dict)
     issues: list[Issue] = field(default_factory=list)
 
@@ -296,6 +317,7 @@ class _Analysis:
             self.check_loop(loop)
             self.check_controls(loop)
             self.check_units(loop)
+        self.check_outdoor_units()
         self.check_uses()
         self.check_values()
         self.check_curves()
@@ -602,6 +624,39 @@ class _Analysis:
         if flow != AUTOSIZE and flow < 1 and any(k not in self.nodes[c].fields for c in coils for k in sizes):
             self.issue("HEATING_FLOW", loop.uid, uid, field=ratio.label)
 
+    def check_outdoor_units(self):
+        """VRF: every indoor unit needs an outdoor unit and the other way round."""
+        found = {uid: [] for uid in self.nodes if self.role(uid) == C.OUTDOOR_UNIT}
+        for uid in [u for u, n in self.nodes.items() if n.type == INDOOR_UNIT]:
+            if source := self.source((uid, REFRIGERANT)):
+                found[source[0]].append(uid)
+            else:
+                self.issue("NO_OUTDOOR_UNIT", uid)
+        for uid, indoor in found.items():
+            self.out.indoor[uid] = tuple(indoor)
+            fields = self.nodes[uid].fields
+            if not indoor:
+                self.issue("NO_INDOOR_UNIT", uid)
+            for chosen, choice, key in UNIT_NEEDS:
+                if fields.get(chosen) == choice and not fields.get(key):
+                    self.issue("MISSING_VALUE", uid, field=self.type(uid).field(key).label)
+            self.check_part_load(uid)
+            zone = fields.get(MASTER_ZONE)
+            if zone and indoor and zone not in {z for u in indoor for z in self.out.zones[u]}:
+                self.issue("MASTER_ZONE", uid, zone=zone)
+            if CONDENSER in fields and (loops := self.uses.get((uid, "water"))):
+                self.issue("WATER_COOLED", uid, loops[0], field=self.type(uid).field(CONDENSER).label)
+
+    def check_part_load(self, uid: str):
+        """The curves for low part load of an outdoor unit have to begin at its lowest part load."""
+        ratio, start = self.type(uid).field(PART_LOAD), "minimumValueofx"
+        for f in map(self.type(uid).field, PART_LOAD_CURVES):
+            curve = self.curves.get(self.nodes[uid].fields.get(f.key))
+            values = curve.values if curve else dict(f.curve_values)
+            limit = values.get(start, 0.0)
+            if self.nodes[uid].fields.get(PART_LOAD, ratio.default_value) < limit:
+                self.issue("PART_LOAD", uid, field=ratio.label, curve=f.label, limit=f"{limit:g}")
+
     def check_control_zones(self, uid: str, loop: Loop, served: set[str]):
         """EnergyPlus stops at a control zone the air loop does not serve."""
         node = self.nodes[uid]
@@ -692,12 +747,12 @@ class _Analysis:
                 continue
             if role in (C.LOOP, C.ZONE_EQUIPMENT):
                 continue
-            keys = [s.key for s in sockets(n.type).outputs if s.medium != ZONES]
+            keys = [s.key for s in sockets(n.type).outputs if s.medium not in (ZONES, REFRIGERANT)]
             used = {k: self.uses[uid, k] for k in keys if self.uses.get((uid, k))}
             if "part" in used:
                 keys = [k for k in keys if k not in ("air", "part")]  # the host leads the air
-            elif role == C.SETPOINT and used:
-                keys = list(used)  # works in air or in water, needs only one
+            elif role == C.OUTDOOR_UNIT or (role == C.SETPOINT and used):
+                keys = list(used)  # works with air or with water, needs only one
             elif "air" in keys:
                 keys = [k for k in keys if k != "part"]  # else it exists only built in, like a baseboard coil
             for k in keys:

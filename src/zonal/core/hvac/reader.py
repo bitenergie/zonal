@@ -16,15 +16,17 @@ from ..tools_core import unique_name
 from . import catalog as C
 from . import factory
 from .compiler import ZONE_PREFIX
-from .overrides import SENSOR, SENSOR_PLACES
+from .overrides import CONDENSER, MASTER_CONTROL, SENSOR, SENSOR_PLACES, WATER_COOLED
 from .sockets import (
     AIR,
     CONTROLS,
     DEMAND,
     DEMAND_WATER,
+    INDOOR_UNIT,
     MIXER,
     NIGHT_CYCLE,
     OUTDOOR_AIR,
+    REFRIGERANT,
     RELIEF_AIR,
     SUPPLY,
     SUPPLY_WATER,
@@ -163,6 +165,9 @@ class _Reader:
         self.notes: list[str] = []
         self.curves: dict[tuple, CurveSpec] = {}  # (type, values) -> curve
         self.tables: list[str] = []  # objects with a curve the catalogue does not have
+        units = model.getAirConditionerVariableRefrigerantFlows()
+        self.outdoor = {_key(x): unit for unit in units for x in unit.terminals()}  # indoor unit -> outdoor unit
+        self.no_outdoor: list[str] = []  # indoor units without one
         self.bare: list[str] = []  # objects without a curve where a new one has it
 
     def run(self) -> Reading:
@@ -184,6 +189,8 @@ class _Reader:
             self.notes.append(f"Performance tables are not supported yet, left out in {listed(self.tables)}")
         if self.bare:
             self.notes.append(f"Default performance curves added to {listed(self.bare)}")
+        if self.no_outdoor:
+            self.notes.append(f"Indoor units without a supported outdoor unit left out: {listed(self.no_outdoor)}")
         spec = HvacSpec(tuple(self.nodes.values()), tuple(self.links), tuple(self.curves.values()))
         return Reading(spec, {k: self.unknown[k] for k in sorted(self.unknown)}, self.notes, schedules_of(spec))
 
@@ -247,13 +254,27 @@ class _Reader:
             self.uids[_key(part)] = self.add(kind, name, values)
             self.link((self.uids[_key(part)], "part"), uid, slot.key)
 
-    def misplaced(self, obj) -> bool:
-        """Note a unitary system outside the supply side of an air loop, where the catalogue does not have it."""
-        if C.types()[self.known[_idd(obj)]].role != C.UNITARY:
+    def misplaced(self, obj, *refused: str) -> bool:
+        """Note a component where the catalogue does not have it, and an indoor unit without its outdoor unit.
+
+        Args:
+            obj: The component.
+            refused: Roles that do not belong here: unitary systems only into the supply air, zone equipment into zones.
+        """
+        type_name = self.known[_idd(obj)]
+        role = C.types()[type_name].role
+        lost = type_name == INDOOR_UNIT and _key(obj) not in self.outdoor
+        if not (lost or role in refused):
             return False
         if _key(obj) not in self.seen:
             self.seen |= {_key(obj), *(_key(x) for x in obj.children())}
-            self.notes.append(f"{obj.nameString()}: unitary systems are only supported in the supply air, left out")
+            if lost:
+                self.no_outdoor.append(obj.nameString())
+            else:
+                place = "unitary systems are only supported in the supply air"
+                if role == C.ZONE_EQUIPMENT:
+                    place = "zone equipment is only supported in a zone"
+                self.notes.append(f"{obj.nameString()}: {place}, left out")
         return True
 
     def example(self, type_name: str):
@@ -284,6 +305,11 @@ class _Reader:
         if type_name == "WaterUseConnections" and len(uses := obj.waterUseEquipment()) > 1:
             more = listed(x.nameString() for x in uses[1:])
             self.notes.append(f"{obj.nameString()}: only the first water use is read, left out: {more}")
+        if out.get(CONDENSER) == WATER_COOLED[CONDENSER]:  # says the same as the link to a condenser loop
+            out = {k: v for k, v in out.items() if k not in WATER_COOLED}
+        if out.get(MASTER_CONTROL) == "Scheduled":
+            del out[MASTER_CONTROL]
+            self.notes.append(f"{obj.nameString()}: EnergyPlus does not accept the priority Scheduled, left out")
         if type_name == "SetpointManagerScheduled":
             self.setpoint_schedule(obj, out)
         return out
@@ -448,7 +474,7 @@ class _Reader:
                 if obj is None:
                     self.leave_out(item)
                     continue
-                if self.misplaced(obj):
+                if self.misplaced(obj, C.UNITARY):
                     continue
                 found.append(self.host(obj, name, hosts, count))
             if found:
@@ -477,17 +503,20 @@ class _Reader:
                 parts[slot] = part, part_type, self.fields(part, part_type), self.branch_of(part)
             elif item is not None:
                 self.leave_out(item)
-        air = _value(obj.airLoopHVAC()) if t.role == C.TERMINAL else None
+        # equal only if they have the same air loop or outdoor unit
+        system = _value(obj.airLoopHVAC()) if t.role == C.TERMINAL else self.outdoor.get(_key(obj))
         key = (
             type_name,
             repr(sorted(fields.items())),
-            _key(air) if air is not None else "",
+            _key(system) if system is not None else "",
             *(repr((s.key, kind, sorted(values.items()), where)) for s, (_, kind, values, where) in parts.items()),
         )
         count[key] += 1  # two equal ones in the same zone are two nodes
         key += (count[key],)
         if key not in hosts:
             hosts[key] = _Host(self.add(type_name, fields=fields))
+            if type_name == INDOOR_UNIT:
+                self.link((self.node(system), REFRIGERANT), hosts[key].uid, REFRIGERANT)
         host = hosts[key]
         self.uids[_key(obj)] = host.uid
         self.seen.add(_key(obj))
@@ -570,7 +599,7 @@ class _Reader:
                     continue
             elif role == C.AIR_AIR:
                 key = side
-            elif side in (OUTDOOR_AIR, RELIEF_AIR) and self.misplaced(obj):
+            elif self.misplaced(obj, C.ZONE_EQUIPMENT, *([C.UNITARY] if side in (OUTDOOR_AIR, RELIEF_AIR) else ())):
                 continue
             out.append((self.node(obj), key))
         return out

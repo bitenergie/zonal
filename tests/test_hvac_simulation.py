@@ -8,6 +8,8 @@ from dataclasses import replace
 import pytest
 
 from hvac_factory import (
+    CONDENSER_CHAINS,
+    CONDENSER_LOOP,
     FULL_FLOW,
     HEATING,
     HEATING_CHAINS,
@@ -20,6 +22,7 @@ from hvac_factory import (
     hot_water,
     unitary,
     vav,
+    vrf,
 )
 from test_ddy import new_day, old_day
 from test_measures_core import CLI, needs_cli
@@ -560,3 +563,48 @@ UNITS = {
 @pytest.mark.parametrize("name", UNITS)
 def test_unitary_systems(name, tmp_path):
     check(UNITS[name], tmp_path)
+
+
+CONDENSER = {
+    "loop": loop_size("Cooling", 25.0, 5.0),
+    "m": {"highSetpointSchedule": "High", "lowSetpointSchedule": "Low"},
+}
+CYCLING = {"i": {"supplyAirFanOperatingModeSchedule": "Always Off Discrete"}}
+NO_OUTDOOR_AIR = {
+    f"outdoorAirFlowRate{x}": 0.0
+    for x in ("DuringCoolingOperation", "DuringHeatingOperation", "WhenNoCoolingorHeatingisNeeded")
+}
+VRF = {
+    "plain": vrf(),
+    "cycling fan": vrf(fields=CYCLING),
+    "system fan": vrf(parts={"supplyAirFan": "FanSystemModel"}, fields=CYCLING),
+    "heat recovery": vrf(fields={"o": {"heatPumpWasteHeatRecovery": True}, "i": NO_OUTDOOR_AIR}),
+    "evaporative": vrf(fields={"o": {"condenserType": "EvaporativelyCooled"}}),
+    "water": vrf(*CONDENSER_CHAINS, types=CONDENSER_LOOP, fields=CONDENSER),
+    "gas": vrf(parts={"supplementalHeatingCoil": "CoilHeatingGas"}),
+    "master zone": vrf(
+        fields={
+            "o": {
+                "masterThermostatPriorityControlType": "MasterThermostatPriority",
+                "zoneforMasterThermostatLocation": "Room 1",
+            },
+            "i": {"supplyAirFanPlacement": "BlowThrough"},
+        }
+    ),
+    "reverse cycle": replace(
+        vrf(
+            fields={
+                "o": {
+                    "defrostStrategy": "ReverseCycle",
+                    "defrostEnergyInputRatioModifierFunctionofTemperatureCurve": "Defrost",
+                }
+            }
+        ),
+        curves=(CurveSpec("Defrost", "CurveBiquadratic", {"coefficient1Constant": 1.0}),),
+    ),
+}
+
+
+@pytest.mark.parametrize("name", VRF)
+def test_vrf(name, tmp_path):
+    check(VRF[name], tmp_path)

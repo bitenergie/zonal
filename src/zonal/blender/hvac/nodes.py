@@ -80,6 +80,10 @@ SHORT = {  # names that are too long for a node; the sidebar has the full ones
     "minimumSetpointTemperature": "Min Setpoint",
     "maximumSetpointTemperature": "Max Setpoint",
     "referenceCoefficientofPerformance": "COP",
+    "grossRatedTotalCoolingCapacity": "Cooling Capacity",
+    "grossRatedCoolingCOP": "COP, Cooling",
+    "ratedHeatingCOP": "COP, Heating",
+    "heatPumpWasteHeatRecovery": "Heat Recovery",
     "ratedHeatingCapacity": "Heating Capacity",
     "ratedCoolingCapacity": "Cooling Capacity",
     "ratedHeatingPowerConsumption": "Power",
@@ -281,7 +285,7 @@ def required(name: str) -> tuple[S.Socket, ...]:
         return ()
     # a slot that is left empty gets its default, but nobody could link the water of a coil
     water = {p.key for p in t.parts if C.PLANT_DEMAND in C.types()[p.default].places}
-    return tuple(s for s in sockets if s.key == "zones" or s.key in water)
+    return tuple(s for s in sockets if s.key in ("zones", S.REFRIGERANT) or s.key in water)
 
 
 @cache

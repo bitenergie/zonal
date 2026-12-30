@@ -56,6 +56,8 @@ def create(openstudio, model, name: str, parts: dict | None = None):
         obj.autosizeSupplyAirFlowRateDuringCoolingOperation()
         obj.autosizeSupplyAirFlowRateDuringHeatingOperation()
         obj.autosizeSupplyAirFlowRateWhenNoCoolingorHeatingisRequired()
+    if name == "AirConditionerVariableRefrigerantFlow":  # its curves begin here, and EnergyPlus stops at less
+        obj.setMinimumHeatPumpPartLoadRatio(0.5)
     return obj
 
 

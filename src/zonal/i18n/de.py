@@ -1172,4 +1172,9 @@ TRANSLATIONS: dict[str, str] = {
     "{0}: '{field}' is empty, but {1} cannot switch on and off with the coils": "{0}: '{field}' ist leer, aber {1} kann nicht mit den Registern ein- und ausschalten",
     '{0}: has neither a cooling nor a heating coil': "{0}: hat weder ein Kühl- noch ein Heizregister",
     "{0}: set '{field}' to 1, else EnergyPlus may not find a size for the water coil in {1}": "{0}: '{field}' auf 1 setzen, sonst findet EnergyPlus eventuell keine Größe für das Wasserregister in {1}",
+    "{0}: '{field}' is below {limit}, where the '{curve}' begins": "{0}: „{field}“ liegt unter {limit}, wo „{curve}“ beginnt",
+    '{0}: has no indoor unit in the zone of the master thermostat: {zone}': "{0}: hat kein Innengerät in der Zone des führenden Thermostats: {zone}",
+    "{0}: is cooled by the water of {1}, '{field}' has no effect": "{0}: wird mit dem Wasser von {1} gekühlt, „{field}“ hat keine Wirkung",
+    '{0}: is linked to no indoor unit': "{0}: ist mit keinem Innengerät verbunden",
+    '{0}: is linked to no outdoor unit': "{0}: ist mit keinem Außengerät verbunden",
 }

@@ -11,20 +11,23 @@ from collections.abc import Callable
 from ..inspector.inspector_schema import AUTOCALC, BOOL, FLOAT, INT, REF
 from . import catalog as C
 from . import factory
-from .overrides import SENSOR, SENSOR_PLACES
+from .overrides import SENSOR, SENSOR_PLACES, WATER_COOLED
 from .sockets import DEMAND, SUPPLY, THERMAL_ZONES
 from .spec import AUTOSIZE, HvacSpec
 from .topology import CONTROL_ZONE, MIXED_AIR, Facts, Loop, Side, Streams, analyse, message, scheme_slot
 
 # Errors after which a loop, or a terminal or piece of equipment, would be built wrongly
 BREAKS_LOOP = {"RING", "TWO_SPLITTERS", "WRONG_SIDE", "PART_IN_SERIES", "TWO_USES"}
-BREAKS_HOST = {"WRONG_PART", "EMPTY_PART", "NO_COIL", "NO_ZONES", "TWO_USES"}
+BREAKS_HOST = {"WRONG_PART", "EMPTY_PART", "NO_COIL", "NO_ZONES", "NO_OUTDOOR_UNIT", "TWO_USES"}
 BREAKS_NODE = {
     "NOT_IN_LOOP",
     "MIXED_AIR_AT_END",
     "MISSING_VALUE",
     "NO_HUMIDITY_SETPOINT",
     "FAN_CANNOT_CYCLE",
+    "NO_INDOOR_UNIT",
+    "MASTER_ZONE",
+    "PART_LOAD",
     "WRONG_CONTROL",
     "WRONG_CONTROL_ZONE",
     "TWO_NIGHT_CYCLES",
@@ -116,6 +119,9 @@ class _Compiler:
         for uid in self.topology.zones:
             if self.role(uid) == C.ZONE_EQUIPMENT:
                 self.guard(uid, self.place_equipment, uid)
+        for uid in self.topology.indoor:
+            if uid not in self.left_out:
+                self.guard(uid, self.connect_indoor_units, uid)
         for loop in loops:
             for uid in self.topology.controls[loop.uid]:
                 if uid not in self.left_out:
@@ -210,7 +216,12 @@ class _Compiler:
         for part, host in t.hosts.items():
             if host in out or part in out:
                 out |= {part, host}
-        for host in [u for u in t.zones if u in out]:
+        for unit, indoor in t.indoor.items():
+            if unit in out:
+                out |= {x for u in indoor for x in (u, *t.parts[u].values())}
+            elif not any(self.copies(u) for u in indoor):
+                out.add(unit)
+        for host in [u for u in (*t.indoor, *t.zones) if u in out]:
             self.warn(f"{self.name(host)}: left out")
 
     def copies(self, uid: str) -> list[str | None]:
@@ -250,7 +261,9 @@ class _Compiler:
         obj = self.make(uid, zone, {slot: self.make(part, zone) for slot, part in linked.items()})
         for slot in C.types()[self.nodes[uid].type].parts:
             if slot.key not in linked and not slot.optional:  # made by the factory with a name of its own
-                getattr(obj, slot.getter)().setName(f"{self.name(uid, zone)} {slot.label}")
+                part = getattr(obj, slot.getter)()
+                part = part.get() if hasattr(part, "is_initialized") else part
+                part.setName(f"{self.name(uid, zone)} {slot.label}")
 
     def own_fields(self, uid: str, obj):
         """Values of a new object and of the objects it owns; those of water coil controllers come at the end."""
@@ -263,6 +276,10 @@ class _Compiler:
             else:
                 own[key] = value
         own.pop(SENSOR, None)  # set when the loop is complete
+        if self.role(uid) == C.OUTDOOR_UNIT and any(
+            uid in (*x.supply.nodes, *x.demand.nodes) for x in self.topology.loops
+        ):
+            own |= WATER_COOLED
         if node.type == "SetpointManagerScheduled":
             own = self.scheduled_setpoint(uid, obj, own)
         self.set_fields(obj, C.types()[node.type], own, obj.nameString())
@@ -496,6 +513,13 @@ class _Compiler:
         for zone in self.copies(uid):
             self.no_ideal_loads(self.zones[zone])
             self.expect(self.make(uid, zone).addToThermalZone(self.zones[zone]), uid, f"put it into {zone}")
+
+    def connect_indoor_units(self, uid: str):
+        """The indoor units of a VRF outdoor unit, once they are in their zones."""
+        outdoor = self.make(uid)
+        for indoor in self.topology.indoor[uid]:
+            for zone in self.copies(indoor):
+                self.expect(outdoor.addTerminal(self.make(indoor, zone)), uid, f"serve {self.name(indoor, zone)}")
 
     # --- operation of the loops
 

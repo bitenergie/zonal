@@ -95,6 +95,34 @@ _SENSOR = dict(
     note="Place where the temperature is measured. SupplyInlet is what comes back from the building.",
 )
 
+# Field of a VRF outdoor unit. The third choice, WaterCooled, follows from the link to a condenser loop.
+CONDENSER = "condenserType"
+_CONDENSER = dict(
+    key=CONDENSER,
+    label="Condenser Type",
+    kind=ENUM,
+    choices=("AirCooled", "EvaporativelyCooled"),
+    default="AirCooled",
+    setter="setCondenserType",
+    note="How the outdoor unit gives off its heat. Linked to a plant loop it is cooled by water.",
+)
+WATER_COOLED = {  # what a link to a condenser loop decides; EnergyPlus accepts nothing else
+    CONDENSER: "WaterCooled",
+    "heatingPerformanceCurveOutdoorTemperatureType": "DryBulbTemperature",
+}
+MASTER_CONTROL = "masterThermostatPriorityControlType"
+_MASTER_CONTROL = dict(
+    key=MASTER_CONTROL,
+    label="Master Thermostat Priority Control Type",
+    kind=ENUM,
+    choices=("LoadPriority", "ZonePriority", "ThermostatOffsetPriority", "MasterThermostatPriority"),
+    default="LoadPriority",
+    setter="setMasterThermostatPriorityControlType",
+    note="Decides whether the system heats or cools: the sum of the loads, the number of zones, the zone farthest from "
+    "its setpoint, or one zone. Without effect with heat recovery.",
+)
+
+_VRF_COOLING, _VRF_HEATING = "CoilCoolingDXVariableRefrigerantFlow", "CoilHeatingDXVariableRefrigerantFlow"
 _FANS = ("FanConstantVolume", "FanVariableVolume", "FanOnOff", "FanSystemModel")
 _HEATERS = ("CoilHeatingWater", "CoilHeatingElectric", "CoilHeatingGas")
 
@@ -683,6 +711,47 @@ TYPES: dict[str, Override] = {
             "ventilationType",
         ),
     ),
+    "AirConditionerVariableRefrigerantFlow": Override(
+        "VRF Outdoor Unit",
+        ZONES,
+        main=(
+            "grossRatedTotalCoolingCapacity",
+            "grossRatedCoolingCOP",
+            "ratedHeatingCOP",
+            "heatPumpWasteHeatRecovery",
+        ),
+    ),
+    "ZoneHVACTerminalUnitVariableRefrigerantFlow": Override(
+        "VRF Indoor Unit",
+        ZONES,
+        main=(
+            "supplyAirFlowRateDuringCoolingOperation",
+            "supplyAirFlowRateDuringHeatingOperation",
+            "supplyAirFanOperatingModeSchedule",
+            "supplyAirFanPlacement",
+        ),
+        args=(
+            Part("coolingCoil", "Cooling Coil", _VRF_COOLING, types=(_VRF_COOLING,)),
+            Part("heatingCoil", "Heating Coil", _VRF_HEATING, types=(_VRF_HEATING,)),
+            Part("supplyAirFan", "Fan", "FanOnOff", types=("FanConstantVolume", "FanOnOff", "FanSystemModel")),
+        ),
+        late=(
+            Part(
+                "supplementalHeatingCoil",
+                "Supplemental Heating Coil",
+                "CoilHeatingElectric",
+                optional=True,
+                types=("CoilHeatingElectric", "CoilHeatingGas"),  # EnergyPlus never sends water through a water coil
+            ),
+        ),
+        partners=(("refrigerant", "AirConditionerVariableRefrigerantFlow"),),
+    ),
+    "CoilCoolingDXVariableRefrigerantFlow": Override(
+        "Cooling Coil, VRF", ZONES, main=("ratedTotalCoolingCapacity", "ratedSensibleHeatRatio", "ratedAirFlowRate")
+    ),
+    "CoilHeatingDXVariableRefrigerantFlow": Override(
+        "Heating Coil, VRF", ZONES, main=("ratedTotalHeatingCapacity", "ratedAirFlowRate")
+    ),
     "SizingZone": Override("Zone Sizing", owners=("ThermalZone",), getter="sizingZone"),
     # --- controls
     "SetpointManagerScheduled": Override(
@@ -843,6 +912,10 @@ TYPES: dict[str, Override] = {
 # (type, setter) -> IDD field, where the names differ
 FIELDS = {
     ("AirLoopHVACUnitaryHeatPumpAirToAir", "setControllingZone"): "Controlling Zone or Thermostat Location",
+    (
+        "AirConditionerVariableRefrigerantFlow",
+        "setZoneforMasterThermostatLocation",
+    ): "Zone Name for Master Thermostat Location",
     ("SizingSystem", "setAllOutdoorAirinCooling"): "100% Outdoor Air in Cooling",
     ("SizingSystem", "setAllOutdoorAirinHeating"): "100% Outdoor Air in Heating",
     (
@@ -887,6 +960,7 @@ EXTRA = {
             note="Lets the fan run at night when a zone leaves its setpoints.",
         ),
     ),
+    "AirConditionerVariableRefrigerantFlow": (_MASTER_CONTROL, _CONDENSER),
     "AvailabilityManagerHighTemperatureTurnOff": (_SENSOR,),
     "AvailabilityManagerHighTemperatureTurnOn": (_SENSOR,),
     "AvailabilityManagerLowTemperatureTurnOff": (_SENSOR,),
@@ -925,6 +999,10 @@ SKIP = {
     ("*", "setRatedLoadSideFlowRate"): _ALIAS,
     ("*", "setRatedSourceSideFlowRate"): _ALIAS,
     ("*", "setCoolerEffectiveness"): _ALIAS,
+    ("AirConditionerVariableRefrigerantFlow", "setRatedCoolingCOP"): _ALIAS,
+    ("AirConditionerVariableRefrigerantFlow", "setRatedTotalCoolingCapacity"): _ALIAS,
+    ("AirConditionerVariableRefrigerantFlow", "setRatedTotalHeatingCapacity"): _ALIAS,
+    ("AirConditionerVariableRefrigerantFlow", "setRatedTotalHeatingCapacitySizingRatio"): _ALIAS,
     ("*", "setMaximumCyclingRate"): "deprecated, not used any more",
     ("*", "setHeatPumpTimeConstant"): "deprecated, not used any more",
     ("*", "setFractionofOnCyclePowerUse"): "deprecated, not used any more",
@@ -961,6 +1039,14 @@ SKIP = {
     ("AirLoopHVACUnitarySystem", "setSupplyAirFlowRateMethodDuringCoolingOperation"): _FLOW,
     ("AirLoopHVACUnitarySystem", "setSupplyAirFlowRateMethodDuringHeatingOperation"): _FLOW,
     ("AirLoopHVACUnitarySystem", "setSupplyAirFlowRateMethodWhenNoCoolingorHeatingisRequired"): _FLOW,
+    (
+        "AirConditionerVariableRefrigerantFlow",
+        "setThermostatPrioritySchedule",
+    ): "EnergyPlus refuses the control type Scheduled, although it is in its dictionary",
+    (
+        "ZoneHVACTerminalUnitVariableRefrigerantFlow",
+        "setControllingZoneorThermostatLocation",
+    ): "only for units in an air loop",
     ("PlantLoop", "setPlantEquipmentOperationHeatingLoad"): _COMPILER,
     ("PlantLoop", "setPlantEquipmentOperationCoolingLoad"): _COMPILER,
     ("PlantLoop", "setPrimaryPlantEquipmentOperationScheme"): _COMPILER,

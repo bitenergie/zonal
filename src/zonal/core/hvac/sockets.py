@@ -13,6 +13,7 @@ from . import catalog as C
 
 # Media; Blender has one socket class for each
 AIR, WATER, ZONES, PART, CONTROL = "air", "water", "zones", "part", "control"
+REFRIGERANT = "refrigerant"  # from an outdoor unit to its indoor units; also the key of both sockets
 
 # Nodes without an OpenStudio object of their own
 MIXER = "Mixer"  # joins parallel branches of a plant loop
@@ -23,6 +24,7 @@ SUPPLY_WATER, DEMAND_WATER = "supply_water", "demand_water"
 OUTDOOR_AIR, RELIEF_AIR = "outdoor_air", "relief_air"
 CONTROLS = "controls"  # availability managers and operation schemes of a loop; for plants the first has priority
 NIGHT_CYCLE = "AvailabilityManagerNightCycle"
+INDOOR_UNIT = "ZoneHVACTerminalUnitVariableRefrigerantFlow"
 
 
 @dataclass(frozen=True)
@@ -32,7 +34,7 @@ class Socket:
     Attributes:
         key: Name in the specification.
         label: Text on the node.
-        medium: `AIR`, `WATER`, `ZONES`, `PART` or `CONTROL`; only equal media can be linked.
+        medium: `AIR`, `WATER`, `ZONES`, `PART`, `CONTROL` or `REFRIGERANT`; only equal media can be linked.
         multi: True if an input takes several links.
     """
 
@@ -59,6 +61,7 @@ class Sockets:
 
 
 _AIR, _WATER = Socket("air", "Air", AIR), Socket("water", "Water", WATER)
+_REFRIGERANT = Socket(REFRIGERANT, "Refrigerant", REFRIGERANT)
 _STREAMS = {  # role -> sockets that exist on both sides
     C.WATER_AIR: (_AIR, _WATER),
     C.WATER_WATER: (Socket(SUPPLY_WATER, "Supply Water", WATER), Socket(DEMAND_WATER, "Demand Water", WATER)),
@@ -92,11 +95,15 @@ def sockets(name: str) -> Sockets | None:
         return Sockets(zones, (Socket("control", "Control", CONTROL),))
     if t.role == C.OUTDOOR_AIR:
         return Sockets((_AIR, *_STREAMS[C.AIR_AIR]), (_AIR,))
+    if t.role == C.OUTDOOR_UNIT:
+        return Sockets((_WATER,), (_WATER, _REFRIGERANT))
     parts = tuple(Socket(p.key, p.label, PART) for p in t.parts)
     if t.role == C.UNITARY:
         return Sockets((_AIR, *parts), (_AIR,))
     if t.role in (C.TERMINAL, C.ZONE_EQUIPMENT):
-        return Sockets((Socket("zones", "Zones", ZONES, multi=True), *parts), (_AIR,) if t.role == C.TERMINAL else ())
+        zones = Socket("zones", "Zones", ZONES, multi=True)
+        unit = (_REFRIGERANT,) if name == INDOOR_UNIT else ()
+        return Sockets((zones, *unit, *parts), (_AIR,) if t.role == C.TERMINAL else ())
     streams = _STREAMS.get(t.role)
     if streams is None:  # straight components and setpoint managers: every medium they have a place in
         air = {C.AIR_SUPPLY, C.OUTDOOR_STREAM, C.RELIEF_STREAM} & set(t.places)

@@ -1,10 +1,13 @@
 """HVAC systems read from an OpenStudio model: the way back from `compiler`, and the ready-made systems."""
 
 from collections import Counter
+from dataclasses import replace
 
 import pytest
 
 from hvac_factory import (
+    CONDENSER_CHAINS,
+    CONDENSER_LOOP,
     FULL_FLOW,
     HEATING,
     HEATING_CHAINS,
@@ -14,11 +17,14 @@ from hvac_factory import (
     UNIT_PARTS,
     VAV,
     VAV_CHAINS,
+    VRF_INDOOR,
+    VRF_OUTDOOR,
     build,
     heating,
     hot_water,
     unitary,
     vav,
+    vrf,
 )
 
 openstudio = pytest.importorskip("openstudio")
@@ -167,6 +173,12 @@ def anywhere(t):
     """A small system around one component, wherever it fits."""
     types = {"x": t.name, "rooms": THERMAL_ZONES}
     chains, fields = [], {"x": dict.fromkeys(t.needs, "Twenty")}
+    if t.name == VRF_INDOOR:
+        types["o"] = VRF_OUTDOOR
+        chains.append("o.refrigerant > x")
+    elif t.name == VRF_OUTDOOR:
+        types["i"] = VRF_INDOOR
+        chains += ["x.refrigerant > i", "rooms > i"]
     if t.role in (C.TERMINAL, C.ZONE_EQUIPMENT):
         chains.append("rooms > x")
         for i, slot in enumerate(t.parts):
@@ -227,6 +239,7 @@ def anywhere(t):
 
 BUILT_IN_ONLY = {"FanOnOff", "CoilHeatingWaterBaseboard", "CoilCoolingCooledBeam"}
 BUILT_IN_ONLY |= {"CoilHeatingWaterBaseboardRadiant", "CoilCoolingWaterPanelRadiant", "PipeAdiabatic"}
+BUILT_IN_ONLY |= {"CoilCoolingDXVariableRefrigerantFlow", "CoilHeatingDXVariableRefrigerantFlow"}
 PLACED = [t for t in C.types().values() if t.group and t.role != C.LOOP and t.name not in BUILT_IN_ONLY]
 
 
@@ -371,6 +384,68 @@ def test_unitary_systems_in_other_places_are_noted():
     found = read(model)
     assert found.unknown == {} and graph(found.spec) == graph(vav())
     assert sorted(n.split(":")[0] for n in found.notes) == ["In Zone", "Outdoors"]
+
+
+TWO_SYSTEMS = vrf("p.refrigerant > j", "hall > j", types={"p": VRF_OUTDOOR, "j": VRF_INDOOR, "hall": THERMAL_ZONES})
+
+
+@pytest.mark.parametrize(
+    "spec",
+    [
+        vrf(),
+        vrf(
+            parts={"coolingCoil": "CoilCoolingDXVariableRefrigerantFlow", "supplementalHeatingCoil": "CoilHeatingGas"},
+            fields={
+                "o": {"zoneforMasterThermostatLocation": "Room 2", "condenserType": "EvaporativelyCooled"},
+                "coolingCoil": {"ratedSensibleHeatRatio": 0.7},
+            },
+        ),
+        vrf(
+            *CONDENSER_CHAINS,
+            types=CONDENSER_LOOP,
+            fields={
+                "loop": {"SizingPlant.loopType": "Cooling"},
+                "m": {"highSetpointSchedule": "Twenty", "lowSetpointSchedule": "Twenty"},
+            },
+        ),
+        replace(
+            TWO_SYSTEMS,
+            nodes=tuple(
+                replace(n, zones=(ROOMS[n.uid == "hall"],)) if n.uid in ("rooms", "hall") else n
+                for n in TWO_SYSTEMS.nodes
+            ),
+        ),
+    ],
+    ids=["plain", "values", "water", "two systems"],  # equal indoor units of two systems stay apart
+)
+def test_vrf_comes_back(spec):
+    model, warnings = compiled(spec)
+    assert warnings == []
+    found = read(model)
+    assert (found.unknown, found.notes) == ({}, []) and graph(found.spec) == graph(spec)
+
+
+def test_vrf_that_is_not_supported_is_noted():
+    model, _warnings = compiled(vrf())
+    outdoor = model.getAirConditionerVariableRefrigerantFlows()[0]
+    outdoor.setMasterThermostatPriorityControlType("Scheduled")
+    alone, fluid, in_loop = (osm.ZoneHVACTerminalUnitVariableRefrigerantFlow(model, x) for x in (False, True, False))
+    for name, unit in (("Alone", alone), ("Fluid", fluid)):
+        unit.setName(name)
+        assert unit.addToThermalZone(model.getThermalZones()[0])
+    other = osm.AirConditionerVariableRefrigerantFlowFluidTemperatureControl(model)
+    assert other.addTerminal(fluid)
+    in_loop.setName("In Loop")
+    assert outdoor.addTerminal(in_loop) and in_loop.addToNode(osm.AirLoopHVAC(model).supplyOutletNode())
+    found = read(model)
+    assert [n for n in graph(found.spec)] and list(found.unknown) == [
+        "AirConditioner:VariableRefrigerantFlow:FluidTemperatureControl"
+    ]
+    assert sum(n.type == VRF_INDOOR for n in found.spec.nodes) == 1
+    notes = "\n".join(found.notes)
+    assert "without a supported outdoor unit left out: Alone, Fluid" in notes or "left out: Fluid, Alone" in notes
+    assert "In Loop: zone equipment is only supported in a zone" in notes and "priority Scheduled" in notes
+    assert len(found.notes) == 3
 
 
 def test_scheme_with_errors_is_left_out():

@@ -126,3 +126,25 @@ FULL_FLOW = {"SizingSystem.centralHeatingMaximumSystemAirFlowRatio": 1.0}
 def hot_water(slot):
     """Chains of the plant `HOT_WATER` with the coil in a slot of the unit."""
     return "pump > boiler > sp > hot.supply", f"{slot}.water > hot.demand"
+
+
+VRF_OUTDOOR, VRF_INDOOR = "AirConditionerVariableRefrigerantFlow", "ZoneHVACTerminalUnitVariableRefrigerantFlow"
+CONDENSER_LOOP = {
+    "loop": "PlantLoop",
+    "p": "PumpVariableSpeed",
+    "cold": "DistrictCooling",
+    "warm": "DistrictHeatingWater",
+    "m": "SetpointManagerScheduledDualSetpoint",
+}
+CONDENSER_CHAINS = "p > cold > warm > m > loop.supply", "o.water > loop.demand"
+
+
+def vrf(*more, parts=None, types=None, fields=None):
+    """The outdoor unit `o` with an indoor unit `i` in each of two rooms: a system without any problem.
+
+    `parts` are slot of the indoor unit -> type, the uids are the slots.
+    """
+    parts = parts or {}
+    types = {"o": VRF_OUTDOOR, "i": VRF_INDOOR, "rooms": THERMAL_ZONES, **parts, **(types or {})}
+    chains = ["o.refrigerant > i", "rooms > i", *(f"{slot}.part > i.{slot}" for slot in parts)]
+    return build(types, *chains, *more, zones={"rooms": ("Room 1", "Room 2")}, fields=fields)
