@@ -34,6 +34,7 @@ class VIEW3D_PT_zonal_hvac(ZonalTab, bpy.types.Panel):
         """Choose the tree and open the editor."""
         layout = self.layout
         draw_tree_choice(layout.column(), context)
+        layout.operator("node.zonal_hvac_ready_made", text="Ready-Made System...", icon="PRESET")
         row = layout.row()
         row.scale_y = PRIMARY_SCALE
         row.operator("scene.zonal_hvac_edit", icon="NODETREE")
@@ -60,6 +61,7 @@ class NODE_PT_zonal_hvac(bpy.types.Panel):
         tree = context.space_data.node_tree
         if tree and tree != context.scene.zonal.hvac_tree:
             layout.label(text="This tree is a variant", icon="INFO")
+        layout.operator("node.zonal_hvac_ready_made", text="Ready-Made System...", icon="PRESET")
         layout.operator("node.zonal_hvac_arrange", icon="ALIGN_JUSTIFY")
         draw_check(layout, context)
 

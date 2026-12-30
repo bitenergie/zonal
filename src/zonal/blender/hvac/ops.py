@@ -8,7 +8,7 @@ from bpy.props import BoolProperty, StringProperty
 from ...core.hvac import sockets as S
 from ...core.hvac.layout import arrange
 from . import nodes as N
-from .snapshot import node_uids, read_tree
+from .snapshot import node_uids, read_tree, write_tree
 from .tree import TREE, changed, is_hvac
 from .upkeep import adopt
 
@@ -170,6 +170,68 @@ def arrange_tree(tree):
     places = arrange(read_tree(tree), lambda uid: (nodes[uid].width, node_height(nodes[uid])))
     for uid, place in places.items():
         nodes[uid].location_absolute = place
+
+
+def imported(scene, data: dict, name: str) -> list[str]:
+    """Make a tree of the systems in the data of an import; call it before the objects are made.
+
+    Zones that get their air from it lose the text with the names of their air loops, which the export would ignore.
+
+    Returns:
+        Messages for the user.
+    """
+    from ...core.hvac.compiler import served_by_air
+    from ...core.hvac.reader import listed
+    from ..panels.inspector import get_item, template_schedule
+
+    reading = data.get("hvac")
+    if reading is None:
+        return []
+    messages = reading.messages()
+    if not reading.spec.nodes:
+        return messages
+    active = scene.zonal.hvac_tree
+    tree = bpy.data.node_groups.new(name, TREE)
+    adopt(tree)
+    insert(tree, reading.spec)
+    if active is not None:
+        messages.append(f"HVAC: '{tree.name}' was added as a variant, '{active.name}' is still the exported system")
+    served = served_by_air(reading.spec)
+    for item in data["objects"]:
+        if item["props"].get("thermalZoneName") in served:
+            item["props"].pop("airLoopHVACNames", None)
+    missing = [
+        s
+        for s in reading.schedules
+        if get_item(scene, "ScheduleConstant", s) is None and template_schedule(scene, s) is None
+    ]
+    if missing:
+        messages.append(f"HVAC: add the file as a template, the systems use its schedules: {listed(missing)}")
+    return messages
+
+
+def insert(tree, spec) -> list[str]:
+    """Add a specification without places to a tree, arranged and selected, below the nodes that are there.
+
+    Returns:
+        The types that are unknown and left out.
+    """
+    old = [n for n in tree.nodes if n.bl_idname != "NodeFrame"]
+    bottom = min((n.location_absolute.y - node_height(n) for n in old), default=None)
+    right = max((n.location_absolute.x + n.width for n in old), default=0.0)
+    unknown = write_tree(spec, tree)
+    for n in tree.nodes:
+        n.select = False
+    nodes = {uid: tree.nodes[name] for name, uid in node_uids(tree).items() if tree.nodes[name] not in old}
+    places = arrange(spec, lambda uid: (nodes[uid].width, node_height(nodes[uid])) if uid in nodes else (0, 0))
+    edge = max((x + nodes[u].width for u, (x, _y) in places.items() if u in nodes), default=0.0)
+    top = max((y for _x, y in places.values()), default=0.0)
+    dx, dy = (right - edge, bottom - 2 * GAP - top) if old else (0.0, 0.0)
+    for uid, (x, y) in places.items():
+        if uid in nodes:
+            nodes[uid].location, nodes[uid].select = (x + dx, y + dy), True
+    changed(tree)
+    return unknown
 
 
 CLASSES = (

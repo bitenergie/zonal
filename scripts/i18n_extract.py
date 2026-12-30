@@ -23,6 +23,7 @@ sys.path.insert(0, str(SRC.parent))
 SCAN = ("blender", "user_scripts")
 EXTRA_FILES = ("core/inspector/inspector_schema.py",)  # field labels of the Inspector
 ISSUE_FILE = "core/hvac/topology.py"  # texts of the HVAC checks: the tuples (severity, text)
+READY_MADE_FILE = "core/hvac/ready_made.py"  # names and notes of the systems: `System(number, name, note)`
 LANGS = ("de",)
 KEYWORDS = {"name", "description", "text"}
 ATTRS = {"bl_label", "bl_description"}
@@ -82,6 +83,9 @@ def extract() -> set[str]:
         pair = node.elts if isinstance(node, ast.Tuple) and len(node.elts) == 2 else (None, None)
         if getattr(pair[0], "id", "") in ("ERROR", "WARNING") and (v := _s(pair[1])) is not None:
             found.add(v)
+    for node in ast.walk(ast.parse((SRC / READY_MADE_FILE).read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Call) and getattr(node.func, "id", "") == "System":
+            found |= {v for a in node.args if (v := _s(a)) is not None}
     for name in EXTRA_FILES:
         path = SRC / name
         found |= extract_file(path)

@@ -285,7 +285,8 @@ class _Compiler:
     def reference(self, kind: str, name: str):
         """Object another one refers to by name, None if it does not exist."""
         if kind == "schedule":
-            return self.schedule(name)
+            built_in = factory.BUILT_IN_SCHEDULES.get(name)
+            return getattr(self.model, built_in)() if built_in else self.schedule(name)
         if kind == "zone":
             found = self.model.getThermalZoneByName(name)
             return found.get() if found.is_initialized() else None

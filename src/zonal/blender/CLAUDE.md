@@ -21,6 +21,7 @@ Select buttons (`widgets.draw_select_button` -> `object.zonal_select_members`): 
 - `NodeTree.update` and field callbacks only call `tree.changed`; a timer runs `tree.LISTENERS` (`upkeep.py`) later. Tests call `tree.run_listeners()`, as timers do not run in the background. Operators on nodes get tree and node by name.
 - `zones.py`: *Grab Selection* stores zones (never live); a space without a zone stands for the zone the export makes. `check.py`: issues in `WindowManager.zonal.hvac_issues`; a tree checked once is checked again after each change. Design days are looked up in templates only by the operator (slow).
 - Messages of the checks are the templates in `core/hvac/topology.ISSUES`, translated before `format`.
+- `ready_made.py`: *Ready-Made System* (dialog: system, zones). `ops.insert` adds a specification below the nodes that are there; `ops.imported` makes the tree of an imported `.osm`: exported if the scene has none, else a variant.
 - Menus are sub menus per group, for *Add* and *Swap*, on Blender's `AddNodeMenu` / `SwapNodeMenu`.
 
 ## Panels

@@ -2,13 +2,13 @@
 
 from __future__ import annotations
 
-import re
 import time
 
 import bpy
 from bpy.props import BoolProperty, EnumProperty
 
 from ...core.hvac import sockets as S
+from ...core.hvac.reader import natural
 from ...i18n import pgettext
 from ..edit.surface_ops import _space_of, _surface_type, is_loose
 from . import nodes as N
@@ -30,7 +30,28 @@ def zones_of_spaces(scene) -> dict[str, str]:
 
 def by_name(names) -> list[str]:
     """Sorted like people count: Room 2 before Room 10."""
-    return sorted(set(names), key=lambda n: [int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", n)])
+    return sorted(set(names), key=natural)
+
+
+def selected_zones(context) -> list[str]:
+    """Zones of the objects selected in the 3D view: object -> its space -> the zone of the space."""
+    selected = [o for o in context.view_layer.objects if o.select_get() and not is_loose(o)]
+    spaces = {s for o in selected if (s := _space_of(o))}
+    zones = zones_of_spaces(context.scene)
+    return by_name(zones[s] for s in spaces if s in zones)
+
+
+def zones_from(scene, source: str, tree, node=None) -> list[str]:
+    """Zones of an entry of `source_items`; those of `node` count as free."""
+    from ..panels.inspector import space_collection_of
+
+    zones = zones_of_spaces(scene)
+    if source == FREE:
+        others = [n for n in tree.nodes if n != node and getattr(n, "hvac_type", "") == S.THERMAL_ZONES] if tree else []
+        taken = {z.name for n in others for z in n.zones}
+        return by_name(zone for space, zone in zones.items() if not {zone, space} & taken)
+    storey = source.removeprefix(STOREY)
+    return by_name(z for s, z in zones.items() if space_collection_of(scene, s).zonal.buildingStory == storey)
 
 
 def rooms_of(scene, zones) -> list[str]:
@@ -87,14 +108,11 @@ class NODE_OT_zonal_hvac_grab(_ZonesOperator, bpy.types.Operator):
         return self.execute(context)
 
     def execute(self, context):
-        """Object -> its space -> the zone of the space."""
+        """Replace or extend the list."""
         node = self.zones_node()
         if node is None:
             return {"CANCELLED"}
-        selected = [o for o in context.view_layer.objects if o.select_get() and not is_loose(o)]
-        spaces = {s for o in selected if (s := _space_of(o))}
-        zones = zones_of_spaces(context.scene)
-        found = by_name(zones[s] for s in spaces if s in zones)
+        found = selected_zones(context)
         if not found:
             self.report({"WARNING"}, "Select rooms or their surfaces in the 3D view first")
             return {"CANCELLED"}
@@ -144,13 +162,12 @@ class NODE_OT_zonal_hvac_rooms(_ZonesOperator, bpy.types.Operator):
         return {"FINISHED"}
 
 
-def _fill_items(self, context):
-    """All free zones, and those of each building storey."""
+def source_items(scene) -> list[tuple]:
+    """Enum items: all free zones, and those of each building storey."""
     from ..panels.inspector import space_collection_of, space_names
 
-    scene = context.scene
     storeys = by_name(s for n in space_names(scene) if (s := space_collection_of(scene, n).zonal.buildingStory))
-    _items[:] = [
+    return [
         (
             FREE,
             pgettext("All Zones Without a System"),
@@ -158,6 +175,11 @@ def _fill_items(self, context):
         ),  # Blender does not translate the items of a function
         *((f"{STOREY}{s}", s, "") for s in storeys),
     ]
+
+
+def _fill_items(self, context):
+    """`source_items`, kept alive."""
+    _items[:] = source_items(context.scene)
     return _items
 
 
@@ -176,21 +198,11 @@ class NODE_OT_zonal_hvac_fill(_ZonesOperator, bpy.types.Operator):
         node = self.zones_node()
         if node is None:
             return {"CANCELLED"}
-        from ..panels.inspector import space_collection_of
-
-        scene = context.scene
-        zones = zones_of_spaces(scene)
-        if self.source == FREE:
-            others = [n for n in node.id_data.nodes if n != node and getattr(n, "hvac_type", "") == S.THERMAL_ZONES]
-            taken = {z.name for n in others for z in n.zones}
-            found = [zone for space, zone in zones.items() if not {zone, space} & taken]
-        else:
-            storey = self.source.removeprefix(STOREY)
-            found = [z for s, z in zones.items() if space_collection_of(scene, s).zonal.buildingStory == storey]
+        found = zones_from(context.scene, self.source, node.id_data, node)
         if not found:
             self.report({"WARNING"}, "No zones found")
             return {"CANCELLED"}
-        N.set_zones(node, by_name(found))
+        N.set_zones(node, found)
         self.report({"INFO"}, f"{len(node.zones)} zone(s)")
         return {"FINISHED"}
 

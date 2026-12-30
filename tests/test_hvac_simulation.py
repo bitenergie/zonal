@@ -12,6 +12,7 @@ from test_measures_core import CLI, needs_cli
 
 openstudio = pytest.importorskip("openstudio")
 
+from zonal.core.hvac import ready_made
 from zonal.core.hvac.sockets import THERMAL_ZONES
 from zonal.core.hvac.spec import dumps
 from zonal.core.osm import ddy
@@ -108,6 +109,11 @@ def check(spec, folder):
     severe, heating, text = simulate(spec, folder)
     assert severe == 0, "\n".join(x for x in text.splitlines() if "Severe" in x or "~~~" in x)
     assert heating > 0.05
+
+
+@pytest.mark.parametrize("system", ready_made.SYSTEMS, ids=lambda s: str(s.number))
+def test_ready_made_systems(system, tmp_path):
+    check(ready_made.make(openstudio, system.number, list(ROOMS)), tmp_path)
 
 
 def test_baseboards(tmp_path):

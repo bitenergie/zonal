@@ -16,6 +16,11 @@ class SpecError(ValueError):
     """The JSON text is not a usable specification."""
 
 
+def rounded(value: float) -> float:
+    """Seven significant digits, what Blender's floats keep."""
+    return float(f"{value:.7g}")
+
+
 @dataclass(frozen=True)
 class NodeSpec:
     """One node.

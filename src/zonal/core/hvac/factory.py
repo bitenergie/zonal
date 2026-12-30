@@ -4,6 +4,12 @@ from __future__ import annotations
 
 from .overrides import ALWAYS_ON, TEMPERATURE, TYPES, Part
 
+# Schedules every model can make by itself: name -> method
+BUILT_IN_SCHEDULES = {
+    "Always On Discrete": "alwaysOnDiscreteSchedule",
+    "Always Off Discrete": "alwaysOffDiscreteSchedule",
+    "Always On Continuous": "alwaysOnContinuousSchedule",
+}
 TEMPERATURE_SCHEDULE = "Zonal Supply Temperature"
 
 

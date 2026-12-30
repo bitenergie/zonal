@@ -64,7 +64,7 @@ def room(bpy, name, zone=""):
 def test_every_node_can_be_added(tree):
     from zonal.blender.hvac import nodes as N
 
-    assert len(N.NODE_CLASSES) == 35
+    assert len(N.NODE_CLASSES) == 38
     for name in N.NODE_CLASSES:
         node = add(tree, name)
         sockets = S.sockets(name)
@@ -549,3 +549,116 @@ def test_arrange(tree):
     arrange_tree(tree)
     for x in tree.links:
         assert x.from_node.location.x + x.from_node.width < x.to_node.location.x
+
+
+# --- ready-made systems and import ------------------------------------------------------------
+
+
+def of_type(tree, name):
+    return [n for n in tree.nodes if getattr(n, "hvac_type", "") == name]
+
+
+def overlapping(tree):
+    from zonal.blender.hvac.ops import node_height
+
+    boxes = [(n.name, *n.location_absolute, n.width, node_height(n)) for n in tree.nodes]
+    return [
+        (a, b)
+        for i, (a, ax, ay, aw, ah) in enumerate(boxes)
+        for b, bx, by, bw, bh in boxes[:i]
+        if ax < bx + bw and bx < ax + aw and ay > by - bh and by > ay - ah
+    ]
+
+
+def test_ready_made_system(tree, rooms, addon):
+    pytest.importorskip("openstudio")
+    ready = addon.ops.node.zonal_hvac_ready_made
+    pick(addon)
+    assert ready(system="7", source="SELECTED") == {"CANCELLED"} and not tree.nodes
+    pick(addon, rooms["Room 10"], rooms["Hall"])
+    assert ready(system="7", source="SELECTED") == {"FINISHED"}
+    settle()
+    (zones,) = of_type(tree, S.THERMAL_ZONES)
+    assert names_of(zones) == ["Hall", "Zone 10"]
+    assert codes(addon) == [] and topology.analyse(read(tree)).issues == []
+    first = set(tree.nodes)
+    # the rest gets another one, below the first
+    assert ready(system="3", source="FREE") == {"FINISHED"}
+    new = set(tree.nodes) - first
+    assert {n for n in tree.nodes if n.select} == new
+    assert max(n.location.y for n in new) < min(n.location.y for n in first)
+    assert names_of(next(n for n in new if n.hvac_type == S.THERMAL_ZONES)) == ["Zone 2"]
+    assert not overlapping(tree)
+    assert ready(system="3", source="FREE") == {"CANCELLED"}
+    assert len({n.uid for n in tree.nodes}) == len(tree.nodes)
+
+
+def read(tree):
+    from zonal.blender.hvac.snapshot import read_tree
+
+    return read_tree(tree)
+
+
+def test_ready_made_system_makes_the_tree(clean_scene):
+    pytest.importorskip("openstudio")
+    room(clean_scene, "Room", "Zone")
+    assert clean_scene.ops.node.zonal_hvac_ready_made(system="2", source="FREE") == {"FINISHED"}
+    tree = clean_scene.context.scene.zonal.hvac_tree
+    assert len(of_type(tree, "ZoneHVACPackagedTerminalHeatPump")) == 1
+
+
+@pytest.fixture
+def model_file(tree, rooms, addon, tmp_path):
+    """An exported model with a VAV system and a component the editor does not know."""
+    openstudio = pytest.importorskip("openstudio")
+    pick(addon)
+    addon.ops.node.zonal_hvac_ready_made(system="7", source="FREE")
+    path = tmp_path / "Office.osm"
+    addon.ops.export_scene.openstudio_osm(filepath=str(path), use_selection=False)
+    m = openstudio.osversion.VersionTranslator().loadModel(openstudio.path(str(path))).get()
+    loop = m.getAirLoopHVACs()[0]
+    openstudio.model.HumidifierSteamElectric(m).addToNode(loop.supplyOutletNode())
+    schedule = openstudio.model.ScheduleRuleset(m, 60.0)
+    schedule.setName("Heating Water")
+    limits = openstudio.model.ScheduleTypeLimits(m)
+    limits.setUnitType("Temperature")
+    schedule.setScheduleTypeLimits(limits)
+    hot = next(p for p in m.getPlantLoops() if p.nameString() == "Hot Water Loop")
+    manager = hot.supplyOutletNode().setpointManagers()[0].to_SetpointManagerScheduled().get()
+    assert manager.setSchedule(schedule)
+    m.save(openstudio.path(str(path)), True)
+    return path
+
+
+def test_import_hvac(tree, model_file, addon, tmp_path):
+    import openstudio
+
+    from zonal.blender import preferences
+
+    expected = read(tree)
+    for t in list(addon.data.node_groups):
+        addon.data.node_groups.remove(t)
+    for col in list(addon.data.collections):
+        addon.data.batch_remove([*col.objects])
+        addon.data.collections.remove(col)
+    assert addon.ops.import_scene.openstudio_osm(filepath=str(model_file)) == {"FINISHED"}
+    scene = addon.context.scene
+    found = scene.zonal.hvac_tree
+    assert found.name == "Office" and found.use_fake_user and not overlapping(found)
+    settle()
+    assert sorted(n.type for n in read(found).nodes) == sorted(n.type for n in expected.nodes)
+    messages = "\n".join(preferences.LAST_MESSAGES)
+    assert "Humidifier:Steam:Electric is not supported yet, left out: Humidifier" in messages
+    assert "add the file as a template, the systems use its schedules: Heating Water" in messages
+    out = tmp_path / "again.osm"
+    assert addon.ops.export_scene.openstudio_osm(filepath=str(out), use_selection=False) == {"FINISHED"}
+    assert not [m for m in preferences.LAST_MESSAGES if "ignored" in m]
+    m = openstudio.osversion.VersionTranslator().loadModel(openstudio.path(str(out))).get()
+    assert len(m.getAirLoopHVACs()) == 1 and len(m.getPlantLoops()) == 3
+    assert len(m.getAirTerminalSingleDuctVAVReheats()) == 2  # Hall has no zone in the file
+    # a second import is a variant
+    addon.ops.import_scene.openstudio_osm(filepath=str(model_file))
+    assert scene.zonal.hvac_tree == found and len(addon.data.node_groups) == 2
+    assert any("was added as a variant" in m for m in preferences.LAST_MESSAGES)
+    addon.ops.import_scene.openstudio_osm(filepath=str(model_file), import_hvac=False)
+    assert len(addon.data.node_groups) == 2

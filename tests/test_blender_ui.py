@@ -286,7 +286,7 @@ def test_run_build_run_read_paths(monkeypatch):
     assert exporters.run_build(None, "b", {}, opts, "gbxml") == "gb"
     assert exporters.run_build(None, "b", {}, opts) == "osm"
     monkeypatch.setattr(osm_reader, "read_gbxml", lambda p: "gb")
-    monkeypatch.setattr(osm_reader, "read_osm", lambda p: "osm")
+    monkeypatch.setattr(osm_reader, "read_osm", lambda p, hvac: "osm")
     assert importers.run_read("a", "gbxml") == "gb"
     assert importers.run_read("a") == "osm"
 
@@ -319,12 +319,12 @@ def test_import_errors_and_warnings(clean_scene, monkeypatch, tmp_path):
         "northAxis": None,
         "warnings": ["w1"],
     }
-    monkeypatch.setattr(importers, "run_read", lambda p, fmt: data)
+    monkeypatch.setattr(importers, "run_read", lambda p, fmt, hvac: data)
     assert bpy.ops.import_scene.openstudio_osm(filepath=str(tmp_path / "x.osm")) == {"FINISHED"}
     assert bpy.data.collections.get("Shading") and bpy.data.collections.get("Unassigned")
     assert bpy.context.scene["northAxis"] == 0.0
     # nothing imported
-    monkeypatch.setattr(importers, "run_read", lambda p, fmt: {"objects": []})
+    monkeypatch.setattr(importers, "run_read", lambda p, fmt, hvac: {"objects": []})
     assert bpy.ops.import_scene.openstudio_osm(filepath=str(tmp_path / "x.osm")) == {"FINISHED"}
 
 

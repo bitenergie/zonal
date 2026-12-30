@@ -11,14 +11,20 @@ from bpy_extras.io_utils import ImportHelper
 from .. import preferences
 from ..data import surface_data
 from ..data.displace import sync_subsurface_displace
+from ..hvac import ops as hvac_ops
 
 
-def run_read(osm_path: str, fmt: str = "osm") -> dict:
-    """Read a model file of format `fmt` ("osm", "gbxml", "idf" or "sdd") into plain scene data."""
+def run_read(osm_path: str, fmt: str = "osm", hvac: bool = False) -> dict:
+    """Read a model file of format `fmt` ("osm", "gbxml", "idf" or "sdd") into plain scene data.
+
+    With `hvac` the systems of an .osm file are read, too.
+    """
     preferences.load_openstudio()
     from ...core.osm.osm_reader import read_gbxml, read_idf, read_osm, read_sdd
 
-    return {"gbxml": read_gbxml, "idf": read_idf, "sdd": read_sdd}.get(fmt, read_osm)(osm_path)
+    if fmt == "osm":
+        return read_osm(osm_path, hvac)
+    return {"gbxml": read_gbxml, "idf": read_idf, "sdd": read_sdd}[fmt](osm_path)
 
 
 def center_import(data: dict) -> None:
@@ -147,6 +153,7 @@ class _ImportOptions:
     """Options and import logic shared by the OpenStudio based import operators."""
 
     fmt = "osm"
+    import_hvac = False
 
     apply_unit_scale: BoolProperty(
         name="Apply Unit Scale",
@@ -158,8 +165,12 @@ class _ImportOptions:
         """Read the file and create its mesh objects in the scene."""
         src = Path(self.filepath)
         try:
-            data = run_read(str(src), self.fmt)
+            data = run_read(str(src), self.fmt, self.import_hvac)
             center_import(data)
+            data["warnings"] = [
+                *data.get("warnings", []),
+                *hvac_ops.imported(context.scene, data, src.stem),
+            ]
             scale = 1.0 / (context.scene.unit_settings.scale_length or 1.0) if self.apply_unit_scale else 1.0
             counts = build_scene(context, data, scale, src.stem)
         except Exception as e:
@@ -184,6 +195,12 @@ class IMPORT_SCENE_OT_openstudio_osm(_ImportOptions, bpy.types.Operator, ImportH
     bl_options = {"REGISTER", "UNDO"}
     filename_ext = ".osm"
     filter_glob: StringProperty(default="*.osm", options={"HIDDEN"})
+    import_hvac: BoolProperty(
+        name="Import HVAC",
+        default=True,
+        description="Draw the air loops, plant loops and zone equipment of the model in the HVAC editor. "
+        "Components the editor does not know are listed as warnings",
+    )
 
 
 class IMPORT_SCENE_OT_openstudio_gbxml(_ImportOptions, bpy.types.Operator, ImportHelper):
@@ -214,6 +231,11 @@ class IMPORT_SCENE_OT_openstudio_idf(_ImportOptions, bpy.types.Operator, ImportH
     filename_ext = ".idf"
     filter_glob: StringProperty(default="*.idf", options={"HIDDEN"})
     fmt = "idf"
+
+    def draw(self, context):
+        """The options, and what is lost on the way."""
+        self.layout.prop(self, "apply_unit_scale")
+        self.layout.label(text="HVAC systems are not imported", icon="INFO")
 
 
 class IMPORT_SCENE_OT_openstudio_sdd(_ImportOptions, bpy.types.Operator, ImportHelper):

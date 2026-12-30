@@ -12,6 +12,8 @@ coordinates (space origin / relative north applied), in metres.
 
 from __future__ import annotations
 
+import uuid
+
 import numpy as np
 
 from ..rooms.rebuild_core import gbxml_shells
@@ -164,8 +166,10 @@ def center_far_model(data: dict, limit: float = FAR_DISTANCE) -> tuple[float, fl
     return dx, dy
 
 
-def read_osm(path) -> dict:
+def read_osm(path, hvac: bool = False) -> dict:
     """Load an .osm file (upgrading older versions) and return the `read_model` dictionary.
+
+    With `hvac` its key `hvac` has the systems of the model (`core.hvac.reader.Reading`).
 
     Raises:
         RuntimeError: The file is not a loadable OpenStudio model.
@@ -175,7 +179,12 @@ def read_osm(path) -> dict:
     loaded = openstudio.osversion.VersionTranslator().loadModel(openstudio.path(str(path)))
     if not loaded.is_initialized():
         raise RuntimeError(f"could not load '{path}' as an OpenStudio model")
-    return read_model(loaded.get())
+    out = read_model(loaded.get())
+    if hvac:
+        from ..hvac.reader import read_systems
+
+        out["hvac"] = read_systems(openstudio, loaded.get(), f"{uuid.uuid4().hex[:8]}-")
+    return out
 
 
 def read_gbxml(path) -> dict:

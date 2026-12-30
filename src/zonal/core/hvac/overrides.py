@@ -139,6 +139,11 @@ TYPES: dict[str, Override] = {
         AIR,
         main=("ratedTotalCoolingCapacity", "ratedSensibleHeatRatio", "ratedCOP", "ratedAirFlowRate"),
     ),
+    "CoilCoolingDXTwoSpeed": Override(
+        "Cooling Coil, DX Two Speed",
+        AIR,
+        main=("ratedHighSpeedTotalCoolingCapacity", "ratedHighSpeedCOP", "ratedLowSpeedTotalCoolingCapacity"),
+    ),
     "CoilHeatingDXSingleSpeed": Override(
         "Heating Coil, DX Single Speed", AIR, main=("ratedTotalHeatingCapacity", "ratedCOP", "ratedAirFlowRate")
     ),
@@ -164,6 +169,16 @@ TYPES: dict[str, Override] = {
         ZONES,
         main=("maximumAirFlowRate", "constantMinimumAirFlowFraction", "maximumReheatAirTemperature"),
         args=(ALWAYS_ON, Part("reheatCoil", "Reheat Coil", "CoilHeatingWater")),
+    ),
+    "AirTerminalSingleDuctParallelPIUReheat": Override(
+        "Air Terminal, Parallel Fan Powered",
+        ZONES,
+        main=("maximumPrimaryAirFlowRate", "maximumSecondaryAirFlowRate", "minimumPrimaryAirFlowFraction"),
+        args=(
+            ALWAYS_ON,
+            Part("fan", "Fan", "FanConstantVolume"),
+            Part("reheatCoil", "Reheat Coil", "CoilHeatingElectric"),
+        ),
     ),
     "ZoneHVACFourPipeFanCoil": Override(
         "Fan Coil, Four Pipe",
@@ -194,6 +209,18 @@ TYPES: dict[str, Override] = {
             Part("supplyAirFan", "Fan", "FanOnOff"),
             Part("heatingCoil", "Heating Coil", "CoilHeatingElectric"),
             Part("coolingCoil", "Cooling Coil", "CoilCoolingDXSingleSpeed"),
+        ),
+    ),
+    "ZoneHVACPackagedTerminalHeatPump": Override(
+        "Packaged Terminal Heat Pump",
+        ZONES,
+        main=("supplyAirFlowRateDuringCoolingOperation", "supplyAirFlowRateDuringHeatingOperation", "fanPlacement"),
+        args=(
+            ALWAYS_ON,
+            Part("supplyAirFan", "Fan", "FanOnOff"),
+            Part("heatingCoil", "Heating Coil", "CoilHeatingDXSingleSpeed"),
+            Part("coolingCoil", "Cooling Coil", "CoilCoolingDXSingleSpeed"),
+            Part("supplementalHeatingCoil", "Supplemental Heating Coil", "CoilHeatingElectric"),
         ),
     ),
     "SizingZone": Override("Zone Sizing", owners=("ThermalZone",), getter="sizingZone"),
@@ -291,6 +318,7 @@ SKIP = {
     ("ControllerOutdoorAir", "setControllerMechanicalVentilation"): _LATER,
     ("ChillerElectricEIR", "setHeatRecoveryLeavingTemperatureSetpointNode"): _LATER,
     ("ChillerElectricEIR", "setCondenserType"): "follows from the link to a condenser loop, set by OpenStudio",
+    ("AirTerminalSingleDuctParallelPIUReheat", "setFanControlType"): "the other choice needs a Fan:SystemModel",
     ("ControllerOutdoorAir", "setHighHumidityControl"): "deprecated, follows from the humidistat zone",
     ("CoilCoolingDXSingleSpeed", "setCondenserAirInletNodeName"): _NODE,
     ("CoilHeatingElectric", "setTemperatureSetpointNode"): _NODE,

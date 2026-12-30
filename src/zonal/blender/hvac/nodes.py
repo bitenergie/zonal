@@ -24,7 +24,7 @@ from bpy.props import (
 from ...core.hvac import catalog as C
 from ...core.hvac import overrides as O
 from ...core.hvac import sockets as S
-from ...core.hvac.spec import AUTOSIZE
+from ...core.hvac.spec import AUTOSIZE, rounded
 from ...core.inspector import inspector_schema as K
 from ...i18n import pgettext
 from .tree import SOCKETS, TREE, changed
@@ -137,11 +137,6 @@ def _group_class(t: C.HvacType) -> type:
         ann.update(_properties(f))
     attrs = {"__doc__": f"Fields of {t.name}.", "__annotations__": ann}
     return type(f"ZonalHvacFields_{t.name}", (bpy.types.PropertyGroup,), attrs)
-
-
-def rounded(value: float) -> float:
-    """A single precision number without its noise."""
-    return float(f"{value:.7g}")
 
 
 def read_group(group, t: C.HvacType) -> dict:

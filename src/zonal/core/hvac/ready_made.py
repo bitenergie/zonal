@@ -1,0 +1,84 @@
+"""Ready-made HVAC systems: the ten system types of ASHRAE 90.1 Appendix G as OpenStudio builds them."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, replace
+
+from .reader import read_systems
+from .spec import HvacSpec
+
+
+@dataclass(frozen=True)
+class System:
+    """One of the systems.
+
+    Attributes:
+        number: Number of the system type.
+        label: Name in the menu.
+        note: What it consists of.
+        per_zone: True if every zone gets an air loop of its own.
+    """
+
+    number: int
+    label: str
+    note: str
+    per_zone: bool = False
+
+
+SYSTEMS = (
+    System(1, "Packaged Terminal AC", "PTAC: units in the zones with DX cooling, heating water from a boiler"),
+    System(2, "Packaged Terminal Heat Pump", "PTHP: units in the zones with a heat pump and electric heating"),
+    System(3, "Packaged Rooftop AC", "PSZ-AC: one air loop per zone with DX cooling and gas heating", True),
+    System(
+        4, "Packaged Rooftop Heat Pump", "PSZ-HP: one air loop per zone with a heat pump and electric heating", True
+    ),
+    System(5, "Packaged VAV with Reheat", "DX cooling, terminals with heating water from a boiler"),
+    System(6, "Packaged VAV with Fan Powered Boxes", "DX cooling, fan powered terminals with electric reheat"),
+    System(7, "VAV with Reheat", "Chiller with cooling tower, terminals with heating water from a boiler"),
+    System(8, "VAV with Fan Powered Boxes", "Chiller with cooling tower, fan powered terminals with electric reheat"),
+    System(9, "Warm Air Furnace, Gas", "One air loop per zone with gas heating and no cooling", True),
+    System(10, "Warm Air Furnace, Electric", "One air loop per zone with electric heating and no cooling", True),
+)
+BY_NUMBER = {s.number: s for s in SYSTEMS}
+
+
+def build(openstudio, model, number: int, zones: list) -> None:
+    """Let OpenStudio add a system to a model for these zones."""
+    osm = openstudio.model
+    add = getattr(osm, f"addSystemType{number}")
+    if number in (1, 2):  # units in the zones without an air loop
+        add(model, osm.ThermalZoneVector(zones))
+        return
+    for group in [[z] for z in zones] if BY_NUMBER[number].per_zone else [zones]:
+        loop = add(model).to_AirLoopHVAC().get()
+        if BY_NUMBER[number].per_zone:
+            loop.setName(f"{BY_NUMBER[number].label.replace(',', '')} {group[0].nameString()}")
+        for zone in group:
+            loop.addBranchForZone(zone)
+
+
+def make(openstudio, number: int, zones: list[str], prefix: str = "") -> HvacSpec:
+    """Specification of a system for the zones with these names.
+
+    Its setpoints are the design temperatures of the loops: the schedules OpenStudio makes are not in the scene.
+
+    Args:
+        openstudio: The openstudio module.
+        number: System type, 1 to 10.
+        zones: Names of the thermal zones, at least one.
+        prefix: Start of the node identifiers.
+    """
+    model = openstudio.model.Model()
+    made = []
+    for name in zones:
+        zone = openstudio.model.ThermalZone(model)
+        zone.setName(name)
+        made.append(zone)
+    build(openstudio, model, number, made)
+    spec = read_systems(openstudio, model, prefix).spec
+    nodes = []
+    for node in spec.nodes:
+        if node.type == "SetpointManagerScheduled":
+            node = replace(node, fields={k: v for k, v in node.fields.items() if k != "schedule"})
+        nodes.append(node)
+    return HvacSpec(tuple(nodes), spec.links)

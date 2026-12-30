@@ -37,6 +37,10 @@ def _draw(layout, context, menus):
 
 def draw_add(self, context):
     """Entries of the Add menu."""
+    if context.space_data.tree_type == TREE:
+        self.layout.operator_context = "INVOKE_DEFAULT"
+        self.layout.operator("node.zonal_hvac_ready_made", text="Ready-Made System...", icon="PRESET")
+        self.layout.separator()
     _draw(self.layout, context, ADD)
     if context.space_data.tree_type == TREE:
         self.layout.separator()
