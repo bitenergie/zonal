@@ -10,6 +10,8 @@ Add a language: create `<lang>.py`, add its Blender locale code to `LOCALES`, li
 
 import importlib
 
+from ..core.inspector.inspector_schema import TYPES
+
 # Blender locale code -> module name in this package
 LOCALES = {"de_DE": "de"}
 
@@ -17,11 +19,18 @@ LOCALES = {"de_DE": "de"}
 CONTEXTS = ("*", "Operator")
 
 
+def with_units(table: dict[str, str]) -> dict[str, str]:
+    """The Inspector labels that carry a unit ("Tube Spacing (m)"), made from the translation of the plain label."""
+    fields = (fd for t in TYPES.values() for fd in t.fields if fd.unit)
+    return {fd.title: f"{table[fd.label]} ({fd.unit})" for fd in fields if table.get(fd.label)}
+
+
 def build() -> dict[str, dict[tuple[str, str], str]]:
     """The dict `bpy.app.translations.register` expects: {locale: {(context, msgid): translation}}."""
     tables = {}
     for locale, module in LOCALES.items():
         table = importlib.import_module(f"{__name__}.{module}").TRANSLATIONS
+        table = with_units(table) | table
         tables[locale] = {(ctx, msgid): text for msgid, text in table.items() if text for ctx in CONTEXTS}
     return tables
 

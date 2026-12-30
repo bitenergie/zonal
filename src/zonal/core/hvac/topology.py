@@ -14,9 +14,10 @@ from collections import Counter, defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from itertools import pairwise, takewhile
+from math import ceil
 
 from . import catalog as C
-from .overrides import CONDENSER, MASTER_CONTROL
+from .overrides import CONDENSER, MASTER_CONTROL, RADIANT_SURFACES
 from .sockets import (
     CONTROLS,
     DEMAND,
@@ -60,6 +61,14 @@ PART_LOAD_CURVES = (  # EnergyPlus stops if they begin above that ratio
     "coolingEnergyInputRatioModifierFunctionofLowPartLoadRatioCurve",
     "heatingEnergyInputRatioModifierFunctionofLowPartLoadRatioCurve",
 )
+# Choice of a radiant system -> types of the surfaces it works on
+SURFACE_TYPES = {
+    "Ceilings": ("RoofCeiling",),
+    "Floors": ("Floor",),
+    "CeilingsAndFloors": ("RoofCeiling", "Floor"),
+    "AllSurfaces": ("RoofCeiling", "Floor", "Wall"),
+}
+RADIANT_PUMP = "ratedPowerConsumption"
 HEATING_FLOW = "centralHeatingMaximumSystemAirFlowRatio"  # made for VAV systems, 0.3 by default
 IDLE = ("Pump", "HeaderedPump", "Pipe", MIXER)  # on the supply side of a plant, but no equipment
 ZONES_NAMED = 3  # an issue about more zones only counts the others
@@ -125,6 +134,9 @@ ISSUES = {
     "PART_LOAD": (ERROR, "{0}: '{field}' is below {limit}, where the '{curve}' begins"),
     "WATER_COOLED": (WARNING, "{0}: is cooled by the water of {1}, '{field}' has no effect"),
     "HEATING_FLOW": (WARNING, "{0}: set '{field}' to 1, else EnergyPlus may not find a size for the water coil in {1}"),
+    "NO_HEAT_SOURCE": (ERROR, "{0}: '{surfaces}' without a heat source in their construction: {zone}"),
+    "HEATED_TWICE": (ERROR, "{0}: {1} works on the same surfaces: {zone}"),
+    "PUMP_POWER": (ERROR, "{0}: '{field}' must be at least {limit} W for this flow and pump head"),
     "WRONG_PART": (ERROR, "{0}: {1} does not fit into '{slot}'"),
     "PART_IN_SERIES": (ERROR, "{0}: exists once per zone, so it needs a branch of its own on {1}"),
     "WRONG_CONTROL": (ERROR, "{0}: does not work with {1}"),
@@ -213,6 +225,9 @@ class Facts:
     design_days: bool | None = None
     zones: frozenset[str] | None = None  # names of all zones and of the spaces
     humidistats: frozenset[str] | None = None  # names of the zones that have one
+    # Name of a zone or space -> (surface type, slab) of all its surfaces with a heat source. The two sides of a slab
+    # between rooms are the same slab. Names that are missing are unknown.
+    heated: dict[str, tuple[tuple[str, str], ...]] | None = None
 
 
 @dataclass
@@ -222,7 +237,8 @@ class Topology:
     Attributes:
         loops: Plant loops first, then air loops: air loops need the plants for their coils.
         outdoor: Outdoor air system -> its streams.
-        zones: Terminal or zone equipment -> names of the zones it serves.
+        zones: Terminal or zone equipment -> names of the zones it serves. A radiant system serves only those where it
+            finds a surface.
         parts: Terminal, zone equipment or unitary system -> slot -> linked component. Missing slots get their
             default, unless they are optional.
         hosts: Built-in component -> node it is built into.
@@ -306,6 +322,7 @@ class _Analysis:
                 self.read_host(uid, n)
             if self.role(uid) in (C.TERMINAL, C.ZONE_EQUIPMENT, C.UNITARY):
                 self.read_parts(uid, n)
+        self.check_radiant()
         loops = [uid for uid in self.nodes if self.role(uid) == C.LOOP]
         for uid in sorted(loops, key=lambda u: self.nodes[u].type == "AirLoopHVAC"):
             sides = {side: self.side(uid, side) for side in (SUPPLY, DEMAND)}
@@ -523,6 +540,25 @@ class _Analysis:
         coils = [s for s in C.types()[node.type].parts if "Coil" in s.key and s.key != "supplementalHeatingCoil"]
         if coils and all(s.optional and s.key not in parts for s in coils):
             self.issue("NO_COIL", uid)
+
+    def check_radiant(self):
+        """A radiant system needs surfaces with a heat source, and EnergyPlus allows only one system for each."""
+        taken = {}  # slab -> system
+        for uid in self.out.zones:
+            choice = self.type(uid).field(RADIANT_SURFACES)
+            if choice is None or self.facts.heated is None:
+                continue
+            chosen = self.nodes[uid].fields.get(RADIANT_SURFACES, choice.default)
+            for zone in self.out.zones[uid]:
+                if zone not in self.facts.heated:
+                    continue
+                slabs = {slab for kind, slab in self.facts.heated[zone] if kind in SURFACE_TYPES.get(chosen, ())}
+                if not slabs:
+                    self.issue("NO_HEAT_SOURCE", uid, surfaces=chosen, zone=zone)
+                    self.out.zones[uid] = tuple(z for z in self.out.zones[uid] if z != zone)
+                for other in dict.fromkeys(taken[s] for s in sorted(slabs) if s in taken):
+                    self.issue("HEATED_TWICE", uid, other, zone=zone)
+                taken |= dict.fromkeys(slabs, uid)
 
     def has_fan(self, uid: str) -> bool:
         """Whether a component of an air loop is a fan or has one built in."""
@@ -766,9 +802,23 @@ class _Analysis:
         """Fields EnergyPlus cannot do without and OpenStudio does not fill."""
         for uid, n in self.nodes.items():
             t = self.type(uid)
+            if n.type == "ZoneHVACLowTempRadiantConstFlow":
+                self.check_radiant_pump(uid)
             for key in t.needs if t else ():
                 if not n.fields.get(key):
                     self.issue("MISSING_VALUE", uid, field=t.field(key).label)
+
+    def check_radiant_pump(self, uid: str):
+        """EnergyPlus stops at a pump that works without any losses, but only if it does not size the flow itself."""
+        flow, head, power, efficiency = (
+            self.nodes[uid].fields.get(key, self.type(uid).field(key).default_value)
+            for key in ("ratedFlowRate", "ratedPumpHead", RADIANT_PUMP, "motorEfficiency")
+        )
+        if AUTOSIZE in (flow, head) or not flow or not efficiency:
+            return
+        limit = flow * head / efficiency
+        if power < limit:
+            self.issue("PUMP_POWER", uid, field=self.type(uid).field(RADIANT_PUMP).label, limit=ceil(limit))
 
     def check_curves(self):
         """The curves the fields name must exist, fit and be usable; the compiler skips the others."""

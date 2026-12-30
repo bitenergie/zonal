@@ -16,8 +16,33 @@ LOOPS, PLANT, AIR, TERMINALS, ZONES, CONTROLS = "Loops", "Plant", "Air", "Air Te
 OPERATION = "Operation"
 GROUPS = (LOOPS, PLANT, AIR, TERMINALS, ZONES, CONTROLS, OPERATION)  # order of the Add menu
 
-# constructor arguments that are not parts
-ALWAYS_ON, TEMPERATURE = "@always_on", "@temperature"
+ALWAYS_ON = "@always_on"  # constructor argument: the schedule for the availability
+
+
+@dataclass(frozen=True)
+class Constant:
+    """A constructor argument: a schedule with the same temperature all the time, in °C.
+
+    Made with temperature limits: setpoint managers and radiant coils refuse any other kind.
+    """
+
+    name: str
+    value: float
+
+
+TEMPERATURE = Constant("Zonal Supply Temperature", 60.0)
+# Without a schedule of its own a radiant system follows the thermostat of its zone; these are for zones without one
+RADIANT_HEATING = Constant("Zonal Radiant Heating Setpoint", 20.0)
+RADIANT_COOLING = Constant("Zonal Radiant Cooling Setpoint", 26.0)
+THERMOSTAT = {  # (type, field with a schedule) -> method of the thermostat that has the same one
+    ("CoilHeatingLowTempRadiantVarFlow", "heatingControlTemperatureSchedule"): "heatingSetpointTemperatureSchedule",
+    ("CoilCoolingLowTempRadiantVarFlow", "coolingControlTemperatureSchedule"): "coolingSetpointTemperatureSchedule",
+    (
+        "ZoneHVACLowTemperatureRadiantElectric",
+        "heatingSetpointTemperatureSchedule",
+    ): "heatingSetpointTemperatureSchedule",
+}
+RADIANT_SURFACES = "radiantSurfaceType"  # field of all radiant systems
 
 
 @dataclass(frozen=True)
@@ -29,7 +54,8 @@ class Part:
         label: Text of the socket.
         default: Type created when nothing is linked.
         getter: Method that returns the part if it is not called like the key.
-        optional: True if the component also works without it; then nothing is created when nothing is linked.
+        optional: True if the component also works without it; then nothing is created when nothing is linked, or a
+            coil without water if the constructor wants one.
         types: Types EnergyPlus accepts, where OpenStudio takes any component.
     """
 
@@ -49,7 +75,7 @@ class Override:
         label: Name of the node.
         group: Section of the Add menu; "" for types that are not nodes.
         main: Keys of the fields shown on the node itself, for a type with owners on the node of the owner.
-        args: Constructor arguments after the model: `ALWAYS_ON`, `TEMPERATURE` or a `Part`.
+        args: Constructor arguments after the model: `ALWAYS_ON`, a `Constant` or a `Part`.
         owners: Types whose node also shows the fields of this type, e.g. a loop for its sizing object.
         getter: Method of the owner that returns this object, or several with dots between them.
         partners: Input socket -> type its plug button adds.
@@ -751,6 +777,85 @@ TYPES: dict[str, Override] = {
     ),
     "CoilHeatingDXVariableRefrigerantFlow": Override(
         "Heating Coil, VRF", ZONES, main=("ratedTotalHeatingCapacity", "ratedAirFlowRate")
+    ),
+    "ZoneHVACLowTempRadiantVarFlow": Override(
+        "Radiant Surfaces, Variable Flow",
+        ZONES,
+        main=(RADIANT_SURFACES, "temperatureControlType", "hydronicTubingLength"),
+        late=(
+            Part("heatingCoil", "Heating Coil", "CoilHeatingLowTempRadiantVarFlow", optional=True),
+            Part("coolingCoil", "Cooling Coil", "CoilCoolingLowTempRadiantVarFlow", optional=True),
+        ),
+    ),
+    "CoilHeatingLowTempRadiantVarFlow": Override(
+        "Heating Coil, Radiant Variable Flow",
+        ZONES,
+        main=("heatingControlTemperatureSchedule", "heatingControlThrottlingRange", "maximumHotWaterFlow"),
+        args=(RADIANT_HEATING,),
+    ),
+    "CoilCoolingLowTempRadiantVarFlow": Override(
+        "Cooling Coil, Radiant Variable Flow",
+        ZONES,
+        main=(
+            "coolingControlTemperatureSchedule",
+            "coolingControlThrottlingRange",
+            "maximumColdWaterFlow",
+            "condensationControlType",
+        ),
+        args=(RADIANT_COOLING,),
+    ),
+    "ZoneHVACLowTempRadiantConstFlow": Override(
+        "Radiant Surfaces, Constant Flow",
+        ZONES,
+        main=(RADIANT_SURFACES, "temperatureControlType", "hydronicTubingLength", "ratedFlowRate"),
+        args=(
+            ALWAYS_ON,
+            Part("heatingCoil", "Heating Coil", "CoilHeatingLowTempRadiantConstFlow", optional=True),
+            Part("coolingCoil", "Cooling Coil", "CoilCoolingLowTempRadiantConstFlow", optional=True),
+        ),
+    ),
+    "CoilHeatingLowTempRadiantConstFlow": Override(
+        "Heating Coil, Radiant Constant Flow",
+        ZONES,
+        main=(
+            "heatingHighWaterTemperatureSchedule",
+            "heatingLowWaterTemperatureSchedule",
+            "heatingHighControlTemperatureSchedule",
+            "heatingLowControlTemperatureSchedule",
+        ),
+        args=(
+            Constant("Zonal Radiant Heating Water High", 40.0),
+            Constant("Zonal Radiant Heating Water Low", 25.0),
+            Constant("Zonal Radiant Heating Control High", 21.0),
+            Constant("Zonal Radiant Heating Control Low", 19.0),
+        ),
+    ),
+    "CoilCoolingLowTempRadiantConstFlow": Override(
+        "Cooling Coil, Radiant Constant Flow",
+        ZONES,
+        main=(
+            "coolingHighWaterTemperatureSchedule",
+            "coolingLowWaterTemperatureSchedule",
+            "coolingHighControlTemperatureSchedule",
+            "coolingLowControlTemperatureSchedule",
+        ),
+        args=(
+            Constant("Zonal Radiant Cooling Water High", 20.0),
+            Constant("Zonal Radiant Cooling Water Low", 15.0),
+            Constant("Zonal Radiant Cooling Control High", 27.0),
+            Constant("Zonal Radiant Cooling Control Low", 25.0),
+        ),
+    ),
+    "ZoneHVACLowTemperatureRadiantElectric": Override(
+        "Radiant Surfaces, Electric",
+        ZONES,
+        main=(
+            RADIANT_SURFACES,
+            "maximumElectricalPowertoPanel",
+            "heatingSetpointTemperatureSchedule",
+            "heatingThrottlingRange",
+        ),
+        args=(ALWAYS_ON, RADIANT_HEATING),
     ),
     "SizingZone": Override("Zone Sizing", owners=("ThermalZone",), getter="sizingZone"),
     # --- controls

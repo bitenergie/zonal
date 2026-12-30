@@ -16,7 +16,7 @@ from ..tools_core import unique_name
 from . import catalog as C
 from . import factory
 from .compiler import ZONE_PREFIX
-from .overrides import CONDENSER, MASTER_CONTROL, SENSOR, SENSOR_PLACES, WATER_COOLED
+from .overrides import CONDENSER, MASTER_CONTROL, SENSOR, SENSOR_PLACES, THERMOSTAT, WATER_COOLED
 from .sockets import (
     AIR,
     CONTROLS,
@@ -348,12 +348,26 @@ class _Reader:
             return self.curve(obj, type_name, f, value)
         if value is None:
             return None
+        if value.nameString() == self.thermostat_schedule(obj, type_name, f.key):
+            return None  # what the compiler takes without a schedule
         example = self.example(type_name)
         default = _value(getattr(example, getter)()) if example is not None else None
         name = value.nameString()
         if f.ref == "schedule" and _unnumbered(name) in factory.BUILT_IN_SCHEDULES:
             name = _unnumbered(name)  # a copy, as old files have them
         return None if default is not None and name == default.nameString() else name
+
+    @staticmethod
+    def thermostat_schedule(obj, type_name: str, key: str) -> str | None:
+        """Name of the schedule the thermostat of the zone has for the same purpose as a field of a radiant system."""
+        method = THERMOSTAT.get((type_name, key))
+        if method is None:
+            return None
+        host = obj if hasattr(obj, "thermalZone") else _value(obj.containingZoneHVACComponent())
+        zone = _value(host.thermalZone()) if host is not None else None
+        thermostat = _value(zone.thermostatSetpointDualSetpoint()) if zone is not None else None
+        schedule = _value(getattr(thermostat, method)()) if thermostat is not None else None
+        return schedule.nameString() if schedule is not None else None
 
     def curve(self, obj, type_name: str, f: C.HvacField, curve) -> str | None:
         """Name of a performance curve, None if a new object has the same one. Equal curves become one."""
@@ -526,8 +540,9 @@ class _Reader:
             self.seen.add(_key(part))
             name = self.kept(self.without_zone(part.nameString(), zone), kind, f"{host_name} {slot.label}")
             if slot.key not in host.parts:
-                if kind == slot.default and not (name or values or where):
-                    continue  # what the compiler makes for an empty socket
+                needs_water = C.PLANT_DEMAND in C.types()[kind].places
+                if kind == slot.default and not (name or values or where) and (needs_water or not slot.optional):
+                    continue  # what the compiler makes for an empty socket, or a coil without water
                 host.parts[slot.key] = self.add(kind, fields=values), []
                 self.link((host.parts[slot.key][0], "part"), host.uid, slot.key)
             uid, names = host.parts[slot.key]

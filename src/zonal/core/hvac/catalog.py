@@ -50,6 +50,7 @@ class HvacField:
         curves: Types of performance curve the field accepts (`ref` "curve" only).
         curve: Type of the curve a new object has, "" = none.
         curve_values: Its values that differ from a new curve, as pairs.
+        constant: Temperature in °C of the schedule a new object has (`ref` "schedule" only), None = no such schedule.
         note: Explanation from the data dictionary.
     """
 
@@ -69,6 +70,7 @@ class HvacField:
     curves: tuple[str, ...] = ()
     curve: str = ""
     curve_values: tuple[tuple[str, float], ...] = ()
+    constant: float | None = None
     note: str = ""
 
     @property

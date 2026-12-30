@@ -64,7 +64,7 @@ def room(bpy, name, zone=""):
 def test_every_node_can_be_added(tree):
     from zonal.blender.hvac import nodes as N
 
-    assert len(N.NODE_CLASSES) == 110
+    assert len(N.NODE_CLASSES) == 117
     for name in N.NODE_CLASSES:
         node = add(tree, name)
         sockets = S.sockets(name)
@@ -948,3 +948,41 @@ def test_vrf_system(tree):
     found = topology.analyse(read_tree(tree))
     assert set(found.indoor[outdoor.uid]) == {unit.uid, more.uid}
     assert {i.code for i in found.issues} == {"NO_ZONES"}
+
+
+def test_radiant_floor_checks_the_constructions(tree, clean_scene):
+    """Floors tell their construction or have an unknown one from a set; the ceiling below counts too."""
+    from zonal.blender.data.surface_data import set_value
+    from zonal.blender.hvac.check import check, facts
+    from zonal.blender.panels.inspector import ensure_item
+
+    bpy = clean_scene
+    scene = bpy.context.scene
+    a, b = room(bpy, "A"), room(bpy, "B", "Zone B")
+    zones, electric = add(tree, S.THERMAL_ZONES), add(tree, "ZoneHVACLowTemperatureRadiantElectric")
+    for name in ("A", "Zone B"):
+        zones.zones.add().name = name
+    link(tree, zones, "zones", electric, "zones")
+    lost = lambda: [i.values["zone"] for i in check(tree) if i.code == "NO_HEAT_SOURCE"]
+    bpy.ops.node.zonal_hvac_check()
+    assert lost() == ["A, Zone B"]  # no construction in the file has a heat source
+    ensure_item(scene, "Construction", "Heated").sourceAfterLayer = 1
+    ensure_item(scene, "Construction", "Plain")
+    assert facts(scene, radiant=True).heated == {} and lost() == []  # they may come from a construction set
+    set_value(a, "constructionName", "Heated")
+    set_value(b, "constructionName", "Plain")
+    assert facts(scene, radiant=True).heated == {"A": (("Floor", "A Floor"),), "B": (), "Zone B": ()}
+    assert facts(scene).heated is None and lost() == ["Zone B"]
+    set_value(b, "outsideBoundaryConditionObjectName", a.name)
+    assert facts(scene, radiant=True).heated["B"] == (("Floor", "A Floor"),)
+    assert "HEATED_TWICE" in [i.code for i in check(tree)]
+
+
+def test_radiant_schedules_tell_what_an_empty_field_means():
+    from zonal.core.hvac import overrides as O
+
+    for name, key in O.THERMOSTAT:
+        assert C.types()[name].field(key).constant is not None
+    coil = C.types()["CoilHeatingLowTempRadiantConstFlow"]
+    assert [f.constant for f in coil.fields] == [40, 25, 21, 19]
+    assert C.types()["SetpointManagerScheduled"].field("schedule").constant is None

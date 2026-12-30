@@ -596,3 +596,15 @@ def test_select_members(clean_scene):
     assert selected() == office_names | {lab[1].name}
     assert select(type="Space", name="Nope") == {"CANCELLED"}
     assert selected() == office_names | {lab[1].name}
+
+
+def test_heat_source_of_a_construction_is_exported(clean_scene):
+    from zonal.blender.panels import inspector as bi
+
+    scene, _ = _setup(clean_scene)
+    item = bi.ensure_item(scene, "Construction", "Heated")
+    fields = lambda: next(o for o in json.loads(bi.export_json(scene))["objects"] if o["name"] == "Heated")["fields"]
+    item.layer1 = "Screed"
+    assert fields() == {"layer1": "Screed"} and item.tubeSpacing > 0
+    item.sourceAfterLayer, item.twoDimensional = 1, True
+    assert fields() == {"layer1": "Screed", "sourceAfterLayer": 1, "twoDimensional": True}

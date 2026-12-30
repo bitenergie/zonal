@@ -2055,6 +2055,147 @@
    ]
   },
   {
+   "name": "ZoneHVACLowTempRadiantVarFlow",
+   "label": "Radiant Surfaces, Variable Flow",
+   "group": "Zones",
+   "role": "zone_equipment",
+   "places": ["zone"],
+   "main": ["radiantSurfaceType", "temperatureControlType", "hydronicTubingLength"],
+   "parts": [
+    {"key": "heatingCoil", "label": "Heating Coil", "setter": "setHeatingCoil", "getter": "heatingCoil", "default": "CoilHeatingLowTempRadiantVarFlow", "allowed": ["CoilHeatingLowTempRadiantVarFlow"], "optional": true},
+    {"key": "coolingCoil", "label": "Cooling Coil", "setter": "setCoolingCoil", "getter": "coolingCoil", "default": "CoilCoolingLowTempRadiantVarFlow", "allowed": ["CoilCoolingLowTempRadiantVarFlow"], "optional": true}
+   ],
+   "fields": [
+    {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule"},
+    {"key": "radiantSurfaceType", "label": "Radiant Surface Type", "kind": "enum", "setter": "setRadiantSurfaceType", "choices": ["Ceilings", "Floors", "CeilingsAndFloors", "AllSurfaces"], "default": "Floors", "note": "Identifies they types of surfaces that radiant system is embedded in"},
+    {"key": "fluidtoRadiantSurfaceHeatTransferModel", "label": "Fluid to Radiant Surface Heat Transfer Model", "kind": "enum", "setter": "setFluidtoRadiantSurfaceHeatTransferModel", "choices": ["ConvectionOnly", "ISOStandard"], "default": "ConvectionOnly", "note": "This parameter identifies how the heat transfer between fluid being circulated through the radiant system and the radiant system (slab) is modeled. ConvectionOnly means that only convection between the fluid and the inside surface of the pipe is modeled using a conventional equation for flow inside a pipe. ISOStandard models convection between the fluid and the inside of of the pipe and conduction through the pipe material using equations specific to ISO Standard 11855-2."},
+    {"key": "hydronicTubingInsideDiameter", "label": "Hydronic Tubing Inside Diameter", "kind": "float", "setter": "setHydronicTubingInsideDiameter", "default": 0.013, "unit": "m", "min": 0},
+    {"key": "hydronicTubingOutsideDiameter", "label": "Hydronic Tubing Outside Diameter", "kind": "float", "setter": "setHydronicTubingOutsideDiameter", "default": 0.016, "unit": "m", "min": 0},
+    {"key": "hydronicTubingLength", "label": "Hydronic Tubing Length", "kind": "autocalc", "setter": "setHydronicTubingLength", "auto_setter": "autosizeHydronicTubingLength", "auto": true, "unit": "m", "min": 0, "note": "(total length of pipe embedded in surface)"},
+    {"key": "hydronicTubingConductivity", "label": "Hydronic Tubing Conductivity", "kind": "float", "setter": "setHydronicTubingConductivity", "default": 0.35, "unit": "W/m·K", "min": 0, "note": "Conductivity of the tubing/piping material"},
+    {"key": "temperatureControlType", "label": "Temperature Control Type", "kind": "enum", "setter": "setTemperatureControlType", "choices": ["MeanAirTemperature", "MeanRadiantTemperature", "OperativeTemperature", "OutdoorDryBulbTemperature", "OutdoorWetBulbTemperature", "SurfaceFaceTemperature", "SurfaceInteriorTemperature"], "default": "MeanAirTemperature", "note": "(Temperature on which unit is controlled)"},
+    {"key": "setpointControlType", "label": "Setpoint Control Type", "kind": "enum", "setter": "setSetpointControlType", "choices": ["HalfFlowPower", "ZeroFlowPower"], "default": "HalfFlowPower", "note": "How setpoint temperature is defined"},
+    {"key": "numberofCircuits", "label": "Number of Circuits", "kind": "enum", "setter": "setNumberofCircuits", "choices": ["OnePerSurface", "CalculateFromCircuitLength"], "default": "OnePerSurface"},
+    {"key": "circuitLength", "label": "Circuit Length", "kind": "float", "setter": "setCircuitLength", "default": 106.7, "unit": "m"},
+    {"key": "changeoverDelayTimePeriodSchedule", "label": "Changeover Delay Time Period Schedule", "kind": "ref", "setter": "setChangeoverDelayTimePeriodSchedule", "ref": "schedule", "note": "Changeover delay schedule name for this system. Schedule value <= 0 allows changeover with no delay The schedule values are interpreted as hours. If this field is blank, the system allows changeover with no delay"}
+   ]
+  },
+  {
+   "name": "CoilHeatingLowTempRadiantVarFlow",
+   "label": "Heating Coil, Radiant Variable Flow",
+   "group": "Zones",
+   "role": "straight",
+   "places": ["plant_demand"],
+   "main": ["heatingControlTemperatureSchedule", "heatingControlThrottlingRange", "maximumHotWaterFlow"],
+   "fields": [
+    {"key": "heatingDesignCapacityMethod", "label": "Heating Design Capacity Method", "kind": "enum", "setter": "setHeatingDesignCapacityMethod", "choices": ["HeatingDesignCapacity", "CapacityPerFloorArea", "FractionOfAutosizedHeatingCapacity"], "default": "HeatingDesignCapacity", "note": "Enter the method used to determine the heating design capacity. HeatingDesignCapacity = > selected when the design heating capacity value or autosize is specified. CapacityPerFloorArea = > selected when the design heating capacity is determine from user specified heating capacity per floor area and zone floor area. FractionOfAutosizedHeatingCapacity = > is selected when the design heating capacity is determined from a user specified fraction and the auto-sized design heating capacity."},
+    {"key": "heatingDesignCapacity", "label": "Heating Design Capacity", "kind": "autocalc", "setter": "setHeatingDesignCapacity", "auto_setter": "autosizeHeatingDesignCapacity", "auto": true, "unit": "W", "min": 0, "note": "Enter the design heating capacity.Required field when the heating design capacity method HeatingDesignCapacity."},
+    {"key": "heatingDesignCapacityPerFloorArea", "label": "Heating Design Capacity Per Floor Area", "kind": "float", "setter": "setHeatingDesignCapacityPerFloorArea", "default": 0, "unit": "W/m²", "min": 0, "note": "Enter the heating design capacity per zone floor area.Required field when the heating design capacity method field is CapacityPerFloorArea."},
+    {"key": "fractionofAutosizedHeatingDesignCapacity", "label": "Fraction of Autosized Heating Design Capacity", "kind": "float", "setter": "setFractionofAutosizedHeatingDesignCapacity", "default": 1, "min": 0, "note": "Enter the fraction of auto - sized heating design capacity.Required field when the heating design capacity method field is FractionOfAutosizedHeatingCapacity."},
+    {"key": "maximumHotWaterFlow", "label": "Maximum Hot Water Flow", "kind": "autocalc", "setter": "setMaximumHotWaterFlow", "auto_setter": "autosizeMaximumHotWaterFlow", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "heatingControlThrottlingRange", "label": "Heating Control Throttling Range", "kind": "float", "setter": "setHeatingControlThrottlingRange", "default": 0.5, "unit": "K", "min": 0},
+    {"key": "heatingControlTemperatureSchedule", "label": "Heating Control Temperature Schedule", "kind": "ref", "setter": "setHeatingControlTemperatureSchedule", "ref": "schedule", "constant": 20}
+   ]
+  },
+  {
+   "name": "CoilCoolingLowTempRadiantVarFlow",
+   "label": "Cooling Coil, Radiant Variable Flow",
+   "group": "Zones",
+   "role": "straight",
+   "places": ["plant_demand"],
+   "main": ["coolingControlTemperatureSchedule", "coolingControlThrottlingRange", "maximumColdWaterFlow", "condensationControlType"],
+   "fields": [
+    {"key": "coolingDesignCapacityMethod", "label": "Cooling Design Capacity Method", "kind": "enum", "setter": "setCoolingDesignCapacityMethod", "choices": ["None", "CoolingDesignCapacity", "CapacityPerFloorArea", "FractionOfAutosizedCoolingCapacity"], "default": "CoolingDesignCapacity", "note": "Enter the method used to determine the cooling design capacity for scalable sizing. CoolingDesignCapacity => selected when the design cooling capacity value is specified or auto-sized. CapacityPerFloorArea => selected when the design cooling capacity is determined from user specified cooling capacity per floor area and total floor area of cooled zone served by the hydraulic unit. FractionOfAutosizedCoolingCapacity => is selected when the design cooling capacity is determined from a user specified fraction and the auto-sized design cooling capacity of the system."},
+    {"key": "coolingDesignCapacity", "label": "Cooling Design Capacity", "kind": "autocalc", "setter": "setCoolingDesignCapacity", "auto_setter": "autosizeCoolingDesignCapacity", "auto": true, "unit": "W", "min": 0, "note": "Enter the design cooling capacity. Required field when the cooling design capacity method CoolingDesignCapacity."},
+    {"key": "coolingDesignCapacityPerFloorArea", "label": "Cooling Design Capacity Per Floor Area", "kind": "float", "setter": "setCoolingDesignCapacityPerFloorArea", "default": 0, "unit": "W/m²", "min": 0, "note": "Enter the cooling design capacity per total floor area of cooled zones served by the unit. Required field when the cooling design capacity method field is CapacityPerFloorArea."},
+    {"key": "fractionofAutosizedCoolingDesignCapacity", "label": "Fraction of Autosized Cooling Design Capacity", "kind": "float", "setter": "setFractionofAutosizedCoolingDesignCapacity", "default": 1, "min": 0, "note": "Enter the fraction of auto-sized cooling design capacity. Required field when the cooling design capacity method field is FractionOfAutosizedCoolingCapacity."},
+    {"key": "maximumColdWaterFlow", "label": "Maximum Cold Water Flow", "kind": "autocalc", "setter": "setMaximumColdWaterFlow", "auto_setter": "autosizeMaximumColdWaterFlow", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "coolingControlThrottlingRange", "label": "Cooling Control Throttling Range", "kind": "float", "setter": "setCoolingControlThrottlingRange", "default": 0.5, "unit": "K", "min": 0},
+    {"key": "coolingControlTemperatureSchedule", "label": "Cooling Control Temperature Schedule", "kind": "ref", "setter": "setCoolingControlTemperatureSchedule", "ref": "schedule", "constant": 26},
+    {"key": "condensationControlType", "label": "Condensation Control Type", "kind": "enum", "setter": "setCondensationControlType", "choices": ["Off", "SimpleOff", "VariableOff"], "default": "SimpleOff"},
+    {"key": "condensationControlDewpointOffset", "label": "Condensation Control Dewpoint Offset", "kind": "float", "setter": "setCondensationControlDewpointOffset", "default": 1, "unit": "°C"}
+   ]
+  },
+  {
+   "name": "ZoneHVACLowTempRadiantConstFlow",
+   "label": "Radiant Surfaces, Constant Flow",
+   "group": "Zones",
+   "role": "zone_equipment",
+   "places": ["zone"],
+   "main": ["radiantSurfaceType", "temperatureControlType", "hydronicTubingLength", "ratedFlowRate"],
+   "parts": [
+    {"key": "heatingCoil", "label": "Heating Coil", "setter": "setHeatingCoil", "getter": "heatingCoil", "default": "CoilHeatingLowTempRadiantConstFlow", "allowed": ["CoilHeatingLowTempRadiantConstFlow"], "optional": true},
+    {"key": "coolingCoil", "label": "Cooling Coil", "setter": "setCoolingCoil", "getter": "coolingCoil", "default": "CoilCoolingLowTempRadiantConstFlow", "allowed": ["CoilCoolingLowTempRadiantConstFlow"], "optional": true}
+   ],
+   "fields": [
+    {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule"},
+    {"key": "radiantSurfaceType", "label": "Radiant Surface Type", "kind": "enum", "setter": "setRadiantSurfaceType", "choices": ["Ceilings", "Floors", "CeilingsAndFloors", "AllSurfaces"], "default": "Floors", "note": "Identifies they types of surfaces that radiant system is embedded in"},
+    {"key": "fluidtoRadiantSurfaceHeatTransferModel", "label": "Fluid to Radiant Surface Heat Transfer Model", "kind": "enum", "setter": "setFluidtoRadiantSurfaceHeatTransferModel", "choices": ["ConvectionOnly", "ISOStandard"], "default": "ConvectionOnly", "note": "This parameter identifies how the heat transfer between fluid being circulated through the radiant system and the radiant system (slab) is modeled. ConvectionOnly means that only convection between the fluid and the inside surface of the pipe is modeled using a conventional equation for flow inside a pipe. ISOStandard models convection between the fluid and the inside of of the pipe and conduction through the pipe material using equations specific to ISO Standard 11855-2."},
+    {"key": "hydronicTubingInsideDiameter", "label": "Hydronic Tubing Inside Diameter", "kind": "float", "setter": "setHydronicTubingInsideDiameter", "default": 0.013, "unit": "m", "min": 0},
+    {"key": "hydronicTubingOutsideDiameter", "label": "Hydronic Tubing Outside Diameter", "kind": "float", "setter": "setHydronicTubingOutsideDiameter", "default": 0.016, "unit": "m", "min": 0},
+    {"key": "hydronicTubingLength", "label": "Hydronic Tubing Length", "kind": "autocalc", "setter": "setHydronicTubingLength", "auto_setter": "autosizeHydronicTubingLength", "auto": true, "unit": "m", "min": 0, "note": "Total length of pipe embedded in surface"},
+    {"key": "hydronicTubingConductivity", "label": "Hydronic Tubing Conductivity", "kind": "float", "setter": "setHydronicTubingConductivity", "default": 0.35, "unit": "W/m·K", "min": 0, "note": "Conductivity of the tubing/piping material"},
+    {"key": "temperatureControlType", "label": "Temperature Control Type", "kind": "enum", "setter": "setTemperatureControlType", "choices": ["MeanAirTemperature", "MeanRadiantTemperature", "OperativeTemperature", "OutdoorDryBulbTemperature", "OutdoorWetBulbTemperature", "SurfaceFaceTemperature", "SurfaceInteriorTemperature", "RunningMeanOutdoorDryBulbTemperature"], "default": "MeanAirTemperature", "note": "Temperature used to control system"},
+    {"key": "runningMeanOutdoorDryBulbTemperatureWeightingFactor", "label": "Running Mean Outdoor Dry-Bulb Temperature Weighting Factor", "kind": "float", "setter": "setRunningMeanOutdoorDryBulbTemperatureWeightingFactor", "default": 0.8, "min": 0, "max": 1, "note": "this is the weighting factor in the equation that calculate the running mean outdoor dry-bulb temperature as a weighted average of the previous day’s running mean outdoor dry-bulb temperature and the previous day’s average outdoor dry-bulb temperature this value is only used by EnergyPlus when the user elects to use the RunningMeanOutdoorDryBulbTemperature control type"},
+    {"key": "ratedFlowRate", "label": "Rated Flow Rate", "kind": "autocalc", "setter": "setRatedFlowRate", "auto_setter": "autosizeRatedFlowRate", "auto": true, "unit": "m³/s"},
+    {"key": "pumpFlowRateSchedule", "label": "Pump Flow Rate Schedule", "kind": "ref", "setter": "setPumpFlowRateSchedule", "ref": "schedule", "note": "Modifies the Rated Flow Rate of the pump on a time basis the default is that the pump is ON and runs according to its other operational requirements specified above. The schedule is for special pump operations. Values here are between 0 and 1 and are multipliers on the previous field (Rated Flow Rate)."},
+    {"key": "ratedPumpHead", "label": "Rated Pump Head", "kind": "float", "setter": "setRatedPumpHead", "default": 179352, "unit": "Pa", "note": "default head is 60 feet"},
+    {"key": "ratedPowerConsumption", "label": "Rated Power Consumption", "kind": "float", "setter": "setRatedPowerConsumption", "unit": "W"},
+    {"key": "motorEfficiency", "label": "Motor Efficiency", "kind": "float", "setter": "setMotorEfficiency", "default": 0.9, "min": 0, "max": 1},
+    {"key": "fractionofMotorInefficienciestoFluidStream", "label": "Fraction of Motor Inefficiencies to Fluid Stream", "kind": "float", "setter": "setFractionofMotorInefficienciestoFluidStream", "default": 0, "min": 0, "max": 1},
+    {"key": "numberofCircuits", "label": "Number of Circuits", "kind": "enum", "setter": "setNumberofCircuits", "choices": ["OnePerSurface", "CalculateFromCircuitLength"], "default": "OnePerSurface"},
+    {"key": "circuitLength", "label": "Circuit Length", "kind": "float", "setter": "setCircuitLength", "default": 106.7, "unit": "m"},
+    {"key": "changeoverDelayTimePeriodSchedule", "label": "Changeover Delay Time Period Schedule", "kind": "ref", "setter": "setChangeoverDelayTimePeriodSchedule", "ref": "schedule", "note": "Changeover delay schedule name for this system. Schedule value <= 0 allows changeover with no delay The schedule values are interpreted as hours. If this field is blank, the system allows changeover with no delay"}
+   ]
+  },
+  {
+   "name": "CoilHeatingLowTempRadiantConstFlow",
+   "label": "Heating Coil, Radiant Constant Flow",
+   "group": "Zones",
+   "role": "straight",
+   "places": ["plant_demand"],
+   "main": ["heatingHighWaterTemperatureSchedule", "heatingLowWaterTemperatureSchedule", "heatingHighControlTemperatureSchedule", "heatingLowControlTemperatureSchedule"],
+   "fields": [
+    {"key": "heatingHighWaterTemperatureSchedule", "label": "Heating High Water Temperature Schedule", "kind": "ref", "setter": "setHeatingHighWaterTemperatureSchedule", "ref": "schedule", "note": "Water and control temperatures for heating work together to provide a linear function that determines the water temperature sent to the radiant system. The current control temperature (see Temperature Control Type above) is compared to the high and low control temperatures at the current time. If the control temperature is above the high temperature, then the inlet water temperature is set to the low water temperature. If the control temperature is below the low temperature, then the inlet water temperature is set to the high water temperature. If the control temperature is between the high and low value, then the inlet water temperature is linearly interpolated between the low and high water temperature values.", "constant": 40},
+    {"key": "heatingLowWaterTemperatureSchedule", "label": "Heating Low Water Temperature Schedule", "kind": "ref", "setter": "setHeatingLowWaterTemperatureSchedule", "ref": "schedule", "constant": 25},
+    {"key": "heatingHighControlTemperatureSchedule", "label": "Heating High Control Temperature Schedule", "kind": "ref", "setter": "setHeatingHighControlTemperatureSchedule", "ref": "schedule", "constant": 21},
+    {"key": "heatingLowControlTemperatureSchedule", "label": "Heating Low Control Temperature Schedule", "kind": "ref", "setter": "setHeatingLowControlTemperatureSchedule", "ref": "schedule", "constant": 19}
+   ]
+  },
+  {
+   "name": "CoilCoolingLowTempRadiantConstFlow",
+   "label": "Cooling Coil, Radiant Constant Flow",
+   "group": "Zones",
+   "role": "straight",
+   "places": ["plant_demand"],
+   "main": ["coolingHighWaterTemperatureSchedule", "coolingLowWaterTemperatureSchedule", "coolingHighControlTemperatureSchedule", "coolingLowControlTemperatureSchedule"],
+   "fields": [
+    {"key": "coolingHighWaterTemperatureSchedule", "label": "Cooling High Water Temperature Schedule", "kind": "ref", "setter": "setCoolingHighWaterTemperatureSchedule", "ref": "schedule", "constant": 20},
+    {"key": "coolingLowWaterTemperatureSchedule", "label": "Cooling Low Water Temperature Schedule", "kind": "ref", "setter": "setCoolingLowWaterTemperatureSchedule", "ref": "schedule", "constant": 15},
+    {"key": "coolingHighControlTemperatureSchedule", "label": "Cooling High Control Temperature Schedule", "kind": "ref", "setter": "setCoolingHighControlTemperatureSchedule", "ref": "schedule", "constant": 27},
+    {"key": "coolingLowControlTemperatureSchedule", "label": "Cooling Low Control Temperature Schedule", "kind": "ref", "setter": "setCoolingLowControlTemperatureSchedule", "ref": "schedule", "constant": 25},
+    {"key": "condensationControlType", "label": "Condensation Control Type", "kind": "enum", "setter": "setCondensationControlType", "choices": ["Off", "SimpleOff", "VariableOff"], "default": "SimpleOff"},
+    {"key": "condensationControlDewpointOffset", "label": "Condensation Control Dewpoint Offset", "kind": "float", "setter": "setCondensationControlDewpointOffset", "default": 1, "unit": "°C"}
+   ]
+  },
+  {
+   "name": "ZoneHVACLowTemperatureRadiantElectric",
+   "label": "Radiant Surfaces, Electric",
+   "group": "Zones",
+   "role": "zone_equipment",
+   "places": ["zone"],
+   "main": ["radiantSurfaceType", "maximumElectricalPowertoPanel", "heatingSetpointTemperatureSchedule", "heatingThrottlingRange"],
+   "fields": [
+    {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule"},
+    {"key": "radiantSurfaceType", "label": "Radiant Surface Type", "kind": "enum", "setter": "setRadiantSurfaceType", "choices": ["Ceilings", "Floors", "CeilingsAndFloors", "AllSurfaces"], "default": "Floors", "note": "Identifies they types of surfaces that radiant system is embedded in"},
+    {"key": "maximumElectricalPowertoPanel", "label": "Maximum Electrical Power to Panel", "kind": "autocalc", "setter": "setMaximumElectricalPowertoPanel", "auto_setter": "autosizeMaximumElectricalPowertoPanel", "auto": true, "unit": "W", "min": 0},
+    {"key": "temperatureControlType", "label": "Temperature Control Type", "kind": "enum", "setter": "setTemperatureControlType", "choices": ["MeanAirTemperature", "MeanRadiantTemperature", "OperativeTemperature", "OutdoorDryBulbTemperature", "OutdoorWetBulbTemperature", "SurfaceFaceTemperature", "SurfaceInteriorTemperature"], "default": "MeanAirTemperature", "note": "Temperature used to control unit"},
+    {"key": "setpointControlType", "label": "Setpoint Control Type", "kind": "enum", "setter": "setSetpointControlType", "choices": ["HalfFlowPower", "ZeroFlowPower"], "default": "HalfFlowPower", "note": "How setpoint temperature is defined"},
+    {"key": "heatingThrottlingRange", "label": "Heating Throttling Range", "kind": "float", "setter": "setHeatingThrottlingRange", "default": 2, "unit": "K", "min": 0},
+    {"key": "heatingSetpointTemperatureSchedule", "label": "Heating Setpoint Temperature Schedule", "kind": "ref", "setter": "setHeatingSetpointTemperatureSchedule", "ref": "schedule", "constant": 20}
+   ]
+  },
+  {
    "name": "SizingZone",
    "label": "Zone Sizing",
    "role": "owned",

@@ -8,6 +8,7 @@ from pathlib import Path
 import pytest
 
 from zonal import i18n
+from zonal.core.inspector.inspector_schema import TYPES
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,7 +29,8 @@ def msgids():
 @pytest.mark.parametrize("locale", sorted(i18n.LOCALES))
 def test_no_stale_entries(locale, msgids):
     table = i18n.build()[locale]
-    stale = {m for (_, m) in table} - msgids
+    units = {fd.title for t in TYPES.values() for fd in t.fields if fd.unit}  # derived, see `i18n.with_units`
+    stale = {m for (_, m) in table} - msgids - units
     assert not stale, f"msgids no longer in the source: {sorted(stale)[:5]}"
 
 
@@ -44,3 +46,12 @@ def test_placeholders_kept(locale):
     pat = re.compile(r"%\w|\{\w*\}")
     for (_, msgid), text in i18n.build()[locale].items():
         assert sorted(pat.findall(msgid)) == sorted(pat.findall(text)), msgid
+
+
+@pytest.mark.parametrize("locale", sorted(i18n.LOCALES))
+def test_inspector_labels_translated_as_shown(locale):
+    table = i18n.build()[locale]
+    missing = {fd.title for t in TYPES.values() for fd in t.fields if ("*", fd.title) not in table}
+    assert not missing
+    if locale == "de_DE":
+        assert table["*", "Tube Spacing (m)"] == "Rohrabstand (m)"

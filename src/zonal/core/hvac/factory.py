@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from .catalog import HvacField, HvacType
-from .overrides import ALWAYS_ON, TEMPERATURE, TYPES, Part
+from .overrides import ALWAYS_ON, TYPES, Constant, Part
 from .spec import rounded
 
 # Schedules every model can make by itself: name -> method
@@ -12,16 +12,15 @@ BUILT_IN_SCHEDULES = {
     "Always Off Discrete": "alwaysOffDiscreteSchedule",
     "Always On Continuous": "alwaysOnContinuousSchedule",
 }
-TEMPERATURE_SCHEDULE = "Zonal Supply Temperature"
 
 
-def _temperature_schedule(openstudio, model):
-    """A constant 60 °C schedule with temperature limits; scheduled setpoint managers refuse any other kind."""
-    found = model.getScheduleRulesetByName(TEMPERATURE_SCHEDULE)
+def _constant_schedule(openstudio, model, constant: Constant):
+    """The schedule of a constant temperature, one for the whole model."""
+    found = model.getScheduleRulesetByName(constant.name)
     if found.is_initialized():
         return found.get()
-    schedule = openstudio.model.ScheduleRuleset(model, 60.0)
-    schedule.setName(TEMPERATURE_SCHEDULE)
+    schedule = openstudio.model.ScheduleRuleset(model, constant.value)
+    schedule.setName(constant.name)
     return schedule
 
 
@@ -38,8 +37,8 @@ def create(openstudio, model, name: str, parts: dict | None = None):
     for arg in TYPES[name].args:
         if arg == ALWAYS_ON:
             args.append(model.alwaysOnDiscreteSchedule())
-        elif arg == TEMPERATURE:
-            args.append(_temperature_schedule(openstudio, model))
+        elif isinstance(arg, Constant):
+            args.append(_constant_schedule(openstudio, model, arg))
         elif isinstance(arg, Part):
             args.append((parts or {}).get(arg.key) or create(openstudio, model, arg.default))
     obj = getattr(openstudio.model, name)(model, *args)
@@ -58,6 +57,8 @@ def create(openstudio, model, name: str, parts: dict | None = None):
         obj.autosizeSupplyAirFlowRateWhenNoCoolingorHeatingisRequired()
     if name == "AirConditionerVariableRefrigerantFlow":  # its curves begin here, and EnergyPlus stops at less
         obj.setMinimumHeatPumpPartLoadRatio(0.5)
+    if hasattr(obj, "setRadiantSurfaceType"):  # OpenStudio starts with the ceilings
+        obj.setRadiantSurfaceType("Floors")
     return obj
 
 

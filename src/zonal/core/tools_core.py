@@ -41,6 +41,7 @@ _TEMPLATE_IDD = {
     "OS:SpaceType": "spacetype",
     "OS:Construction": "construction",
     "OS:Construction:AirBoundary": "construction",
+    "OS:Construction:InternalSource": "construction",
     "OS:DefaultConstructionSet": "cset",
     "OS:DefaultScheduleSet": "scheduleset",
     "OS:DefaultSurfaceConstructions": "defsurf",

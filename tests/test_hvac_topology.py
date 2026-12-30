@@ -15,6 +15,9 @@ from hvac_factory import (
     HEATING,
     HEATING_CHAINS,
     HOT_WATER,
+    RADIANT,
+    RADIANT_CONST,
+    RADIANT_ELECTRIC,
     UNIT,
     UNIT_BYPASS,
     UNIT_HEAT_PUMP,
@@ -24,6 +27,7 @@ from hvac_factory import (
     build,
     heating,
     hot_water,
+    radiant,
     unitary,
     vav,
     vrf,
@@ -605,6 +609,68 @@ def test_water_cooled_vrf():
     assert "WRONG_SIDE" in codes(vrf("o.water > loop.supply", types={"loop": "PlantLoop"}))
     two = {"loop": "PlantLoop", "loop2": "PlantLoop"}
     assert "TWO_USES" in codes(vrf("o.water > loop.demand", "o.water > loop2.demand", types=two))
+
+
+def heated(**rooms):
+    """Facts about the surfaces with a heat source; keys are zones with `_` for the space."""
+    return Facts(heated={k.replace("_", " "): tuple(v) for k, v in rooms.items()})
+
+
+FLOORS = heated(Room_1=[("Floor", "a")], Room_2=[("Floor", "b")])
+
+
+@pytest.mark.parametrize("kind", [RADIANT, RADIANT_CONST, RADIANT_ELECTRIC])
+def test_radiant_system(kind):
+    assert codes(radiant(kind), FLOORS) == codes(radiant(kind)) == []
+    if kind != RADIANT_ELECTRIC:
+        assert codes(radiant(kind, slots=("heatingCoil",)), FLOORS) == []
+        assert codes(radiant(kind, slots=()), FLOORS) == ["NO_COIL"]
+
+
+@pytest.mark.parametrize(
+    ("surfaces", "lost"),
+    [
+        ("Floors", ["Room 2"]),
+        ("Ceilings", ["Room 1"]),
+        ("CeilingsAndFloors", []),
+        ("AllSurfaces", []),
+    ],
+)
+def test_radiant_system_needs_surfaces(surfaces, lost):
+    """Rooms without one are left out, the others stay; rooms nobody knows about are left alone."""
+    facts = heated(Room_1=[("Floor", "a"), ("Floor", "c")], Room_2=[("RoofCeiling", "b")])
+    spec = radiant(fields={"r": {"radiantSurfaceType": surfaces}}, zones=("Room 1", "Room 2", "Attic"))
+    t = analyse(spec, facts)
+    assert [(i.code, i.values["zone"]) for i in t.issues] == [("NO_HEAT_SOURCE", z) for z in lost]
+    assert t.zones["r"] == tuple(z for z in ("Room 1", "Room 2", "Attic") if z not in lost)
+
+
+def test_one_radiant_system_for_each_slab():
+    """Also through the slab: the floor of a room can be the ceiling of the one below."""
+    slab = heated(Room_1=[("RoofCeiling", "slab"), ("Floor", "a")], Room_2=[("Floor", "slab")])
+    assert codes(radiant(), slab) == []
+    issue = the(radiant(fields={"r": {"radiantSurfaceType": "CeilingsAndFloors"}}), "HEATED_TWICE", slab)
+    assert issue.uids == ("r", "r") and issue.values["zone"] == "Room 2"
+    two = build(
+        {"a": RADIANT_ELECTRIC, "b": RADIANT_ELECTRIC, "z": THERMAL_ZONES}, "z > a", "z > b", zones={"z": ("Room 1",)}
+    )
+    assert the(two, "HEATED_TWICE", FLOORS).uids == ("b", "a")
+
+
+@pytest.mark.parametrize(
+    ("fields", "limit"),
+    [
+        ({}, None),
+        ({"ratedPowerConsumption": 50.0}, None),  # EnergyPlus sizes the flow and does not look at the power
+        ({"ratedFlowRate": 0.0003}, 60),
+        ({"ratedFlowRate": 0.0003, "ratedPowerConsumption": 59.0}, 60),
+        ({"ratedFlowRate": 0.0003, "ratedPowerConsumption": 60.0}, None),
+        ({"ratedFlowRate": 0.0003, "ratedPumpHead": 30000.0, "ratedPowerConsumption": 20.0}, None),
+    ],
+)
+def test_pump_of_a_radiant_system(fields, limit):
+    found = analyse(radiant(RADIANT_CONST, fields={"r": fields})).issues
+    assert [(i.code, i.values["limit"]) for i in found] == ([("PUMP_POWER", limit)] if limit else [])
 
 
 def test_every_code_has_a_test():

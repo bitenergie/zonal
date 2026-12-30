@@ -11,14 +11,18 @@ from hvac_factory import (
     HEATING,
     HEATING_CHAINS,
     HOT_WATER,
+    RADIANT_CONST,
+    RADIANT_ELECTRIC,
     UNIT,
     UNIT_HEAT_PUMP,
     UNIT_PARTS,
     VRF_INDOOR,
     VRF_OUTDOOR,
     build,
+    heat_floor,
     heating,
     hot_water,
+    radiant,
     unitary,
     vav,
     vrf,
@@ -466,6 +470,79 @@ def test_vrf_is_left_out_as_a_whole(model, spec):
     assert any(w.endswith(("left out", "left out because of these problems")) for w in run(model, spec))
     assert not model.getAirConditionerVariableRefrigerantFlows()
     assert not model.getZoneHVACTerminalUnitVariableRefrigerantFlows() and not model.getFanOnOffs()
+
+
+@pytest.fixture
+def heated(model):
+    """The model with a heated floor in every zone, and setpoints of its own in the first one."""
+    for zone in model.getThermalZones():
+        heat_floor(openstudio, zone)
+    thermostat = model.getThermalZoneByName("Room 1").get().thermostatSetpointDualSetpoint().get()
+    for name in ("Heating", "Cooling"):
+        schedule = osm.ScheduleRuleset(model, 20.0)
+        schedule.setName(f"{name} Room 1")
+        assert getattr(thermostat, f"set{name}SetpointTemperatureSchedule")(schedule)
+    return model
+
+
+def test_radiant_floor(heated):
+    """One system for every zone, coils on branches of their own, setpoints of the thermostat if it has any."""
+    assert run(heated, radiant(fields={"r": {"numberofCircuits": "CalculateFromCircuitLength"}})) == []
+    systems = {x.thermalZone().get().nameString(): x for x in heated.getZoneHVACLowTempRadiantVarFlows()}
+    assert sorted(systems) == list(ROOMS)
+    for room, constant in (("Room 1", None), ("Room 2", "Zonal Radiant {} Setpoint")):
+        system = systems[room]
+        assert len(system.surfaces()) == 1 and system.numberofCircuits() == "CalculateFromCircuitLength"
+        heating = system.heatingCoil().get().to_CoilHeatingLowTempRadiantVarFlow().get()
+        cooling = system.coolingCoil().get().to_CoilCoolingLowTempRadiantVarFlow().get()
+        assert heating.plantLoop().get().nameString() == "Plant Loop"
+        assert cooling.plantLoop().get().handle() != heating.plantLoop().get().handle()
+        found = [
+            heating.heatingControlTemperatureSchedule().get().nameString(),
+            cooling.coolingControlTemperatureSchedule().get().nameString(),
+        ]
+        assert found == [constant.format(x) if constant else f"{x} Room 1" for x in ("Heating", "Cooling")]
+
+
+def test_radiant_schedule_goes_before_the_thermostat(heated):
+    osm.ScheduleRuleset(heated, 23.0).setName("Mine")
+    spec = radiant(RADIANT_ELECTRIC, fields={"r": {"heatingSetpointTemperatureSchedule": "Mine"}})
+    assert run(heated, spec) == []
+    systems = heated.getZoneHVACLowTemperatureRadiantElectrics()
+    assert {x.heatingSetpointTemperatureSchedule().nameString() for x in systems} == {"Mine"} and len(systems) == 2
+
+
+def test_constant_flow_radiant_floor_with_one_coil(heated):
+    """OpenStudio wants both coils; the one that is not linked gets no water."""
+    assert run(heated, radiant(RADIANT_CONST, slots=("heatingCoil",))) == []
+    systems = heated.getZoneHVACLowTempRadiantConstFlows()
+    assert len(systems) == 2 and len(heated.getPlantLoops()) == 1
+    for x in systems:
+        assert x.heatingCoil().plantLoop().is_initialized() and not x.coolingCoil().plantLoop().is_initialized()
+
+
+def test_radiant_floor_only_where_there_is_a_heat_source(model):
+    zone = model.getThermalZoneByName("Room 2").get()
+    heat_floor(openstudio, zone)
+    (warning,) = run(model, radiant())
+    assert "without a heat source" in warning and warning.endswith("Room 1")
+    (system,) = model.getZoneHVACLowTempRadiantVarFlows()
+    assert system.thermalZone().get().nameString() == "Room 2"
+    assert len(model.getCoilHeatingLowTempRadiantVarFlows()) == 1
+
+
+def test_radiant_floor_is_left_out_as_a_whole(model):
+    warnings = run(model, radiant())
+    assert any(w.endswith("left out") for w in warnings)
+    assert not model.getZoneHVACLowTempRadiantVarFlows() and not model.getCoilHeatingLowTempRadiantVarFlows()
+
+
+def test_second_radiant_system_of_a_floor_is_left_out(heated):
+    spec = build(
+        {"a": RADIANT_ELECTRIC, "b": RADIANT_ELECTRIC, "z": THERMAL_ZONES}, "z > a", "z > b", zones={"z": ROOMS}
+    )
+    assert any("works on the same surfaces" in w for w in run(heated, spec))
+    assert len(heated.getZoneHVACLowTemperatureRadiantElectrics()) == 2
 
 
 def test_loose_parts_are_not_built(model):

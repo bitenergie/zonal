@@ -324,9 +324,12 @@ def _on_epw(self, context):
             self.ddyPath = path
 
 
+SOURCE_FIELDS = S.SOURCE_DEFAULTS.keys() - {"sourceAfterLayer"}  # of a construction, only with a heat source
+
+
 def _make_prop(fd: S.FieldDef) -> dict:
     """Annotations (key -> property) for one field; AUTOCALC adds a ``<key>_hard`` flag."""
-    label = f"{fd.label} ({fd.unit})" if fd.unit else fd.label
+    label = fd.title
     if fd.kind == S.REF:
         return {fd.key: StringProperty(name=label, search=_ref_search(fd.ref), search_options={"SUGGESTION"})}
     if fd.kind == S.OBJECT:
@@ -351,7 +354,7 @@ def _make_prop(fd: S.FieldDef) -> dict:
     if fd.kind == S.FLOAT:
         return {fd.key: FloatProperty(name=label, default=float(fd.default_value))}
     if fd.kind == S.INT:
-        return {fd.key: IntProperty(name=label, default=int(fd.default_value))}
+        return {fd.key: IntProperty(name=label, default=int(fd.default_value), min=0)}
     if fd.kind == S.BOOL:
         return {fd.key: BoolProperty(name=label, default=bool(fd.default_value))}
     if fd.kind == S.ENUM:
@@ -1243,6 +1246,8 @@ def _draw_store_fields(layout, scene, tdef: S.TypeDef, item):
         return
     col = split_column(layout)
     for fd in tdef.fields:
+        if fd.key in SOURCE_FIELDS and not item.sourceAfterLayer:
+            continue  # nothing to describe without a heat source
         if fd.key == "northAxis":
             if "northAxis" in scene:
                 draw_field(col, scene, '["northAxis"]', "North Axis (deg)")
@@ -1261,7 +1266,7 @@ def _draw_store_fields(layout, scene, tdef: S.TypeDef, item):
             sub.enabled = getattr(item, f"{fd.key}_set")
             sub.prop(item, fd.key, text="")
         elif fd.kind == S.AUTOCALC:
-            row = field_row(col, f"{fd.label} ({fd.unit})" if fd.unit else fd.label)
+            row = field_row(col, fd.title)
             row.prop(item, f"{fd.key}_hard", text="")
             sub = row.row(align=True)
             sub.enabled = getattr(item, f"{fd.key}_hard")

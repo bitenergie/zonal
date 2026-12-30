@@ -12,6 +12,9 @@ from hvac_factory import (
     HEATING,
     HEATING_CHAINS,
     HOT_WATER,
+    RADIANT,
+    RADIANT_CONST,
+    RADIANT_ELECTRIC,
     UNIT,
     UNIT_HEAT_PUMP,
     UNIT_PARTS,
@@ -20,8 +23,10 @@ from hvac_factory import (
     VRF_INDOOR,
     VRF_OUTDOOR,
     build,
+    heat_floor,
     heating,
     hot_water,
+    radiant,
     unitary,
     vav,
     vrf,
@@ -48,6 +53,7 @@ def zones(model, names=ROOMS):
         zone.setName(name)
         zone.setZoneControlHumidistat(osm.ZoneControlHumidistat(model))
         zone.setThermostatSetpointDualSetpoint(osm.ThermostatSetpointDualSetpoint(model))
+        heat_floor(openstudio, zone)
         out.append(zone)
     osm.DesignDay(model)
     return out
@@ -240,6 +246,7 @@ def anywhere(t):
 BUILT_IN_ONLY = {"FanOnOff", "CoilHeatingWaterBaseboard", "CoilCoolingCooledBeam"}
 BUILT_IN_ONLY |= {"CoilHeatingWaterBaseboardRadiant", "CoilCoolingWaterPanelRadiant", "PipeAdiabatic"}
 BUILT_IN_ONLY |= {"CoilCoolingDXVariableRefrigerantFlow", "CoilHeatingDXVariableRefrigerantFlow"}
+BUILT_IN_ONLY |= {f"Coil{x}LowTempRadiant{y}Flow" for x in ("Heating", "Cooling") for y in ("Var", "Const")}
 PLACED = [t for t in C.types().values() if t.group and t.role != C.LOOP and t.name not in BUILT_IN_ONLY]
 
 
@@ -423,6 +430,36 @@ def test_vrf_comes_back(spec):
     assert warnings == []
     found = read(model)
     assert (found.unknown, found.notes) == ({}, []) and graph(found.spec) == graph(spec)
+
+
+@pytest.mark.parametrize("slots", [("heatingCoil",), ("coolingCoil",), ("heatingCoil", "coolingCoil")], ids=len)
+@pytest.mark.parametrize("kind", [RADIANT, RADIANT_CONST])
+def test_radiant_floor_comes_back(kind, slots):
+    fields = {"r": {"temperatureControlType": "OperativeTemperature", "hydronicTubingLength": 120.0}}
+    spec = radiant(kind, slots, fields)
+    model, warnings = compiled(spec)
+    assert warnings == []
+    found = read(model)
+    assert (found.unknown, found.notes) == ({}, []) and graph(found.spec) == graph(spec)
+
+
+@pytest.mark.parametrize("kind", [RADIANT, RADIANT_ELECTRIC])
+def test_setpoints_of_the_thermostat_are_no_values(kind):
+    """Zones with different thermostats have the same radiant system all the same."""
+    model = osm.Model()
+    for i, zone in enumerate(zones(model)):
+        thermostat = zone.thermostatSetpointDualSetpoint().get()
+        thermostat.setHeatingSetpointTemperatureSchedule(osm.ScheduleRuleset(model, 20.0 + i))
+        thermostat.setCoolingSetpointTemperatureSchedule(osm.ScheduleRuleset(model, 25.0 + i))
+    warnings, spec = [], radiant(kind)
+    compile_spec(openstudio, model, spec, warnings.append, lambda name: None)
+    found = read(model)
+    assert warnings == [] and graph(found.spec) == graph(spec) and found.schedules == []
+
+
+def test_optional_part_without_water_comes_back():
+    spec = vrf(parts={"supplementalHeatingCoil": "CoilHeatingElectric"})
+    assert graph(read(compiled(spec)[0]).spec) == graph(spec)
 
 
 def test_vrf_that_is_not_supported_is_noted():

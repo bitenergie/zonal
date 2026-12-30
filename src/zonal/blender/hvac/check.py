@@ -10,10 +10,13 @@ import textwrap
 
 import bpy
 
+from ...core.hvac import catalog as C
 from ...core.hvac import topology
+from ...core.hvac.overrides import RADIANT_SURFACES
 from ...core.osm import ddy
 from ...i18n import pgettext
-from ..data import session
+from ..data import session, surface_data
+from ..edit.surface_ops import _surface_type, is_loose
 from . import tree as T
 from .snapshot import node_uids, read_tree
 from .zones import zones_of_spaces
@@ -23,7 +26,9 @@ ICONS = {"ERROR": "CANCEL", "WARNING": "ERROR"}
 _MISSING = {"NO_SUPPLY", "NO_DEMAND", "EMPTY_PART", "NO_ZONES"}
 _LINE = 40  # characters that fit on a node
 
-_design_days: dict[str, bool] = {}  # scene -> found by the last Check System; reading templates takes too long
+# Found by the last Check System, by scene; reading templates takes too long
+_design_days: dict[str, bool] = {}
+_template_sources: dict[str, frozenset[str]] = {}  # constructions of the templates with a heat source
 
 
 def has_design_days(scene) -> bool:
@@ -36,8 +41,38 @@ def has_design_days(scene) -> bool:
     return any(len(m.getDesignDays()) for m in template_models(scene))
 
 
-def facts(scene) -> topology.Facts:
-    """What the checks need to know about the building."""
+def heated_surfaces(scene, zones: dict[str, str]) -> dict[str, tuple] | None:
+    """`topology.Facts.heated` for the zones where every floor, ceiling and wall tells its construction.
+
+    The others have it from a default construction set, which only the export can follow.
+    """
+    from ..panels.inspector import space_collection_of, store_items
+
+    if scene.name not in _template_sources:
+        return None
+    items = store_items(scene, "Construction")
+    sources = _template_sources[scene.name] - {c.name for c in items} | {c.name for c in items if c.sourceAfterLayer}
+    found, unknown = {zone: [] for zone in zones.values()}, set()
+    for space, zone in zones.items():
+        for ob in space_collection_of(scene, space).objects:
+            if ob.type != "MESH" or not ob.data.polygons or is_loose(ob):
+                continue
+            kind = _surface_type(ob, ob.data.polygons[0])
+            if kind not in topology.SURFACE_TYPES["AllSurfaces"]:
+                continue
+            partner = ob.zonal.adjacentSurface
+            sides = [ob, partner] if partner else [ob]
+            names = {surface_data.value(o, "constructionName") for o in sides}
+            if names & sources:
+                found[zone].append((kind, min(o.name for o in sides)))
+            elif "" in names and sources:
+                unknown.add(zone)
+    known = {zone: tuple(slabs) for zone, slabs in found.items() if zone not in unknown}
+    return {name: known[zone] for space, zone in zones.items() if zone in known for name in (space, zone)}
+
+
+def facts(scene, radiant: bool = False) -> topology.Facts:
+    """What the checks need to know about the building; `radiant`: also which surfaces have a heat source."""
     from ..panels.inspector import store_items
 
     zones = zones_of_spaces(scene)
@@ -53,6 +88,7 @@ def facts(scene) -> topology.Facts:
         _design_days.get(scene.name),
         frozenset({*zones, *zones.values()}),
         having(lambda z: z.humidifyingSetpoint or z.dehumidifyingSetpoint),
+        heated_surfaces(scene, zones) if radiant else None,
     )
 
 
@@ -60,7 +96,9 @@ def check(tree):
     """Fill the list of the session with the problems of a tree."""
     scene = bpy.context.scene
     names = {uid: getattr(tree.nodes[name], "label", "") or name for name, uid in node_uids(tree).items()}
-    issues = topology.analyse(read_tree(tree), facts(scene)).issues
+    spec = read_tree(tree)
+    radiant = any(C.field_of(n.type, RADIANT_SURFACES) for n in spec.nodes)
+    issues = topology.analyse(spec, facts(scene, radiant)).issues
     state = session.state()
     state.hvac_index = -1
     state.hvac_issues.clear()
@@ -127,10 +165,16 @@ class NODE_OT_zonal_hvac_check(bpy.types.Operator):
 
     def execute(self, context):
         """Check the tree of the editor, elsewhere the exported one."""
+        from ..panels.inspector import template_models
+
         try:
-            _design_days[context.scene.name] = has_design_days(context.scene)
+            scene = context.scene
+            _design_days[scene.name] = has_design_days(scene)
+            constructions = [m.getConstructionWithInternalSources() for m in template_models(scene)]
+            _template_sources[scene.name] = frozenset(c.nameString() for found in constructions for c in found)
         except Exception:  # without OpenStudio nobody can look into a template
             _design_days.pop(context.scene.name, None)
+            _template_sources.pop(context.scene.name, None)
         issues = check(shown_tree(context))
         errors = sum(i.severity == topology.ERROR for i in issues)
         if issues:
@@ -186,5 +230,6 @@ def unregister():
     """Undo `register`."""
     T.LISTENERS.remove(recheck)
     _design_days.clear()
+    _template_sources.clear()
     for c in reversed(CLASSES):
         bpy.utils.unregister_class(c)

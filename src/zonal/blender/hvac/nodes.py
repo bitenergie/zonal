@@ -60,6 +60,26 @@ SHORT = {  # names that are too long for a node; the sidebar has the full ones
     "controllingZone": "Controlling Zone",
     "supplyAirFanOperatingModeSchedule": "Fan Schedule",
     "supplyAirFanPlacement": "Fan Placement",
+    "radiantSurfaceType": "Surfaces",
+    "temperatureControlType": "Control",
+    "hydronicTubingLength": "Tube Length",
+    "maximumElectricalPowertoPanel": "Max Power",
+    "heatingThrottlingRange": "Throttling Range",
+    "heatingControlTemperatureSchedule": "Setpoint",
+    "coolingControlTemperatureSchedule": "Setpoint",
+    "heatingControlThrottlingRange": "Throttling Range",
+    "coolingControlThrottlingRange": "Throttling Range",
+    "maximumHotWaterFlow": "Max Water Flow",
+    "maximumColdWaterFlow": "Max Water Flow",
+    "condensationControlType": "Condensation",
+    "heatingHighWaterTemperatureSchedule": "Water, High",
+    "heatingLowWaterTemperatureSchedule": "Water, Low",
+    "heatingHighControlTemperatureSchedule": "Control, High",
+    "heatingLowControlTemperatureSchedule": "Control, Low",
+    "coolingHighWaterTemperatureSchedule": "Water, High",
+    "coolingLowWaterTemperatureSchedule": "Water, Low",
+    "coolingHighControlTemperatureSchedule": "Control, High",
+    "coolingLowControlTemperatureSchedule": "Control, Low",
     "priorityControlMode": "Priority",
     "maximumOutdoorAirFlowRate": "Max Outdoor Air",
     "economizerControlType": "Economizer",
@@ -247,7 +267,11 @@ def draw_field(layout, group, f: C.HvacField, label: str = ""):
     elif f.kind in (K.ENUM, K.REF, K.STRING):
         row = row.split(factor=_LABEL, align=True)
         row.label(text=label, translate=False)
-        row.prop(group, name, text="")
+        empty = {}
+        if f.constant is not None:  # what an empty field stands for
+            follows = f.key in {key for _type, key in O.THERMOSTAT}
+            empty["placeholder"] = pgettext("As Thermostat") if follows else f"{f.constant:g} °C"
+        row.prop(group, name, text="", **empty)
     else:
         row.prop(group, name, text=f"{label} ({f.unit})" if f.unit else label, translate=False)
         if f.kind == K.AUTOCALC:

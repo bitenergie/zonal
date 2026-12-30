@@ -33,7 +33,7 @@ from ..geom.geometry import (
 from ..hvac import compiler as hvac_compiler
 from ..hvac import spec as hvac_spec
 from ..inspector import inspector_schema, schedule_rules
-from . import daylighting, ddy
+from . import daylighting, ddy, heat_source
 from .gltf_reader import Face, GltfScene, read_gltf
 from .room_volume import closed_volume
 
@@ -104,7 +104,7 @@ OPTIONAL_TEMPLATE_TYPES = ("Schedule",)
 _CLASS_GETTERS = {
     "SpaceType": ("getSpaceTypes",),
     "DefaultConstructionSet": ("getDefaultConstructionSets",),
-    "Construction": ("getConstructions", "getConstructionAirBoundarys"),
+    "Construction": ("getConstructions", "getConstructionWithInternalSources", "getConstructionAirBoundarys"),
     "Schedule": ("getScheduleRulesets", "getScheduleConstants", "getScheduleCompacts"),
 }
 
@@ -295,6 +295,8 @@ class _Builder:
             "AirConditionerVariableRefrigerantFlow",  # survives its loops and zones
         ]
         drop += [t for t in TEMPLATE_TYPES if t not in keep]
+        if "Construction" not in keep:
+            drop.append("ConstructionWithInternalSource")
         if "DefaultConstructionSet" not in keep:
             drop.append("DefaultScheduleSet")
         for cls in drop:
@@ -372,6 +374,8 @@ class _Builder:
         if not cls:
             return None
         found = getattr(self.model, f"get{cls}ByName")(name)
+        if kind == "construction" and not found.is_initialized():
+            found = self.model.getConstructionWithInternalSourceByName(name)
         return found.get() if found.is_initialized() else None
 
     def apply_metadata(self, kind, obj, md):
@@ -680,7 +684,10 @@ class _Builder:
         return rs
 
     def apply_layers(self, construction, fields: dict, label: str):
-        """``layer1`` (outside) .. ``layerN``: the materials in order (empty slots are skipped)."""
+        """``layer1`` (outside) .. ``layerN``: the materials in order (empty slots are skipped).
+
+        With a heat source between two of them the construction becomes one of another class, with the same name.
+        """
         layers = []
         for i in range(1, inspector_schema.MAX_LAYERS + 1):
             name = str(fields.get(f"layer{i}") or "")
@@ -691,7 +698,17 @@ class _Builder:
                 self.warn(f"{label}: layer {i} material '{name}' not found")
             else:
                 layers.append(m)
-        if layers and not construction.setLayers(self.osm.MaterialVector(layers)):
+        name, source = construction.nameString(), int(fields.get("sourceAfterLayer") or 0)
+        heated = heat_source.with_source(self.osm, self.model, layers, fields) if source else None
+        if source and heated is None:
+            self.warn(f"{label}: there is no place for a heat source after layer {source} of {len(layers)}, left out")
+        made = heated
+        if layers and made is None and hasattr(construction, "sourcePresentAfterLayerNumber"):  # from the template
+            made = self.osm.Construction(self.model)
+        if made is not None:
+            heat_source.take_place(construction, made)
+            self.cache["construction", name] = construction = made
+        if layers and heated is None and not construction.setLayers(self.osm.MaterialVector(layers)):
             self.warn(f"{label}: could not set the layers")
 
     def apply_store_spaces(self):
@@ -1097,7 +1114,6 @@ class _Builder:
         self.apply_store_spaces()
         self.finalize_zones()
         self.apply_daylighting()  # needs the space transformations and every zone
-        self.apply_hvac()  # needs every zone; ideal air loads set later would remove it again
         if self.opts.match_surfaces:
             spaces = self.model.getSpaces()
             try:
@@ -1107,6 +1123,9 @@ class _Builder:
             except Exception as e:
                 self.warn(f"matchSurfaces: {e}")
         self.fill_missing_constructions()
+        heat_source.match_partners(self.osm, self.model)
+        # Needs every zone and construction; ideal air loads set later would remove the systems again
+        self.apply_hvac()
         if self.opts.pixel_shadows:
             self.set_shadow_method()
         self.prune_schedules()

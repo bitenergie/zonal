@@ -310,6 +310,16 @@ def field(obj, index: int, idd, setter: str, problems: list) -> dict | None:
     return {k: v for k, v in f.items() if v not in ("", None)}
 
 
+def constants(obj, name: str, f: dict) -> dict:
+    """The temperature a new object has where it needs a schedule; a setpoint manager takes that of its loop."""
+    if f.get("ref") != "schedule" or name.startswith("SetpointManager"):
+        return {}
+    found = getattr(obj, f["key"])()
+    found = value(found) if hasattr(found, "is_initialized") else found
+    known = {a.name: a.value for a in O.TYPES[name].args if isinstance(a, O.Constant)}
+    return {"constant": number(known[found.nameString()])} if found and found.nameString() in known else {}
+
+
 def fields(openstudio, name, problems: list, used: set, curves: list[dict]) -> list[dict]:
     """All fields of a type in IDD order; settings without IDD field come last."""
     obj, _alive = new_object(openstudio, name)
@@ -336,6 +346,7 @@ def fields(openstudio, name, problems: list, used: set, curves: list[dict]) -> l
         if index is None:
             problems.append(f"{name} {setter}: no IDD field")
         elif made := field(obj, index, idd[index], setter, problems):
+            made |= constants(obj, name, made)
             if made.get("ref") == "curve":
                 made = curve_field(openstudio, obj, made, idd[index].properties().objectLists, curves)
             found[index] = made

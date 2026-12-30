@@ -93,7 +93,9 @@ def extract() -> set[str]:
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Constant) and isinstance(node.value, str) and LABEL.fullmatch(node.value):
                 found.add(node.value)
-    return found
+    # labels built in a loop ("Layer 2")
+    schema = importlib.import_module("zonal.core.inspector.inspector_schema")
+    return found | {fd.label for t in schema.TYPES.values() for fd in t.fields}
 
 
 def load(lang: str) -> dict[str, str]:

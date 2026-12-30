@@ -58,6 +58,11 @@ class FieldDef:
     readonly: bool = False  # shown, never exported
 
     @property
+    def title(self) -> str:
+        """The label with its unit, as the Inspector shows it."""
+        return f"{self.label} ({self.unit})" if self.unit else self.label
+
+    @property
     def default_value(self):
         """The explicit default, or the empty value of the field's kind."""
         if self.default is not None:
@@ -171,6 +176,15 @@ MAX_LAYERS = 10  # layer1 (outside) .. layer10
 _LAYER_FIELDS = tuple(
     _ref(f"layer{i}", "Outside Layer" if i == 1 else f"Layer {i}", "material", "") for i in range(1, MAX_LAYERS + 1)
 )
+# pipes or wires between two layers, see `core/osm/heat_source`
+_SOURCE_FIELDS = (
+    _f("sourceAfterLayer", "Heat Source After Layer", INT),  # 0 = no source, an ordinary construction
+    _f("temperatureAfterLayer", "Temperature Calculation After Layer", INT),  # 0 = at the source
+    _f("tubeSpacing", "Tube Spacing", FLOAT, unit="m", default=0.154),
+    _f("twoDimensional", "Two-Dimensional Calculation", BOOL),
+    _f("temperaturePosition", "Temperature Calculation Position", FLOAT),
+)
+SOURCE_DEFAULTS = {f.key: f.default_value for f in _SOURCE_FIELDS}
 # material categories (each material type has its own name list; layer dropdowns offer the union)
 MATERIAL_CATEGORIES = ("opaquemat", "masslessmat", "airgap", "glazing")
 
@@ -422,7 +436,12 @@ TYPES: dict[str, TypeDef] = {
         ),
         # --- constructions, materials, schedules ---------------------------------------------
         TypeDef(
-            "Construction", "Construction", "Constructions", "store", category="construction", fields=_LAYER_FIELDS
+            "Construction",
+            "Construction",
+            "Constructions",
+            "store",
+            category="construction",
+            fields=(*_LAYER_FIELDS, *_SOURCE_FIELDS),
         ),
         TypeDef(
             "StandardOpaqueMaterial",

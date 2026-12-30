@@ -14,12 +14,15 @@ from hvac_factory import (
     HEATING,
     HEATING_CHAINS,
     HOT_WATER,
+    RADIANT_CONST,
+    RADIANT_ELECTRIC,
     UNIT,
     UNIT_BYPASS,
     UNIT_HEAT_PUMP,
     UNIT_PARTS,
     build,
     hot_water,
+    radiant,
     unitary,
     vav,
     vrf,
@@ -35,6 +38,7 @@ from zonal.core.hvac.spec import CurveSpec, RangeSpec, dumps
 from zonal.core.inspector.inspector_schema import dumps_model
 from zonal.core.osm import ddy
 from zonal.core.osm.gltf_reader import Face, GltfScene
+from zonal.core.osm.heat_source import source_of
 from zonal.core.osm.osm_builder import build_model
 
 pytestmark = [pytest.mark.slow, needs_cli]
@@ -51,8 +55,16 @@ def loop_size(kind, exit_, delta):
     }
 
 
-def two_rooms(spec):
-    """Two rooms of 6 x 5 x 3 m, side by side, with the systems."""
+HEATED = {  # a floor or ceiling with tubes between two layers of concrete
+    "layer1": "Insulation",
+    "layer2": "Concrete",
+    "layer3": "Concrete",
+    "sourceAfterLayer": 2,
+}
+
+
+def two_rooms(spec, heated=()):
+    """Two rooms of 6 x 5 x 3 m, side by side, with the systems; `heated` are surface types with a heat source."""
     faces = []
     for i, room in enumerate(ROOMS):
         a, b = i * 6.0, i * 6.0 + 6
@@ -70,10 +82,19 @@ def two_rooms(spec):
                 extras["outsideBoundaryCondition"] = "Ground"
             if (kind, i) in (("Wall E", 0), ("Wall W", 1)):
                 extras["outsideBoundaryCondition"] = "Adiabatic"
+            if extras["surfaceType"] in heated:
+                extras["constructionName"] = "Heated"
             faces.append(Face(f"{kind} {i}", polygon, extras, node_name=f"{kind} {i}"))
     values = {"Low": 18.0, "High": 30.0, "Tap": 0.3, "Forty": 40.0, "Moist": 0.006}
     schedules = [{"type": "ScheduleConstant", "name": n, "values": {"scheduleValue": v}} for n, v in values.items()]
-    store = dumps_model(schedules)
+    layers = {"Insulation": (0.1, 0.04, 30.0, 1400.0), "Concrete": (0.06, 1.7, 2300.0, 900.0)}
+    keys = ("thickness", "conductivity", "density", "specificHeat")
+    materials = [
+        {"type": "StandardOpaqueMaterial", "name": n, "values": dict(zip(keys, v, strict=True), roughness="Rough")}
+        for n, v in layers.items()
+    ]
+    construction = {"type": "Construction", "name": "Heated", "values": HEATED}
+    store = dumps_model([*schedules, *([*materials, construction] if heated else [])])
     return GltfScene(faces, {"zonalHvac": dumps(spec), "zonalModel": store})
 
 
@@ -86,7 +107,8 @@ def complete(model):
     concrete = osm.Construction(model)
     concrete.setLayers(osm.MaterialVector([osm.StandardOpaqueMaterial(model, "Rough", 0.2, 1.7, 2300, 900)]))
     for s in model.getSurfaces():
-        s.setConstruction(concrete if s.surfaceType() == "Floor" else wall)
+        if source_of(s) is None:
+            s.setConstruction(concrete if s.surfaceType() == "Floor" else wall)
     for zone in model.getThermalZones():
         thermostat = osm.ThermostatSetpointDualSetpoint(model)
         thermostat.setHeatingSetpointTemperatureSchedule(schedule(21))
@@ -113,15 +135,17 @@ def complete(model):
     period.setEndDayOfMonth(3)
 
 
-def simulate(spec, folder):
-    """Build, run three days; returns (severe errors, end use of heating in GJ, text of the .err file)."""
+def simulate(spec, folder, heated=(), month=1):
+    """Build, run three days; returns (severe errors, end use of heating or cooling in GJ, text of the .err file)."""
     weather = next(CLI.parent.parent.rglob("USA_CO_Golden*.epw"), None)
     if weather is None:
         pytest.skip("no weather file next to the OpenStudio Application")
-    model, report = build_model(two_rooms(spec))
+    model, report = build_model(two_rooms(spec, heated))
     known = ("no thermostat", "no design days")  # `complete` adds them afterwards
     assert [w for w in report.warnings if not any(k in w for k in known)] == []
     complete(model)
+    model.getRunPeriod().setBeginMonth(month)
+    model.getRunPeriod().setEndMonth(month)
     model.save(openstudio.toPath(str(folder / "in.osm")), True)
     (folder / "in.osw").write_text(json.dumps({"seed_file": "in.osm", "weather_file": str(weather), "steps": []}))
     p = subprocess.run([str(CLI), "run", "-w", "in.osw"], cwd=folder, capture_output=True, timeout=300, check=False)
@@ -130,13 +154,14 @@ def simulate(spec, folder):
     text = err.read_text("utf-8", "replace")
     assert "EnergyPlus Completed Successfully" in text, text[-3000:]
     table = (folder / "run" / "eplustbl.htm").read_text("utf-8", "replace")
-    row = re.search(r"<td[^>]*>Heating</td>(.*?)</tr>", table, re.DOTALL).group(1)
+    use = "Heating" if month == 1 else "Cooling"
+    row = re.search(rf"<td[^>]*>{use}</td>(.*?)</tr>", table, re.DOTALL).group(1)
     return text.count("** Severe"), sum(map(float, re.findall(r">\s*([\d.]+)<", row))), text
 
 
-def check(spec, folder):
-    """No severe error, and the system really heats in January."""
-    severe, heating, text = simulate(spec, folder)
+def check(spec, folder, **options):
+    """No severe error, and the system really heats in January, or cools in another month."""
+    severe, heating, text = simulate(spec, folder, **options)
     assert severe == 0, "\n".join(x for x in text.splitlines() if "Severe" in x or "~~~" in x)
     assert heating > 0.05
 
@@ -608,3 +633,42 @@ VRF = {
 @pytest.mark.parametrize("name", VRF)
 def test_vrf(name, tmp_path):
     check(VRF[name], tmp_path)
+
+
+FLOOR, CEILING = ("Floor",), ("RoofCeiling",)
+HEATING_COIL, COOLING_COIL = ("heatingCoil",), ("coolingCoil",)
+FIXED_PUMP = {"ratedFlowRate": 0.0003, "ratedPowerConsumption": 80.0, "hydronicTubingLength": 150.0}
+RADIANT_SYSTEMS = {  # name -> specification, surfaces with a heat source, month
+    "variable flow": (radiant(), FLOOR, 1),
+    "variable flow, only heating": (radiant(slots=HEATING_COIL), FLOOR, 1),
+    "variable flow, cooling ceiling": (
+        radiant(
+            slots=COOLING_COIL,
+            fields={
+                "r": {"radiantSurfaceType": "Ceilings"},
+                "coolingCoil": {"coolingControlTemperatureSchedule": "Low"},
+            },
+        ),
+        CEILING,
+        7,
+    ),
+    "variable flow, all surfaces": (
+        radiant(fields={"r": {"radiantSurfaceType": "AllSurfaces", "setpointControlType": "ZeroFlowPower"}}),
+        ("Floor", "RoofCeiling", "Wall"),
+        1,
+    ),
+    "constant flow": (radiant(RADIANT_CONST), FLOOR, 1),
+    "constant flow, only heating": (radiant(RADIANT_CONST, HEATING_COIL, {"r": FIXED_PUMP}), FLOOR, 1),
+    "constant flow, only cooling": (radiant(RADIANT_CONST, COOLING_COIL), FLOOR, 7),
+    "electric": (
+        radiant(RADIANT_ELECTRIC, fields={"r": {"temperatureControlType": "OperativeTemperature"}}),
+        FLOOR,
+        1,
+    ),
+}
+
+
+@pytest.mark.parametrize("name", RADIANT_SYSTEMS)
+def test_radiant_systems(name, tmp_path):
+    spec, heated, month = RADIANT_SYSTEMS[name]
+    check(spec, tmp_path, heated=heated, month=month)

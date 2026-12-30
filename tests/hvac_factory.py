@@ -148,3 +148,51 @@ def vrf(*more, parts=None, types=None, fields=None):
     types = {"o": VRF_OUTDOOR, "i": VRF_INDOOR, "rooms": THERMAL_ZONES, **parts, **(types or {})}
     chains = ["o.refrigerant > i", "rooms > i", *(f"{slot}.part > i.{slot}" for slot in parts)]
     return build(types, *chains, *more, zones={"rooms": ("Room 1", "Room 2")}, fields=fields)
+
+
+RADIANT, RADIANT_CONST = "ZoneHVACLowTempRadiantVarFlow", "ZoneHVACLowTempRadiantConstFlow"
+RADIANT_ELECTRIC = "ZoneHVACLowTemperatureRadiantElectric"
+
+
+def radiant(
+    kind=RADIANT, slots=("heatingCoil", "coolingCoil"), fields=None, temperature=40.0, zones=("Room 1", "Room 2")
+):
+    """The radiant system `r` with a plant loop for each coil: a system without any problem in heated rooms.
+
+    The uids of the coils are their slots, those of the loops `hot` and `cold`.
+    """
+    types, chains = {"r": kind, "rooms": THERMAL_ZONES}, ["rooms > r"]
+    flow = "Const" if kind == RADIANT_CONST else "Var"
+    sizes = {}
+    for slot in slots if kind != RADIANT_ELECTRIC else ():
+        heats = slot == "heatingCoil"
+        loop, source = ("hot", "DistrictHeatingWater") if heats else ("cold", "DistrictCooling")
+        types |= {slot: f"Coil{'Heating' if heats else 'Cooling'}LowTempRadiant{flow}Flow", loop: "PlantLoop"}
+        types |= {
+            f"{loop} pump": "PumpVariableSpeed",
+            f"{loop} source": source,
+            f"{loop} sp": "SetpointManagerScheduled",
+        }
+        chains += [f"{loop} pump > {loop} source > {loop} sp > {loop}.supply", f"{slot}.water > {loop}.demand"]
+        chains.append(f"{slot}.part > r.{slot}")
+        sizes[loop] = {
+            "SizingPlant.designLoopExitTemperature": temperature if heats else 15.0,
+            "SizingPlant.loopDesignTemperatureDifference": 10.0 if heats else 3.0,
+        }
+        if not heats:
+            sizes[loop]["SizingPlant.loopType"] = "Cooling"
+    return build(types, *chains, zones={"rooms": zones}, fields={**sizes, **(fields or {})})
+
+
+def heat_floor(openstudio, zone, kind="Floor"):
+    """Give a zone a space with one surface that has a heat source in its construction."""
+    osm, model = openstudio.model, zone.model()
+    space = osm.Space(model)
+    space.setThermalZone(zone)
+    ring = [(0, 0), (0, 5), (5, 5), (5, 0)][:: 1 if kind == "Floor" else -1]
+    surface = osm.Surface(openstudio.Point3dVector([openstudio.Point3d(x, y, 0) for x, y in ring]), model)
+    assert surface.setSurfaceType(kind) and surface.setSpace(space)
+    made = osm.ConstructionWithInternalSource(model)
+    made.setLayers(osm.MaterialVector([osm.StandardOpaqueMaterial(model) for _ in range(2)]))
+    surface.setConstruction(made)
+    return surface

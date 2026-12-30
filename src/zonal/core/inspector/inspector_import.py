@@ -11,6 +11,7 @@ from __future__ import annotations
 import calendar
 import datetime
 
+from ..osm.heat_source import source_values
 from . import inspector_schema as S
 from . import schedule_rules as R
 
@@ -44,6 +45,8 @@ def _find(model, tname: str, name: str):
     if getter is None:
         return None
     found = getter(name)
+    if tname == "Construction" and not found.is_initialized():
+        found = model.getConstructionWithInternalSourceByName(name)
     return found.get() if found.is_initialized() else None
 
 
@@ -63,6 +66,8 @@ def read_fields(model, tname: str, name: str) -> dict | None:
     if tname == "Construction":
         for i, layer in enumerate(list(obj.layers())[: S.MAX_LAYERS], 1):
             out[f"layer{i}"] = layer.nameString()
+        if hasattr(obj, "sourcePresentAfterLayerNumber"):
+            out |= source_values(obj)
     return out
 
 

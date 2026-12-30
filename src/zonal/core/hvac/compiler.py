@@ -9,16 +9,17 @@ from __future__ import annotations
 from collections.abc import Callable
 
 from ..inspector.inspector_schema import AUTOCALC, BOOL, FLOAT, INT, REF
+from ..osm.heat_source import source_of
 from . import catalog as C
 from . import factory
-from .overrides import SENSOR, SENSOR_PLACES, WATER_COOLED
+from .overrides import RADIANT_SURFACES, SENSOR, SENSOR_PLACES, THERMOSTAT, WATER_COOLED
 from .sockets import DEMAND, SUPPLY, THERMAL_ZONES
 from .spec import AUTOSIZE, HvacSpec
 from .topology import CONTROL_ZONE, MIXED_AIR, Facts, Loop, Side, Streams, analyse, message, scheme_slot
 
 # Errors after which a loop, or a terminal or piece of equipment, would be built wrongly
 BREAKS_LOOP = {"RING", "TWO_SPLITTERS", "WRONG_SIDE", "PART_IN_SERIES", "TWO_USES"}
-BREAKS_HOST = {"WRONG_PART", "EMPTY_PART", "NO_COIL", "NO_ZONES", "NO_OUTDOOR_UNIT", "TWO_USES"}
+BREAKS_HOST = {"WRONG_PART", "EMPTY_PART", "NO_COIL", "NO_ZONES", "NO_OUTDOOR_UNIT", "PUMP_POWER", "TWO_USES"}
 BREAKS_NODE = {
     "NOT_IN_LOOP",
     "MIXED_AIR_AT_END",
@@ -169,11 +170,27 @@ class _Compiler:
         def names(having):
             return frozenset(x.nameString() for z in zones if having(z) for x in (z, *z.spaces()))
 
+        radiant = any(C.field_of(n.type, RADIANT_SURFACES) for n in self.nodes.values())
         return Facts(
             names(lambda z: z.thermostat().is_initialized()),
             bool(len(self.model.getDesignDays())),
             humidistats=names(lambda z: z.zoneControlHumidistat().is_initialized()),
+            heated=self.heated(zones) if radiant else None,
         )
+
+    @staticmethod
+    def heated(zones) -> dict:
+        """The surfaces with a heat source of every zone, by its name and those of its spaces."""
+        found = {}
+        for zone in zones:
+            slabs = []
+            for surface in (s for space in zone.spaces() for s in space.surfaces()):
+                if source_of(surface) is not None:
+                    other = surface.adjacentSurface()
+                    sides = [surface, *([other.get()] if other.is_initialized() else [])]
+                    slabs.append((surface.surfaceType(), min(s.nameString() for s in sides)))
+            found |= dict.fromkeys((x.nameString() for x in (zone, *zone.spaces())), tuple(slabs))
+        return found
 
     def find_zones(self):
         """Look the zones up once; report the missing ones.
@@ -197,6 +214,8 @@ class _Compiler:
         for issue in t.issues:
             if issue.code in BREAKS_HOST:
                 out |= {u for x in issue.uids if (u := t.hosts.get(x, x)) in t.parts}
+            elif issue.code == "HEATED_TWICE" or (issue.code == "NO_HEAT_SOURCE" and not t.zones[issue.uids[0]]):
+                out.add(issue.uids[0])  # the other system stays; without a heat source if there is no zone left
         nodes = {uid for issue in t.issues if issue.code in BREAKS_NODE for uid in issue.uids}
         out |= {u for u in nodes if self.role(u) != C.LOOP}
         inside = {x.uid: {x.uid, *x.supply.nodes, *x.demand.nodes, *t.controls[x.uid]} for x in t.loops}
@@ -260,10 +279,24 @@ class _Compiler:
         linked = self.topology.parts[uid]
         obj = self.make(uid, zone, {slot: self.make(part, zone) for slot, part in linked.items()})
         for slot in C.types()[self.nodes[uid].type].parts:
-            if slot.key not in linked and not slot.optional:  # made by the factory with a name of its own
+            if slot.key not in linked:  # made by the factory with a name of its own, or left out
                 part = getattr(obj, slot.getter)()
-                part = part.get() if hasattr(part, "is_initialized") else part
-                part.setName(f"{self.name(uid, zone)} {slot.label}")
+                if hasattr(part, "is_initialized"):
+                    part = part.get() if part.is_initialized() else None
+                if part is not None:
+                    part.setName(f"{self.name(uid, zone)} {slot.label}")
+        if zone:
+            for x in (uid, *linked.values()):
+                self.follow_thermostat(x, zone)
+
+    def follow_thermostat(self, uid: str, zone: str):
+        """A radiant system without a schedule of its own has the setpoints of the thermostat in its zone."""
+        node, thermostat = self.nodes[uid], self.zones[zone].thermostatSetpointDualSetpoint()
+        for (name, key), method in THERMOSTAT.items():
+            if name == node.type and not node.fields.get(key) and thermostat.is_initialized():
+                schedule = getattr(thermostat.get(), method)()
+                if schedule.is_initialized():
+                    getattr(self.made[uid, zone], self.type_field(uid, key).setter)(schedule.get())
 
     def own_fields(self, uid: str, obj):
         """Values of a new object and of the objects it owns; those of water coil controllers come at the end."""
