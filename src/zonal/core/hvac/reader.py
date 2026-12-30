@@ -16,7 +16,7 @@ from ..tools_core import unique_name
 from . import catalog as C
 from . import factory
 from .compiler import FILLED, ZONE_PREFIX
-from .overrides import CONDENSER, MASTER_CONTROL, SENSOR, SENSOR_PLACES, THERMOSTAT, WATER_COOLED
+from .overrides import CONDENSER, MASTER_CONTROL, SENSOR, SENSOR_PLACES, THERMOSTAT, VENTILATOR, WATER_COOLED
 from .sockets import (
     AIR,
     CONTROLS,
@@ -323,7 +323,7 @@ class _Reader:
         for f in C.types()[type_name].fields:
             name = GETTERS.get(f.key, f.key)
             getter = getattr(obj, name, None) or getattr(obj, f"get{name[0].upper()}{name[1:]}")
-            if f.kind == AUTOCALC and f.auto_setter:
+            if f.kind == AUTOCALC and f.auto_setter and not f.auto_setter.startswith("reset"):
                 suffix = "Autosized" if f.auto_setter.startswith("autosize") else "Autocalculated"
                 if getattr(obj, f"is{f.setter[3:]}{suffix}")():
                     if not f.auto:
@@ -527,7 +527,10 @@ class _Reader:
             part = self.concrete(item) if item is not None else None
             if part is not None:
                 part_type = self.known[_idd(part)]
-                parts[slot] = part, part_type, self.fields(part, part_type), self.branch_of(part)
+                values = self.fields(part, part_type)
+                if type_name == VENTILATOR:  # OpenStudio switches it off here, without a setpoint it cannot work
+                    values.pop("supplyAirOutletTemperatureControl", None)
+                parts[slot] = part, part_type, values, self.branch_of(part)
             elif item is not None:
                 self.leave_out(item)
         # equal only if they have the same air loop or outdoor unit

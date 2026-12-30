@@ -25,8 +25,12 @@ from hvac_factory import (
     UNIT_BYPASS,
     UNIT_HEAT_PUMP,
     UNIT_PARTS,
+    UNIT_VENTILATOR,
+    VENTILATOR,
+    VENTILATOR_PARTS,
     VRF_INDOOR,
     VRF_OUTDOOR,
+    WATER_COILS,
     build,
     dual,
     heating,
@@ -35,6 +39,7 @@ from hvac_factory import (
     radiant,
     unitary,
     vav,
+    ventilator,
     vrf,
 )
 from zonal.core.hvac import topology
@@ -803,3 +808,57 @@ def test_works_without_blender_and_openstudio():
         "assert not {'bpy', 'openstudio'} & set(sys.modules)"
     )
     subprocess.run([sys.executable, "-c", code], check=True)
+
+
+FLOW, EXHAUST = "supplyAirFlowRate", "exhaustAirFlowRate"
+AREA, PERSON = "ventilationRateperUnitFloorArea", "ventilationRateperOccupant"
+
+
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        ({}, []),
+        ({"u": {FLOW: 0.1, EXHAUST: 0.1}}, []),
+        ({"u": {FLOW: 0.1}}, ["FLOWS_TOGETHER"]),
+        ({"u": {EXHAUST: 0.1}}, ["FLOWS_TOGETHER"]),
+        ({"u": {FLOW: 0.1, EXHAUST: 0.0}}, ["MISSING_VALUE"]),
+        ({"u": {AREA: 0.0}}, []),
+        ({"u": {AREA: 0.0, PERSON: 0.0}}, ["NO_FLOW_RATE"]),
+        ({"u": {AREA: 0.0, PERSON: 0.0, FLOW: 0.1, EXHAUST: 0.1}}, []),
+        ({"heatExchanger": {"nominalSupplyAirFlowRate": 0.1}}, ["PART_NOT_AUTOSIZED"]),
+        ({"supplyAirFan": {"designMaximumAirFlowRate": 0.1}}, ["PART_NOT_AUTOSIZED"]),
+        ({"exhaustAirFan": {"maximumFlowRate": 0.1}}, ["PART_NOT_AUTOSIZED"]),
+        ({"exhaustAirFan": {"maximumFlowRate": 0.1}, "u": {FLOW: 0.1, EXHAUST: 0.1}}, []),
+    ],
+)
+def test_flows_of_an_energy_recovery_ventilator(fields, expected):
+    assert codes(ventilator(parts=VENTILATOR_PARTS, fields=fields)) == expected
+
+
+def test_ventilator_with_humidity_control_needs_humidistats():
+    spec = ventilator(fields={"u": {f"{VENTILATOR}Controller.highHumidityControlFlag": True}})
+    assert codes(spec) == codes(spec, Facts(humidistats=frozenset(("Room 1", "Room 2")))) == []
+    assert the(spec, "ZONE_HUMIDISTAT", Facts(humidistats=frozenset(("Room 1",)))).values["zone"] == "Room 2"
+
+
+def test_heat_recovery_is_built_in_or_in_the_outdoor_air():
+    both = vav(
+        "hx.outdoor_air > oa.outdoor_air",
+        "hx.relief_air > oa.relief_air",
+        "hx.part > u.heatExchanger",
+        "rooms > u",
+        types={"hx": "HeatExchangerAirToAirSensibleAndLatent", "u": VENTILATOR},
+    )
+    assert codes(both) == ["TWO_USES"]
+
+
+def test_unit_ventilator():
+    assert codes(ventilator(UNIT_VENTILATOR)) == []
+    assert codes(ventilator(UNIT_VENTILATOR, {"heatingCoil": "CoilHeatingGas"})) == []
+    assert codes(ventilator(UNIT_VENTILATOR, WATER_COILS, water=("coolingCoil", "heatingCoil"))) == []
+    assert codes(ventilator(UNIT_VENTILATOR, WATER_COILS, water=("heatingCoil",))) == ["NOT_IN_LOOP"]
+    assert codes(ventilator(UNIT_VENTILATOR, {"coolingCoil": "CoilCoolingDXSingleSpeed"})) == ["WRONG_PART"]
+    fixed = {"outdoorAirControlType": "FixedTemperature"}
+    assert codes(ventilator(UNIT_VENTILATOR, fields={"u": fixed})) == ["MISSING_VALUE"]
+    fixed[topology.MIXED_TEMPERATURE] = "Mixed Air"
+    assert codes(ventilator(UNIT_VENTILATOR, fields={"u": fixed})) == []

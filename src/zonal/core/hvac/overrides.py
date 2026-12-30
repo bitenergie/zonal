@@ -43,6 +43,8 @@ THERMOSTAT = {  # (type, field with a schedule) -> method of the thermostat that
     ): "heatingSetpointTemperatureSchedule",
 }
 RADIANT_SURFACES = "radiantSurfaceType"  # field of all radiant systems
+VENTILATOR = "ZoneHVACEnergyRecoveryVentilator"
+UNIT_VENTILATOR = "ZoneHVACUnitVentilator"
 OUTDOOR_AIR_TERMINAL = "AirTerminalDualDuctVAVOutdoorAir"  # first duct outdoor air, second duct recirculated air
 
 
@@ -79,6 +81,7 @@ class Override:
         args: Constructor arguments after the model: `ALWAYS_ON`, a `Constant` or a `Part`.
         owners: Types whose node also shows the fields of this type, e.g. a loop for its sizing object.
         getter: Method of the owner that returns this object, or several with dots between them.
+        on_demand: True if the owner has this object only once one of its values is set.
         partners: Input socket -> type its plug button adds.
         late: Parts the constructor makes itself; another one is set afterwards.
         supply_air_only: True to refuse the plant loops and outdoor air streams, where OpenStudio takes it by mistake.
@@ -92,6 +95,7 @@ class Override:
     args: tuple = ()
     owners: tuple[str, ...] = ()
     getter: str = ""
+    on_demand: bool = False
     partners: tuple[tuple[str, str], ...] = ()
     late: tuple[Part, ...] = ()
     supply_air_only: bool = False
@@ -152,6 +156,8 @@ _MASTER_CONTROL = dict(
 _VRF_COOLING, _VRF_HEATING = "CoilCoolingDXVariableRefrigerantFlow", "CoilHeatingDXVariableRefrigerantFlow"
 _FANS = ("FanConstantVolume", "FanVariableVolume", "FanOnOff", "FanSystemModel")
 _HEATERS = ("CoilHeatingWater", "CoilHeatingElectric", "CoilHeatingGas")
+_RECOVERY = "HeatExchangerAirToAirSensibleAndLatent"
+_CYCLING = ("FanOnOff", "FanSystemModel")
 
 TYPES: dict[str, Override] = {
     # --- loops
@@ -873,6 +879,39 @@ TYPES: dict[str, Override] = {
         ),
         args=(ALWAYS_ON, RADIANT_HEATING),
     ),
+    VENTILATOR: Override(
+        "Energy Recovery Ventilator",
+        ZONES,
+        main=(
+            "supplyAirFlowRate",
+            "exhaustAirFlowRate",
+            "ventilationRateperUnitFloorArea",
+            "ventilationRateperOccupant",
+        ),
+        args=(
+            Part("heatExchanger", "Heat Recovery", _RECOVERY, types=(_RECOVERY,)),
+            Part("supplyAirFan", "Supply Fan", "FanOnOff", types=_CYCLING),
+            Part("exhaustAirFan", "Exhaust Fan", "FanOnOff", types=_CYCLING),
+        ),
+    ),
+    f"{VENTILATOR}Controller": Override(
+        "Ventilator Controller", owners=(VENTILATOR,), getter="controller", on_demand=True
+    ),
+    UNIT_VENTILATOR: Override(
+        "Unit Ventilator",
+        ZONES,
+        main=(
+            "maximumSupplyAirFlowRate",
+            "outdoorAirControlType",
+            "minimumOutdoorAirFlowRate",
+            "maximumOutdoorAirFlowRate",
+        ),
+        args=(Part("supplyAirFan", "Fan", "FanConstantVolume", types=_FANS),),
+        late=(
+            Part("coolingCoil", "Cooling Coil", "CoilCoolingWater", optional=True, types=("CoilCoolingWater",)),
+            Part("heatingCoil", "Heating Coil", "CoilHeatingWater", optional=True, types=_HEATERS),
+        ),
+    ),
     "SizingZone": Override("Zone Sizing", owners=("ThermalZone",), getter="sizingZone"),
     # --- controls
     "SetpointManagerScheduled": Override(
@@ -1091,6 +1130,12 @@ EXTRA = {
 # Autosize methods without effect; this one fails an assertion, which also resets the log settings
 NO_AUTOSIZE = {("PlantLoop", "autosizeMinimumLoopFlowRate")}
 
+# Limits that are off as long as they are empty: 0 °C is something else
+NO_LIMIT = {
+    (f"{VENTILATOR}Controller", f"set{x}")
+    for x in ("TemperatureHighLimit", "TemperatureLowLimit", "EnthalpyHighLimit", "DewpointTemperatureLimit")
+}
+
 _ALIAS = "old name of another setter"
 _LATER = "comes with phase 6"
 _COMPILER = "set by the compiler from the links"
@@ -1146,6 +1191,7 @@ SKIP = {
     ("WaterUseEquipment", "setWaterUseEquipmentDefinition"): _COMPILER,
     ("WaterUseEquipment", "setSpace"): "only for the heat gains of the space",
     ("WaterUseEquipment", "setSpaceType"): "only for the heat gains of the space",
+    (VENTILATOR, "setController"): _COMPILER,
     ("*", "setAvailabilityManagers"): _COMPILER,
     ("*", "setAvailabilityManagerPriority"): _COMPILER,
     ("AvailabilityManagerNightCycle", "setControlThermalZones"): _COMPILER,

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from .catalog import HvacField, HvacType
-from .overrides import ALWAYS_ON, TYPES, Constant, Part
+from .overrides import ALWAYS_ON, TYPES, UNIT_VENTILATOR, Constant, Part
 from .spec import rounded
 
 # Schedules every model can make by itself: name -> method
@@ -60,15 +60,18 @@ def create(openstudio, model, name: str, parts: dict | None = None, dual_duct: b
         obj.autosizeSupplyAirFlowRateWhenNoCoolingorHeatingisRequired()
     if name == "AirConditionerVariableRefrigerantFlow":  # its curves begin here, and EnergyPlus stops at less
         obj.setMinimumHeatPumpPartLoadRatio(0.5)
+    if name == UNIT_VENTILATOR:  # OpenStudio starts without any outdoor air unless the zone wants cooling
+        obj.setMinimumOutdoorAirSchedule(model.alwaysOnDiscreteSchedule())
     if hasattr(obj, "setRadiantSurfaceType"):  # OpenStudio starts with the ceilings
         obj.setRadiantSurfaceType("Floors")
     return obj
 
 
-def owned(owner, name: str):
+def owned(owner, name: str, make=None):
     """The object of type `name` that belongs to `owner`, None if it does not exist (yet) or `owner` has none.
 
-    A water coil has its controller only once it is on a plant loop.
+    A water coil has its controller only once it is on a plant loop. With `make`, the openstudio module, an object
+    that exists only on demand is created.
     """
     found = owner
     for step in TYPES[name].getter.split("."):
@@ -78,6 +81,11 @@ def owned(owner, name: str):
             found = found.get() if found.is_initialized() else None
         elif isinstance(found, tuple):  # a list, of which the first counts
             found = found[0] if found else None
+    if found is None and make and TYPES[name].on_demand:
+        getter = TYPES[name].getter
+        found = getattr(make.model, name)(owner.model())
+        found.setName(f"{owner.nameString()} {TYPES[name].label}")
+        getattr(owner, f"set{getter[0].upper()}{getter[1:]}")(found)
     return found
 
 

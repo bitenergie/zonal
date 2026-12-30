@@ -64,7 +64,7 @@ def room(bpy, name, zone=""):
 def test_every_node_can_be_added(tree):
     from zonal.blender.hvac import nodes as N
 
-    assert len(N.NODE_CLASSES) == 122
+    assert len(N.NODE_CLASSES) == 124
     for name in N.NODE_CLASSES:
         node = add(tree, name)
         sockets = S.sockets(name)
@@ -1028,3 +1028,30 @@ def test_muted_plenum_lets_the_air_through(tree):
             node.mute = True
     t = topology.analyse(read_tree(tree))
     assert t.plenums == {"vav": (None, None)} and {i.code for i in t.issues} == {"UNUSED_ZONES"}
+
+
+def test_energy_recovery_ventilator(tree):
+    """Heat recovery can be built in, and an empty limit of the economizer is not 0 °C."""
+    import bpy
+
+    from zonal.blender.hvac import nodes as N
+    from zonal.blender.hvac.snapshot import read_tree
+
+    unit = add(tree, "ZoneHVACEnergyRecoveryVentilator")
+    assert [s.key for s in N.required(unit.hvac_type)] == ["zones"]
+    bpy.ops.node.zonal_hvac_partner(tree=tree.name, node=unit.name, socket="heatExchanger")
+    recovery = unit.socket("heatExchanger").links[0].from_node
+    assert recovery.use == N.BUILT_IN and recovery.hidden_sockets() == {S.OUTDOOR_AIR, S.RELIEF_AIR}
+    assert [s.identifier for s in recovery.outputs if not s.hide] == ["part"]
+    assert [i.code for i in topology.analyse(read_tree(tree)).issues] == ["NO_ZONES"]
+    limits = unit.ZoneHVACEnergyRecoveryVentilatorController
+    limits.temperatureLowLimit_auto, limits.temperatureLowLimit = False, 0.0
+    fields = next(n for n in read_tree(tree).nodes if n.uid == unit.uid).fields
+    assert fields == {"ZoneHVACEnergyRecoveryVentilatorController.temperatureLowLimit": 0.0}
+
+
+def test_unit_ventilator_needs_no_coil(tree):
+    from zonal.blender.hvac import nodes as N
+
+    assert [s.key for s in N.required("ZoneHVACUnitVentilator")] == ["zones"]
+    assert N.partners("ZoneHVACUnitVentilator")["heatingCoil"] == "CoilHeatingWater"

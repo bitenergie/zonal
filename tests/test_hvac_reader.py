@@ -21,10 +21,14 @@ from hvac_factory import (
     UNIT,
     UNIT_HEAT_PUMP,
     UNIT_PARTS,
+    UNIT_VENTILATOR,
     VAV,
     VAV_CHAINS,
+    VENTILATOR,
+    VENTILATOR_PARTS,
     VRF_INDOOR,
     VRF_OUTDOOR,
+    WATER_COILS,
     build,
     dual,
     heat_floor,
@@ -34,6 +38,7 @@ from hvac_factory import (
     radiant,
     unitary,
     vav,
+    ventilator,
     vrf,
 )
 
@@ -599,24 +604,24 @@ def test_schedule_of_a_setpoint_is_kept_unless_it_is_the_design_temperature():
 def test_what_is_unknown_is_listed():
     model, _ = compiled(vav())
     loop = model.getAirLoopHVACs()[0]
-    first, second = (model.getThermalZoneByName(name).get() for name in ROOMS)
+    first, third = model.getThermalZoneByName(ROOMS[0]).get(), osm.ThermalZone(model)
     osm.Duct(model).addToNode(loop.supplyOutletNode())
-    osm.ZoneHVACEnergyRecoveryVentilator(model).addToThermalZone(first)
+    osm.ZoneHVACEvaporativeCoolerUnit(model).addToThermalZone(first)
     loop.addAvailabilityManager(osm.AvailabilityManagerDifferentialThermostat(model))
     osm.CoilHeatingElectric(model).setName("Spare")
     plant = osm.PlantLoop(model)
     plant.addSupplyBranchForComponent(osm.BoilerSteam(model))
-    unit, coil = osm.ZoneHVACUnitVentilator(model), osm.CoilHeatingWater(model)
-    unit.setHeatingCoil(coil)
-    unit.addToThermalZone(second)
+    coil = osm.CoilHeatingWater(model)
+    terminal = osm.AirTerminalSingleDuctConstantVolumeFourPipeInduction(model, coil)
+    assert loop.addBranchForZone(third, terminal)
     plant.addDemandBranchForComponent(coil)
     found = read(model)
     assert set(found.unknown) == {
         "Duct",
-        "ZoneHVAC:EnergyRecoveryVentilator",
+        "ZoneHVAC:EvaporativeCoolerUnit",
         "AvailabilityManager:DifferentialThermostat",
         "Boiler:Steam",
-        "ZoneHVAC:UnitVentilator",
+        "AirTerminal:SingleDuct:ConstantVolume:FourPipeInduction",
     }
     assert [n for n in found.notes if "Spare" in n] == ["Not connected and left out: Spare"]
     assert len(found.notes) == 1
@@ -758,3 +763,47 @@ def test_ready_made_systems(system):
     assert (again.unknown, again.notes, again.schedules) == ({}, [], [])
     assert graph(again.spec) == graph(spec)
     assert (MIXER in {n.type for n in spec.nodes}) == (system.number in (1, 5, 7, 8))
+
+
+CONTROLLER = f"{VENTILATOR}Controller"
+VENTILATORS = {
+    "plain": ventilator(),
+    "parts": ventilator(
+        parts=VENTILATOR_PARTS, fields={"heatExchanger": {"heatExchangerType": "Rotary", "frostControlType": "None"}}
+    ),
+    "economizer": ventilator(
+        fields={"u": {f"{CONTROLLER}.temperatureLowLimit": 0.0, f"{CONTROLLER}.temperatureHighLimit": 20.0}}
+    ),
+    "fan and outdoor air": ventilator(UNIT_VENTILATOR),
+    "water": ventilator(UNIT_VENTILATOR, WATER_COILS, water=("coolingCoil", "heatingCoil")),
+    "heating": ventilator(
+        UNIT_VENTILATOR,
+        {"heatingCoil": "CoilHeatingGas", "supplyAirFan": "FanOnOff"},
+        fields={"u": {"minimumOutdoorAirSchedule": "Always Off Discrete", "outdoorAirControlType": "FixedAmount"}},
+    ),
+}
+
+
+@pytest.mark.parametrize("name", VENTILATORS)
+def test_ventilators_come_back(name):
+    """Parts as OpenStudio makes them get no node; an empty limit and 0 °C are not the same."""
+    model, warnings = compiled(VENTILATORS[name])
+    assert warnings == []
+    found = read(model)
+    assert (found.unknown, found.notes) == ({}, [])
+    kept = [n for n in VENTILATORS[name].nodes if n.type != "FanOnOff" or name == "heating"]
+    # without any value of its own a part is what the compiler makes for an empty socket
+    assert Counter((n.type, repr(sorted(n.fields.items()))) for n in found.spec.nodes) == Counter(
+        (n.type, repr(sorted((k, v) for k, v in n.fields.items() if v != "None"))) for n in kept
+    )
+
+
+def test_ventilator_as_openstudio_makes_it():
+    model = osm.Model()
+    (zone, *_rest) = zones(model)
+    unit = osm.ZoneHVACEnergyRecoveryVentilator(model)
+    unit.addToThermalZone(zone)
+    unit.setController(osm.ZoneHVACEnergyRecoveryVentilatorController(model))
+    found = read(model)
+    assert (found.unknown, found.notes) == ({}, [])
+    assert {n.type: n.fields for n in found.spec.nodes} == {VENTILATOR: {}, THERMAL_ZONES: {}}

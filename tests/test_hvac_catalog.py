@@ -89,6 +89,9 @@ def test_autosize_switches_back(fresh):
     for f in (f for f in t.fields if f.kind == AUTOCALC):
         getattr(obj, f.setter)(2 if f.whole else 0.5)
         getattr(obj, f.auto_setter)()
+        if f.auto_setter.startswith("reset"):  # a limit that is off
+            assert not getattr(obj, f.key)().is_initialized(), f.key
+            continue
         suffix = "Autosized" if f.auto_setter.startswith("autosize") else "Autocalculated"
         assert getattr(obj, "is" + f.setter[3:] + suffix)(), f.key
 

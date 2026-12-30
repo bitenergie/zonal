@@ -18,8 +18,12 @@ from hvac_factory import (
     UNIT,
     UNIT_HEAT_PUMP,
     UNIT_PARTS,
+    UNIT_VENTILATOR,
+    VENTILATOR,
+    VENTILATOR_PARTS,
     VRF_INDOOR,
     VRF_OUTDOOR,
+    WATER_COILS,
     build,
     dual,
     heat_floor,
@@ -29,6 +33,7 @@ from hvac_factory import (
     radiant,
     unitary,
     vav,
+    ventilator,
     vrf,
 )
 
@@ -764,3 +769,50 @@ def test_damaged_text_is_a_warning():
     model, report = build_model(scene('{"version": 99}'))
     assert not model.getAirLoopHVACs() and any("newer version" in w for w in report.warnings)
     assert report.hvac == 0 and "HVAC" not in report.summary()
+
+
+def test_energy_recovery_ventilator(model):
+    """One for every zone; the controller exists only with a value of its own, and 0 °C is one."""
+    controller = f"{VENTILATOR}Controller"
+    assert run(model, ventilator(parts=VENTILATOR_PARTS)) == []
+    units = model.getZoneHVACEnergyRecoveryVentilators()
+    assert sorted(u.thermalZone().get().nameString() for u in units) == list(ROOMS)
+    assert all(u.supplyAirFan().to_FanSystemModel().is_initialized() for u in units)
+    assert all(u.exhaustAirFan().to_FanOnOff().is_initialized() for u in units)
+    assert len(model.getHeatExchangerAirToAirSensibleAndLatents()) == 2 and len(model.getFanOnOffs()) == 2
+    assert not any(x.supplyAirOutletTemperatureControl() for x in model.getHeatExchangerAirToAirSensibleAndLatents())
+    assert not model.getZoneHVACEnergyRecoveryVentilatorControllers()
+    for unit in units:
+        unit.remove()
+    fields = {
+        f"{controller}.temperatureLowLimit": 0.0,
+        f"{controller}.exhaustAirTemperatureLimit": "ExhaustAirTemperatureLimit",
+    }
+    assert run(model, ventilator(fields={"u": fields})) == []
+    made = [u.controller().get() for u in model.getZoneHVACEnergyRecoveryVentilators()]
+    assert len({x.nameString() for x in made}) == 2
+    for x in made:
+        assert x.temperatureLowLimit().get() == 0 and not x.temperatureHighLimit().is_initialized()
+        assert x.exhaustAirTemperatureLimit() == "ExhaustAirTemperatureLimit"
+
+
+def test_ventilator_of_the_wrong_size_is_left_out(model):
+    warnings = run(model, ventilator(fields={"u": {"supplyAirFlowRate": 0.05}}))
+    assert any("autosize both" in w for w in warnings) and any(w.endswith("left out") for w in warnings)
+    assert not model.getZoneHVACEnergyRecoveryVentilators() and not model.getFanOnOffs()
+
+
+def test_unit_ventilator(model):
+    """Coils nobody linked do not exist, the others are on their loops; the outdoor air is on from the start."""
+    assert run(model, ventilator(UNIT_VENTILATOR)) == []
+    for unit in model.getZoneHVACUnitVentilators():
+        assert not unit.heatingCoil().is_initialized() and not unit.coolingCoil().is_initialized()
+        assert unit.minimumOutdoorAirSchedule().nameString() == "Always On Discrete"
+        unit.remove()
+    assert run(model, ventilator(UNIT_VENTILATOR, WATER_COILS, water=("coolingCoil", "heatingCoil"))) == []
+    units = model.getZoneHVACUnitVentilators()
+    assert len(units) == 2
+    for unit in units:
+        heating = unit.heatingCoil().get().to_CoilHeatingWater().get()
+        cooling = unit.coolingCoil().get().to_CoilCoolingWater().get()
+        assert heating.plantLoop().is_initialized() and cooling.plantLoop().is_initialized()

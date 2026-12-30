@@ -42,6 +42,7 @@ BREAKS_LOOP = {
     "WRONG_TERMINAL",
 }
 BREAKS_HOST = {"WRONG_PART", "EMPTY_PART", "NO_COIL", "NO_ZONES", "NO_OUTDOOR_UNIT", "PUMP_POWER", "TWO_USES"}
+BREAKS_HOST |= {"FLOWS_TOGETHER", "PART_NOT_AUTOSIZED", "NO_FLOW_RATE", "ZONE_HUMIDISTAT"}
 BREAKS_NODE = {
     "NOT_IN_LOOP",
     "MIXED_AIR_AT_END",
@@ -364,7 +365,7 @@ class _Compiler:
         """Values of an object that belongs to another one, e.g. the sizing of a loop."""
         label = owner.nameString()
         t = C.types().get(type_name)
-        obj = factory.owned(owner, type_name) if t and t.owners else None
+        obj = factory.owned(owner, type_name, self.os) if t and t.owners else None
         if obj is None:
             self.warn(f"{label}: has no {t.label if t else type_name}, its values are ignored")
         else:

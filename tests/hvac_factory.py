@@ -248,3 +248,37 @@ def dual(
 
 
 EACH_FAN = dict(shared=("oa",), hot=("heat", "fan1", "s1"), cold=("cool", "fan2", "s2"))
+
+
+VENTILATOR, UNIT_VENTILATOR = "ZoneHVACEnergyRecoveryVentilator", "ZoneHVACUnitVentilator"
+VENTILATOR_PARTS = {
+    "heatExchanger": "HeatExchangerAirToAirSensibleAndLatent",
+    "supplyAirFan": "FanSystemModel",
+    "exhaustAirFan": "FanOnOff",
+}
+
+
+def ventilator(kind=VENTILATOR, parts=None, fields=None, water=()):
+    """The ventilator `u` in each of two rooms: a system without any problem.
+
+    `parts` are slot -> type, the uids are the slots. Coils in `water` get a loop, `hot` or `cold`.
+    """
+    parts, sizes = parts or {}, {}
+    types, chains = {"u": kind, "rooms": THERMAL_ZONES, **parts}, ["rooms > u"]
+    chains += [f"{slot}.part > u.{slot}" for slot in parts]
+    for slot in water:
+        heats = slot == "heatingCoil"
+        loop, source = ("hot", "DistrictHeatingWater") if heats else ("cold", "DistrictCooling")
+        types |= {loop: "PlantLoop", f"{loop} pump": "PumpVariableSpeed", f"{loop} source": source}
+        types[f"{loop} sp"] = "SetpointManagerScheduled"
+        chains += [f"{loop} pump > {loop} source > {loop} sp > {loop}.supply", f"{slot}.water > {loop}.demand"]
+        if not heats:
+            sizes[loop] = {
+                "SizingPlant.loopType": "Cooling",
+                "SizingPlant.designLoopExitTemperature": 7.0,
+                "SizingPlant.loopDesignTemperatureDifference": 5.0,
+            }
+    return build(types, *chains, zones={"rooms": ("Room 1", "Room 2")}, fields={**sizes, **(fields or {})})
+
+
+WATER_COILS = {"coolingCoil": "CoilCoolingWater", "heatingCoil": "CoilHeatingWater"}

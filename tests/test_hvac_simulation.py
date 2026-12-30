@@ -24,6 +24,9 @@ from hvac_factory import (
     UNIT_BYPASS,
     UNIT_HEAT_PUMP,
     UNIT_PARTS,
+    UNIT_VENTILATOR,
+    VENTILATOR,
+    VENTILATOR_PARTS,
     build,
     dual,
     hot_water,
@@ -31,7 +34,11 @@ from hvac_factory import (
     radiant,
     unitary,
     vav,
+    ventilator,
     vrf,
+)
+from hvac_factory import (
+    WATER_COILS as VENTILATOR_COILS,
 )
 from test_ddy import new_day, old_day
 from test_measures_core import CLI, needs_cli
@@ -40,7 +47,7 @@ openstudio = pytest.importorskip("openstudio")
 
 from zonal.core.hvac import ready_made
 from zonal.core.hvac.sockets import THERMAL_ZONES
-from zonal.core.hvac.spec import CurveSpec, RangeSpec, dumps
+from zonal.core.hvac.spec import CurveSpec, LinkSpec, NodeSpec, RangeSpec, dumps
 from zonal.core.inspector.inspector_schema import dumps_model
 from zonal.core.osm import ddy
 from zonal.core.osm.gltf_reader import Face, GltfScene
@@ -119,7 +126,7 @@ def two_rooms(spec, heated=()):
     return GltfScene(faces, {"zonalHvac": dumps(spec), "zonalModel": store})
 
 
-def complete(model):
+def complete(model, cooling=25):
     """What a simulation needs besides the systems: constructions, thermostats, outdoor air, design days, dates."""
     osm = openstudio.model
     schedule = lambda value: osm.ScheduleRuleset(model, float(value))
@@ -133,7 +140,7 @@ def complete(model):
     for zone in model.getThermalZones():
         thermostat = osm.ThermostatSetpointDualSetpoint(model)
         thermostat.setHeatingSetpointTemperatureSchedule(schedule(21))
-        thermostat.setCoolingSetpointTemperatureSchedule(schedule(25))
+        thermostat.setCoolingSetpointTemperatureSchedule(schedule(cooling))
         zone.setThermostatSetpointDualSetpoint(thermostat)
     air = osm.DesignSpecificationOutdoorAir(model)
     air.setOutdoorAirFlowperFloorArea(0.0005)
@@ -156,7 +163,7 @@ def complete(model):
     period.setEndDayOfMonth(3)
 
 
-def simulate(spec, folder, heated=(), month=1):
+def simulate(spec, folder, heated=(), month=1, cooling=25):
     """Build, run three days; returns (severe errors, end use of heating or cooling in GJ, text of the .err file)."""
     weather = next(CLI.parent.parent.rglob("USA_CO_Golden*.epw"), None)
     if weather is None:
@@ -164,7 +171,7 @@ def simulate(spec, folder, heated=(), month=1):
     model, report = build_model(two_rooms(spec, heated))
     known = ("no thermostat", "no design days")  # `complete` adds them afterwards
     assert [w for w in report.warnings if not any(k in w for k in known)] == []
-    complete(model)
+    complete(model, cooling)
     model.getRunPeriod().setBeginMonth(month)
     model.getRunPeriod().setEndMonth(month)
     model.save(openstudio.toPath(str(folder / "in.osm")), True)
@@ -742,3 +749,73 @@ def test_plenums_and_two_ducts(name, tmp_path):
 def test_two_ducts_cool_in_summer(tmp_path):
     severe, cooling, _text = simulate(dual(**EACH_FAN), tmp_path, month=7)
     assert severe == 0 and cooling > 0.02  # little: the rooms have gains on the design day only
+
+
+LIMITS = f"{VENTILATOR}Controller"
+VENTILATORS = {  # name -> specification with a heating system, or a cooling one in July, month
+    "energy recovery": (ventilator(), 1),
+    "energy recovery, fans and wheel": (
+        ventilator(
+            parts=VENTILATOR_PARTS,
+            fields={"heatExchanger": {"heatExchangerType": "Rotary", "frostControlType": "ExhaustOnly"}},
+        ),
+        1,
+    ),
+    "energy recovery, economizer": (
+        ventilator(
+            fields={
+                "u": {
+                    "supplyAirFlowRate": 0.03,
+                    "exhaustAirFlowRate": 0.03,
+                    f"{LIMITS}.temperatureHighLimit": 22.0,
+                    f"{LIMITS}.temperatureLowLimit": 12.0,
+                }
+            }
+        ),
+        7,
+    ),
+    "unit ventilator, water": (
+        ventilator(UNIT_VENTILATOR, VENTILATOR_COILS, water=("coolingCoil", "heatingCoil")),
+        1,
+    ),
+    "unit ventilator, cooling": (
+        ventilator(
+            UNIT_VENTILATOR,
+            {"coolingCoil": "CoilCoolingWater"},
+            water=("coolingCoil",),
+            fields={"u": {"outdoorAirControlType": "FixedAmount"}},
+        ),
+        7,
+    ),
+    "unit ventilator, gas": (
+        ventilator(UNIT_VENTILATOR, {"heatingCoil": "CoilHeatingGas", "supplyAirFan": "FanOnOff"}),
+        1,
+    ),
+    "unit ventilator, electric": (
+        ventilator(
+            UNIT_VENTILATOR,
+            {"heatingCoil": "CoilHeatingElectric", "supplyAirFan": "FanSystemModel"},
+            fields={
+                "u": {
+                    "outdoorAirControlType": "FixedTemperature",
+                    "maximumOutdoorAirFractionorTemperatureSchedule": "Low",
+                }
+            },
+        ),
+        1,
+    ),
+    "unit ventilator, only air": (ventilator(UNIT_VENTILATOR, {"supplyAirFan": "FanVariableVolume"}), 1),
+}
+ONLY_AIR = [name for name in VENTILATORS if name.startswith("energy") or name.endswith("air")]
+
+
+@pytest.mark.parametrize("name", VENTILATORS)
+def test_ventilators(name, tmp_path):
+    spec, month = VENTILATORS[name]
+    if name in ONLY_AIR:  # something has to heat besides
+        heater = NodeSpec("heater", "ZoneHVACBaseboardConvectiveElectric")
+        links = (*spec.links, LinkSpec("rooms", "zones", "heater", "zones"))
+        spec = replace(spec, nodes=(*spec.nodes, heater), links=links)
+    severe, used, text = simulate(spec, tmp_path, month=month, cooling=22)  # the rooms stay below 25 °C
+    assert severe == 0, "\n".join(x for x in text.splitlines() if "Severe" in x or "~~~" in x)
+    assert used > (0.02 if month == 7 else 0.05) or (name in ONLY_AIR and month == 7)

@@ -73,7 +73,10 @@ def test_sockets():
     assert _keys("CoilCoolingDXTwoSpeed") == (["air"], ["air", "part"])  # fits into a unitary system
     assert _keys("HumidifierSteamElectric") == (["air"], ["air"])  # OpenStudio would take it on a plant, too
     assert _keys("ChillerElectricEIR") == (["supply_water", "demand_water"],) * 2
-    assert _keys("HeatExchangerAirToAirSensibleAndLatent") == (["outdoor_air", "relief_air"],) * 2
+    assert _keys("HeatExchangerAirToAirSensibleAndLatent") == (
+        ["outdoor_air", "relief_air"],
+        ["outdoor_air", "relief_air", "part"],
+    )
     assert _keys("AirLoopHVACSupplyPlenum") == (["zones"], ["air"])
     assert _keys("AirLoopHVACReturnPlenum") == (["zones", "air"], ["air"])
     assert _keys("AirTerminalDualDuctVAV") == (["zones"], ["air"])

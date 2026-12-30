@@ -2254,6 +2254,71 @@
    ]
   },
   {
+   "name": "ZoneHVACEnergyRecoveryVentilator",
+   "label": "Energy Recovery Ventilator",
+   "group": "Zones",
+   "role": "zone_equipment",
+   "places": ["zone"],
+   "main": ["supplyAirFlowRate", "exhaustAirFlowRate", "ventilationRateperUnitFloorArea", "ventilationRateperOccupant"],
+   "parts": [
+    {"key": "heatExchanger", "label": "Heat Recovery", "setter": "setHeatExchanger", "getter": "heatExchanger", "default": "HeatExchangerAirToAirSensibleAndLatent", "allowed": ["HeatExchangerAirToAirSensibleAndLatent"]},
+    {"key": "supplyAirFan", "label": "Supply Fan", "setter": "setSupplyAirFan", "getter": "supplyAirFan", "default": "FanOnOff", "allowed": ["FanOnOff", "FanSystemModel"]},
+    {"key": "exhaustAirFan", "label": "Exhaust Fan", "setter": "setExhaustAirFan", "getter": "exhaustAirFan", "default": "FanOnOff", "allowed": ["FanOnOff", "FanSystemModel"]}
+   ],
+   "fields": [
+    {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule"},
+    {"key": "supplyAirFlowRate", "label": "Supply Air Flow Rate", "kind": "autocalc", "setter": "setSupplyAirFlowRate", "auto_setter": "autosizeSupplyAirFlowRate", "auto": true, "unit": "m³/s", "min": 0, "note": "This flow rate must match the supply fan's air flow rate."},
+    {"key": "exhaustAirFlowRate", "label": "Exhaust Air Flow Rate", "kind": "autocalc", "setter": "setExhaustAirFlowRate", "auto_setter": "autosizeExhaustAirFlowRate", "auto": true, "unit": "m³/s", "min": 0, "note": "This flow rate must match the supply fan air flow rate."},
+    {"key": "ventilationRateperUnitFloorArea", "label": "Ventilation Rate per Unit Floor Area", "kind": "float", "setter": "setVentilationRateperUnitFloorArea", "default": 0.000508, "unit": "m³/s·m²", "min": 0, "note": "0.000508 m3/s-m2 corresponds to 0.1 ft3/min-ft2 Used only when supply and exhaust air flow rates are autosized."},
+    {"key": "ventilationRateperOccupant", "label": "Ventilation Rate per Occupant", "kind": "float", "setter": "setVentilationRateperOccupant", "default": 0.00236, "unit": "m³/s·person", "min": 0, "note": "0.00236 m3/s-person corresponds to 5 ft3/min-person Used only when supply and exhaust air flow rates are autosized."}
+   ]
+  },
+  {
+   "name": "ZoneHVACEnergyRecoveryVentilatorController",
+   "label": "Ventilator Controller",
+   "role": "owned",
+   "owners": ["ZoneHVACEnergyRecoveryVentilator"],
+   "group": "",
+   "fields": [
+    {"key": "temperatureHighLimit", "label": "Temperature High Limit", "kind": "autocalc", "setter": "setTemperatureHighLimit", "auto_setter": "resetTemperatureHighLimit", "auto": true, "unit": "°C", "note": "Enter the maximum outdoor dry-bulb temperature limit for economizer operation. No input or blank input means this limit is not operative"},
+    {"key": "temperatureLowLimit", "label": "Temperature Low Limit", "kind": "autocalc", "setter": "setTemperatureLowLimit", "auto_setter": "resetTemperatureLowLimit", "auto": true, "unit": "°C", "note": "Enter the minimum outdoor dry-bulb temperature limit for economizer operation. No input or blank input means this limit is not operative"},
+    {"key": "enthalpyHighLimit", "label": "Enthalpy High Limit", "kind": "autocalc", "setter": "setEnthalpyHighLimit", "auto_setter": "resetEnthalpyHighLimit", "auto": true, "unit": "J/kg", "note": "Enter the maximum outdoor enthalpy limit for economizer operation. No input or blank input means this limit is not operative"},
+    {"key": "dewpointTemperatureLimit", "label": "Dewpoint Temperature Limit", "kind": "autocalc", "setter": "setDewpointTemperatureLimit", "auto_setter": "resetDewpointTemperatureLimit", "auto": true, "unit": "°C", "note": "Enter the maximum outdoor dew point temperature limit for economizer operation. No input or blank input means this limit is not operative"},
+    {"key": "electronicEnthalpyLimitCurve", "label": "Electronic Enthalpy Limit Curve", "kind": "ref", "setter": "setElectronicEnthalpyLimitCurve", "ref": "curve", "curves": ["CurveCubic", "CurveDoubleExponentialDecay", "CurveExponent", "CurveExponentialDecay", "CurveExponentialSkewNormal", "CurveLinear", "CurveQuadratic", "CurveQuartic", "CurveRectangularHyperbola1", "CurveRectangularHyperbola2", "CurveSigmoid"], "note": "Enter the name of a quadratic or cubic curve which defines the maximum outdoor humidity ratio (function of outdoor dry-bulb temperature) for economizer operation. No input or blank input means this limit is not operative"},
+    {"key": "exhaustAirTemperatureLimit", "label": "Exhaust Air Temperature Limit", "kind": "enum", "setter": "setExhaustAirTemperatureLimit", "choices": ["ExhaustAirTemperatureLimit", "NoExhaustAirTemperatureLimit"], "default": "NoExhaustAirTemperatureLimit"},
+    {"key": "exhaustAirEnthalpyLimit", "label": "Exhaust Air Enthalpy Limit", "kind": "enum", "setter": "setExhaustAirEnthalpyLimit", "choices": ["ExhaustAirEnthalpyLimit", "NoExhaustAirEnthalpyLimit"], "default": "NoExhaustAirEnthalpyLimit"},
+    {"key": "timeofDayEconomizerFlowControlSchedule", "label": "Time of Day Economizer Flow Control Schedule", "kind": "ref", "setter": "setTimeofDayEconomizerFlowControlSchedule", "ref": "schedule", "note": "Schedule values greater than 0 indicate economizer operation is active. This schedule may be used with or without the High Humidity Control option. When used together, high humidity control has priority over economizer control."},
+    {"key": "highHumidityControlFlag", "label": "High Humidity Control Flag", "kind": "bool", "setter": "setHighHumidityControlFlag", "default": false, "note": "Select Yes to modify air flow rates based on a zone humidistat. Select No to disable this feature."},
+    {"key": "highHumidityOutdoorAirFlowRatio", "label": "High Humidity Outdoor Air Flow Ratio", "kind": "float", "setter": "setHighHumidityOutdoorAirFlowRatio", "default": 1, "min": 0, "note": "Enter the ratio of supply (outdoor) air to the maximum supply air flow rate when modified air flow rates are active based on high indoor humidity."},
+    {"key": "controlHighIndoorHumidityBasedonOutdoorHumidityRatio", "label": "Control High Indoor Humidity Based on Outdoor Humidity Ratio", "kind": "bool", "setter": "setControlHighIndoorHumidityBasedonOutdoorHumidityRatio", "default": true, "note": "If NO is selected, the air flow rate is modified any time indoor relative humidity is above humidistat setpoint. If YES is selected, outdoor air flow rate is modified any time indoor relative humidity is above the humidistat setpoint AND the outdoor humidity ratio is less than the indoor humidity ratio."}
+   ]
+  },
+  {
+   "name": "ZoneHVACUnitVentilator",
+   "label": "Unit Ventilator",
+   "group": "Zones",
+   "role": "zone_equipment",
+   "places": ["zone"],
+   "main": ["maximumSupplyAirFlowRate", "outdoorAirControlType", "minimumOutdoorAirFlowRate", "maximumOutdoorAirFlowRate"],
+   "parts": [
+    {"key": "supplyAirFan", "label": "Fan", "setter": "setSupplyAirFan", "getter": "supplyAirFan", "default": "FanConstantVolume", "allowed": ["FanConstantVolume", "FanVariableVolume", "FanOnOff", "FanSystemModel"]},
+    {"key": "coolingCoil", "label": "Cooling Coil", "setter": "setCoolingCoil", "getter": "coolingCoil", "default": "CoilCoolingWater", "allowed": ["CoilCoolingWater"], "optional": true},
+    {"key": "heatingCoil", "label": "Heating Coil", "setter": "setHeatingCoil", "getter": "heatingCoil", "default": "CoilHeatingWater", "allowed": ["CoilHeatingWater", "CoilHeatingElectric", "CoilHeatingGas"], "optional": true}
+   ],
+   "fields": [
+    {"key": "availabilitySchedule", "label": "Availability Schedule", "kind": "ref", "setter": "setAvailabilitySchedule", "ref": "schedule"},
+    {"key": "maximumSupplyAirFlowRate", "label": "Maximum Supply Air Flow Rate", "kind": "autocalc", "setter": "setMaximumSupplyAirFlowRate", "auto_setter": "autosizeMaximumSupplyAirFlowRate", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "outdoorAirControlType", "label": "Outdoor Air Control Type", "kind": "enum", "setter": "setOutdoorAirControlType", "choices": ["FixedAmount", "VariablePercent", "FixedTemperature"], "default": "VariablePercent"},
+    {"key": "minimumOutdoorAirFlowRate", "label": "Minimum Outdoor Air Flow Rate", "kind": "autocalc", "setter": "setMinimumOutdoorAirFlowRate", "auto_setter": "autosizeMinimumOutdoorAirFlowRate", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "minimumOutdoorAirSchedule", "label": "Minimum Outdoor Air Schedule", "kind": "ref", "setter": "setMinimumOutdoorAirSchedule", "ref": "schedule"},
+    {"key": "maximumOutdoorAirFlowRate", "label": "Maximum Outdoor Air Flow Rate", "kind": "autocalc", "setter": "setMaximumOutdoorAirFlowRate", "auto_setter": "autosizeMaximumOutdoorAirFlowRate", "auto": true, "unit": "m³/s", "min": 0},
+    {"key": "maximumOutdoorAirFractionorTemperatureSchedule", "label": "Maximum Outdoor Air Fraction or Temperature Schedule", "kind": "ref", "setter": "setMaximumOutdoorAirFractionorTemperatureSchedule", "ref": "schedule"},
+    {"key": "supplyAirFanOperatingModeSchedule", "label": "Supply Air Fan Operating Mode Schedule", "kind": "ref", "setter": "setSupplyAirFanOperatingModeSchedule", "ref": "schedule", "note": "Enter the name of a schedule that controls fan operation. Schedule name values of 0 denote cycling fan operation (fan cycles with cooling/heating coil). Schedule values greater than 0 denote constant fan operation (fan runs continually regardless of coil operation). The fan operating mode defaults to cycling fan operation if this input field is left blank."},
+    {"key": "heatingConvergenceTolerance", "label": "Heating Convergence Tolerance", "kind": "float", "setter": "setHeatingConvergenceTolerance", "default": 0.001, "min": 0},
+    {"key": "coolingConvergenceTolerance", "label": "Cooling Convergence Tolerance", "kind": "float", "setter": "setCoolingConvergenceTolerance", "default": 0.001, "min": 0}
+   ]
+  },
+  {
    "name": "SizingZone",
    "label": "Zone Sizing",
    "role": "owned",

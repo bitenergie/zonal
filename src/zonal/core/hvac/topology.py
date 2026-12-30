@@ -17,8 +17,16 @@ from itertools import pairwise, takewhile
 from math import ceil
 
 from . import catalog as C
-from .overrides import CONDENSER, MASTER_CONTROL, OUTDOOR_AIR_TERMINAL, RADIANT_SURFACES
+from .overrides import (
+    CONDENSER,
+    MASTER_CONTROL,
+    OUTDOOR_AIR_TERMINAL,
+    RADIANT_SURFACES,
+    UNIT_VENTILATOR,
+    VENTILATOR,
+)
 from .sockets import (
+    AIR,
     CONTROLS,
     DEMAND,
     DEMAND_WATER,
@@ -97,6 +105,11 @@ LOOP_TYPES = {
 # Equipment between two loops; without the second one a chiller or heat pump works with outdoor air instead
 NEEDS_DEMAND = ("HeatExchangerFluidToFluid", "HeatPumpWaterToWater")
 MIXED_AIR = "SetpointManagerMixedAir"
+VENTILATOR_FLOWS = ("supplyAirFlowRate", "exhaustAirFlowRate")
+VENTILATOR_RATES = ("ventilationRateperUnitFloorArea", "ventilationRateperOccupant")
+VENTILATOR_HUMIDITY = f"{VENTILATOR}Controller.highHumidityControlFlag"
+PART_FLOWS = ("nominalSupplyAirFlowRate", "maximumFlowRate", "designMaximumAirFlowRate")
+MIXED_TEMPERATURE = "maximumOutdoorAirFractionorTemperatureSchedule"  # of a unit ventilator
 # (type, field of a curve) -> field without which OpenStudio leaves the curve out of the EnergyPlus file, usual choice
 CURVE_CHOICES = {
     ("BoilerHotWater", "normalizedBoilerEfficiencyCurve"): (
@@ -151,6 +164,10 @@ ISSUES = {
     "HEATING_FLOW": (WARNING, "{0}: set '{field}' to 1, else EnergyPlus may not find a size for the water coil in {1}"),
     "NO_HEAT_SOURCE": (ERROR, "{0}: '{surfaces}' without a heat source in their construction: {zone}"),
     "HEATED_TWICE": (ERROR, "{0}: {1} works on the same surfaces: {zone}"),
+    "FLOWS_TOGETHER": (ERROR, "{0}: autosize both '{field}' and '{other}' or none of them"),
+    "PART_NOT_AUTOSIZED": (ERROR, "{0}: is autosized, so '{field}' of {1} has to be autosized too"),
+    "NO_FLOW_RATE": (ERROR, "{0}: cannot be sized, '{field}' and '{other}' are both 0"),
+    "ZONE_HUMIDISTAT": (ERROR, "{0}: '{field}' needs a humidistat in {zone}"),
     "PUMP_POWER": (ERROR, "{0}: '{field}' must be at least {limit} W for this flow and pump head"),
     "WRONG_PART": (ERROR, "{0}: {1} does not fit into '{slot}'"),
     "PART_IN_SERIES": (ERROR, "{0}: exists once per zone, so it needs a branch of its own on {1}"),
@@ -644,7 +661,8 @@ class _Analysis:
             if self.nodes[part].type not in slot.allowed:
                 self.issue("WRONG_PART", uid, part, slot=slot.label)
         coils = [s for s in C.types()[node.type].parts if "Coil" in s.key and s.key != "supplementalHeatingCoil"]
-        if coils and all(s.optional and s.key not in parts for s in coils):
+        idle = all(s.optional and s.key not in parts for s in coils)
+        if coils and idle and node.type != UNIT_VENTILATOR:  # which can do with fan and outdoor air
             self.issue("NO_COIL", uid)
 
     def check_radiant(self):
@@ -926,18 +944,19 @@ class _Analysis:
             if role in (C.LOOP, C.ZONE_EQUIPMENT):
                 continue
             keys = [s.key for s in sockets(n.type).outputs if s.medium not in (ZONES, REFRIGERANT)]
+            air = {s.key for s in sockets(n.type).outputs if s.medium == AIR}
             used = {k: self.uses[uid, k] for k in keys if self.uses.get((uid, k))}
             if "part" in used:
-                keys = [k for k in keys if k not in ("air", "part")]  # the host leads the air
+                keys = [k for k in keys if k not in air and k != "part"]  # the host leads the air
             elif role == C.OUTDOOR_UNIT or (role == C.SETPOINT and used):
                 keys = list(used)  # works with air or with water, needs only one
-            elif "air" in keys:
+            elif air:
                 keys = [k for k in keys if k != "part"]  # else it exists only built in, like a baseboard coil
             for k in keys:
                 if k not in used and (k != DEMAND_WATER or self.is_a(uid, *NEEDS_DEMAND)):
                     self.issue("NOT_IN_LOOP", uid, socket=k)
             one_place = role == C.SETPOINT and len(used) > 1
-            if one_place or ("part" in used and "air" in used) or any(len(u) > 1 for u in used.values()):
+            if one_place or ("part" in used and air & set(used)) or any(len(u) > 1 for u in used.values()):
                 self.issue("TWO_USES", uid)
 
     def check_values(self):
@@ -946,9 +965,38 @@ class _Analysis:
             t = self.type(uid)
             if n.type == "ZoneHVACLowTempRadiantConstFlow":
                 self.check_radiant_pump(uid)
+            if n.type == VENTILATOR:
+                self.check_ventilator(uid)
+            by_temperature = n.type == UNIT_VENTILATOR and n.fields.get("outdoorAirControlType") == "FixedTemperature"
+            if by_temperature and not n.fields.get(MIXED_TEMPERATURE):  # else it would aim at 1 °C
+                self.issue("MISSING_VALUE", uid, field=t.field(MIXED_TEMPERATURE).label)
             for key in t.needs if t else ():
                 if not n.fields.get(key):
                     self.issue("MISSING_VALUE", uid, field=t.field(key).label)
+
+    def check_ventilator(self, uid: str):
+        """The air flows of an energy recovery ventilator, and what the control of the humidity needs."""
+        t, fields = self.type(uid), self.nodes[uid].fields
+        label = [t.field(key).label for key in VENTILATOR_FLOWS]
+        flows = [fields.get(key, AUTOSIZE) for key in VENTILATOR_FLOWS]
+        if flows.count(AUTOSIZE) == 1:
+            self.issue("FLOWS_TOGETHER", uid, field=label[0], other=label[1])
+        elif AUTOSIZE in flows:
+            if not any(fields.get(key, t.field(key).default_value) for key in VENTILATOR_RATES):
+                first, second = (t.field(key).label for key in VENTILATOR_RATES)
+                self.issue("NO_FLOW_RATE", uid, field=first, other=second)
+            for part in self.out.parts[uid].values():
+                for f in filter(None, map(self.type(part).field, PART_FLOWS)):
+                    if self.nodes[part].fields.get(f.key, AUTOSIZE) != AUTOSIZE:
+                        self.issue("PART_NOT_AUTOSIZED", uid, part, field=f.label)
+        for name, flow in zip(label, flows, strict=True):
+            if not flow:
+                self.issue("MISSING_VALUE", uid, field=name)
+        if fields.get(VENTILATOR_HUMIDITY) and self.facts.humidistats is not None:
+            for zone in self.out.zones[uid]:
+                if zone not in self.facts.humidistats:
+                    name = C.field_of(t.name, VENTILATOR_HUMIDITY).label
+                    self.issue("ZONE_HUMIDISTAT", uid, field=name, zone=zone)
 
     def check_radiant_pump(self, uid: str):
         """EnergyPlus stops at a pump that works without any losses, but only if it does not size the flow itself."""

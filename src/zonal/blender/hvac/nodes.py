@@ -52,7 +52,14 @@ HOT_AIR = 40.0  # °C, supply air of a new hot duct; OpenStudio starts with 16.7
 CONTEXT = "ZonalHvac"  # translation context without entries: names of components and fields stay English
 UNSET = "DEFAULT"  # choice of an ENUM field that is not set in OpenStudio
 _LABEL = 0.55  # share of the label in a row with a menu or a name
-DIGITS = {"W": 1, "Pa": 1, "°C": 2, "K": 2}  # decimals by unit; Blender shows more for small numbers
+DIGITS = {
+    "W": 1,
+    "Pa": 1,
+    "°C": 2,
+    "K": 2,
+    "m³/s·m²": 6,
+    "m³/s·person": 5,
+}  # decimals by unit; Blender shows more for small numbers
 SHORT = {  # names that are too long for a node; the sidebar has the full ones
     "designLoopExitTemperature": "Exit Temperature",
     "loopDesignTemperatureDifference": "Temperature Difference",
@@ -85,6 +92,9 @@ SHORT = {  # names that are too long for a node; the sidebar has the full ones
     "coolingLowControlTemperatureSchedule": "Control, Low",
     "priorityControlMode": "Priority",
     "maximumOutdoorAirFlowRate": "Max Outdoor Air",
+    "outdoorAirControlType": "Outdoor Air",
+    "ventilationRateperUnitFloorArea": "Per Floor Area",
+    "ventilationRateperOccupant": "Per Person",
     "economizerControlType": "Economizer",
     "fanPoweratDesignAirFlowRate": "Fan Power",
     "fanPowerMinimumFlowFraction": "Min Flow Fraction",
@@ -184,10 +194,8 @@ def _properties(f: C.HvacField) -> dict:
         digits = 6 if f.key.startswith("coefficient") else DIGITS.get(f.unit, 3)  # those of curves are small
         props = {name: FloatProperty(**base, **limits, default=float(f.default_value), precision=digits)}
         if f.kind == K.AUTOCALC:
-            if f.auto_setter.startswith("reset"):  # the result of a curve
-                auto = BoolProperty(
-                    name="No Limit", description="The result is not limited", default=f.auto, update=_touched
-                )
+            if f.auto_setter.startswith("reset"):  # e.g. the result of a curve
+                auto = BoolProperty(name="No Limit", description="There is no limit", default=f.auto, update=_touched)
             else:
                 auto = BoolProperty(
                     name="Autosize", description="EnergyPlus calculates the value", default=f.auto, update=_touched
@@ -316,7 +324,7 @@ def required(name: str) -> tuple[S.Socket, ...]:
     if t is None or t.role not in (C.TERMINAL, C.ZONE_EQUIPMENT):
         return ()
     # a slot that is left empty gets its default, but nobody could link the water of a coil
-    water = {p.key for p in t.parts if C.PLANT_DEMAND in C.types()[p.default].places}
+    water = {p.key for p in t.parts if not p.optional and C.PLANT_DEMAND in C.types()[p.default].places}
     return tuple(s for s in sockets if s.key in ("zones", S.REFRIGERANT) or s.key in water)
 
 
@@ -373,7 +381,11 @@ class HvacNode:
     def hidden_sockets(self) -> set[str]:
         """Keys of the sockets the current use of the node does not have."""
         if hasattr(self, "use"):
-            return {"part"} if self.use == STREAM else {"air"}
+            return (
+                {"part"}
+                if self.use == STREAM
+                else {s.key for s in S.sockets(self.hvac_type).outputs if s.medium == S.AIR}
+            )
         if hasattr(self, "medium"):
             return {S.WATER} if self.medium == "AIR" else {S.AIR}
         if hasattr(self, "ducts"):
@@ -595,7 +607,7 @@ def _node_class(name: str) -> type:
         ann["values"] = PointerProperty(type=FIELD_CLASSES[name])
     for o in owned(name):
         ann[o.name] = PointerProperty(type=FIELD_CLASSES[o.name])
-    if sockets.output("part") and sockets.output("air"):
+    if sockets.output("part") and any(s.medium == S.AIR for s in sockets.outputs):
         ann["use"] = _use()
     if t and t.role == C.SETPOINT and len(sockets.inputs) > 1:
         ann["medium"] = _medium()

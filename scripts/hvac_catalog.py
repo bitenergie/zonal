@@ -96,7 +96,7 @@ def new_object(openstudio, name):
         owner = getattr(osm, owner_name)(model)
     if name == "ControllerWaterCoil":  # exists only on a plant
         osm.PlantLoop(model).addDemandBranchForComponent(owner)
-    return factory.owned(owner, name), (model, owner)
+    return factory.owned(owner, name, openstudio), (model, owner)
 
 
 def role(openstudio, name) -> str:
@@ -175,7 +175,8 @@ def part_slots(openstudio, name) -> list[dict]:
         setter = "set" + part.key[0].upper() + part.key[1:]
         allowed = []
         for other, override in O.TYPES.items():
-            if not other.startswith(("Coil", "Fan")) or override.owners or (part.types and other not in part.types):
+            named = other in part.types if part.types else other.startswith(("Coil", "Fan"))
+            if not named or override.owners:
                 continue
             model = openstudio.model.Model()
             candidate = factory.create(openstudio, model, other)
@@ -301,7 +302,9 @@ def field(obj, index: int, idd, setter: str, problems: list) -> dict | None:
             if not works(obj, index, auto):
                 problems.append(f"{type(obj).__name__} {auto}: has no effect")
             f.update(kind=AUTOCALC, auto_setter=auto, whole=True if kind == "IntegerType" else None)
-        if text.lower() in ("autosize", "autocalculate"):
+        if (type(obj).__name__, setter) in O.NO_LIMIT:
+            f.update(kind=AUTOCALC, auto_setter="reset" + suffix, auto=True)
+        elif text.lower() in ("autosize", "autocalculate"):
             f["auto"] = True
         elif text:
             f["default"] = number(float(text))
