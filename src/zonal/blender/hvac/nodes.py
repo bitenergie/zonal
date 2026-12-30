@@ -1,0 +1,496 @@
+"""Node classes of the HVAC editor, made from the catalogue (imports bpy).
+
+Every component type has a property group with its fields (`node.values`); the fields of the objects a node owns, such
+as the sizing of a loop, are in groups named like their type (`node.SizingPlant`).
+"""
+
+from __future__ import annotations
+
+import uuid
+from functools import cache
+from zlib import crc32
+
+import bpy
+from bpy.props import (
+    BoolProperty,
+    CollectionProperty,
+    EnumProperty,
+    FloatProperty,
+    IntProperty,
+    PointerProperty,
+    StringProperty,
+)
+
+from ...core.hvac import catalog as C
+from ...core.hvac import overrides as O
+from ...core.hvac import sockets as S
+from ...core.hvac.spec import AUTOSIZE
+from ...core.inspector import inspector_schema as K
+from ...i18n import pgettext
+from .tree import SOCKETS, TREE, changed
+
+GROUPS = {  # group of the menu -> (colour of the nodes, icon)
+    O.LOOPS: ((0.16, 0.19, 0.30), "FILE_REFRESH"),
+    O.PLANT: ((0.13, 0.22, 0.32), "MATFLUID"),
+    O.AIR: ((0.14, 0.29, 0.31), "FORCE_WIND"),
+    O.ZONES: ((0.15, 0.28, 0.17), "HOME"),
+    O.CONTROLS: ((0.33, 0.25, 0.12), "DRIVER"),
+}
+# nodes without a catalogue entry: type -> (label, group, width, explanation)
+EXTRA = {
+    S.MIXER: ("Mixer", O.LOOPS, 160, "Joins parallel branches when something follows them, e.g. a setpoint"),
+    S.THERMAL_ZONES: ("Thermal Zones", O.ZONES, 240, "Zones served by the terminals and equipment it is linked to"),
+}
+WIDTH = 280  # field names of OpenStudio are long
+STREAM, BUILT_IN = "STREAM", "PART"
+CONTEXT = "ZonalHvac"  # translation context without entries: names of components and fields stay English
+UNSET = "DEFAULT"  # choice of an ENUM field that is not set in OpenStudio
+_LABEL = 0.55  # share of the label in a row with a menu or a name
+DIGITS = {"W": 1, "Pa": 1, "°C": 2, "K": 2}  # decimals by unit; Blender shows more for small numbers
+SHORT = {  # names that are too long for a node; the sidebar has the full ones
+    "designLoopExitTemperature": "Exit Temperature",
+    "loopDesignTemperatureDifference": "Temperature Difference",
+    "centralCoolingDesignSupplyAirTemperature": "Supply Air, Cooling",
+    "centralHeatingDesignSupplyAirTemperature": "Supply Air, Heating",
+    "minimumOutdoorAirFlowRate": "Min Outdoor Air",
+    "maximumOutdoorAirFlowRate": "Max Outdoor Air",
+    "economizerControlType": "Economizer",
+    "fanPoweratDesignAirFlowRate": "Fan Power",
+    "fanPowerMinimumFlowFraction": "Min Flow Fraction",
+    "sensibleEffectivenessat100HeatingAirFlow": "Effectiveness, Heating",
+    "sensibleEffectivenessat100CoolingAirFlow": "Effectiveness, Cooling",
+    "constantMinimumAirFlowFraction": "Min Air Flow Fraction",
+    "maximumReheatAirTemperature": "Max Reheat Temp.",
+    "maximumSupplyAirFlowRate": "Max Supply Air",
+    "supplyAirFlowRateDuringCoolingOperation": "Supply Air, Cooling",
+    "supplyAirFlowRateDuringHeatingOperation": "Supply Air, Heating",
+    "minimumSupplyAirTemperature": "Min Supply Air",
+    "maximumSupplyAirTemperature": "Max Supply Air",
+    "setpointatOutdoorLowTemperature": "Setpoint at Low",
+    "setpointatOutdoorHighTemperature": "Setpoint at High",
+    "offsetTemperatureDifference": "Offset",
+    "minimumSetpointTemperature": "Min Setpoint",
+    "maximumSetpointTemperature": "Max Setpoint",
+}
+
+
+# --- fields -----------------------------------------------------------------------------------
+
+
+def attr(key: str) -> str:
+    """Property name of a field; Blender allows 63 characters, five are needed for `_auto`."""
+    return key if len(key) <= 58 else f"{key[:49]}_{crc32(key.encode()):08x}"
+
+
+def _touched(self, context):
+    """Update callback of the fields."""
+    changed(self.id_data)
+
+
+def _search(category: str):
+    """Search callback for the names of a schedule or a zone."""
+
+    def search(self, context, edit_text):
+        """Suggest the names of the library and the Inspector."""
+        from ..panels.props import category_names
+
+        return category_names(context.scene, category) if category in ("schedule", "zone") else []
+
+    return search
+
+
+def _properties(f: C.HvacField) -> dict:
+    """The properties of one field; a number that can be autosized has a second one, `<name>_auto`."""
+    name = attr(f.key)
+    base = {
+        "name": f"{f.label} ({f.unit})" if f.unit else f.label,
+        "description": f.note,
+        "translation_context": CONTEXT,
+        "update": _touched,
+    }
+    limits = {k: v for k, v in (("min", f.min), ("max", f.max)) if v is not None}
+    if f.kind in (K.FLOAT, K.AUTOCALC):
+        props = {name: FloatProperty(**base, **limits, default=float(f.default_value), precision=DIGITS.get(f.unit, 3))}
+        if f.kind == K.AUTOCALC:
+            props[f"{name}_auto"] = BoolProperty(
+                name="Autosize", description="EnergyPlus calculates the value", default=f.auto, update=_touched
+            )
+        return props
+    if f.kind == K.INT:
+        return {name: IntProperty(**base, **{k: int(v) for k, v in limits.items()}, default=int(f.default_value))}
+    if f.kind == K.BOOL:
+        return {name: BoolProperty(**base, default=bool(f.default_value))}
+    if f.kind == K.ENUM:
+        items = [(c, c, "") for c in f.choices]
+        if f.default is None:
+            items.insert(0, (UNSET, "(default)", ""))
+        return {name: EnumProperty(**base, items=items, default=f.default or UNSET)}
+    if f.kind == K.REF:
+        base |= {"search": _search(f.ref), "search_options": {"SUGGESTION"}}
+    return {name: StringProperty(**base, default=f.default_value)}
+
+
+def _group_class(t: C.HvacType) -> type:
+    """Property group with all fields of a type."""
+    ann = {}
+    for f in t.fields:
+        ann.update(_properties(f))
+    attrs = {"__doc__": f"Fields of {t.name}.", "__annotations__": ann}
+    return type(f"ZonalHvacFields_{t.name}", (bpy.types.PropertyGroup,), attrs)
+
+
+def rounded(value: float) -> float:
+    """A single precision number without its noise."""
+    return float(f"{value:.7g}")
+
+
+def read_group(group, t: C.HvacType) -> dict:
+    """The values that differ from a new OpenStudio object, as `spec.NodeSpec.fields` takes them."""
+    out = {}
+    for f in t.fields:
+        name = attr(f.key)
+        value = getattr(group, name)
+        if f.kind == K.AUTOCALC:
+            if getattr(group, f"{name}_auto"):
+                if not f.auto:
+                    out[f.key] = AUTOSIZE
+                continue
+            if f.auto:
+                out[f.key] = rounded(value)
+                continue
+        if f.kind in (K.FLOAT, K.AUTOCALC):
+            value = rounded(value)
+            same = value == rounded(float(f.default_value))
+        elif f.kind == K.ENUM:
+            same = value in (f.default, UNSET)
+        else:
+            same = value == f.default_value
+        if not same:
+            out[f.key] = value
+    return out
+
+
+def write_group(group, t: C.HvacType, values: dict):
+    """Set the fields of `values`; a value Blender does not accept, e.g. an unknown choice, is left out."""
+    for f in t.fields:
+        if f.key not in values:
+            continue
+        name, value = attr(f.key), values[f.key]
+        if f.kind == K.AUTOCALC:
+            setattr(group, f"{name}_auto", value == AUTOSIZE)
+            if value == AUTOSIZE:
+                continue
+        try:
+            setattr(group, name, value)
+        except TypeError:
+            pass
+
+
+# --- drawing ---------------------------------------------------------------------------------
+
+
+def draw_field(layout, group, f: C.HvacField, label: str = ""):
+    """One field: a number without the greyed-out value while it is autosized, names and choices with a label."""
+    name, label = attr(f.key), label or f.label
+    row = layout.row(align=True)
+    if f.kind == K.AUTOCALC and getattr(group, f"{name}_auto"):
+        row = row.split(factor=0.68, align=True)
+        row.label(text=label, translate=False)
+        row.prop(group, f"{name}_auto", text="Autosize", toggle=True)
+    elif f.kind in (K.ENUM, K.REF, K.STRING):
+        row = row.split(factor=_LABEL, align=True)
+        row.label(text=label, translate=False)
+        row.prop(group, name, text="")
+    else:
+        row.prop(group, name, text=f"{label} ({f.unit})" if f.unit else label, translate=False)
+        if f.kind == K.AUTOCALC:
+            row.prop(group, f"{name}_auto", text="", icon="LOOP_BACK", toggle=True)
+
+
+def shown(f: C.HvacField) -> bool:
+    """Whether the editor has the field: curves come later."""
+    return f.ref != "curve"
+
+
+@cache
+def required(name: str) -> tuple[S.Socket, ...]:
+    """Inputs a node cannot do without."""
+    sockets = S.sockets(name).inputs
+    t = C.types().get(name)
+    if name == S.MIXER or (t and t.role == C.LOOP):
+        return sockets
+    if t is None or t.role not in (C.TERMINAL, C.ZONE_EQUIPMENT):
+        return ()
+    # a slot that is left empty gets its default, but nobody could link the water of a coil
+    water = {p.key for p in t.parts if C.PLANT_DEMAND in C.types()[p.default].places}
+    return tuple(s for s in sockets if s.key == "zones" or s.key in water)
+
+
+@cache
+def partners(name: str) -> dict[str, str]:
+    """Input -> type of the node its plug button adds."""
+    t = C.types().get(name)
+    if t is None:
+        return {}
+    out = {p.key: p.default for p in t.parts} | dict(t.partners)
+    if S.sockets(name).input("zones"):
+        out["zones"] = S.THERMAL_ZONES
+    return out
+
+
+class HvacNode:
+    """What all nodes of the editor have in common; `hvac_type` is the type in the specification."""
+
+    hvac_type = ""
+
+    @classmethod
+    def poll(cls, tree):
+        """Only in HVAC trees."""
+        return tree.bl_idname == TREE
+
+    def init(self, context):
+        """Make the sockets of a new node."""
+        self.uid = uuid.uuid4().hex
+        self.width = EXTRA[self.hvac_type][2] if self.hvac_type in EXTRA else WIDTH
+        self.use_custom_color, self.color = True, GROUPS[self.hvac_group][0]
+        sockets = S.sockets(self.hvac_type)
+        for s in sockets.inputs:
+            self.inputs.new(SOCKETS[s.medium], s.label, identifier=s.key, use_multi_input=s.multi)
+        for s in sockets.outputs:
+            self.outputs.new(SOCKETS[s.medium], s.label, identifier=s.key)
+        self.show_sockets()
+
+    def copy(self, node):
+        """A copy is another component."""
+        self.uid = uuid.uuid4().hex
+
+    def socket(self, key: str, output: bool = False):
+        """The socket with this key, None if there is none."""
+        return next((s for s in (self.outputs if output else self.inputs) if s.identifier == key), None)
+
+    def partner(self, key: str) -> str:
+        """Type of the node the plug button of an input adds, "" = no button."""
+        return partners(self.hvac_type).get(key, "")
+
+    def hidden_sockets(self) -> set[str]:
+        """Keys of the sockets the current use of the node does not have."""
+        if hasattr(self, "use"):
+            return {"part"} if self.use == STREAM else {"air"}
+        if hasattr(self, "medium"):
+            return {S.WATER} if self.medium == "AIR" else {S.AIR}
+        return set()
+
+    def show_sockets(self):
+        """Show the sockets of the current use. Links of the others go first: they would stay without being seen."""
+        hidden = self.hidden_sockets()
+        for s in (*self.inputs, *self.outputs):
+            hide = s.identifier in hidden
+            if hide:
+                for link in list(s.links):
+                    self.id_data.links.remove(link)
+            s.hide = hide
+
+    def title(self) -> str:
+        """Name for lists and messages."""
+        return self.label or self.name
+
+    def field_groups(self) -> list[tuple[C.HvacType, object]]:
+        """The type itself and the types it owns, each with its property group."""
+        t = C.types().get(self.hvac_type)
+        own = [(t, self.values)] if t else []
+        return own + [(o, getattr(self, o.name)) for o in owned(self.hvac_type)]
+
+    def main_fields(self) -> list[tuple[object, C.HvacField]]:
+        """The fields shown on the node, those of owned types included."""
+        return [(group, t.field(key)) for t, group in self.field_groups() for key in t.main]
+
+    def draw_buttons(self, context, layout):
+        """Draw what is missing, the switch of the use and the main fields."""
+        missing = [s.label for s in required(self.hvac_type) if not self.socket(s.key).is_linked]
+        if missing:
+            row = layout.row()
+            row.alert = True
+            row.label(text=f"{pgettext('Missing')}: {', '.join(missing)}", icon="ERROR", translate=False)
+        for prop in ("use", "medium"):
+            if hasattr(self, prop):
+                layout.row(align=True).prop(self, prop, expand=True)
+        col = layout.column(align=True)
+        for group, f in self.main_fields():
+            draw_field(col, group, f, SHORT.get(f.key, ""))
+        if self.hvac_type == "SetpointManagerScheduled" and not self.values.schedule:
+            layout.label(text="No schedule: loop temperature")
+        if self.hvac_type == S.THERMAL_ZONES:
+            draw_zone_count(self, layout)
+
+    def draw_buttons_ext(self, context, layout):
+        """Draw all fields in the sidebar, in groups."""
+        if self.hvac_type == S.THERMAL_ZONES:
+            draw_zone_list(self, layout)
+        for i, (t, group) in enumerate(self.field_groups()):
+            fields = [f for f in t.fields if shown(f)]
+            rest = [f for f in fields if f.key not in t.main]
+            if i or self.hvac_type in EXTRA:
+                parts = [(t.label, fields)]
+            else:
+                parts = [
+                    (pgettext("Main Values"), [f for f in fields if f.key in t.main]),
+                    (pgettext("More Values"), [f for f in rest if f.kind != K.REF]),
+                    (pgettext("Schedules and Zones"), [f for f in rest if f.kind == K.REF]),
+                ]
+            for j, (title, shown_fields) in enumerate(parts):
+                if not shown_fields:
+                    continue
+                header, body = layout.panel(f"zonal_hvac_{t.name}_{j}", default_closed=bool(i or j))
+                header.label(text=title, translate=False)
+                if body:
+                    col = body.column(align=True)
+                    for f in shown_fields:
+                        draw_field(col, group, f)
+
+    def draw_label(self):
+        """Title without a label by the user; folded nodes also tell their most important value."""
+        main = self.main_fields() if self.hide else []
+        if self.hide and self.hvac_type == S.THERMAL_ZONES:
+            return f"{self.bl_label}: {len(self.zones)}"
+        if not main:
+            return self.bl_label
+        group, f = main[0]
+        name = attr(f.key)
+        value = getattr(group, name)
+        if f.kind == K.AUTOCALC and getattr(group, f"{name}_auto"):
+            value = "Autosize"
+        elif isinstance(value, float):
+            value = f"{value:.4g} {f.unit}".rstrip()
+        return f"{self.bl_label}: {value}" if value != "" else self.bl_label
+
+
+@cache
+def owned(name: str) -> tuple[C.HvacType, ...]:
+    """Types whose fields are on the node of `name`; Thermal Zones has those of a zone."""
+    return C.owned_by("ThermalZone" if name == S.THERMAL_ZONES else name)
+
+
+# --- thermal zones ----------------------------------------------------------------------------
+
+
+class ZonalHvacZone(bpy.types.PropertyGroup):
+    """One thermal zone of a Thermal Zones node."""
+
+    name: StringProperty(name="Thermal Zone", search=_search("zone"), search_options={"SUGGESTION"}, update=_touched)
+
+
+class ZONAL_UL_hvac_zones(bpy.types.UIList):
+    """Zones of a Thermal Zones node."""
+
+    def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
+        """Draw the name; double click edits it."""
+        layout.prop(item, "name", text="", emboss=False, icon="HOME")
+
+
+def draw_zone_count(node, layout):
+    """Number of zones on the node itself."""
+    row = layout.row()
+    row.alert = not node.zones
+    row.label(text=f"{len(node.zones)} {pgettext('Zones')}", icon="HOME", translate=False)
+
+
+def draw_zone_list(node, layout):
+    """The zones with buttons to add and remove one."""
+    row = layout.row()
+    row.template_list("ZONAL_UL_hvac_zones", "", node, "zones", node, "zone_index", rows=5)
+    col = row.column(align=True)
+    for remove, icon in ((False, "ADD"), (True, "REMOVE")):
+        op = col.operator("node.zonal_hvac_zone", text="", icon=icon)
+        op.tree, op.node, op.remove = node.id_data.name, node.name, remove
+
+
+def set_zones(node, names):
+    """Replace the zones of a Thermal Zones node."""
+    node.zones.clear()
+    for name in dict.fromkeys(names):
+        node.zones.add().name = name
+    node.zone_index = 0
+    changed(node.id_data)
+
+
+# --- classes ----------------------------------------------------------------------------------
+
+
+def idname(hvac_type: str) -> str:
+    """`bl_idname` of the node class of a type."""
+    return f"ZonalHvac{hvac_type}"
+
+
+def _switched(self, context):
+    """Update callback of the use of a node."""
+    self.show_sockets()
+    changed(self.id_data)
+
+
+def _use():
+    return EnumProperty(
+        name="Use",
+        items=[
+            (STREAM, "In Stream", "A component of an air loop or of the outdoor air"),
+            (BUILT_IN, "Built In", "Part of an air terminal or of zone equipment"),
+        ],
+        update=_switched,
+    )
+
+
+def _medium():
+    return EnumProperty(
+        name="Medium",
+        items=[("AIR", "Air", "For an air loop"), ("WATER", "Water", "For a plant loop")],
+        default="WATER",
+        update=_switched,
+    )
+
+
+def _node_class(name: str) -> type:
+    """The node class of a type."""
+    t = C.types().get(name)
+    if t:
+        label, group, note = t.label, t.group, t.note
+    else:
+        label, group, _width, note = EXTRA[name]
+    sockets = S.sockets(name)
+    ann: dict = {"uid": StringProperty(options={"HIDDEN"})}
+    if t:
+        ann["values"] = PointerProperty(type=FIELD_CLASSES[name])
+    for o in owned(name):
+        ann[o.name] = PointerProperty(type=FIELD_CLASSES[o.name])
+    if sockets.output("part") and sockets.output("air"):
+        ann["use"] = _use()
+    if t and t.role == C.SETPOINT and len(sockets.inputs) > 1:
+        ann["medium"] = _medium()
+    if name == S.THERMAL_ZONES:
+        ann |= {"zones": CollectionProperty(type=ZonalHvacZone), "zone_index": IntProperty()}
+    attrs = {
+        "__doc__": note or label,
+        "__annotations__": ann,
+        "bl_idname": idname(name),
+        "bl_label": label,
+        "bl_description": note,
+        "bl_icon": GROUPS[group][1],
+        "hvac_type": name,
+        "hvac_group": group,
+    }
+    return type(idname(name), (HvacNode, bpy.types.Node), attrs)
+
+
+FIELD_CLASSES = {name: _group_class(t) for name, t in C.types().items()}
+NODE_CLASSES = {name: _node_class(name) for name in (*C.types(), *EXTRA) if S.sockets(name) is not None}
+CLASSES = (ZonalHvacZone, ZONAL_UL_hvac_zones, *FIELD_CLASSES.values(), *NODE_CLASSES.values())
+
+
+def register():
+    """Register the property groups and the nodes."""
+    for c in CLASSES:
+        bpy.utils.register_class(c)
+
+
+def unregister():
+    """Undo `register`."""
+    for c in reversed(CLASSES):
+        bpy.utils.unregister_class(c)

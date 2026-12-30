@@ -128,11 +128,18 @@ def _stated_volumes(scene) -> dict[str, float]:
 
 
 def collect_scene(
-    context, overrides: dict[str, dict], *, scale: float = 1.0, store_json: str = "", sync: bool = True
+    context,
+    overrides: dict[str, dict],
+    *,
+    scale: float = 1.0,
+    store_json: str = "",
+    hvac_json: str = "",
+    sync: bool = True,
 ) -> GltfScene:
     """Faces of the objects named in `overrides` (see `io.exporters.default_space_overrides`) plus scene extras.
 
-    `store_json` is the Inspector store (`blender_inspector.export_json`), passed as the `zonalModel` scene extra.
+    `store_json` is the Inspector store (`blender_inspector.export_json`), passed as the `zonalModel` scene extra;
+    `hvac_json` the systems of the node editor (`hvac.snapshot.export_hvac`), passed as `zonalHvac`.
     `sync=False` leaves the scene as it is (see `displace_muted`).
     """
     scene = context.scene
@@ -145,6 +152,7 @@ def collect_scene(
                 faces.extend(object_faces(ob, depsgraph, scale=scale, overrides=overrides))
     extras = custom_props(scene)
     extras.pop("zonalModel", None)  # only the live Inspector store counts, never a stale scene property
+    extras.pop("zonalHvac", None)  # likewise: only the node tree counts
     extras.pop("daylighting", None)  # likewise: read from the Empties
     if items := daylighting.collect(scene, overrides, scale=scale):
         extras["daylighting"] = items
@@ -152,4 +160,6 @@ def collect_scene(
         extras["statedVolumes"] = stated
     if store_json:
         extras["zonalModel"] = store_json
+    if hvac_json:
+        extras["zonalHvac"] = hvac_json
     return GltfScene(faces, extras, "Blender")

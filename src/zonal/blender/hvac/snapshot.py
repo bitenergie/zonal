@@ -1,0 +1,119 @@
+"""Node tree <-> specification, and what the rest of the add-on needs of the trees (Blender)."""
+
+from __future__ import annotations
+
+from collections import Counter
+
+from ...core.hvac import sockets as S
+from ...core.hvac.spec import HvacSpec, LinkSpec, NodeSpec, dumps
+from ...core.inspector.inspector_schema import REF
+from . import nodes as N
+from .tree import trees
+
+
+def node_uids(tree) -> dict[str, str]:
+    """Node name -> uid; a uid that is there twice gets a number, since a drawing must not fail the export."""
+    seen, out = Counter(), {}
+    for n in tree.nodes:
+        if n.bl_idname in ("NodeReroute", "NodeFrame"):
+            continue
+        uid = getattr(n, "uid", "") or n.name
+        seen[uid] += 1
+        out[n.name] = uid if seen[uid] == 1 else f"{uid}~{seen[uid]}"
+    return out
+
+
+def _sources(socket, seen=()) -> list[tuple]:
+    """``(node, output key)`` an input is linked to, top first; through reroutes and muted nodes to the real one."""
+    out = []
+    for link in sorted(socket.links, key=lambda x: -x.multi_input_sort_id):
+        node, key = link.from_node, link.from_socket.identifier
+        if link.is_muted or node.name in seen:
+            continue
+        if node.bl_idname == "NodeReroute":
+            out += _sources(node.inputs[0], (*seen, node.name))
+        elif node.mute:  # as if the component was not there
+            same = next((s for s in node.inputs if s.identifier == key), None)
+            out += _sources(same, (*seen, node.name)) if same else []
+        else:
+            out.append((node, key))
+    return out
+
+
+def read_node(node, uid: str) -> NodeSpec:
+    """The specification of one node."""
+    place = tuple(round(v, 1) for v in node.location_absolute)
+    hvac_type = getattr(node, "hvac_type", "")
+    if not hvac_type:  # made by another version of the add-on
+        return NodeSpec(uid, node.bl_idname, node.label, location=place)
+    fields = {}
+    for t, group in node.field_groups():
+        front = "" if t.name == hvac_type else f"{t.name}."
+        fields |= {front + k: v for k, v in N.read_group(group, t).items()}
+    zones = tuple(dict.fromkeys(z.name for z in node.zones if z.name)) if hvac_type == S.THERMAL_ZONES else ()
+    return NodeSpec(uid, hvac_type, node.label, fields, zones, place)
+
+
+def read_tree(tree) -> HvacSpec:
+    """The specification of a tree. Muted nodes and links do not exist."""
+    uids = node_uids(tree)
+    used = [n for n in tree.nodes if n.name in uids and not n.mute]
+    links = []
+    for n in used:
+        for s in n.inputs:
+            for i, (source, key) in enumerate(_sources(s)):
+                links.append(LinkSpec(uids[source.name], key, uids[n.name], s.identifier, i))
+    return HvacSpec(tuple(read_node(n, uids[n.name]) for n in used), tuple(links))
+
+
+def write_tree(spec: HvacSpec, tree) -> list[str]:
+    """Add the nodes and links of a specification to a tree; returns the types that are unknown and left out."""
+    made, unknown = {}, []
+    out = {(x.source, x.output) for x in spec.links}
+    into = {(x.target, x.input) for x in spec.links}
+    for spec_node in spec.nodes:
+        if spec_node.type not in N.NODE_CLASSES:
+            unknown.append(spec_node.type)
+            continue
+        node = made[spec_node.uid] = tree.nodes.new(N.idname(spec_node.type))
+        node.uid, node.label = spec_node.uid, spec_node.name
+        node.location = spec_node.location or (0, 0)
+        if hasattr(node, "use"):
+            node.use = N.BUILT_IN if (node.uid, "part") in out else N.STREAM
+        if hasattr(node, "medium"):
+            node.medium = "AIR" if (node.uid, S.AIR) in out | into else "WATER"
+        for t, group in node.field_groups():
+            front = "" if t.name == spec_node.type else f"{t.name}."
+            own = {k[len(front) :]: v for k, v in spec_node.fields.items() if k.startswith(front)}
+            N.write_group(group, t, own)
+        if spec_node.type == S.THERMAL_ZONES:
+            N.set_zones(node, spec_node.zones)
+    for x in sorted(spec.links, key=lambda x: -x.order):  # Blender puts every new link on top
+        if x.source in made and x.target in made:
+            a, b = made[x.source].socket(x.output, output=True), made[x.target].socket(x.input)
+            if a and b:
+                tree.links.new(a, b)
+    return unknown
+
+
+def export_hvac(scene) -> str:
+    """The active tree of the scene as JSON for the scene extra ``zonalHvac``, "" without a system."""
+    tree = scene.zonal.hvac_tree
+    spec = read_tree(tree) if tree else HvacSpec()
+    return dumps(spec) if spec.nodes else ""
+
+
+def rename(category: str, old: str, new: str):
+    """Follow the new name of a thermal zone ("zone") or schedule ("schedule") in all trees."""
+    for tree in trees():
+        for node in tree.nodes:
+            if not hasattr(node, "hvac_type"):
+                continue
+            if category == "zone" and node.hvac_type == S.THERMAL_ZONES:
+                for z in node.zones:
+                    if z.name == old:
+                        z.name = new
+            for t, group in node.field_groups():
+                for f in t.fields:
+                    if f.kind == REF and f.ref == category and getattr(group, N.attr(f.key)) == old:
+                        setattr(group, N.attr(f.key), new)

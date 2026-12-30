@@ -14,6 +14,13 @@ Surface-like types edit `Object.zonal`, daylighting types their Empty (above); o
 No tree view in Blender: Hierarchy is a `UIList` over `WindowManager.zonal.tree`, collapsed in `filter_items`, rebuilt by `scene.zonal_tree_refresh` and depsgraph handler (`tree_key`).
 Select buttons (`widgets.draw_select_button` -> `object.zonal_select_members`): `inspector.members_of(scene, type, name)` finds the objects of a space, zone, story, ...; `can_select` lists the types.
 
+## HVAC editor (`hvac/`, core side in `core/hvac`)
+- `nodes.py` makes one node class per catalogue type; fields sit in property groups (`node.values`, owned objects `node.SizingPlant`), property name = `attr(key)`. `Scene.zonal.hvac_tree` is the exported tree, others are variants. Names of components and fields stay English (`translation_context`, `translate=False`).
+- Never rename the identifiers of tree, nodes, sockets or fields: they are in saved files. Socket `identifier` = socket key of `core/hvac/sockets.py`.
+- `snapshot.py`: `read_tree` / `write_tree` (tree <-> `HvacSpec`), follows reroutes, skips muted nodes; highest `multi_input_sort_id` = top. `export_hvac` fills the scene extra `zonalHvac`; `rename` follows zones and schedules.
+- `NodeTree.update` and field callbacks only call `tree.changed`; a timer runs `tree.LISTENERS` (`upkeep.py`) later. Tests call `tree.run_listeners()`, as timers do not run in the background. Operators on nodes get tree and node by name.
+- Menus are sub menus per group, for *Add* and *Swap*, on Blender's `AddNodeMenu` / `SwapNodeMenu`.
+
 ## Panels
 - Buttons: `widgets.button_grid(col)` (two per row, filled row by row: the order of the calls is the layout), full-width ones below it in the same aligned column, so there is no gap. Short button texts are `text=` overrides; the operators keep their `bl_label`.
 - `tabs.py`: every sidebar panel uses the mixin `ZonalTab`; a new top-level panel also needs a `tab_key` and an entry in `preferences.SIDEBAR_PANELS` (default tab). `ui.register` makes a twin of each for the tab *Zonal Data* (`<bl_idname>_data`, from the `CLASSES` / `CLASSES_TO_REGISTER` of the modules); an own `poll` of a top-level panel must ask `cls.in_tab()`. Never subclass a registered panel: Blender loses the class of the original (draws nothing, later crashes) and pytest does not show it, hence no `super()` in panels.

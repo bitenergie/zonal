@@ -167,9 +167,11 @@ def scene_faces(context, overrides: dict, scale: float, *, sync: bool = True):
     `sync=False` leaves the scene as it is (see `data.scene.displace_muted`).
     """
     from ..data.scene import collect_scene
+    from ..hvac.snapshot import export_hvac
     from ..panels.inspector import export_json  # lazy: blender_inspector imports blender_props
 
-    return collect_scene(context, overrides, scale=scale, store_json=export_json(context.scene), sync=sync)
+    store, hvac = export_json(context.scene), export_hvac(context.scene)
+    return collect_scene(context, overrides, scale=scale, store_json=store, hvac_json=hvac, sync=sync)
 
 
 def run_build(context, osm_path: str, overrides: dict, opts: BuildOptions, fmt: str = "osm") -> BuildReport:
@@ -397,16 +399,18 @@ class SCENE_OT_zonal_open_in_app(bpy.types.Operator):
 
 
 def export_gltf_objects(context, filepath: str, names) -> None:
-    """Standalone glTF export of the named objects; the Inspector store travels as the scene extra `zonalModel`."""
+    """Standalone glTF export of the named objects; the Inspector store and the HVAC systems travel as scene extras."""
+    from ..hvac.snapshot import export_hvac
     from ..panels.inspector import export_json  # lazy: blender_inspector imports blender_props
 
     keep = [o for o in context.view_layer.objects if o.select_get()]
     active = context.view_layer.objects.active
     for o in context.view_layer.objects:
         o.select_set(o.name in names)
-    store = export_json(context.scene)
-    if store:
-        context.scene["zonalModel"] = store
+    extras = {"zonalModel": export_json(context.scene), "zonalHvac": export_hvac(context.scene)}
+    for key, text in extras.items():
+        if text:
+            context.scene[key] = text
     # the glTF has no collections: write the space (and its attributes) on every surface for the file only
     from ..edit.surface_ops import space_collection
     from ..panels.inspector import SPACE_ATTR_FIELD, get_item, get_space_attr
@@ -447,8 +451,9 @@ def export_gltf_objects(context, filepath: str, names) -> None:
                     del ob[k]
             else:
                 ob[k] = old
-        if "zonalModel" in context.scene:
-            del context.scene["zonalModel"]
+        for key in extras:
+            if key in context.scene:
+                del context.scene[key]
         for o in context.view_layer.objects:
             o.select_set(o in keep)
         context.view_layer.objects.active = active

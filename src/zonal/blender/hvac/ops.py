@@ -1,0 +1,158 @@
+"""Commands of the HVAC editor (imports bpy)."""
+
+from __future__ import annotations
+
+import bpy
+from bpy.props import BoolProperty, StringProperty
+
+from ...core.hvac import sockets as S
+from . import nodes as N
+from .tree import TREE, changed, is_hvac
+from .upkeep import adopt
+
+GAP = 80  # between a node and the one its plug button adds
+
+
+def node_height(node) -> float:
+    """Height of a node; Blender only knows it after drawing, so it is estimated for new ones."""
+    drawn = node.dimensions.y / (bpy.context.preferences.system.ui_scale or 1.0)
+    sockets = sum(not s.hide for s in (*node.inputs, *node.outputs))
+    return drawn or 60 + 22 * (sockets + len(node.main_fields()))
+
+
+class _NodeOperator:
+    """An operator on one node: buttons on nodes know neither the active node nor, in tests, the editor."""
+
+    tree: StringProperty(options={"HIDDEN", "SKIP_SAVE"})
+    node: StringProperty(options={"HIDDEN", "SKIP_SAVE"})
+
+    def target(self):
+        """The node, None if it is gone."""
+        tree = bpy.data.node_groups.get(self.tree)
+        return tree.nodes.get(self.node) if is_hvac(tree) else None
+
+
+class NODE_OT_zonal_hvac_partner(_NodeOperator, bpy.types.Operator):
+    """Add the node an input usually needs."""
+
+    bl_idname = "node.zonal_hvac_partner"
+    bl_label = "Add Linked Node"
+    bl_description = "Add the node that is usually linked here"
+    bl_options = {"REGISTER", "UNDO"}
+
+    socket: StringProperty(options={"HIDDEN", "SKIP_SAVE"})
+
+    def execute(self, context):
+        """Add the partner left of the node, below what is there already, and link it."""
+        node = self.target()
+        name = node.partner(self.socket) if node else ""
+        if not name:
+            return {"CANCELLED"}
+        tree, target = node.id_data, node.socket(self.socket)
+        wanted = S.sockets(node.hvac_type).input(self.socket).medium
+        new = tree.nodes.new(N.idname(name))
+        if hasattr(new, "use"):
+            new.use = N.BUILT_IN if wanted == S.PART else N.STREAM
+        x, y = node.location_absolute
+        left = x - new.width - GAP
+        for other in tree.nodes:  # below the nodes in the way
+            ox, oy = other.location_absolute
+            if other != new and other != node and abs(ox - left) < new.width and oy - node_height(other) < y < oy + 200:
+                y = min(y, oy - node_height(other) - 30)
+        new.location = (left, y)
+        output = next(s for s in S.sockets(name).outputs if s.medium == wanted)
+        tree.links.new(new.socket(output.key, output=True), target)
+        changed(tree)
+        return {"FINISHED"}
+
+
+class NODE_OT_zonal_hvac_zone(_NodeOperator, bpy.types.Operator):
+    """Add or remove a zone of a Thermal Zones node."""
+
+    bl_idname = "node.zonal_hvac_zone"
+    bl_label = "Add or Remove Zone"
+    bl_description = "Add an empty line for a thermal zone, or remove the chosen one"
+    bl_options = {"REGISTER", "UNDO"}
+
+    remove: BoolProperty(options={"HIDDEN", "SKIP_SAVE"})
+
+    def execute(self, context):
+        """Change the list and keep a line chosen."""
+        node = self.target()
+        if node is None or node.hvac_type != S.THERMAL_ZONES:
+            return {"CANCELLED"}
+        if self.remove:
+            if not 0 <= node.zone_index < len(node.zones):
+                return {"CANCELLED"}
+            node.zones.remove(node.zone_index)
+            node.zone_index = max(0, min(node.zone_index, len(node.zones) - 1))
+        else:
+            node.zones.add()
+            node.zone_index = len(node.zones) - 1
+        changed(node.id_data)
+        return {"FINISHED"}
+
+
+def editor_areas(context) -> list:
+    """The areas of the window that show the HVAC editor."""
+    return [a for a in context.window.screen.areas if a.ui_type == TREE] if context.window else []
+
+
+class SCENE_OT_zonal_hvac_new(bpy.types.Operator):
+    """Start an empty HVAC tree."""
+
+    bl_idname = "scene.zonal_hvac_new"
+    bl_label = "New HVAC System"
+    bl_description = "Start an empty node tree for HVAC systems and make it the one that is exported"
+    bl_options = {"REGISTER", "UNDO"}
+
+    def execute(self, context):
+        """Create the tree and show it in the open editors."""
+        tree = bpy.data.node_groups.new("HVAC", TREE)
+        adopt(tree)
+        context.scene.zonal.hvac_tree = tree
+        for area in editor_areas(context):
+            area.spaces.active.node_tree = tree
+        return {"FINISHED"}
+
+
+class SCENE_OT_zonal_hvac_edit(bpy.types.Operator):
+    """Show the active tree in a node editor."""
+
+    bl_idname = "scene.zonal_hvac_edit"
+    bl_label = "Open HVAC Editor"
+    bl_description = "Show the HVAC systems in a node editor below the 3D view"
+
+    @classmethod
+    def poll(cls, context):
+        """There is a tree and a window."""
+        return context.area is not None and context.scene.zonal.hvac_tree is not None
+
+    def execute(self, context):
+        """Use an open editor, else divide the area."""
+        areas = editor_areas(context)
+        if not areas:
+            before = set(context.window.screen.areas)
+            bpy.ops.screen.area_split(direction="HORIZONTAL", factor=0.5)
+            areas = [a for a in context.window.screen.areas if a not in before]
+            if not areas:
+                self.report({"WARNING"}, "The area is too small to be divided")
+                return {"CANCELLED"}
+            areas[0].ui_type = TREE
+        areas[0].spaces.active.node_tree = context.scene.zonal.hvac_tree
+        return {"FINISHED"}
+
+
+CLASSES = (NODE_OT_zonal_hvac_partner, NODE_OT_zonal_hvac_zone, SCENE_OT_zonal_hvac_new, SCENE_OT_zonal_hvac_edit)
+
+
+def register():
+    """Register the operators."""
+    for c in CLASSES:
+        bpy.utils.register_class(c)
+
+
+def unregister():
+    """Undo `register`."""
+    for c in reversed(CLASSES):
+        bpy.utils.unregister_class(c)

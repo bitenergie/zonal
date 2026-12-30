@@ -57,7 +57,7 @@ both tabs or in none, and a tab without panels disappears.
 
 | Tab | Panels by default |
 | --- | --- |
-| Zonal | Properties, Mesh Tools, Modeling, OpenStudio Inspector |
+| Zonal | Properties, Mesh Tools, Modeling, OpenStudio Inspector, HVAC Systems |
 | Zonal Data | Template & Library, Surface Search, Results, Scripts (with Measures) |
 
 *Rendering* is in neither tab, because the [render modes](rendering.md) are also in the Viewport Shading popover.

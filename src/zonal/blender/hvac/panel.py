@@ -1,0 +1,68 @@
+"""HVAC panels in the sidebar of the 3D view and of the node editor (imports bpy)."""
+
+from __future__ import annotations
+
+import bpy
+
+from ..tabs import ZonalTab
+from ..widgets import PRIMARY_SCALE
+from .tree import TREE
+
+
+def draw_tree_choice(layout, context):
+    """The tree that is exported, with buttons for a new one."""
+    layout.label(text="Exported System")
+    layout.template_ID(context.scene.zonal, "hvac_tree", new="scene.zonal_hvac_new")
+
+
+class VIEW3D_PT_zonal_hvac(ZonalTab, bpy.types.Panel):
+    """HVAC systems of the building."""
+
+    bl_idname = "VIEW3D_PT_zonal_hvac"
+    bl_label = "HVAC Systems"
+    tab_key = "hvac"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw(self, context):
+        """Choose the tree and open the editor."""
+        layout = self.layout
+        draw_tree_choice(layout.column(), context)
+        row = layout.row()
+        row.scale_y = PRIMARY_SCALE
+        row.operator("scene.zonal_hvac_edit", icon="NODETREE")
+
+
+class NODE_PT_zonal_hvac(bpy.types.Panel):
+    """The same choice next to the graph."""
+
+    bl_space_type, bl_region_type, bl_category = "NODE_EDITOR", "UI", "Zonal"
+    bl_idname = "NODE_PT_zonal_hvac"
+    bl_label = "HVAC Systems"
+
+    @classmethod
+    def poll(cls, context):
+        """Only in the HVAC editor."""
+        return context.space_data.tree_type == TREE
+
+    def draw(self, context):
+        """Tell which tree is exported."""
+        layout = self.layout
+        draw_tree_choice(layout.column(), context)
+        tree = context.space_data.node_tree
+        if tree and tree != context.scene.zonal.hvac_tree:
+            layout.label(text="This tree is a variant", icon="INFO")
+
+
+CLASSES = (VIEW3D_PT_zonal_hvac, NODE_PT_zonal_hvac)
+
+
+def register():
+    """Register the panels."""
+    for c in CLASSES:
+        bpy.utils.register_class(c)
+
+
+def unregister():
+    """Undo `register`."""
+    for c in reversed(CLASSES):
+        bpy.utils.unregister_class(c)

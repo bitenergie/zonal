@@ -99,6 +99,7 @@ SIDEBAR_PANELS = {
     "render": ("Rendering", ""),  # also in the viewport shading popover
     "search": ("Surface Search", "tab_data"),
     "inspector": ("OpenStudio Inspector", "tab_zonal"),
+    "hvac": ("HVAC Systems", "tab_zonal"),
     "results": ("Results", "tab_data"),
     "scripts": ("Scripts", "tab_data"),
 }

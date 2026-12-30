@@ -4,7 +4,7 @@
     uv run python scripts/i18n_extract.py --template # print the missing msgids as a ready-to-fill dict for `de`
 
 Picked up: `bl_label`, `bl_description`, `name=`/`description=` keywords (properties, enum items), `text=` keywords
-(layout.label / prop / operator), the first argument of `layout.label(...)`, and enum item tuples
+(layout.label / prop / operator), the first argument of `layout.label(...)` and `pgettext(...)`, and enum item tuples
 `(identifier, name, description, ...)`. f-strings are skipped: they cannot be looked up.
 """
 
@@ -25,7 +25,9 @@ EXTRA_FILES = ("core/inspector/inspector_schema.py",)  # field labels of the Ins
 LANGS = ("de",)
 KEYWORDS = {"name", "description", "text"}
 ATTRS = {"bl_label", "bl_description"}
-LABEL = re.compile(r"[A-Z][A-Za-z0-9()/&'-]*( [A-Za-z0-9()/&'-]+)+|[A-Z][a-z]+")  # 'Title Case Label' (no CamelCase ids)
+LABEL = re.compile(
+    r"[A-Z][A-Za-z0-9()/&'-]*( [A-Za-z0-9()/&'-]+)+|[A-Z][a-z]+"
+)  # 'Title Case Label' (no CamelCase ids)
 KEY = r"[a-z]+[A-Z][A-Za-z]*|[A-Z][A-Z_0-9]+"  # camelCase / UPPER_CASE identifiers
 
 
@@ -53,6 +55,9 @@ def extract_file(path: pathlib.Path) -> set[str]:
                                 if (v := _s(part)) is not None:
                                     found.add(v)
             f = node.func
+            # run-time strings: pgettext("...")
+            if isinstance(f, ast.Name) and f.id == "pgettext" and node.args and (v := _s(node.args[0])):
+                found.add(v)
             # inspector schema fields: _f("key", "Label", TYPE, ...)
             if isinstance(f, ast.Name) and f.id == "_f" and len(node.args) >= 2 and (v := _s(node.args[1])):
                 found.add(v)

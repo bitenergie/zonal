@@ -7,7 +7,7 @@ import pytest
 pytest.importorskip("bpy")
 
 DEFAULTS = {
-    "tab_zonal": {"properties", "mesh_tools", "modeling", "inspector"},
+    "tab_zonal": {"properties", "mesh_tools", "modeling", "inspector", "hvac"},
     "tab_data": {"library", "search", "results", "scripts"},
 }
 

@@ -32,6 +32,8 @@ from ...core.tools_core import AUX_COLLECTIONS, LIBRARY_CATEGORIES, unique_name
 from ..data import session, surface_data
 from ..data.surface_data import SPACE_ATTRS, surface_type
 from ..edit.surface_ops import _space_of, _surface_type, is_loose
+from ..hvac.snapshot import rename as rename_in_hvac
+from ..hvac.tree import is_hvac
 from ..icons import PanelIcon, icon_id, ik
 from ..tabs import ZonalTab
 from ..widgets import draw_select_button, field_row, split_column
@@ -425,6 +427,12 @@ ZonalModel = type(
                 name="Removed Names",
                 description="Names removed from the library: the export skips them",
             ),
+            "hvac_tree": PointerProperty(  # the pointer also keeps the tree when the file is saved
+                type=bpy.types.NodeTree,
+                name="Exported System",
+                description="Node tree with the HVAC systems of the building; other trees are variants",
+                poll=lambda self, tree: is_hvac(tree),
+            ),
             **{store_attr(n): CollectionProperty(type=TYPE_CLASSES[n]) for n in STORE_TYPES},
         },
     },
@@ -719,6 +727,8 @@ def _set_name(self, value):
         if col is not None:
             col.name = new
             new = col.name
+            if old not in category_names(sc, "zone"):  # New Zone for Space: systems name such a zone by its space
+                rename_in_hvac("zone", old, new)
     else:
         item = get_item(sc, self.type, old)
         entry = LIBRARY_CATEGORIES.get(t.category)
@@ -734,6 +744,7 @@ def _set_name(self, value):
                 for fd in S.TYPES[other.os_type].fields:
                     if fd.kind == S.REF and fd.ref == t.category and getattr(other, fd.key) == old:
                         setattr(other, fd.key, new)
+            rename_in_hvac(t.category, old, new)
     if item is not None:
         item.name = new
     self.object = new

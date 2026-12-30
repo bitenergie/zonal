@@ -57,7 +57,7 @@ soll; ein Panel kann in beiden Tabs oder in keinem stehen, und ein Tab ohne Pane
 
 | Tab | Panels im Standard |
 | --- | --- |
-| Zonal | Eigenschaften, Mesh-Werkzeuge, Modellierung, OpenStudio-Inspektor |
+| Zonal | Eigenschaften, Mesh-Werkzeuge, Modellierung, OpenStudio-Inspektor, HLK-Anlagen |
 | Zonal-Daten | Vorlage & Bibliothek, Oberflächensuche, Ergebnisse, Skripte (mit Maßnahmen) |
 
 *Darstellung* steht in keinem Tab, da die [Darstellungsmodi](rendering.md) auch im Viewport-Shading-Popover sind.
