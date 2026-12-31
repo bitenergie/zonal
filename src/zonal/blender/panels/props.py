@@ -757,7 +757,10 @@ class OBJECT_OT_zonal_zone_add(bpy.types.Operator):
 
         if not self.name or self.key not in inspector_schema.ZONE_SETPOINTS:
             return {"CANCELLED"}
-        ensure_item(context.scene, "ScheduleConstant", self.name)
+        known = self.name in category_names(context.scene, "schedule")
+        schedule = ensure_item(context.scene, "ScheduleConstant", self.name)
+        if not known:  # a schedule of the scene or a template keeps its own values
+            schedule.scheduleValue = inspector_schema.NEW_SETPOINTS[self.key]
         for ob in _targets(context):
             setattr(ob.zonal, zone_attr(self.key), self.name)
         return {"FINISHED"}

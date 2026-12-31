@@ -100,7 +100,15 @@ def test_zone_setpoint_operators(clean_scene):
 
     assert bpy.ops.object.zonal_zone_add(key=key, name="Heat") == {"FINISHED"}
     assert getattr(floor.zonal, bp.zone_attr(key)) == "Heat"
-    assert bi.get_item(bpy.context.scene, "ScheduleConstant", "Heat") is not None
+    heat = bi.get_item(bpy.context.scene, "ScheduleConstant", "Heat")
+    assert heat.scheduleValue == 20.0
+    heat.scheduleValue = 18.0  # a schedule that exists keeps its value
+    assert bpy.ops.object.zonal_zone_add(key=key, name="Heat") == {"FINISHED"}
+    assert heat.scheduleValue == 18.0
+    for other in S.ZONE_SETPOINTS:
+        assert bpy.ops.object.zonal_zone_add(key=other, name=f"New {other}") == {"FINISHED"}
+        made = bi.get_item(bpy.context.scene, "ScheduleConstant", f"New {other}")
+        assert made.scheduleValue == S.NEW_SETPOINTS[other] > 0
     assert bpy.ops.object.zonal_zone_add(key=key, name="") == {"CANCELLED"}
     assert bpy.ops.object.zonal_zone_add(key="nope", name="x") == {"CANCELLED"}
     assert bpy.ops.object.zonal_zone_clear(key="nope") == {"CANCELLED"}

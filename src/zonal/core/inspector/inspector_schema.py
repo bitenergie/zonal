@@ -159,6 +159,13 @@ ZONE_SETPOINTS = {
         "setDehumidifyingRelativeHumiditySetpointSchedule",
     ),
 }
+# Value of a new schedule for each setpoint, °C or % relative humidity: with 0 a heating system would never run
+NEW_SETPOINTS = {
+    "heatingSetpoint": 20.0,
+    "coolingSetpoint": 26.0,
+    "humidifyingSetpoint": 30.0,
+    "dehumidifyingSetpoint": 60.0,
+}
 ZONE_SETPOINT_FIELDS = tuple(FieldDef(k, label, REF, ref="schedule") for k, (label, _o, _s) in ZONE_SETPOINTS.items())
 
 _SPACE_FIELDS = (
