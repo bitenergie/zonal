@@ -277,6 +277,19 @@ def test_zones_can_be_added_and_removed(tree, addon):
     assert [z.name for z in node.zones] == ["A"] and node.zone_index == 0
 
 
+def test_zone_list_rows_can_be_clicked(tree, addon):
+    """A field with `search` in a row takes the click, so rows are labels and the field is below the list."""
+    from zonal.blender.hvac import nodes as N
+
+    node = add(tree, S.THERMAL_ZONES)
+    N.set_zones(node, ["A", "B"])
+    row, below = Layout(), Layout()
+    N.ZONAL_UL_hvac_zones.draw_item(None, addon.context, row, node, node.zones[1], 0, node, "zone_index", 1)
+    assert row.log == [("label", "B")]
+    N.draw_zone_list(node, below)
+    assert ("prop", "name") in below.log
+
+
 def test_renaming_follows(tree, addon):
     scene = addon.context.scene
     room(addon, "Office", "Zone 1")

@@ -105,8 +105,8 @@ Pfeil-Schaltfläche
 Menü-Schaltfläche
 :   Die Liste mit den Zonen eines Gebäudestockwerks füllen oder mit *Alle Zonen ohne Anlage*.
 
-Die Liste selbst steht in der Seitenleiste (++n++, Tab **Node**), dort können Sie auch Namen eintippen. Ein Raum ohne
-thermische Zone steht unter dem Namen seines Raums.
+Die Liste selbst steht in der Seitenleiste (++n++, Tab **Node**), dort können Sie auch Namen eintippen: eine Zone
+anklicken und ihren Namen unter der Liste ändern. Ein Raum ohne thermische Zone steht unter dem Namen seines Raums.
 
 Eine Zone kann ihre Luft aus einem Luftkreis bekommen und zusätzlich andere Geräte haben, etwa Heizkörper.
 

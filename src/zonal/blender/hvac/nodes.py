@@ -541,18 +541,20 @@ class ZONAL_UL_hvac_zones(bpy.types.UIList):
     """Zones of a Thermal Zones node."""
 
     def draw_item(self, context, layout, data, item, icon, active_data, active_propname, index):
-        """Draw the name; double click edits it."""
-        layout.prop(item, "name", text="", emboss=False, icon="HOME")
+        """Draw the name as a label: a field with `search` takes the click, so the row could not be chosen."""
+        layout.label(text=item.name, translate=False, icon="HOME")
 
 
 def draw_zone_list(node, layout):
-    """The zones with buttons to add and remove one."""
+    """The zones with buttons to add and remove one, below them the name of the chosen one."""
     row = layout.row()
     row.template_list("ZONAL_UL_hvac_zones", "", node, "zones", node, "zone_index", rows=5)
     col = row.column(align=True)
     for remove, icon in ((False, "ADD"), (True, "REMOVE")):
         op = col.operator("node.zonal_hvac_zone", text="", icon=icon)
         op.tree, op.node, op.remove = node.id_data.name, node.name, remove
+    if 0 <= node.zone_index < len(node.zones):
+        layout.prop(node.zones[node.zone_index], "name")
 
 
 def set_zones(node, names):

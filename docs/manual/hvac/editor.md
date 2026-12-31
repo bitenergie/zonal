@@ -102,8 +102,8 @@ Arrow button
 Menu button
 :   Fill the list with the zones of a building story, or with *All Zones Without a System*.
 
-The list itself is in the sidebar (++n++, tab **Node**), where you can also type names. A room without a thermal zone is
-listed under the name of its space.
+The list itself is in the sidebar (++n++, tab **Node**), where you can also type names: click a zone and change its name
+below the list. A room without a thermal zone is listed under the name of its space.
 
 A zone can get its air from one air loop and also have other units, such as radiators.
 
