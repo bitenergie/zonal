@@ -13,6 +13,7 @@ coordinates (space origin / relative north applied), in metres.
 from __future__ import annotations
 
 import uuid
+from collections import Counter
 
 import numpy as np
 
@@ -21,6 +22,18 @@ from .gbxml_facing import correct_facing
 from .gbxml_ground import correct_ground
 from .gbxml_same_room import match_neighbours, same_room_surfaces
 
+CONNECTIONS = (  # objects of an .idf that only join others
+    "Branch",
+    "BranchList",
+    "NodeList",
+    "ConnectorList",
+    "Connector:Splitter",
+    "Connector:Mixer",
+    "OutdoorAir:Node",
+    "OutdoorAir:NodeList",
+    "ZoneHVAC:EquipmentConnections",
+    "ZoneHVAC:EquipmentList",
+)
 FAR_DISTANCE = 1000.0  # m from the origin in plan: Blender's 32 bit coordinates get inaccurate far away
 
 
@@ -166,6 +179,25 @@ def center_far_model(data: dict, limit: float = FAR_DISTANCE) -> tuple[float, fl
     return dx, dy
 
 
+def model_text(model) -> str:
+    """The whole model as .osm text."""
+    file = model.toIdfFile()
+    version = file.versionObject()
+    first = [version.get()] if version.is_initialized() else []
+    return "\n".join(str(o) for o in (*first, *(o for o in file.objects() if o.iddObject().name() != "OS:Version")))
+
+
+def not_read(translator) -> list[str]:
+    """What the EnergyPlus reader of OpenStudio leaves out without a word."""
+    found = Counter(o.iddObject().name() for o in translator.untranslatedIdfObjects())
+    for name in ("Version", *CONNECTIONS):
+        found.pop(name, None)
+    if not found:
+        return []
+    names = ", ".join(f"{name} ({n})" for name, n in found.most_common())
+    return [f"OpenStudio cannot read {sum(found.values())} objects of the .idf, they are left out: {names}"]
+
+
 def read_osm(path, hvac: bool = False) -> dict:
     """Load an .osm file (upgrading older versions) and return the `read_model` dictionary.
 
@@ -180,6 +212,7 @@ def read_osm(path, hvac: bool = False) -> dict:
     if not loaded.is_initialized():
         raise RuntimeError(f"could not load '{path}' as an OpenStudio model")
     out = read_model(loaded.get())
+    out["text"] = model_text(loaded.get())
     if hvac:
         from ..hvac.reader import read_systems
 
@@ -218,7 +251,8 @@ def read_idf(path) -> dict:
         errs = "; ".join(e.logMessage() for e in rt.errors())
         raise RuntimeError(f"could not load '{path}' as an IDF" + (f": {errs}" if errs else ""))
     out = read_model(loaded.get())
-    out["warnings"] = [w.logMessage() for w in rt.warnings()] + out["warnings"]
+    out["text"] = model_text(loaded.get())
+    out["warnings"] = [*not_read(rt)] + [w.logMessage() for w in rt.warnings()] + out["warnings"]
     return out
 
 

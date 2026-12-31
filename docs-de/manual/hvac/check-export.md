@@ -53,12 +53,16 @@ Die Objekte im Modell heißen wie die Nodes. Geräte, die es je Zone einmal gibt
 **HLK importieren**, eine Option des `.osm`-Imports, zeichnet die Kreise, Zonengeräte, Sollwerte und Kennlinien der Datei als
 Nodes. Hat die Szene schon eine exportierte Anlage, wird die importierte als Variante hinzugefügt.
 
-- Komponenten, die der Editor nicht kennt, werden ausgelassen. Die Warnungen listen sie auf.
-- Zeitpläne bleiben als Namen erhalten. Fügen Sie die Datei als [Vorlage](../library/index.md) hinzu, um die Zeitpläne selbst zu
-  bekommen; eine Meldung sagt Ihnen, wenn sie fehlen.
+- Komponenten, die der Editor nicht kennt, bekommen keinen Node. Die Warnungen listen sie auf.
+- Mit [Unbekannte Werte behalten](../file.md#keep-unknown-values), standardmäßig an, setzt der Export diese Komponenten wieder an
+  ihren Platz, ebenso die Zeitpläne und alle Felder, die die Nodes nicht zeigen, etwa die g-Funktionen einer Erdsonde.
 
 !!! warning "Warnung"
-    Behalten Sie die Originaldatei. Der nächste Export enthält nur, was der Editor zeigt.
+    Eine Komponente ohne Node wird wieder neben der Komponente angeschlossen, die ihr Nachbar war, oder an ihren Kreis oder ihre
+    Zone. Löschen Sie diese, wird die Komponente ausgelassen, und eine Warnung beim Export nennt sie.
+
+    Die erhaltenen g-Funktionen gehören zum Sondenfeld der Datei. Sie ändern sich nicht mit, wenn Sie Anzahl oder Abstand der
+    Bohrlöcher ändern.
 
 ## Nicht abgedeckt
 

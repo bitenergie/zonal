@@ -209,7 +209,10 @@ class ZonalScriptsSettings(bpy.types.PropertyGroup):
 
 class Source(SimpleNamespace):
     """The model a script runs on: `model`, `replace_objs` (scene objects it was built from), `handles` / `spaces`
-    (selected surfaces as model handles, selected spaces as names) and `space_of` (scene object name -> space)."""
+    (selected surfaces as model handles, selected spaces as names), `space_of` (scene object name -> space) and
+    `report` (the `BuildReport`, only for a model built from the scene)."""
+
+    report = None
 
 
 def _scene_model(context):
@@ -237,7 +240,12 @@ def _scene_model(context):
     spaces = set(space_of.values())
     daylight = [d["name"] for d in faces.scene_extras.get("daylighting") or [] if d["space"] in spaces]
     return Source(
-        model=model, replace_objs=[*overrides, *daylight], handles=handles, spaces=sel_spaces, space_of=space_of
+        model=model,
+        replace_objs=[*overrides, *daylight],
+        handles=handles,
+        spaces=sel_spaces,
+        space_of=space_of,
+        report=report,
     )
 
 
@@ -389,7 +397,7 @@ def _inspector_hand_offs(context, ctx):
             setattr(item, key, value)
 
 
-def replace_scene(op, context, src, model, name, adds=False) -> dict[str, int]:
+def replace_scene(op, context, src, model, name, adds=False, keep=False) -> dict[str, int]:
     """Remove the objects `src` was built from and import the changed model in their place.
 
     Args:
@@ -399,11 +407,13 @@ def replace_scene(op, context, src, model, name, adds=False) -> dict[str, int]:
         model: The changed model.
         name: Name of the new collection when nothing is replaced.
         adds: The geometry is only added: keep the scene wide data of what is already there.
+        keep: Keep what Zonal has no fields for, also if nothing was kept before.
 
     Returns:
         The number of created objects per kind.
     """
     from ...core.osm.osm_reader import read_model
+    from ..data import kept
     from ..io.importers import build_scene
 
     selected = _surface_names(model, src.handles)  # to select the same surfaces again afterwards
@@ -432,6 +442,9 @@ def replace_scene(op, context, src, model, name, adds=False) -> dict[str, int]:
         scene["northAxis"] = keep["northAxis"]
     if "shadingControls" in keep:
         scene["shadingControls"] = {**keep["shadingControls"], **(data.get("shadingControls") or {})}
+    if keep or (src.report is not None and scene.zonal.kept):
+        for w in kept.replace(context, model, data, src.report, name):
+            op.report({"WARNING"}, w)
     _select(context, [o for o in context.scene.objects if o not in before and o.name in selected])
     return counts
 

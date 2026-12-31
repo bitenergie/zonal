@@ -1264,4 +1264,10 @@ TRANSLATIONS: dict[str, str] = {
     'Frame': "Frame",
     'max.': "max.",
     'Another node has the same name': "Ein anderer Node heißt genauso",
+    'Keep Unknown Values': "Unbekannte Werte behalten",
+    'Keep what Zonal has no fields for, such as loads, schedules, settings and unknown components, and put it back into the model on export': "Behält, wofür Zonal keine Felder hat, etwa Lasten, Zeitpläne, Einstellungen und unbekannte Komponenten, und setzt es beim Export wieder ins Modell ein",
+    'Kept from Imports': "Aus Importen behalten",
+    'Forget Imported File': "Importierte Datei vergessen",
+    'Leave out what the export takes from this imported file: its constructions, schedules and settings, and the values Zonal does not know. The rooms and HVAC systems stay': "Behält nichts mehr aus dieser Datei: ihre Konstruktionen, Zeitpläne und Einstellungen sowie die Werte, die Zonal nicht kennt. Die Räume und HLK-Anlagen bleiben",
+    'Imported models: the export puts back what Zonal does not know of them': "Importierte Modelle: Der Export setzt wieder ein, was Zonal davon nicht kennt",
 }

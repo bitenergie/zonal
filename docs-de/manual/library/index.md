@@ -23,6 +23,10 @@ Standard
 
 Jede Datei wird mit einem **X** zum Entfernen aufgelistet. Ein Klick auf den Namen öffnet ihren Ordner.
 
+Aus Importen behalten
+:   Importierte `.osm`- und `.idf`-Dateien, deren Konstruktionen, Zeitpläne und Raumtypen wie die einer Vorlage bereitstehen.
+    Siehe [Unbekannte Werte behalten](../file.md#keep-unknown-values).
+
 ## Wann eine Vorlage gelesen wird
 
 1. **Beim Auswählen der Datei** erscheinen ihre Namen in der Bibliothek und in den Auswahllisten, und der Inspektor zeigt ihre Werte.

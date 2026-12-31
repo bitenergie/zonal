@@ -43,6 +43,7 @@ from ..widgets import field as draw_field
 from . import schedule_ui
 from .props import (
     ZonalExcludedName,
+    ZonalKeptFile,
     ZonalTemplateFile,
     _field,
     _on_templates,
@@ -112,10 +113,9 @@ def template_models(scene) -> list:
     from pathlib import Path
 
     from ...core.inspector import inspector_import
-    from .props import extra_template_paths
+    from .props import template_files
 
-    paths = [scene.zonal.template_path, *extra_template_paths(scene)]
-    paths = [bpy.path.abspath(p) for p in paths if p]
+    paths = [path for path, _kinds, _name in template_files(scene)]
     stamp = []
     for p in paths:
         try:
@@ -429,6 +429,11 @@ ZonalModel = type(
                 type=ZonalTemplateFile,
                 name="Imported Resources",
                 description="More template files, read when you export or run a script on the scene",
+            ),
+            "kept": CollectionProperty(  # see data.kept
+                type=ZonalKeptFile,
+                name="Kept from Imports",
+                description="Imported models: the export puts back what Zonal does not know of them",
             ),
             "excluded": CollectionProperty(  # see props.excluded_names
                 type=ZonalExcludedName,

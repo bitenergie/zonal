@@ -51,12 +51,17 @@ The objects in the model have the names of the nodes. Equipment that exists once
 **Import HVAC**, an option of the `.osm` import, draws the loops, zone equipment, setpoints and curves of the file as nodes.
 If the scene has an exported system already, the imported one is added as a variant.
 
-- Components that the editor does not know are left out. The warnings list them.
-- Schedules are kept by name. Add the file as a [template](../library/index.md) to get the schedules themselves; a
-  message tells you if they are missing.
+- Components that the editor does not know get no node. The warnings list them.
+- With [Keep Unknown Values](../file.md#keep-unknown-values), on by default, the export puts these components back in their
+  place, and with them the schedules and all fields the nodes do not show, such as the g-functions of a ground heat
+  exchanger.
 
 !!! warning
-    Keep the original file. The next export contains only what the editor shows.
+    A component without a node is connected again next to the component it had as a neighbor, or to its loop or zone. If you
+    delete that, the component is left out, and a warning on export names it.
+
+    The kept g-functions belong to the bore field of the file. They do not follow when you change the number or
+    spacing of the bore holes.
 
 ## Not Covered
 

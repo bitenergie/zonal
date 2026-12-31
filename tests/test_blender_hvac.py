@@ -662,8 +662,8 @@ def test_import_hvac(tree, model_file, addon, tmp_path):
     settle()
     assert sorted(n.type for n in read(found).nodes) == sorted(n.type for n in expected.nodes)
     messages = "\n".join(preferences.LAST_MESSAGES)
-    assert "Duct is not supported yet, left out: Duct" in messages
-    assert "add the file as a template, the systems use its schedules: Heating Water" in messages
+    assert "Duct has no node, kept for the export: Duct" in messages
+    assert "add the file as a template" not in messages  # its schedules are kept
     out = tmp_path / "again.osm"
     assert addon.ops.export_scene.openstudio_osm(filepath=str(out), use_selection=False) == {"FINISHED"}
     assert not [m for m in preferences.LAST_MESSAGES if "ignored" in m]

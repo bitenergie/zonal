@@ -131,7 +131,13 @@ def served_by_air(spec: HvacSpec) -> set[str]:
 
 
 def compile_spec(
-    openstudio, model, spec: HvacSpec, warn: Callable[[str], None], schedule: Callable, frequency: str = ""
+    openstudio,
+    model,
+    spec: HvacSpec,
+    warn: Callable[[str], None],
+    schedule: Callable,
+    frequency: str = "",
+    made: dict | None = None,
 ) -> int:
     """Create everything in `spec`.
 
@@ -143,6 +149,7 @@ def compile_spec(
         warn: Called with the text of every problem.
         schedule: Schedule name -> schedule of the model or None.
         frequency: How often EnergyPlus reports the results of the systems (`results.FREQUENCIES`), "" = never.
+        made: Gets every object: (node, zone or None) -> object.
 
     Returns:
         Number of components created.
@@ -152,6 +159,8 @@ def compile_spec(
     outlets = compiler.name_outlets()
     if frequency:
         results.request(openstudio, model, spec, outlets, frequency)
+    if made is not None:
+        made |= {**compiler.made, **{(uid, None): loop for uid, loop in compiler.loops.items()}}
     return len(compiler.made)
 
 

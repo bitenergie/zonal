@@ -31,10 +31,12 @@ from ..geom.geometry import (
     sub,
 )
 from ..hvac import compiler as hvac_compiler
+from ..hvac import reader as hvac_reader
 from ..hvac import spec as hvac_spec
 from ..inspector import inspector_schema, schedule_rules
 from . import daylighting, ddy, heat_source
 from .gltf_reader import Face, GltfScene, read_gltf
+from .kept import Keeper, KeptFile
 from .room_volume import closed_volume
 
 MIN_AREA = 1e-6  # m2: smaller polygons are degenerate
@@ -73,6 +75,7 @@ class BuildOptions:
         overrides: Node name -> default extras.
         template_osm: Main .osm template whose resources (space types, constructions, ...) seed the model.
         excluded: (library category, name) pairs that are removed from the templates and never created.
+        kept: Imported models: what Zonal does not know of them is put back (`kept`).
     """
 
     y_up: bool | None = None  # None: auto-detect from glTF generator
@@ -85,6 +88,7 @@ class BuildOptions:
     pixel_shadows: bool = True  # shadows by PixelCounting instead of PolygonClipping
     hvac_results: str = ""  # "Hourly", "Daily" or "Monthly"
     overrides: dict = field(default_factory=dict)  # node name -> default extras
+    kept: list[KeptFile] = field(default_factory=list)  # imported models with what Zonal cannot represent
     template_osm: str = ""  # .osm whose templates (space types, constructions...) seed the model
     template_types: list[str] = field(default_factory=lambda: list(TEMPLATE_TYPES))
     # more resource files (.osm), each with its own categories: [(path, ["Construction", "Schedule"]), ...]
@@ -123,6 +127,9 @@ class BuildReport:
     warnings: list[str] = field(default_factory=list)
     hvac_warnings: list[str] = field(default_factory=list)  # those of `warnings` about HVAC systems
     sources: dict[str, str] = field(default_factory=dict)  # handle of a created surface -> node it came from
+    hvac_nodes: dict[str, tuple] = field(default_factory=dict)  # handle of a component -> (its node, zone or None)
+    hvac_unknown: list[str] = field(default_factory=list)  # handles of the kept components without a node
+    hvac_schedules: list[str] | None = None  # names of the schedules the nodes refer to
 
     def summary(self) -> str:
         """One line with the object counts and the number of warnings."""
@@ -172,7 +179,11 @@ class _Builder:
         self.os, self.osm = openstudio, osm
         self.scene, self.opts = scene, opts
         self.report = BuildReport()
+        self.keepers: list[Keeper] = []
+        self.kept_schedules: set[str] = set()  # never pruned
         self.model = opts.base_model or self.load_template() or osm.Model()
+        if opts.base_model is None:
+            self.load_kept()
         self.cache: dict[tuple[str, str], object] = {}
         self.surfaces: dict[str, object] = {}  # by name
         self.surface_polys: dict[str, tuple] = {}  # name -> (poly, normal, space name)
@@ -193,6 +204,7 @@ class _Builder:
         self.sub_outlines: dict[int, list] = {}  # id of a sub surface face made smaller -> its original polygon
         self.skipped_names: set[tuple[str, str]] = set()  # excluded names something referred to (warned once)
         self.hvac: hvac_spec.HvacSpec | None = None
+        self.hvac_made: dict[tuple, object] = {}  # (node, zone) -> object
         self.hvac_zones: set[str] = set()  # zones with an air terminal of `hvac`
         self.drop_excluded()
 
@@ -208,8 +220,28 @@ class _Builder:
 
     @property
     def has_template(self) -> bool:
-        """Whether a main or an extra template was given."""
-        return bool(self.opts.template_osm or self.opts.extra_templates)
+        """Whether a main or an extra template was given, or an imported model is kept."""
+        return bool(self.opts.template_osm or self.opts.extra_templates or self.keepers)
+
+    def load_kept(self):
+        """Start with the constructions, schedules, settings... of the imported models."""
+        taken = set()
+        for kept in self.opts.kept:
+            try:
+                keeper = Keeper(self.os, kept, self.warn, taken)
+                keeper.seed(self.model)
+                self.keepers.append(keeper)
+            except Exception as e:
+                self.warn(f"{kept.name}: its unknown values are left out: {e}")
+        self.kept_schedules = {o.name for k in self.keepers for o in k.objects.values() if "Schedule" in o.type}
+
+    def run_kept(self, step: str, *args):
+        """One step of every imported model; an error costs only its unknown values."""
+        for keeper in self.keepers:
+            try:
+                getattr(keeper, step)(self.model, *args)
+            except Exception as e:
+                self.warn(f"{keeper.kept.name}: unknown values are left out: {e}")
 
     def drop_excluded(self):
         """Remove the excluded resources that came with the templates."""
@@ -312,6 +344,7 @@ class _Builder:
         if not self.has_template or self.keep_schedules:
             return
         own = {o["name"] for o in self.store if o["type"] == "ScheduleConstant"}  # made / edited in the Inspector
+        own |= self.kept_schedules
         for getter in (self.model.getScheduleRulesets, self.model.getScheduleConstants):
             for o in list(getter()):
                 if o.directUseCount() == 0 and o.nameString() not in own:
@@ -1040,7 +1073,7 @@ class _Builder:
         if self.hvac and self.hvac.nodes:
             find = lambda name: self.resolve_ref("schedule", name)
             self.report.hvac = hvac_compiler.compile_spec(
-                self.os, self.model, self.hvac, self.warn_hvac, find, self.opts.hvac_results
+                self.os, self.model, self.hvac, self.warn_hvac, find, self.opts.hvac_results, self.hvac_made
             )
 
     # -- main --------------------------------------------------------------------
@@ -1116,6 +1149,7 @@ class _Builder:
                 self.add_partition(f)
         self.resolve_adjacency()
         self.apply_store_spaces()
+        self.run_kept("early")  # a zone that has a volume or a colour keeps it
         self.finalize_zones()
         self.apply_daylighting()  # needs the space transformations and every zone
         if self.opts.match_surfaces:
@@ -1130,6 +1164,11 @@ class _Builder:
         heat_source.match_partners(self.osm, self.model)
         # Needs every zone and construction; ideal air loads set later would remove the systems again
         self.apply_hvac()
+        self.run_kept("late", self.hvac_made)
+        if self.hvac:
+            self.report.hvac_nodes = {str(o.handle()): key for key, o in self.hvac_made.items()}
+            self.report.hvac_schedules = hvac_reader.schedules_of(self.hvac)
+        self.report.hvac_unknown = [k.handles[h] for k in self.keepers for h in k.kept.unknown if h in k.handles]
         if self.opts.pixel_shadows:
             self.set_shadow_method()
         self.prune_schedules()

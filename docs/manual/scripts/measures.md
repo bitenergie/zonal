@@ -54,6 +54,8 @@ Output
 
 After *Update Active File* that `.osm` is also the main [template](../library/index.md) of the scene, so that new
 constructions, schedules and space types are exported again. Do not delete it while the scene uses it.
+What the measure changed outside of rooms and nodes, such as loads and simulation settings, is
+[kept](../file.md#keep-unknown-values) as well.
 
 Other files a measure writes, such as tables, databases or images, are kept with both outputs: in a new folder in
 `zonal_measures`, named after the `.blend`, the measure and the time. Some measures write a lot (the Radiance measure

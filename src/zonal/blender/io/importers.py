@@ -9,9 +9,17 @@ from bpy.props import BoolProperty, StringProperty
 from bpy_extras.io_utils import ImportHelper
 
 from .. import preferences
+from ..data import kept as kept_data
 from ..data import surface_data
 from ..data.displace import sync_subsurface_displace
 from ..hvac import ops as hvac_ops
+
+KIND_TYPES = {  # kind of an imported object -> OpenStudio type
+    "surface": "OS_Surface",
+    "subsurface": "OS_SubSurface",
+    "shading": "OS_ShadingSurface",
+    "partition": "OS_InteriorPartitionSurface",
+}
 
 
 def run_read(osm_path: str, fmt: str = "osm", hvac: bool = False) -> dict:
@@ -77,6 +85,7 @@ def build_scene(
     counts: dict[str, int] = {}
     created: dict[str, bpy.types.Object] = {}  # surface name in the file -> object (Blender may rename it)
     pending: list[tuple] = []  # (object, its own extras)
+    renamed: dict[str, dict[str, str]] = {}  # OpenStudio type -> name in the file -> name Blender gave it
     space_values: dict[str, dict[str, str]] = {}
     zone_loops: dict[str, str] = {}
     from ..panels.inspector import SPACE_ATTR_FIELD as SPACE_FIELD_OF_KEY
@@ -99,6 +108,8 @@ def build_scene(
         ob = bpy.data.objects.new(item["name"], mesh)
         target.objects.link(ob)
         created[item["name"]] = ob
+        if ob.name != item["name"]:
+            renamed.setdefault(KIND_TYPES[item["kind"]], {})[item["name"]] = ob.name
         own: dict = {}
         zone = item["props"].get("thermalZoneName")
         for k, v in item["props"].items():
@@ -120,6 +131,8 @@ def build_scene(
         for k, v in surface_data.apply_extras(ob, own, created).items():
             ob[k] = v.name if isinstance(v, bpy.types.ID) else v
         sync_subsurface_displace(ob)
+    renamed["OS_Space"] = {space: col.name for space, col in cols.items() if col.name != space}
+    data["names"] = renamed
     if zone_loops:
         from ..panels.inspector import ensure_item
 
@@ -154,6 +167,7 @@ class _ImportOptions:
 
     fmt = "osm"
     import_hvac = False
+    keep_unknown = False
 
     apply_unit_scale: BoolProperty(
         name="Apply Unit Scale",
@@ -167,12 +181,15 @@ class _ImportOptions:
         try:
             data = run_read(str(src), self.fmt, self.import_hvac)
             center_import(data)
+            kept = kept_data.start(context.scene, data, src.name) if self.keep_unknown and "text" in data else None
             data["warnings"] = [
                 *data.get("warnings", []),
                 *hvac_ops.imported(context.scene, data, src.stem),
             ]
             scale = 1.0 / (context.scene.unit_settings.scale_length or 1.0) if self.apply_unit_scale else 1.0
             counts = build_scene(context, data, scale, src.stem)
+            if kept is not None:
+                data["warnings"] += kept_data.finish(context, kept, data)
         except Exception as e:
             self.report({"ERROR"}, str(e))
             return {"CANCELLED"}
@@ -200,6 +217,12 @@ class IMPORT_SCENE_OT_openstudio_osm(_ImportOptions, bpy.types.Operator, ImportH
         default=True,
         description="Draw the air loops, plant loops and zone equipment of the model in the HVAC editor. "
         "Components the editor does not know are listed as warnings",
+    )
+    keep_unknown: BoolProperty(
+        name="Keep Unknown Values",
+        default=True,
+        description="Keep what Zonal has no fields for, such as loads, schedules, settings and unknown components, "
+        "and put it back into the model on export",
     )
 
 
@@ -231,10 +254,17 @@ class IMPORT_SCENE_OT_openstudio_idf(_ImportOptions, bpy.types.Operator, ImportH
     filename_ext = ".idf"
     filter_glob: StringProperty(default="*.idf", options={"HIDDEN"})
     fmt = "idf"
+    keep_unknown: BoolProperty(
+        name="Keep Unknown Values",
+        default=True,
+        description="Keep what Zonal has no fields for, such as loads, schedules, settings and unknown components, "
+        "and put it back into the model on export",
+    )
 
     def draw(self, context):
         """The options, and what is lost on the way."""
         self.layout.prop(self, "apply_unit_scale")
+        self.layout.prop(self, "keep_unknown")
         self.layout.label(text="HVAC systems are not imported", icon="INFO")
 
 

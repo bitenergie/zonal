@@ -25,6 +25,7 @@ Export .osm
 Import .osm
 :   Reads an `.osm` back: one collection per space, one mesh object per surface, sub surface and shading surface.
     With *Import HVAC*, on by default, the systems of the file become nodes: see [HVAC Systems](hvac/check-export.md#import).
+    What Zonal has no fields for is [kept](#keep-unknown-values).
 
 The arrow next to each button opens a menu with the other formats. All are converted through the OpenStudio model.
 
@@ -35,6 +36,30 @@ The arrow next to each button opens a menu with the other formats. All are conve
 | EnergyPlus (`.idf`) | yes | yes |
 | SDD (`.xml`) | yes | result SDD files only |
 | OpenStudio glTF (`.glb`, `.gltf`) | yes | yes |
+
+### Keep Unknown Values { #keep-unknown-values }
+
+An `.osm` or `.idf` contains more than Zonal can show: loads, simulation settings, design days, output variables, energy
+management programs, photovoltaics, unusual components, single fields such as the g-functions of a ground heat exchanger.
+With *Keep Unknown Values*, on by default, the import stores the model in the `.blend`, and every export puts these
+things back.
+
+- **What you change in Zonal wins.** A value of the file is only used where the scene still says the same as right after
+  the import.
+- What belongs to a deleted room or component is left out. A warning on export lists it.
+- Constructions, schedules and space types of the file appear in the [library](library/index.md) without adding it as a
+  template. If a template has one of the same name, that of the template is used; a warning on import lists the names.
+- Simulation settings, site and design days of the file replace those of a template. If you import several files, the first
+  one has the say.
+- The original file is never changed, and it is no longer needed after the import.
+
+The files are listed in *Template & Library* under *Kept from Imports*. The **X** removes one: its rooms and HVAC systems
+stay, everything else is no longer exported.
+
+!!! note
+    OpenStudio cannot read every EnergyPlus object. A warning lists what an `.idf` import leaves out.
+
+    Without *Import HVAC* the systems of an `.osm` are not kept either.
 
 ### gbXML: the same room on both sides { #gbxml-same-room }
 

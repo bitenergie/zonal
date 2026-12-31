@@ -25,6 +25,7 @@
 .osm importieren
 :   Liest eine `.osm` zurück: eine Sammlung pro Raum, ein Mesh-Objekt pro Oberfläche, Teiloberfläche und Verschattungsfläche.
     Mit *HLK importieren*, standardmäßig an, werden die Anlagen der Datei zu Nodes: siehe [HLK-Anlagen](hvac/check-export.md#import).
+    Wofür Zonal keine Felder hat, bleibt [erhalten](#keep-unknown-values).
 
 Der Pfeil neben jeder Schaltfläche öffnet ein Menü mit den anderen Formaten. Alle werden über das OpenStudio-Modell konvertiert.
 
@@ -35,6 +36,30 @@ Der Pfeil neben jeder Schaltfläche öffnet ein Menü mit den anderen Formaten. 
 | EnergyPlus (`.idf`) | ja | ja |
 | SDD (`.xml`) | ja | nur SDD-Ergebnisdateien |
 | OpenStudio glTF (`.glb`, `.gltf`) | ja | ja |
+
+### Unbekannte Werte behalten { #keep-unknown-values }
+
+Eine `.osm` oder `.idf` enthält mehr, als Zonal zeigen kann: Lasten, Simulationseinstellungen, Auslegungstage,
+Ausgabevariablen, Programme des Energiemanagements, Photovoltaik, seltene Komponenten, einzelne Felder wie die g-Funktionen
+einer Erdsonde. Mit *Unbekannte Werte behalten*, standardmäßig an, speichert der Import das Modell in der `.blend`, und jeder
+Export setzt diese Dinge wieder ein.
+
+- **Was Sie in Zonal ändern, hat Vorrang.** Ein Wert der Datei wird nur dort verwendet, wo die Szene noch dasselbe sagt wie direkt
+  nach dem Import.
+- Was zu einem gelöschten Raum oder einer gelöschten Komponente gehört, wird ausgelassen. Eine Warnung beim Export listet es auf.
+- Konstruktionen, Zeitpläne und Raumtypen der Datei erscheinen in der [Bibliothek](library/index.md), ohne dass Sie die Datei als
+  Vorlage hinzufügen. Hat eine Vorlage ein Objekt mit demselben Namen, gilt das der Vorlage; eine Warnung beim Import nennt die Namen.
+- Simulationseinstellungen, Standort und Auslegungstage der Datei ersetzen die einer Vorlage. Bei mehreren importierten Dateien
+  gelten die der ersten.
+- Die Originaldatei wird nie verändert und nach dem Import nicht mehr gebraucht.
+
+Die Dateien stehen in *Vorlage & Bibliothek* unter *Aus Importen behalten*. Das **X** entfernt eine: Ihre Räume und HLK-Anlagen
+bleiben, alles andere wird nicht mehr exportiert.
+
+!!! note "Hinweis"
+    OpenStudio kann nicht jedes EnergyPlus-Objekt lesen. Eine Warnung listet auf, was ein `.idf`-Import auslässt.
+
+    Ohne *HLK importieren* bleiben auch die Anlagen einer `.osm` nicht erhalten.
 
 ### gbXML: derselbe Raum auf beiden Seiten { #gbxml-same-room }
 

@@ -23,6 +23,10 @@ Add .osm…
 
 Each file is listed with an **X** to remove it. Click the name to open its folder.
 
+Kept from Imports
+:   Imported `.osm` and `.idf` files, whose constructions, schedules and space types are available like those of a template.
+    See [Keep Unknown Values](../file.md#keep-unknown-values).
+
 ## When a Template is Read
 
 1. **When you choose the file**, its names appear in the library and drop-downs, and the Inspector shows its values.

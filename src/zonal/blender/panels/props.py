@@ -14,6 +14,7 @@ from ...core import schema
 from ...core.inspector import inspector_schema
 from ...core.tools_core import LIBRARY_CATEGORIES, scan_osm_names, unique_name
 from ..data import surface_data
+from ..data.kept import library_paths
 from ..data.surface_data import (
     ENUM_FIELDS,
     POINTER_FIELDS,
@@ -61,6 +62,13 @@ class ZonalTemplateFile(bpy.types.PropertyGroup):
     path: StringProperty(name="File", subtype="FILE_PATH", update=_on_templates)
 
 
+class ZonalKeptFile(bpy.types.PropertyGroup):
+    """An imported model (`name`) whose unknown values the export puts back, see `data.kept`."""
+
+    text: StringProperty()
+    notes: StringProperty()
+
+
 class ZonalExcludedName(bpy.types.PropertyGroup):
     """A library name (`name`) of `category` the user removed: hidden in the dropdowns, skipped by the export."""
 
@@ -70,6 +78,18 @@ class ZonalExcludedName(bpy.types.PropertyGroup):
 def extra_template_paths(scene) -> list[str]:
     """The added template files, in import order (the first file wins on name clashes)."""
     return [i.path for i in scene.zonal.templates if i.path]
+
+
+def template_files(scene) -> list[tuple[str, tuple | None, str]]:
+    """(path, library kinds, name) of every file the export takes library objects from; None = all kinds.
+
+    The first file wins: the main template, the added files, then the imported models.
+    """
+    main = scene.zonal.template_path
+    files = [(main, None)] if main else []
+    files += [(p, ADDED_FILE_KINDS) for p in extra_template_paths(scene)]
+    found = [(bpy.path.abspath(p), kinds, Path(bpy.path.abspath(p)).name) for p, kinds in files]
+    return found + [(p, None, name) for p, name in library_paths(scene)]
 
 
 def add_extra_template(scene, path: str) -> None:
@@ -404,18 +424,15 @@ def library_sources(scene) -> dict[tuple[str, str], str]:
 
     The first file wins like in the build: the main template, then the added files in order.
     """
-    files = [(scene.zonal.template_path, None)] if scene.zonal.template_path else []
-    files += [(p, ADDED_FILE_KINDS) for p in extra_template_paths(scene)]
     key = []
-    for stored, kinds in files:
-        path = bpy.path.abspath(stored)
+    for path, kinds, label in template_files(scene):
         try:
-            key.append((path, Path(path).stat().st_mtime_ns, kinds))
+            key.append((path, Path(path).stat().st_mtime_ns, kinds, label))
         except OSError:
             continue  # a missing file contributes nothing
     if _sources_cache["key"] != key:
         sources: dict[tuple[str, str], str] = {}
-        for path, _mtime, kinds in key:
+        for path, _mtime, kinds, label in key:
             try:
                 text = Path(template_osm_path(path)).read_text(encoding="utf-8", errors="replace")
             except OSError:
@@ -423,7 +440,7 @@ def library_sources(scene) -> dict[tuple[str, str], str]:
             for cat, names in scan_osm_names(text).items():
                 if kinds is None or cat in kinds:
                     for name in names:
-                        sources.setdefault((cat, name), Path(path).name)
+                        sources.setdefault((cat, name), label)
         _sources_cache.update(key=key, sources=sources)
     return _sources_cache["sources"]
 
@@ -435,12 +452,10 @@ def sync_library_from_templates(scene) -> int:
     The Library list, the dropdowns and the Inspector type counts all read the library, so they follow the files.
     Names already listed or removed by the user are left alone. Returns the number of names added.
     """
-    files = [(scene.zonal.template_path, None)] if scene.zonal.template_path else []
-    files += [(p, ADDED_FILE_KINDS) for p in extra_template_paths(scene)]
     added = 0
-    for stored, kinds in files:
+    for path, kinds, _label in template_files(scene):
         try:
-            osm = Path(template_osm_path(bpy.path.abspath(stored)))
+            osm = Path(template_osm_path(path))
             names = scan_osm_names(osm.read_text(encoding="utf-8", errors="replace"))
         except OSError:
             continue  # a missing file contributes nothing
@@ -501,6 +516,28 @@ class SCENE_OT_zonal_clear_template(bpy.types.Operator):
     def execute(self, context):
         """Forget the template path."""
         context.scene.zonal.template_path = ""
+        return {"FINISHED"}
+
+
+class SCENE_OT_zonal_remove_kept(bpy.types.Operator):
+    """Forget the unknown values of an imported model."""
+
+    bl_idname = "scene.zonal_remove_kept"
+    bl_label = "Forget Imported File"
+    bl_description = (
+        "Leave out what the export takes from this imported file: its constructions, schedules and settings, "
+        "and the values Zonal does not know. The rooms and HVAC systems stay"
+    )
+    bl_options = {"REGISTER", "UNDO"}
+
+    index: IntProperty(options={"HIDDEN"})
+
+    def execute(self, context):
+        """Remove the entry."""
+        kept = context.scene.zonal.kept
+        if not 0 <= self.index < len(kept):
+            return {"CANCELLED"}
+        kept.remove(self.index)
         return {"FINISHED"}
 
 
@@ -910,6 +947,12 @@ class VIEW3D_PT_zonal_library(PanelIcon, ZonalTab, bpy.types.Panel):
                 "scene.zonal_reveal_template", text=Path(path).name, icon="CHECKMARK", emboss=False
             ).path = path
             row.operator("scene.zonal_remove_extra_template", text="", **ik("template_clear", "X")).index = i
+        if sc.zonal.kept:
+            lay.label(text="Kept from Imports")
+        for i, item in enumerate(sc.zonal.kept):
+            row = lay.row(align=True)
+            row.label(text=item.name, icon="CHECKMARK", translate=False)
+            row.operator("scene.zonal_remove_kept", text="", **ik("template_clear", "X")).index = i
 
 
 class SCENE_OT_zonal_lib_inspect(bpy.types.Operator):
@@ -1006,6 +1049,7 @@ class VIEW3D_PT_zonal_library_list(ZonalTab, bpy.types.Panel):
 CLASSES = (
     ZonalLibraryItem,
     ZonalTemplateFile,
+    ZonalKeptFile,
     ZonalExcludedName,
     OBJECT_OT_zonal_lib_add,
     OBJECT_OT_zonal_lib_clear,
@@ -1019,6 +1063,7 @@ CLASSES = (
     SCENE_OT_zonal_load_template,
     SCENE_OT_zonal_clear_template,
     SCENE_OT_zonal_import_resources,
+    SCENE_OT_zonal_remove_kept,
     SCENE_OT_zonal_reveal_template,
     SCENE_OT_zonal_remove_extra_template,
     VIEW3D_PT_zonal_properties,

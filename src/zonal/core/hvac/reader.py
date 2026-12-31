@@ -62,17 +62,29 @@ class Reading:
         unknown: Type in the notation of the data dictionary -> names of the objects left out.
         notes: Other differences to the model, as complete sentences.
         schedules: Names of the schedules the systems refer to.
+        origins: Handle of an object -> (its node, its zone or None).
+        left: Handle -> name of the components without a node.
+        aside: Those of `notes` that are about components in `left`; they end with "left out".
+        kept: The export puts the unknown components back (`core.osm.kept`).
     """
 
     spec: HvacSpec = field(default_factory=HvacSpec)
     unknown: dict[str, list[str]] = field(default_factory=dict)
     notes: list[str] = field(default_factory=list)
     schedules: list[str] = field(default_factory=list)
+    origins: dict[str, tuple[str, str | None]] = field(default_factory=dict)
+    left: dict[str, str] = field(default_factory=dict)
+    aside: list[str] = field(default_factory=list)
+    kept: bool = False
 
     def messages(self) -> list[str]:
         """What was left out or changed, as warnings for the user."""
-        out = [f"HVAC: {t} is not supported yet, left out: {listed(names)}" for t, names in self.unknown.items()]
-        return out + [f"HVAC: {n}" for n in self.notes]
+        told = "has no node, kept for the export" if self.kept else "is not supported yet, left out"
+        out = [f"HVAC: {t} {told}: {listed(names)}" for t, names in self.unknown.items()]
+        for note in self.notes:
+            saved = self.kept and note in self.aside
+            out.append(f"HVAC: {note.replace('left out', 'kept for the export') if saved else note}")
+        return out
 
 
 def listed(names: Iterable[str], most: int = 3) -> str:
@@ -162,6 +174,9 @@ class _Reader:
         self.links: list[LinkSpec] = []
         self.counts = Counter()  # (target, input) -> links so far
         self.uids: dict[str, str] = {}  # object -> its node
+        self.zone_of: dict[str, str] = {}  # object -> zone it is the copy for
+        self.left: dict[str, str] = {}  # objects without a node
+        self.aside: list[str] = []  # notes about them
         self.seen: set[str] = set()  # objects that are accounted for
         self.unknown: dict[str, list[str]] = defaultdict(list)
         self.notes: list[str] = []
@@ -195,7 +210,9 @@ class _Reader:
         if self.no_outdoor:
             self.notes.append(f"Indoor units without a supported outdoor unit left out: {listed(self.no_outdoor)}")
         spec = HvacSpec(tuple(self.nodes.values()), tuple(self.links), tuple(self.curves.values()))
-        return Reading(spec, {k: self.unknown[k] for k in sorted(self.unknown)}, self.notes, schedules_of(spec))
+        unknown = {k: self.unknown[k] for k in sorted(self.unknown)}
+        origins = {key: (uid, self.zone_of.get(key)) for key, uid in self.uids.items()}
+        return Reading(spec, unknown, self.notes, schedules_of(spec), origins, self.left, self.aside)
 
     @staticmethod
     def sorted(objects) -> list:
@@ -214,8 +231,15 @@ class _Reader:
         if _key(obj) not in self.seen:
             self.seen.add(_key(obj))
             self.unknown[obj.iddObject().name().removeprefix("OS:")].append(obj.nameString())
+            self.left[_key(obj)] = obj.nameString()
             parent = _value(obj.to_ParentObject())
             self.seen |= {_key(x) for x in parent.children()} if parent is not None else set()  # not on their own
+
+    def put_aside(self, note: str, *objects):
+        """Note components the catalogue has, but not at this place."""
+        self.left |= {_key(x): x.nameString() for x in objects}
+        self.notes.append(note)
+        self.aside.append(note)
 
     def add(self, type_name: str, name: str = "", fields: dict | None = None, zones=()) -> str:
         """Make a node."""
@@ -277,7 +301,7 @@ class _Reader:
                 place = "unitary systems are only supported in the supply air"
                 if role == C.ZONE_EQUIPMENT:
                     place = "zone equipment is only supported in a zone"
-                self.notes.append(f"{obj.nameString()}: {place}, left out")
+                self.put_aside(f"{obj.nameString()}: {place}, left out", obj)
         return True
 
     def example(self, type_name: str):
@@ -551,7 +575,7 @@ class _Reader:
             if type_name == INDOOR_UNIT:
                 self.link((self.node(system), REFRIGERANT), hosts[key].uid, REFRIGERANT)
         host = hosts[key]
-        self.uids[_key(obj)] = host.uid
+        self.uids[_key(obj)], self.zone_of[_key(obj)] = host.uid, zone
         self.seen.add(_key(obj))
         host_name = self.without_zone(obj.nameString(), zone)
         host.names.append(self.kept(host_name, type_name))
@@ -565,7 +589,7 @@ class _Reader:
                 host.parts[slot.key] = self.add(kind, fields=values), []
                 self.link((host.parts[slot.key][0], "part"), host.uid, slot.key)
             uid, names = host.parts[slot.key]
-            self.uids[_key(part)] = uid
+            self.uids[_key(part)], self.zone_of[_key(part)] = uid, zone
             names.append(name)
         return host.uid
 
@@ -775,7 +799,7 @@ class _Reader:
             node = _value(x.to_Node())
             for manager in node.setpointManagers() if node is not None else ():
                 self.seen.add(_key(manager))
-                self.notes.append(f"{manager.nameString()}: setpoint in the outdoor or relief air left out")
+                self.put_aside(f"{manager.nameString()}: setpoint in the outdoor or relief air left out", manager)
         elements = self.elements([x for x in items if not x.to_Node().is_initialized()], AIR, side=key)
         if elements:
             self.link(self.chain(elements), self.node(system), key)
@@ -787,8 +811,8 @@ class _Reader:
             if _key(obj) in self.seen or _idd(obj) in PLUMBING | self.owned or self.inside(obj):
                 continue
             if _idd(obj) in self.known:
-                loose.append(obj.nameString())
+                loose.append(obj)
             else:
                 self.leave_out(obj)
         if loose:
-            self.notes.append(f"Not connected and left out: {listed(loose)}")
+            self.put_aside(f"Not connected and left out: {listed([x.nameString() for x in loose])}", *loose)

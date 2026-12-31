@@ -440,7 +440,7 @@ class SCENE_OT_zonal_run_measure(bpy.types.Operator):
         if new_weather:
             scripts._inspector_hand_offs(context, _weather_hand_off(mc.weather_path(model)))
         context.scene.zonal.template_path = str(kept)
-        counts = scripts.replace_scene(self, context, self._source, model, self._measure.title)
+        counts = scripts.replace_scene(self, context, self._source, model, self._measure.title, keep=True)
         if mc.hvac_count(model) > self._hvac:
             self.report({"WARNING"}, f"HVAC systems are not part of the scene, they are only in {kept}")
         return f"{self._measure.title}: " + (", ".join(f"{n} {k}" for k, n in counts.items()) or "no geometry")
