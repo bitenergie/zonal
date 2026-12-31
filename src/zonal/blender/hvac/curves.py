@@ -16,6 +16,7 @@ from ...core.hvac.topology import CURVE_CHOICES
 from ...core.inspector.inspector_schema import AUTOCALC
 from ...core.tools_core import unique_name
 from ...i18n import pgettext
+from . import curve_graph
 from . import nodes as N
 from .tree import TREE, NodeOperator, changed, is_hvac
 
@@ -244,7 +245,7 @@ class NODE_PT_zonal_hvac_curves(bpy.types.Panel):
         return context.space_data.tree_type == TREE and is_hvac(context.space_data.node_tree)
 
     def draw(self, context):
-        """The list, and the equation of the chosen curve."""
+        """The list, then the graph and the equation of the chosen curve."""
         layout, tree = self.layout, context.space_data.node_tree
         row = layout.row()
         row.template_list("ZONAL_UL_hvac_curves", "", tree, "zonal_curves", tree, "zonal_curve_index", rows=4)
@@ -253,15 +254,16 @@ class NODE_PT_zonal_hvac_curves(bpy.types.Panel):
             op = col.operator("node.zonal_hvac_curve_list", text="", icon=icon)
             op.tree, op.action = tree.name, action
         if 0 <= tree.zonal_curve_index < len(tree.zonal_curves):
-            draw_curve(layout, tree.zonal_curves[tree.zonal_curve_index])
+            draw_curve(layout, tree.zonal_curves[tree.zonal_curve_index], curve_graph.width_of(context.region))
 
 
-def draw_curve(layout, curve):
-    """Name, kind, coefficients and limits of a curve."""
+def draw_curve(layout, curve, width: float = curve_graph.WIDEST):
+    """Name, kind, graph, coefficients and limits of a curve; `width` is the one of the region in UI units."""
     layout.prop(curve, "title")
     layout.prop(curve, "kind")
     count = len(users(curve.id_data, curve.name))
     layout.label(text=f"{pgettext('Used by')}: {count}", icon="NODETREE" if count else "INFO", translate=False)
+    curve_graph.draw(layout, curve.id_data, read_curve(curve), width)
     group, fields = values_of(curve), C.curve_types()[curve.kind].fields
     for coefficients in (True, False):
         col = layout.column(align=True)
@@ -289,6 +291,7 @@ def register():
 
 def unregister():
     """Undo `register`."""
+    curve_graph.clear()
     del bpy.types.NodeTree.zonal_curve_index
     del bpy.types.NodeTree.zonal_curves
     for c in reversed(CLASSES):

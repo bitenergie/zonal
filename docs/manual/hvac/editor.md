@@ -128,6 +128,12 @@ the component. The button beside the field makes a copy that you can edit in the
 The curves belong to the tree and are shared by name: a change applies to every component that uses the curve.
 *Used by* shows how many there are.
 
+![Panel Performance Curves with the graph of a chiller curve](../../img/hvac/curve.webp)
+
+The graph shows the curve between its minimum and maximum values and follows every change. A curve with more inputs is
+drawn over the first one, with a line each for the lowest, middle and highest value of the second. Further inputs stay in
+the middle of their range; the values are given below the graph. If a minimum is not below its maximum, there is no graph.
+
 ## Ready-Made Systems
 
 **Ready-Made System** adds a complete system: the ten system types of ASHRAE 90.1 Appendix G. Choose the system and the

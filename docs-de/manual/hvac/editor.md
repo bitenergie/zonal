@@ -131,6 +131,13 @@ die Standard-Kennlinie der Komponente. Die Schaltfläche neben dem Feld legt ein
 Die Kennlinien gehören zum Tree und werden über ihren Namen geteilt: Eine Änderung gilt für jede Komponente, die die Kennlinie
 verwendet. *Verwendet von* zeigt, wie viele das sind.
 
+![Panel Kennlinien mit dem Diagramm einer Kältemaschinen-Kennlinie](../../img/hvac/curve.webp)
+
+Das Diagramm zeigt die Kennlinie zwischen ihren Minimal- und Maximalwerten und folgt jeder Änderung. Eine Kennlinie mit
+mehreren Eingangsgrößen ist über der ersten aufgetragen, mit je einer Linie für den kleinsten, mittleren und größten Wert der
+zweiten. Weitere Eingangsgrößen bleiben in der Mitte ihres Bereichs; die Werte stehen unter dem Diagramm. Liegt ein Minimum
+nicht unter seinem Maximum, gibt es kein Diagramm.
+
 ## Fertige Anlagen
 
 **Fertige Anlage** fügt eine vollständige Anlage hinzu: die zehn Anlagentypen aus ASHRAE 90.1 Anhang G. Wählen Sie die Anlage

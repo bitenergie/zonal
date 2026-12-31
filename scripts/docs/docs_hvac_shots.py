@@ -26,10 +26,12 @@ import docs_modeling_shots as base  # (registers the add-on)
 
 import hvac_factory as systems
 from zonal.blender.data import session
-from zonal.blender.hvac import results
+from zonal.blender.hvac import curves, results
 from zonal.blender.hvac.ops import arrange_tree, insert
 from zonal.blender.hvac.tree import TREE
 from zonal.blender.panels.inspector import ensure_item
+from zonal.core.hvac.catalog import types
+from zonal.core.hvac.spec import CurveSpec
 
 OUT = ROOT / "docs" / "img" / "hvac"
 RESULTS = Path(r"C:\Users\Public\zonal-demo\hvac\run\eplusout.sql")
@@ -115,14 +117,18 @@ def save(name):
             corners.append(main.view2d.view_to_region(*point, clip=False))
     left, bottom = np.min(corners, axis=0) - 24 + (main.x - area.x, main.y - area.y)
     right, top = np.max(corners, axis=0) + 24 + (main.x - area.x, main.y - area.y)
-    px = px.reshape(h, w, 4)[max(0, int(bottom)) : int(top), max(0, int(left)) : int(right)]
+    write(px.reshape(h, w, 4)[max(0, int(bottom)) : int(top), max(0, int(left)) : int(right)], name)
+    yield 0.1
+
+
+def write(px, name):
+    """Write pixels as a picture of the manual."""
     out = bpy.data.images.new(name, px.shape[1], px.shape[0], alpha=False)
     out.pixels.foreach_set(np.ascontiguousarray(px).ravel())
     OUT.mkdir(parents=True, exist_ok=True)
     out.filepath_raw, out.file_format = str(OUT / f"{name}.webp"), "WEBP"
     out.save(quality=88)
     print("saved", name, px.shape[1::-1])
-    yield 0.1
 
 
 def one_boiler():
@@ -188,6 +194,33 @@ def result():
     results.clear()
 
 
+def curve():
+    """The panel Performance Curves with the graph of a default curve of a chiller."""
+    tree, chiller = bpy.context.scene.zonal.hvac_tree, types()["ChillerElectricEIR"]
+    f = chiller.field("coolingCapacityFunctionOfTemperature")
+    curves.add_curve(tree, CurveSpec("Chiller Capacity", f.curve, dict(f.curve_values)))
+    tree.zonal_curve_index = 0
+    area = editor()
+    area.spaces.active.show_region_ui = True
+    yield 0.6
+    region = next(r for r in area.regions if r.type == "UI")
+    region.active_panel_category = "Node"
+    yield 0.6
+    path = Path(tempfile.mkdtemp(prefix="zonal_hvac_")) / "curve.png"
+    with over():
+        bpy.ops.screen.screenshot_area(filepath=str(path))
+    img = bpy.data.images.load(str(path))
+    w, h = img.size
+    px = np.empty(w * h * 4, np.float32)
+    img.pixels.foreach_get(px)
+    px = px.reshape(h, w, 4)[:, region.x - area.x :]
+    panel = np.flatnonzero(px[:, 14, :3].max(axis=1) > 0.15)  # rows of the panel, the graph editor behind it is darker
+    write(px[max(0, panel[0] - 8) : panel[-1] + 8], "curve")
+    area.spaces.active.show_region_ui = False
+    tree.zonal_curves.clear()
+    yield 0.1
+
+
 GROUPS = {
     "heating": heating,
     "parallel": parallel,
@@ -195,6 +228,7 @@ GROUPS = {
     "check": check,
     "operation": operation,
     "result": result,
+    "curve": curve,
 }
 
 
