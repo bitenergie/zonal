@@ -22,6 +22,7 @@ from bpy.props import BoolProperty, EnumProperty, PointerProperty, StringPropert
 
 from ...core import schema
 from ...core.inspector import inspector_schema
+from .own_fields import own_fields_property
 
 UNSET = "DEFAULT"  # first item of every enum: not set (Blender enums cannot have an empty identifier)
 
@@ -284,6 +285,7 @@ def _annotations() -> dict:
         ann[key] = _space_attr_prop(key)
     for fd in ZONE_FIELDS:
         ann[zone_attr(fd.key)] = _zone_prop(fd)
+    ann["own_fields"] = own_fields_property()
     return ann
 
 

@@ -5,7 +5,7 @@ from __future__ import annotations
 import bpy
 
 from . import icons, preferences, tabs
-from .data import session
+from .data import own_fields, session
 from .edit import cleanup, cut_plane, draw_tool, mesh_tools, model_check, modeling, separate, storeys, surface_ops
 from .hvac import check as hvac_check
 from .hvac import curves as hvac_curves
@@ -97,6 +97,7 @@ MODULES = (  # in this order: panels appear in the order they are registered, an
     save_export,
     main,
     session,
+    own_fields,
     props,
     surface_ops,
     mesh_tools,

@@ -61,8 +61,9 @@ Nodes. Hat die Szene schon eine exportierte Anlage, wird die importierte als Var
     Eine Komponente ohne Node wird wieder neben der Komponente angeschlossen, die ihr Nachbar war, oder an ihren Kreis oder ihre
     Zone. Löschen Sie diese, wird die Komponente ausgelassen, und eine Warnung beim Export nennt sie.
 
-    Die erhaltenen g-Funktionen gehören zum Sondenfeld der Datei. Sie ändern sich nicht mit, wenn Sie Anzahl oder Abstand der
-    Bohrlöcher ändern.
+    Die erhaltenen g-Funktionen gehören zum Sondenfeld der Datei. Ändern Sie Anzahl, Länge, Radius oder
+    Tiefe der Bohrlöcher, erinnert eine Warnung beim Export daran: Fügen Sie neue unter
+    [Alle Felder](../inspector/properties.md#all-fields) ein.
 
 ## Nicht abgedeckt
 

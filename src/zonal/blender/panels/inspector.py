@@ -30,7 +30,7 @@ from ...core.osm import ddy, epw
 from ...core.search_core import class_of
 from ...core.tools_core import AUX_COLLECTIONS, LIBRARY_CATEGORIES, unique_name
 from ...i18n import pgettext
-from ..data import session, surface_data
+from ..data import own_fields, session, surface_data
 from ..data.surface_data import SPACE_ATTRS, surface_type
 from ..edit.surface_ops import _space_of, _surface_type, is_loose
 from ..hvac import results as hvac_results
@@ -398,6 +398,7 @@ def _type_class(t: S.TypeDef) -> type:
             ann.update(_make_prop(fd))
     if any(fd.kind == S.RULES for fd in t.fields):
         ann.update({k: make() for k, make in _SCHEDULE_EXTRAS.items()})
+    ann["own_fields"] = own_fields.own_fields_property()
     if t.name == "Space":  # lives on the Collection (Collection.zonal): its name is the collection's
         ann["name"] = StringProperty(name="Name", get=_space_name)
     return type(
@@ -1392,6 +1393,7 @@ class VIEW3D_PT_zonal_inspector_props(_InspectorSub, bpy.types.Panel):
                     _draw_empty_fields(lay, ob)
             else:
                 _draw_object_fields(lay, context, tdef.name, ob)
+            own_fields.draw(lay, own_fields.inspector_owner(sc))
             return
         item = get_item(sc, tdef.name, insp.object)
         if item is None and tdef.name == "ScheduleConstant":
@@ -1403,6 +1405,7 @@ class VIEW3D_PT_zonal_inspector_props(_InspectorSub, bpy.types.Panel):
             lay.operator("scene.zonal_model_add", text="Create", **ik("inspector_add", "ADD"))
             return
         _draw_store_fields(lay, sc, tdef, item)
+        own_fields.draw(lay, own_fields.inspector_owner(sc))
         if tdef.name == "Space":
             lay.label(text="Inspector values override the surfaces' own zone / story / type", icon="INFO")
 

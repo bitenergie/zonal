@@ -60,8 +60,9 @@ If the scene has an exported system already, the imported one is added as a vari
     A component without a node is connected again next to the component it had as a neighbor, or to its loop or zone. If you
     delete that, the component is left out, and a warning on export names it.
 
-    The kept g-functions belong to the bore field of the file. They do not follow when you change the number or
-    spacing of the bore holes.
+    The kept g-functions belong to the bore field of the file. If you change the number, length,
+    radius or depth of the bore holes, a warning on export reminds you: paste new ones under
+    [All Fields](../inspector/properties.md#all-fields).
 
 ## Not Covered
 

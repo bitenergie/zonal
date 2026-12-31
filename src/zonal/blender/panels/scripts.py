@@ -413,7 +413,7 @@ def replace_scene(op, context, src, model, name, adds=False, keep=False) -> dict
         The number of created objects per kind.
     """
     from ...core.osm.osm_reader import read_model
-    from ..data import kept
+    from ..data import kept, own_fields
     from ..io.importers import build_scene
 
     selected = _surface_names(model, src.handles)  # to select the same surfaces again afterwards
@@ -422,18 +422,24 @@ def replace_scene(op, context, src, model, name, adds=False, keep=False) -> dict
     for w in data.get("warnings", [])[:5]:
         op.report({"WARNING"}, w)
     previous, cols = {}, set()  # where the replaced objects are, so the result goes back there
+    own = {}  # their values of *All Fields*
     for n in src.replace_objs:
         ob = bpy.data.objects.get(n)
         if ob is not None:
             cols.update(ob.users_collection)
             if ob.users_collection:
                 previous[n] = ob.users_collection[0]
+            if any(found := own_fields.remember(ob)):
+                own[n] = found
             bpy.data.objects.remove(ob, do_unlink=True)
     before = set(context.scene.objects)
     scene = context.scene
     keep = {k: scene[k] for k in ("northAxis", "shadingControls") if adds and k in scene}
     keep = {k: v.to_dict() if hasattr(v, "to_dict") else v for k, v in keep.items()}
     counts = build_scene(context, data, scale, name, previous)
+    for n, fields in own.items():
+        if (ob := bpy.data.objects.get(n)) is not None:
+            own_fields.restore(ob, fields)
     master = context.scene.collection
     for c in cols:  # collections the result no longer uses (removed or renamed spaces)
         if c != master and not c.objects and not c.children:

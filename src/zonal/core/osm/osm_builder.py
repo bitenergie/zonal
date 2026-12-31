@@ -34,9 +34,9 @@ from ..hvac import compiler as hvac_compiler
 from ..hvac import reader as hvac_reader
 from ..hvac import spec as hvac_spec
 from ..inspector import inspector_schema, schedule_rules
-from . import daylighting, ddy, heat_source
+from . import all_fields, daylighting, ddy, heat_source
 from .gltf_reader import Face, GltfScene, read_gltf
-from .kept import Keeper, KeptFile
+from .kept import GROUND_HEAT_EXCHANGER, Keeper, KeptFile
 from .room_volume import closed_volume
 
 MIN_AREA = 1e-6  # m2: smaller polygons are degenerate
@@ -1076,6 +1076,22 @@ class _Builder:
                 self.os, self.model, self.hvac, self.warn_hvac, find, self.opts.hvac_results, self.hvac_made
             )
 
+    def apply_own_fields(self, values: list[all_fields.Value]):
+        """The values of *All Fields*: they win over all others."""
+
+        def find(v: all_fields.Value) -> list:
+            """The components of a node, or the surfaces of a mesh object."""
+            if v.where == "node":
+                made = [o for (uid, _zone), o in self.hvac_made.items() if uid == v.name]
+                return [x for o in made if (x := all_fields.of_component(self.os, o, v.type)) is not None]
+            handles = [self.os.toUUID(h) for h, name in self.report.sources.items() if name == v.name]
+            found = [o.get() for h in handles if (o := self.model.getObject(h)).is_initialized()]
+            return [o for o in found if o.iddObject().type().valueName() == v.type]
+
+        all_fields.apply(self.os, self.model, values, find, self.warn)
+        tables = {v.name for v in values if v.where == "node" and v.type == GROUND_HEAT_EXCHANGER and "," in v.field}
+        self.run_kept("warn_bores", tables)
+
     # -- main --------------------------------------------------------------------
     def run(self) -> BuildReport:
         """Build the whole model and return the report.
@@ -1165,6 +1181,7 @@ class _Builder:
         # Needs every zone and construction; ideal air loads set later would remove the systems again
         self.apply_hvac()
         self.run_kept("late", self.hvac_made)
+        self.apply_own_fields(all_fields.loads(sc.get(all_fields.EXTRA)))
         if self.hvac:
             self.report.hvac_nodes = {str(o.handle()): key for key, o in self.hvac_made.items()}
             self.report.hvac_schedules = hvac_reader.schedules_of(self.hvac)

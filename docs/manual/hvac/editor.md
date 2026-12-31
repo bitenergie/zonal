@@ -117,6 +117,10 @@ Autosize
 Reset button
 :   Beside a value that you have changed: back to the default.
 
+All Fields
+:   At the end of the sidebar: [fields that Zonal does not show](../inspector/properties.md#all-fields), such as the
+    g-functions of a ground heat exchanger.
+
 Schedules come from the [Inspector](../inspector/schedules.md) and the [templates](../library/index.md).
 
 ## Performance Curves

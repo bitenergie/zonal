@@ -12,9 +12,10 @@ import json
 import numpy as np
 
 from ...core.geom.geometry import best_fit_plane, faces_from_triangles, max_plane_distance
+from ...core.osm.all_fields import EXTRA, dumps
 from ...core.osm.gltf_reader import Face, GltfScene
 from ..panels import daylighting
-from . import surface_data
+from . import own_fields, surface_data
 
 _SKIP_PREFIXES = ("_", "cycles")
 
@@ -162,4 +163,7 @@ def collect_scene(
         extras["zonalModel"] = store_json
     if hvac_json:
         extras["zonalHvac"] = hvac_json
+    extras.pop(EXTRA, None)
+    if own := own_fields.collect(scene, overrides):
+        extras[EXTRA] = dumps(own)
     return GltfScene(faces, extras, "Blender")

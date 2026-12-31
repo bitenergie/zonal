@@ -46,5 +46,27 @@ A field of *Construction*, for [radiant floors and ceilings](../hvac/components.
 After Layer* is the number of the layer behind which the pipes or wires lie, counted from the outside. 0 means none. The
 construction needs at least two layers, and the last one cannot be chosen.
 
+## All Fields { #all-fields }
+
+At the end of the fields, *All Fields* sets what OpenStudio knows but Zonal does not show, for example *View Factor to
+Ground* of a surface. The [HVAC nodes](../hvac/editor.md#values) have the same list.
+
+Add Field
+:   Search by name. A field from an imported file starts with its value there, any other with its default.
+
+Value
+:   As in an `.osm` file. Where a field has fixed choices or refers to another object, the text field suggests names.
+    An empty value clears the field.
+
+Paste Table
+:   Only for tables, such as the g-functions of a ground heat exchanger: takes the numbers from the clipboard, for example
+    columns of a spreadsheet or a list from Ironbug.
+
+Remove Field (**X**)
+:   The value of the imported file or the default counts again.
+
+These values win over all others. If OpenStudio refuses one, a warning on export names it and the previous value stays.
+Types whose fields Zonal shows completely, such as materials, have nothing to add.
+
 !!! note
     Not covered yet: Facility, ShadingControl, FrameAndDivider.

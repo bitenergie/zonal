@@ -8,6 +8,7 @@
 - Schema keys are interchange only: `surface_data.extras(ob)` (export, wins over plain custom props, which pass through) and `apply_extras` (import; unknown values / missing targets stay plain props). In code use `value/set_value/surface_type`. No migration of files older than 0.1.0-beta.4.
 - Daylighting objects (`daylighting.py`): Empties with `Object.zonal_kind` and `Object.zonal_<type>`; space = collection; illuminance map size = X/Y scale; zones link them by pointer (no `users_collection` = deleted).
 - Space attributes: `inspector.get_space_attr/set_space_attr`. `exporters.default_space_overrides` sets per-surface values of space objects to `None`; imports (`importers.build_scene`) write the store; standalone glTF export writes them on objects temporarily.
+- `own_fields.py` (*All Fields*): a new kind of property group that stands for an OpenStudio object needs the annotation `own_fields`, a call of `draw` and a line in `collect`. `scripts.replace_scene` makes objects anew: `remember` / `restore`.
 
 ## Inspector (`inspector.py` + `core/inspector/inspector_schema.py`)
 Surface-like types edit `Object.zonal`, daylighting types their Empty (above); other types live in the store (`get_item/ensure_item/store_items/all_items`), Space in `Collection.zonal`. New type/field = one entry in `inspector_schema.TYPES` (a test checks the setter exists). Field kinds `COLOR` and `RULES` (`schedule_ui.py`; calendar = pattern - `exc_MM` + `inc_MM` bit masks, since `dates_MM` BoolVectors max 32). Not covered: Facility, ShadingControl, FrameAndDivider, Rendering:Color.

@@ -28,6 +28,7 @@ from ...core.hvac import topology
 from ...core.hvac.spec import AUTOSIZE, rounded
 from ...core.inspector import inspector_schema as K
 from ...i18n import pgettext
+from ..data import own_fields
 from .schemes import ZonalHvacEquipment, ZonalHvacRange, draw_ranges, write_ranges
 from .tree import SOCKETS, TREE, changed
 
@@ -474,6 +475,7 @@ class HvacNode:
                             draw_curve_field(col, self, t, group, f)
                         else:
                             draw_field(col, group, f)
+        own_fields.draw(layout, own_fields.node_owner(self), self)
 
     def draw_label(self):
         """Title without a label by the user; folded nodes also tell their most important value."""
@@ -619,6 +621,7 @@ def _node_class(name: str) -> type:
         ann["ranges"] = CollectionProperty(type=ZonalHvacRange)
     if name == S.THERMAL_ZONES:
         ann |= {"zones": CollectionProperty(type=ZonalHvacZone), "zone_index": IntProperty()}
+    ann["own_fields"] = own_fields.own_fields_property()
     attrs = {
         "__doc__": note or label,
         "__annotations__": ann,

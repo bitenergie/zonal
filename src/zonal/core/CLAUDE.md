@@ -74,6 +74,11 @@ What Zonal cannot represent of an `.osm` / `.idf` comes back on export. The whol
 - Traps: `find` returns nothing for nodes between a splitter and a mixer; an object that refers to such a node is left out, with a warning. Adding a setpoint manager to the node it is on already removes it.
 - SWIG objects in a module cache crash Python at exit, hence `_Object`. `IdfFile.load` is ten times faster than `VersionTranslator`, which only older files need.
 
+## All Fields (`core/osm/all_fields.py`, `blender/data/own_fields.py`)
+Values for fields Zonal has no control for, as text, in the collection `own_fields` of nodes, objects, spaces and store items; scene extra `zonalFields`. Fields are named by their label in the data dictionary of OpenStudio. Applied last in `_Builder.run`, so they win over kept values too.
+`fields_of` leaves out what Zonal has itself (labels compared with keys and setters without punctuation), connections (`WIRING`, `FREE`) and the place of empties (`PLACE`). A new control in the schema or catalogue removes its field from the list, but values already in a scene then no longer apply (warning "there is no such field").
+`Keeper.warn_bores`: g-functions of the file with a changed bore field.
+
 ## Constructions with a heat source (`core/osm/heat_source.py`)
 The Inspector has one type `Construction`; with `sourceAfterLayer` > 0 the builder makes a `ConstructionWithInternalSource` with the same name that takes over all references (`take_place`), so editing the floor of the template heats all floors that inherit it. `getConstructionByName` does not find this class: `lookup` and `inspector_import._find` ask for both. `match_partners` gives the other side of a slab the reversed construction: OpenStudio's own `reverseConstructionWithInternalSource` sets the place before the layers and so loses it, and `Surface.construction()` looks at both sides of a pair (ask `isConstructionDefaulted` / `Space.getDefaultConstruction`).
 

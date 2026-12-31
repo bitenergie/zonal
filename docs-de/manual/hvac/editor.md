@@ -120,6 +120,10 @@ Automatisch
 Zurücksetzen-Schaltfläche
 :   Neben einem Wert, den Sie geändert haben: zurück zum Standard.
 
+Alle Felder
+:   Am Ende der Seitenleiste: [Felder, die Zonal nicht zeigt](../inspector/properties.md#all-fields), etwa die g-Funktionen
+    einer Erdsonde.
+
 Zeitpläne kommen aus dem [Inspektor](../inspector/schedules.md) und den [Vorlagen](../library/index.md).
 
 ## Kennlinien

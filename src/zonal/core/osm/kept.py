@@ -90,6 +90,8 @@ PLUMBING = {
     "OS_AvailabilityManagerAssignmentList",
 }
 LISTS = "OS_ModelObjectList"
+GROUND_HEAT_EXCHANGER = "OS_GroundHeatExchanger_Vertical"
+BORES = ("Number of Bore Holes", "Bore Hole Length", "Bore Hole Radius", "Bore Hole Top Depth")  # g-functions fit these
 KEYS = {  # type -> field with the name of what it reports
     "OS_Output_Variable": "Key Value",
     "OS_EnergyManagementSystem_Sensor": "Output Variable or Output Meter Index Key Name",
@@ -555,6 +557,22 @@ class Keeper:
                     del self.handles[h]
                     continue
             mine.setString(index, target.nameString())
+
+    def warn_bores(self, _model, tables: set[str]) -> None:
+        """Tell if a bore field was changed but has the g-functions of the file; `tables`: nodes with their own."""
+        for h, (uid, _zone) in self.kept.origins.items():
+            o = self.of(h)
+            if o is None or o.type != GROUND_HEAT_EXCHANGER or uid in tables or not o.groups:
+                continue
+            target = self.find(h)
+            if target is None:
+                continue
+            changed = [x for x in BORES if not _same(self.value(target, (i := o.labels.index(x))), o.fields[i])]
+            if changed:
+                names = ", ".join(changed)
+                self.warn(
+                    f"{target.nameString()}: {names} changed, but the g-functions are still those of {self.kept.name}"
+                )
 
     def active(self) -> bool:
         """Whether the systems of the file are those that are built; other trees are variants."""
