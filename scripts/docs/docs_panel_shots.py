@@ -42,6 +42,7 @@ SHOTS = {
     "inspector-type": ("inspector", ["inspector_props"], ""),
     "scripts": ("script_tools", ["scripts", "scripts_variables", "scripts_run", "scripts_io", "scripts_help"], ""),
     "results": ("results", [], ""),
+    "hvac": ("hvac", [], ""),
 }
 SUB_TOP = 81  # height of the Modeling header and the Info Tool above the first sub panel
 

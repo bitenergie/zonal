@@ -1,0 +1,65 @@
+# Prüfen, Export und Import
+
+!!! reference "Referenz"
+
+    Panel
+    :   Seitenleiste ‣ Zonal ‣ HLK-Anlagen
+
+## Anlage prüfen
+
+Listet auf, was OpenStudio oder EnergyPlus nicht annehmen würde oder was stillschweigend ohne Wirkung bliebe. Klicken Sie auf
+eine Zeile, um ihre Nodes auszuwählen. Die Nodes tragen dieselben Meldungen. Nach der ersten Prüfung folgt die Liste jeder
+Änderung.
+
+<figure markdown="span">
+  ![Ohne Pumpe und Sollwert zeigt der Loop zwei Fehler; die Heizkörper haben noch keine Zonen.](../../img/hvac/check.webp)
+  <figcaption>Ohne Pumpe und Sollwert zeigt der Loop zwei Fehler; die Heizkörper haben noch keine Zonen.</figcaption>
+</figure>
+
+| Meldung | Was zu tun ist |
+| --- | --- |
+| *hat keine Pumpe*, *hat keinen Ventilator* | Fügen Sie der Versorgungsseite eine Pumpe oder einen Ventilator hinzu. |
+| *hat keinen Sollwertregler am Ende der Versorgungsseite* | Fügen Sie einen [Sollwert](controls.md#setpoints) als letzten Node vor dem Loop hinzu. |
+| *versorgt keine thermische Zone* | Verbinden Sie einen Node *Thermal Zones* und füllen Sie ihn. |
+| *kein Thermostat in …* | Geben Sie der Zone einen Heiz- oder Kühlsollwert. |
+| *doppelt versorgt* | Die Zone bekommt ihre Luft aus zwei Luftkreisen. Entfernen Sie sie aus einem Node. |
+| *mit nichts verknüpft* | Der Node wird nicht exportiert. Verbinden oder löschen Sie ihn. |
+| *unbekannte thermische Zone* | Die Zone wurde umbenannt oder gelöscht. Übernehmen Sie die Räume neu. |
+| *Es gibt keine Auslegungstage* | Siehe [Auslegungstage](#design-days). |
+
+[Modell prüfen](../modeling/cleanup.md#check-model) enthält diese Probleme.
+
+## Auslegungstage
+
+EnergyPlus berechnet jeden Wert auf *Automatisch* mit den heißesten und kältesten Tagen des Ortes. Wählen Sie die `.ddy`-Datei,
+die zur Wetterdatei gehört. Hat sie denselben Namen und liegt neben der `.epw`, genügt es, die
+[Wetterdatei](../inspector/properties.md#weather-file) zu wählen.
+
+## Export
+
+Die Anlagen stehen in der exportierten `.osm` und `.idf`. gbXML und SDD enthalten nur, was die Übersetzer von OpenStudio
+unterstützen. Teile, die sich nicht bauen lassen, werden mit einer Warnung in
+[*Fehler und Warnungen anzeigen*](../file.md#tools) ausgelassen.
+
+Die Objekte im Modell heißen wie die Nodes. Geräte, die es je Zone einmal gibt, tragen zusätzlich den Namen ihrer Zone.
+
+## Import
+
+**HLK importieren**, eine Option des `.osm`-Imports, zeichnet die Kreise, Zonengeräte, Sollwerte und Kennlinien der Datei als
+Nodes. Hat die Szene schon eine exportierte Anlage, wird die importierte als Variante hinzugefügt.
+
+- Komponenten, die der Editor nicht kennt, werden ausgelassen. Die Warnungen listen sie auf.
+- Zeitpläne bleiben als Namen erhalten. Fügen Sie die Datei als [Vorlage](../library/index.md) hinzu, um die Zeitpläne selbst zu
+  bekommen; eine Meldung sagt Ihnen, wenn sie fehlen.
+
+!!! warning "Warnung"
+    Behalten Sie die Originaldatei. Der nächste Export enthält nur, was der Editor zeigt.
+
+## Nicht abgedeckt
+
+| Thema | Nicht verfügbar |
+| --- | --- |
+| Luftkreise | Hybride Lüftung; Unitary Systems mit mehreren Stufen oder variabler Drehzahl; Unitary Systems in Zweikanal-Kreisen |
+| Zonen | Luftdurchströmte Decken; VRF-Geräte in einem Luftkreis; einzelne Oberflächen für Heiz- und Kühlflächen wählen (nur Böden, Decken, beides oder alle) |
+| Wasserkreise | Betrieb nach Temperaturdifferenz; Wärmerückgewinnungskreise von Kältemaschinen |
+| Werte | Kennfeldtabellen (`Table:Lookup`) |

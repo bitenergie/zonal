@@ -11,6 +11,8 @@ check the model with the [Rendering](../manual/rendering.md) modes, **Match** th
 | A 3D model (gbXML, glTF, GeoJSON, OBJ, STL) | [From a 3D model](from-3d-model.md) |
 | An IFC project open in Bonsai | [From IFC](from-ifc.md) |
 
+Once the building is complete, [An HVAC system](hvac-system.md) adds heating to it, simulates it and shows the results.
+
 Imported geometry often needs repair. The **Cleanup** commands are shown in the subpages of
 [From a 3D model](from-3d-model.md#cleanup-workflows).
 

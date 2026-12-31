@@ -11,10 +11,16 @@ click positions belong to a 1600x900 window at UI scale 1.2. Demo files (DXF, im
 scripts/docs/docs_workflow_assets.py and are expected in ASSETS, like the IFC file of the `ifc-*` clips. The `ifc-*` clips need Bonsai enabled,
 all others need it disabled (it replaces the toolbar and the Properties editor).
 
+The `hvac-*` clips need WEATHER with its .ddy in ASSETS, and one Blender session for each clip. `hvac-7` exports hvac.osm.
+Simulate it before `hvac-8`, with this <ASSETS>/hvac/workflow.osw and `openstudio run -w workflow.osw` in its folder:
+
+    {"seed_file": "../hvac.osm", "weather_file": "../USA_CO_Golden-NREL.724666_TMY3.epw", "steps": []}
+
 Encode with: python scripts/docs/encode_start_videos.py <work dir> --out docs/img/workflows
 """
 
 import math
+from itertools import pairwise
 from pathlib import Path
 
 import bmesh
@@ -1582,4 +1588,373 @@ def ifc_elements():
     colors("SURFACE_TYPE")
     yield from wait(1.0)
     yield from orbit(150, 0)  # the window is in the south wall
+    yield from rest()
+
+
+# ---- HVAC systems ---------------------------------------------------------------------
+
+# Each `hvac-*` clip needs a Blender of its own: Blender 5.3 crashes when `panels` registers the panels again after an
+# area was closed. They can be recorded at the same time, each with its own work directory.
+HVAC = "VIEW3D_PT_zonal_hvac"
+HVAC_TREE = "ZonalHvacTree"
+HVAC_ROOMS = ("Office 1", "Office 2", "Hall")
+
+
+def nodes_area():
+    """The HVAC editor."""
+    return next((a for a in win().screen.areas if a.ui_type == HVAC_TREE), None)
+
+
+def over_nodes():
+    """Context override for the HVAC editor."""
+    a = nodes_area()
+    main = next(r for r in a.regions if r.type == "WINDOW")
+    return bpy.context.temp_override(window=win(), screen=win().screen, area=a, region=main)
+
+
+def hvac_tree():
+    """The exported tree."""
+    return bpy.context.scene.zonal.hvac_tree
+
+
+def node(kind):
+    """The first node of a type."""
+    return next(n for n in hvac_tree().nodes if getattr(n, "hvac_type", "") == kind)
+
+
+def put(kind, x, y):
+    """A node of a start scene."""
+    n = hvac_tree().nodes.new("ZonalHvac" + kind)
+    n.location, n.select = (x, y), False
+    return n
+
+
+def connect(a, output, b, socket):
+    """A link of a start scene."""
+    hvac_tree().links.new(b.socket(socket), a.socket(output, output=True))
+
+
+def hvac_scene(*ids, share=None, graph=None, zoned=True):
+    """The house with named rooms; `share`: part of the height for the HVAC editor, `graph`: middle and width it shows."""
+    fresh(*ids, sidebar=bool(ids), template=True)
+    building()
+    for i, name in enumerate(HVAC_ROOMS, 1):
+        col = bpy.data.collections[f"Story 1 Space {i}"]
+        for ob in col.objects:
+            ob.name = ob.name.replace(col.name, name)
+        col.name = name
+    view(**HOUSE)
+    if zoned:
+        with over():
+            bpy.ops.scene.zonal_zone_per_space()
+        select(*surfaces())
+        with over():
+            bpy.ops.object.zonal_zone_add("EXEC_DEFAULT", key="heatingSetpoint", name="Heating Setpoint")
+        select()
+    tab()
+    if share is None:
+        return
+    with over():
+        bpy.ops.scene.zonal_hvac_new()
+    view3d, before = area(), set(win().screen.areas)
+    with over():
+        bpy.ops.screen.area_split(direction="HORIZONTAL", factor=share)
+    yield from wait(0.3)
+    new = next(a for a in win().screen.areas if a not in before)
+    min((new, view3d), key=lambda a: a.y).ui_type = HVAC_TREE
+    yield from wait(0.3)
+    space = nodes_area().spaces.active
+    space.node_tree, space.show_region_ui, space.show_region_toolbar = hvac_tree(), False, False
+    yield from wait(0.4)
+    if graph:
+        yield from show_graph(*graph)
+
+
+def show_graph(x, y, width):
+    """Zoom the HVAC editor: centre and width of what it shows, in the units of the graph."""
+    tree = hvac_tree()
+    marks = [tree.nodes.new("NodeReroute") for _ in range(2)]
+    for n in tree.nodes:
+        n.select = n in marks
+    for sign, mark in zip((-1, 1), marks):  # view_selected leaves a wide margin
+        mark.location = (x + sign * width * 0.45, y)
+    yield from wait(0.4)
+    for _ in range(2):
+        with over_nodes():
+            bpy.ops.node.view_selected()
+        yield from wait(0.5)
+    for mark in marks:
+        tree.nodes.remove(mark)
+
+
+def at(x, y):
+    """Screenshot coordinates of a place in the graph."""
+    main = next(r for r in nodes_area().regions if r.type == "WINDOW")
+    unit = bpy.context.preferences.system.ui_scale
+    px, py = main.view2d.view_to_region(x * unit, y * unit, clip=False)
+    return main.x + px, win().height - main.y - py
+
+
+def socket_at(n, key, output=False, plug=False):
+    """Where a socket of a drawn node is, or the button beside it: outputs are at the top, inputs at the bottom."""
+    shown = [s.identifier for s in (n.outputs if output else n.inputs) if not s.hide]
+    i = shown.index(key)
+    x, y = n.location_absolute
+    if output:
+        return at(x + n.width, y - 29 - 21.5 * i)
+    bottom = y - n.dimensions.y / bpy.context.preferences.system.ui_scale
+    return at(x + (n.width - 23 if plug else 0), bottom + 18 + 21.5 * (len(shown) - 1 - i))
+
+
+def link(a, output, b, socket):
+    """Drag a link from an output to an input."""
+    yield from move(*socket_at(a, output, output=True))
+    yield from wait(0.3)
+    yield from drag(*socket_at(b, socket), button="LEFTMOUSE", seconds=1.0, after=0.8)
+
+
+def plug(n, key):
+    """Click the button that adds the usual partner of an input."""
+    yield from click(*socket_at(n, key, plug=True), after=1.2)
+
+
+def add_node(x, y, search):
+    """Shift+A in the HVAC editor: type the name, confirm, and put the node down with its corner there."""
+    yield from add(*at(x, y), search)
+    px, py = at(*hvac_tree().nodes.active.location)  # near the edges Blender shifts it
+    tx, ty = at(x, y)
+    yield from move(S["x"] + tx - px, S["y"] + ty - py, 0.3)
+    yield from click(after=0.8)
+
+
+def supply_side():
+    """Pump, boiler and setpoint of the heating loop, linked."""
+    loop = put("PlantLoop", 0, 0)
+    loop.SizingPlant.designLoopExitTemperature = 60.0
+    chain = [
+        put("PumpVariableSpeed", -1080, 0),
+        put("BoilerHotWater", -720, 0),
+        put("SetpointManagerScheduled", -360, 0),
+    ]
+    for a, b in pairwise(chain):
+        connect(a, "water", b, "water")
+    connect(chain[-1], "water", loop, "supply")
+
+
+def demand_side(zones=()):
+    """Radiators for the zones."""
+    unit, coil = put("ZoneHVACBaseboardConvectiveWater", 0, -250), put("CoilHeatingWaterBaseboard", -360, -250)
+    rooms = put("ThermalZones", -360, -420)
+    connect(coil, "part", unit, "heatingCoil")
+    connect(coil, "water", node("PlantLoop"), "demand")
+    connect(rooms, "zones", unit, "zones")
+    for name in zones:
+        rooms.zones.add().name = name
+
+
+def radiators(zones=HVAC_ROOMS):
+    """The whole system of the page."""
+    supply_side()
+    demand_side(zones)
+
+
+HVAC_NEW, HVAC_READY, HVAC_OPEN = (1170, 237), (1131, 265), (1131, 299)
+ARRANGE, CHECK_SYSTEM, RESULTS_BROWSE = (1142, 417), (1142, 446), (1231, 519)
+NODE_TAB_ZONAL = (1298, 480)
+WHOLE_GRAPH = (-390, -240, 1500)
+WEATHER = "USA_CO_Golden-NREL.724666_TMY3.epw"  # with its .ddy in ASSETS, from the EnergyPlus weather files
+CONFIRM = (1353, 850)  # of the file browser
+
+
+@clip("hvac-1")
+def hvac_zones():
+    """One zone per room, and a heating setpoint for all."""
+    inspector = ("VIEW3D_PT_zonal_inspector", "VIEW3D_PT_zonal_inspector_props")
+    zone = ("VIEW3D_PT_zonal_properties", "VIEW3D_PT_zonal_properties_zone")
+    yield from hvac_scene(*zone, *SPACES, *inspector, zoned=False)
+    bpy.context.scene.zonal_inspector.picker = "TYPE"
+    bpy.context.scene.zonal_inspector.type = "ScheduleConstant"
+    select(bpy.data.objects["Office 1 Roof"])
+    yield from wait(0.5)
+    start("hvac-1")
+    yield from wait(0.5)
+    yield from move(500, 600)
+    yield from key("A", unicode="a", after=1.0)
+    yield from click(1205, 686, after=1.5)  # Zone per Space
+    yield from click(1230, 356, after=1.2)  # new Heating Setpoint
+    yield from key("RET", after=1.2)
+    yield from click(1048, 467, after=1.0)  # close Modeling: the Inspector moves up
+    yield from click(1010, 588, after=0.8)  # choose the schedule
+    yield from type_text("heating setpoint", 0.12)
+    yield from wait(0.6)
+    yield from key("RET", after=1.0)
+    yield from double_click(1190, 717)
+    yield from key("A", ctrl=True, after=0.2)
+    yield from type_text("20", 0.2)
+    yield from key("RET", after=1.0)
+    yield from rest()
+
+
+@clip("hvac-2")
+def hvac_new():
+    """An empty tree in the editor."""
+    yield from hvac_scene(HVAC)
+    yield from wait(0.5)
+    start("hvac-2")
+    yield from wait(0.5)
+    yield from click(*HVAC_NEW, after=1.2)
+    yield from click(*HVAC_OPEN, after=1.8)
+    yield from move(520, 640)
+    yield from rest()
+
+
+@clip("hvac-3")
+def hvac_supply():
+    """The chain of the supply side, from the loop backwards."""
+    yield from hvac_scene(share=0.72, graph=WHOLE_GRAPH)
+    start("hvac-3")
+    yield from wait(0.5)
+    yield from add_node(0, 0, "plant loop")
+    loop = node("PlantLoop")
+    x, y = loop.location
+    yield from double_click(*at(x + 130, y - 97))
+    yield from key("A", ctrl=True, after=0.2)
+    yield from type_text("60", 0.2)
+    yield from key("RET", after=0.8)
+    previous, socket = loop, "supply"
+    for x, search, kind in (
+        (-360, "setpoint, scheduled", "SetpointManagerScheduled"),
+        (-720, "boiler", "BoilerHotWater"),
+        (-1080, "pump, variable", "PumpVariableSpeed"),
+    ):
+        yield from add_node(x, 0, search)
+        new = node(kind)
+        yield from link(new, "water", previous, socket)
+        previous, socket = new, "water"
+    yield from key("HOME", after=1.2)
+    yield from rest()
+
+
+@clip("hvac-4")
+def hvac_demand():
+    """Radiators with the plug buttons."""
+    yield from hvac_scene(share=0.72, graph=WHOLE_GRAPH)
+    supply_side()
+    yield from wait(0.5)
+    start("hvac-4")
+    yield from wait(0.5)
+    yield from add_node(0, -250, "baseboard, water")
+    unit = node("ZoneHVACBaseboardConvectiveWater")
+    yield from plug(unit, "heatingCoil")
+    yield from link(node("CoilHeatingWaterBaseboard"), "water", node("PlantLoop"), "demand")
+    yield from plug(unit, "zones")
+    yield from rest()
+
+
+@clip("hvac-5")
+def hvac_grab():
+    """Take the zones from the 3D view."""
+    yield from hvac_scene(share=0.6, graph=(-190, -390, 1000))
+    radiators(())
+    view((0, 0, 1), 20, 50, 32)
+    yield from wait(0.5)
+    start("hvac-5")
+    yield from wait(0.5)
+    yield from move(560, 220)
+    yield from key("A", unicode="a", after=1.2)
+    x, y = node("ThermalZones").location
+    yield from click(*at(x + 85, y - 84), after=1.8)
+    yield from rest()
+
+
+@clip("hvac-6")
+def hvac_check():
+    """Arrange the nodes and check the system."""
+    yield from hvac_scene(share=0.72, graph=(-300, -240, 1700))
+    radiators()
+    node("BoilerHotWater").location.y -= 180
+    node("ThermalZones").location = (-900, -330)
+    yield from wait(0.5)
+    start("hvac-6")
+    yield from move(500, 600)
+    yield from key("N", unicode="n", after=1.0)
+    yield from click(*NODE_TAB_ZONAL, after=1.0)
+    yield from click(*ARRANGE, after=1.2)
+    yield from move(500, 700)
+    yield from key("HOME", after=1.5)
+    yield from click(*CHECK_SYSTEM, after=1.5)
+    yield from click(1120, 482, after=1.5)  # the first problem
+    yield from rest()
+
+
+@clip("hvac-7")
+def hvac_export():
+    """Weather file with its design days, then the export."""
+    (ASSETS / "hvac.osm").unlink(missing_ok=True)
+    yield from hvac_scene("VIEW3D_PT_zonal_inspector", "VIEW3D_PT_zonal_inspector_props")
+    bpy.context.scene.zonal_inspector.type = "WeatherFile"
+    with over():
+        bpy.ops.scene.zonal_hvac_new()
+    radiators()
+    set_heating(20.0)
+    yield from wait(0.6)
+    start("hvac-7")
+    yield from wait(0.5)
+    yield from click(1256, 449, after=1.2)
+    yield from browse(filename=WEATHER)
+    yield from wait(0.6)
+    yield from click(*CONFIRM, after=2.0)
+    yield from click(1470, 715, after=1.2)  # Scene ‣ Zonal ‣ Export .osm
+    yield from browse(filename="hvac.osm")
+    yield from wait(0.6)
+    yield from click(*CONFIRM, after=2.5)
+    yield from rest()
+
+
+def set_heating(value):
+    """Value of the setpoint `hvac_scene` makes."""
+    next(s for s in bpy.context.scene.zonal.schedule_constant if s.name == "Heating Setpoint").scheduleValue = value
+
+
+@clip("hvac-8")
+def hvac_results():
+    """Results on the nodes. `hvac-7` exports the model; simulate it in between (see the top of this file)."""
+    yield from hvac_scene(share=0.76)
+    radiators()
+    for kind in ("ZoneHVACBaseboardConvectiveWater", "CoilHeatingWaterBaseboard", "ThermalZones"):
+        node(kind).location.y -= 130  # the results make the nodes higher
+    node("ThermalZones").location.y -= 50
+    nodes_area().spaces.active.show_region_ui = True
+    yield from wait(0.6)
+    side_bar = next(r for r in nodes_area().regions if r.type == "UI")
+    side_bar.active_panel_category = "Zonal"
+    yield from show_graph(-390, -330, 1500)
+    bpy.context.scene.zonal_export.filepath = str(ASSETS / "hvac.osm")
+    yield from wait(0.6)
+    start("hvac-8")
+    yield from wait(0.5)
+    yield from click(*RESULTS_BROWSE, after=1.2)
+    yield from browse(filename="eplusout.sql", directory=ASSETS / "hvac" / "run")
+    yield from wait(0.6)
+    yield from click(*CONFIRM, after=2.5)
+    x, y = node("BoilerHotWater").location
+    yield from click(*at(x + 120, y - 10), after=2.0)
+    yield from rest()
+
+
+@clip("hvac-9")
+def hvac_ready_made():
+    """A ready-made system for all rooms."""
+    yield from hvac_scene(HVAC)
+    yield from wait(0.5)
+    start("hvac-9")
+    yield from move(500, 500)
+    yield from key("A", unicode="a", after=1.0)
+    yield from click(*HVAC_READY, after=1.2)
+    yield from key("RET", after=2.0)
+    yield from click(*HVAC_OPEN, after=1.8)
+    yield from move(500, 660)
+    yield from key("SPACE", ctrl=True, after=1.2)
+    yield from key("N", unicode="n", after=0.8)
+    yield from key("HOME", after=1.5)
     yield from rest()

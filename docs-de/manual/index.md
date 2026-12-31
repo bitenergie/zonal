@@ -19,6 +19,7 @@ Welcher Tab welches Panel zeigt, legen Sie in den [Einstellungen](preferences.md
 | Eigenschaften einer Oberfläche | Zonal-Eigenschaften des Objekts (`Object.zonal`); angrenzende und übergeordnete Oberflächen sind Verknüpfungen zu Objekten und folgen daher Umbenennungen |
 | Raumtyp, Thermische Zone, Gebäudestockwerk, Gebäudeeinheit, Konstruktionssatz | Einmal pro **Raum** gespeichert (an seiner Sammlung), nie pro Oberfläche |
 | Benannte Objekte (Zonen, Stockwerke, Konstruktionen, ...) | Die [Namensbibliothek](library/library.md) und der Speicher des [Inspektors](inspector/index.md) |
+| Luftkreise, Wasserkreise, Zonengeräte | Nodes in einem **Node-Tree** [*Zonal HLK*](hvac/index.md) |
 | Zeichenhilfen | Meshes in der Sammlung `Zonal - Loose Geometry` (werden nie exportiert) |
 | Verbundene Kopien des Modells (ältere Versionen) | Meshes in den Sammlungen `Zonal - Joined …` (werden nie exportiert) |
 
@@ -33,6 +34,7 @@ Welcher Tab welches Panel zeigt, legen Sie in den [Einstellungen](preferences.md
 | [Vorlage & Bibliothek](library/index.md) | Seitenleiste ‣ Zonal-Daten ‣ Vorlage & Bibliothek |
 | [Oberflächensuche](search/index.md) | Seitenleiste ‣ Zonal-Daten ‣ Oberflächensuche |
 | [OpenStudio-Inspektor](inspector/index.md) | Seitenleiste ‣ Zonal ‣ OpenStudio-Inspektor |
+| [HLK-Anlagen](hvac/index.md) | Seitenleiste ‣ Zonal ‣ HLK-Anlagen, Node-Editor *Zonal HLK* |
 | [Darstellung](rendering.md) | Viewport-Shading-Popover ‣ Zonal |
 | [Ergebnisse](results/index.md) | Seitenleiste ‣ Zonal-Daten ‣ Ergebnisse |
 | [Skripte](scripts/index.md) | Seitenleiste ‣ Zonal-Daten ‣ Skripte |

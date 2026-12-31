@@ -11,6 +11,8 @@ das Modell mit den [Darstellungs](../manual/rendering.md)modi prüfen, die gemei
 | Einem 3D-Modell (gbXML, glTF, GeoJSON, OBJ, STL) | [Aus einem 3D-Modell](from-3d-model.md) |
 | Einem in Bonsai geöffneten IFC-Projekt | [Aus IFC](from-ifc.md) |
 
+Ist das Gebäude fertig, fügt [Eine HLK-Anlage](hvac-system.md) ihm eine Heizung hinzu, simuliert es und zeigt die Ergebnisse.
+
 Importierte Geometrie muss oft repariert werden. Die Befehle unter **Bereinigen** zeigen die Unterseiten von
 [Aus einem 3D-Modell](from-3d-model.md#cleanup-workflows).
 

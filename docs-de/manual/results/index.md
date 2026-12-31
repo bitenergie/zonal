@@ -45,3 +45,4 @@ Werden angezeigt, sobald eine Datei geladen ist.
 - [Heatmap](heatmap.md)
 - [Beschriftungen](labels.md)
 - [Animation](animation.md)
+- HLK-Anlagen: Dieselbe Datei zeigt auch [Ergebnisse auf den Nodes](../hvac/results.md) des Node-Editors.

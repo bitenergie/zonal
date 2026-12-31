@@ -40,5 +40,11 @@ Pick an `.epw` file: its location data fills the fields. A field that differs fr
 EnergyPlus sizes heating and cooling systems with these days. Of the many in the file, the export uses heating 99.6 % and
 cooling 0.4 %, unless *Use All Design Days* is on. They replace the design days of the template.
 
+## Heat Source
+
+A field of *Construction*, for [radiant floors and ceilings](../hvac/components.md#radiant-floors-and-ceilings). *Heat Source
+After Layer* is the number of the layer behind which the pipes or wires lie, counted from the outside. 0 means none. The
+construction needs at least two layers, and the last one cannot be chosen.
+
 !!! note
     Not covered yet: Facility, ShadingControl, FrameAndDivider.

@@ -47,8 +47,10 @@ Output
     **Update Active File**: the objects of the scene are replaced by the changed model.
 
 !!! warning
-    The scene holds no HVAC systems. After *Update Active File*, systems a measure has added are only in the `.osm` kept
-    in the folder `zonal_measures` next to the `.blend`. Use *Save as .osm* for HVAC measures.
+    *Update Active File* does not change the [HVAC systems](../hvac/index.md) of the node editor. Systems a measure has
+    added are only in the `.osm` kept in the folder `zonal_measures` next to the `.blend`, and the next export does not
+    contain them. Use *Save as .osm* for HVAC measures. To edit the result, import that file into a new scene with
+    *Import HVAC*.
 
 After *Update Active File* that `.osm` is also the main [template](../library/index.md) of the scene, so that new
 constructions, schedules and space types are exported again. Do not delete it while the scene uses it.

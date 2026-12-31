@@ -74,8 +74,9 @@ FloorspaceJS and move on to SketchUp or Zonal for later, more detailed represent
 
 \+ You can move back and forth between the OpenStudio Application and the tool, but you are more likely to introduce
 model errors unless you are careful. With Zonal, [Export .osm](../file.md#operators) builds a new model from the scene,
-the templates and the Inspector: HVAC systems, space loads and other objects that you added in the OpenStudio
-Application are not read back by the import and can be missing from the next export.
+the templates, the Inspector and the node editor. The import reads [HVAC systems](../hvac/check-export.md#import) back, except
+components the editor does not know. Space loads and other objects that you added in the OpenStudio Application are not
+read back and can be missing from the next export.
 
 1. SDD: result SDD files only, see [Import / Export](../file.md#operators).
 2. With the [IFC scripts](../scripts/ifc.md), which need the Bonsai add-on.

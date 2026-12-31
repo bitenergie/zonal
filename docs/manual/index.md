@@ -19,6 +19,7 @@ Most panels are in the 3D viewport **Sidebar** (++n++), in the tabs **Zonal** an
 | Properties of a surface | Zonal properties of the object (`Object.zonal`); adjacent and parent surfaces are links to objects, so they follow renames |
 | Space type, thermal zone, story, building unit, construction set | Stored once per **space** (on its collection), never per surface |
 | Named objects (zones, stories, constructions, ...) | The [name library](library/library.md) and the [Inspector](inspector/index.md) store |
+| Air loops, plant loops, zone equipment | Nodes in a **node tree** [*Zonal HVAC*](hvac/index.md) |
 | Drawing aids | Meshes in the collection `Zonal - Loose Geometry` (never exported) |
 | Joined copies of the model (older versions) | Meshes in the collections `Zonal - Joined …` (never exported) |
 
@@ -33,6 +34,7 @@ Most panels are in the 3D viewport **Sidebar** (++n++), in the tabs **Zonal** an
 | [Template & Library](library/index.md) | Sidebar ‣ Zonal Data ‣ Template & Library |
 | [Surface Search](search/index.md) | Sidebar ‣ Zonal Data ‣ Surface Search |
 | [OpenStudio Inspector](inspector/index.md) | Sidebar ‣ Zonal ‣ OpenStudio Inspector |
+| [HVAC Systems](hvac/index.md) | Sidebar ‣ Zonal ‣ HVAC Systems, node editor *Zonal HVAC* |
 | [Rendering](rendering.md) | Viewport Shading popover ‣ Zonal |
 | [Results](results/index.md) | Sidebar ‣ Zonal Data ‣ Results |
 | [Scripts](scripts/index.md) | Sidebar ‣ Zonal Data ‣ Scripts |

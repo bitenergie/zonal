@@ -9,13 +9,14 @@ HVAC settings of the zone that the object's space belongs to. Set a [Thermal Zon
 to the zone, so all of its spaces share them.
 
 Ideal Air Loads
-:   Give the zone an ideal air loads system.
+:   Give the zone an ideal air loads system. Switch it off if the zone gets a real [HVAC system](../hvac/index.md).
 
 Heating Setpoint Schedule, Cooling Setpoint Schedule
-:   Thermostat schedules.
+:   Thermostat schedules. HVAC systems run only in zones that have one.
 
 Humidifying Setpoint Schedule, Dehumidifying Setpoint Schedule
 :   Humidistat schedules.
 
-The **+** button creates a constant schedule and uses it as the setpoint. The **-** button removes the schedule from
+The **+** button creates a constant schedule and uses it as the setpoint, for the zones of all selected objects. It starts
+at 0 °C: set its *Value* in the [Inspector](../inspector/schedules.md). The **-** button removes the schedule from
 the zone.

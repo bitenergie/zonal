@@ -1,0 +1,147 @@
+# Node Editor
+
+!!! reference "Reference"
+
+    Editor
+    :   Node editor *Zonal HVAC*
+
+    Panel
+    :   Sidebar ‣ Zonal and Sidebar ‣ Node
+
+**Open HVAC Editor** divides the 3D view and shows the tree in the lower half. ++ctrl+space++ enlarges the editor under
+the pointer to the whole window and back.
+
+## Loops and Chains
+
+<figure markdown="span">
+  ![A heating loop: pump, boiler and setpoint lead to Supply, the coil of the radiators leads to Demand.](../../img/hvac/heating-loop.webp)
+  <figcaption>A heating loop: pump, boiler and setpoint lead to Supply, the coil of the radiators leads to Demand.</figcaption>
+</figure>
+
+A loop has two sides, and each is an open chain that **ends in the loop node**. You never link the way back.
+
+Supply
+:   What makes the air or water warm or cold: pump or fan, boilers, coils. The link from node to node is the direction of
+    the flow. A setpoint manager is usually the last node before the loop.
+
+Demand
+:   What uses it. In a plant loop these are coils, in an air loop the air terminals. Link each one to *Demand*.
+
+Controls
+:   Nodes of the menu [*Operation*](controls.md#operation). Optional.
+
+<figure markdown="span">
+  ![An air loop: outdoor air, cooling coil, fan and setpoint lead to Supply, the air terminal of the rooms leads to Demand.](../../img/hvac/air-loop.webp)
+  <figcaption>An air loop: outdoor air, cooling coil, fan and setpoint lead to Supply, the air terminal of the rooms leads to Demand.</figcaption>
+</figure>
+
+Some components are part of two loops. A chiller has *Supply Water* for the chilled water and *Demand Water* for the
+cooling tower: the first one is in the supply chain of one loop, the second one leads to *Demand* of the other.
+
+## Add and Link Nodes
+
+++shift+a++
+:   Open the *Add* menu. Type part of a name to search all components, for example `boiler`.
+
+Plug button
+:   Beside an empty input. It adds the node that usually belongs there and links it.
+
+Drag from socket to socket
+:   Link two nodes. Sockets of different colours do not fit; a wrong link turns red and is not exported.
+
+| Socket | Carries |
+| --- | --- |
+| Light blue | Air |
+| Dark blue | Water |
+| Green | Thermal zones |
+| Grey | A part, such as the coil of a radiator |
+| Orange | Controls of a loop |
+| Purple | Refrigerant of a VRF system |
+
+A red *Missing* on a node names the inputs that it needs.
+Muted nodes (++m++) are left out of the export. In a chain, the nodes on both sides are then connected directly.
+
+**Arrange Nodes** puts every chain in a row that ends at its loop, supply above demand.
+
+## Parallel Branches
+
+<figure markdown="span">
+  ![Two boilers side by side, joined by a Mixer before the setpoint.](../../img/hvac/parallel.webp)
+  <figcaption>Two boilers side by side, joined by a Mixer before the setpoint.</figcaption>
+</figure>
+
+Link one output to several nodes to divide the flow. If something follows the branches, such as a setpoint, join them with
+the node **Mixer** (menu *Loops*). If the loop follows directly, link all branches to *Supply*. A side can divide and join
+once.
+
+## Built-In Parts
+
+Some coils, fans and heat exchangers can be in the air stream or inside another unit. The switch on the node says which:
+
+In Stream
+:   A component of an air loop or of the outdoor air.
+
+Built In
+:   Part of a terminal, of a unit in the zones or of a unitary system. Its output *Part* leads to the unit.
+
+A coil with water also has a water output: link it to *Demand* of the plant loop. An empty input for a part gets the
+default part of OpenStudio.
+
+## Thermal Zones
+
+The node **Thermal Zones** (menu *Zones*) lists the zones and shows their number and floor area.
+
+Grab Selection
+:   Take the zones of what is selected in the 3D view, whole rooms or single surfaces. ++shift++ and click adds them to
+    the list.
+
+Arrow button
+:   Select the rooms of the node in the 3D view.
+
+Menu button
+:   Fill the list with the zones of a building story, or with *All Zones Without a System*.
+
+The list itself is in the sidebar (++n++, tab **Node**), where you can also type names. A room without a thermal zone is
+listed under the name of its space.
+
+A zone can get its air from one air loop and also have other units, such as radiators.
+
+## Values
+
+The most important values are on the node, all others in the sidebar (++n++, tab **Node**). The names are those of
+OpenStudio, so they stay English in every language.
+
+Autosize
+:   EnergyPlus calculates the value. Click it to enter your own.
+
+Reset button
+:   Beside a value that you have changed: back to the default.
+
+Schedules come from the [Inspector](../inspector/schedules.md) and the [templates](../library/index.md).
+
+## Performance Curves
+
+Curves say how capacity and efficiency change with temperature and load. An empty curve field uses the default curve of
+the component. The button beside the field makes a copy that you can edit in the panel **Performance Curves**
+(sidebar, tab **Node**).
+
+The curves belong to the tree and are shared by name: a change applies to every component that uses the curve.
+*Used by* shows how many there are.
+
+## Ready-Made Systems
+
+**Ready-Made System** adds a complete system: the ten system types of ASHRAE 90.1 Appendix G. Choose the system and the
+zones: the selected rooms, those of a story, or all that have none yet. Everything can be changed afterwards.
+
+| No. | System | Contents |
+| --- | --- | --- |
+| 1 | Packaged Terminal AC | Units in the zones with DX cooling, heating water from a boiler |
+| 2 | Packaged Terminal Heat Pump | Units in the zones with a heat pump and electric heating |
+| 3 | Packaged Rooftop AC | One air loop per zone, DX cooling and gas heating |
+| 4 | Packaged Rooftop Heat Pump | One air loop per zone, heat pump and electric heating |
+| 5 | Packaged VAV with Reheat | DX cooling, terminals with heating water from a boiler |
+| 6 | Packaged VAV with Fan Powered Boxes | DX cooling, fan powered terminals with electric reheat |
+| 7 | VAV with Reheat | Chiller with cooling tower, terminals with heating water from a boiler |
+| 8 | VAV with Fan Powered Boxes | Chiller with cooling tower, fan powered terminals with electric reheat |
+| 9 | Warm Air Furnace, Gas | One air loop per zone, gas heating, no cooling |
+| 10 | Warm Air Furnace, Electric | One air loop per zone, electric heating, no cooling |

@@ -80,7 +80,7 @@ OpenStudio / EnergyPlus in one click. Existing OpenStudio models can be imported
 
     ---
 
-    Pick space types, zones, stories and constructions from a template, or set any OpenStudio field in the Inspector.
+    Pick space types, zones, stories and constructions from a template, or set any OpenStudio field in the Inspector. Draw [HVAC systems](manual/hvac/index.md) as nodes.
 
 -   **Check it visually**
 

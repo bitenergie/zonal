@@ -48,8 +48,10 @@ Ausgabe
     **Aktive Datei aktualisieren**: Die Objekte der Szene werden durch das geänderte Modell ersetzt.
 
 !!! warning "Warnung"
-    Die Szene enthält keine HLK-Systeme. Nach *Aktive Datei aktualisieren* sind Systeme, die eine Maßnahme hinzugefügt hat, nur in der
-    `.osm` im Ordner `zonal_measures` neben der `.blend` enthalten. Verwenden Sie für HLK-Maßnahmen *Als .osm speichern*.
+    *Aktive Datei aktualisieren* ändert die [HLK-Anlagen](../hvac/index.md) des Node-Editors nicht. Anlagen, die eine Maßnahme
+    hinzugefügt hat, stehen nur in der `.osm` im Ordner `zonal_measures` neben der `.blend`, und der nächste Export enthält sie
+    nicht. Verwenden Sie für HLK-Maßnahmen *Als .osm speichern*. Um das Ergebnis zu bearbeiten, importieren Sie diese Datei mit
+    *HLK importieren* in eine neue Szene.
 
 Nach *Aktive Datei aktualisieren* ist diese `.osm` auch die Haupt-[Vorlage](../library/index.md) der Szene, damit neue Konstruktionen,
 Zeitpläne und Raumtypen wieder exportiert werden. Löschen Sie sie nicht, solange die Szene sie verwendet.

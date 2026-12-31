@@ -81,7 +81,7 @@ lassen sich zur Bearbeitung zurück nach Blender importieren.
 
     ---
 
-    Raumtypen, Zonen, Gebäudestockwerke und Konstruktionen aus einer Vorlage wählen oder jedes OpenStudio-Feld im Inspektor setzen.
+    Raumtypen, Zonen, Gebäudestockwerke und Konstruktionen aus einer Vorlage wählen oder jedes OpenStudio-Feld im Inspektor setzen. [HLK-Anlagen](manual/hvac/index.md) als Nodes zeichnen.
 
 -   **Visuell prüfen**
 

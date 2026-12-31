@@ -18,12 +18,12 @@ The package `src/zonal/` is split so that everything worth testing runs without 
 | `core/rooms/` | repair and checks of whole rooms | `rebuild_core`, `wall_align`, `stepped_rooms`, `exterior_shell`, `empty_areas`, `roof_gaps`, `near_wall`, `ground_level`, `storey_cut`, `model_check` |
 | `core/osm/` | OpenStudio models and file formats | `osm_builder`, `osm_reader`, `openstudio_env`, `gltf_reader`, `gbxml_facing`, `gbxml_ground`, `gbxml_same_room`, `heat_source`, `daylighting`, `room_volume`, `epw`, `format_check` |
 | `core/inspector/` | types and fields of the Inspector | `inspector_schema`, `inspector_import`, `inspector_tree`, `schedule_rules` |
-| `core/hvac/` | HVAC systems: component catalogue, description as nodes and links, checks, compiler to OpenStudio and reader back, ready-made systems | `catalog`, `overrides`, `factory`, `sockets`, `spec`, `topology`, `compiler`, `reader`, `ready_made`, `layout` |
+| `core/hvac/` | HVAC systems: component catalogue, description as nodes and links, checks, compiler to OpenStudio and reader back, ready-made systems | `catalog`, `overrides`, `factory`, `sockets`, `spec`, `topology`, `compiler`, `reader`, `ready_made`, `layout`, `results` |
 | `blender/` | registration and File menu, preferences | `ui`, `preferences`, `tabs`, `icons`, `widgets` |
 | `blender/io/` | export and import of whole models | `exporters`, `importers` |
 | `blender/data/` | data on objects, collections and the session | `surface_data`, `scene`, `session`, `displace` |
 | `blender/edit/` | commands that create, change or check geometry | `modeling`, `draw_tool`, `separate`, `mesh_tools`, `cleanup`, `rebuild`, `storeys`, `cut_plane`, `surface_ops`, `model_check` |
-| `blender/hvac/` | node editor for HVAC systems: tree, sockets, nodes made from the catalogue, performance curves, operation schemes, tree <-> description, menus, commands, panels | `tree`, `nodes`, `curves`, `schemes`, `snapshot`, `upkeep`, `zones`, `check`, `ready_made`, `menus`, `ops`, `panel` |
+| `blender/hvac/` | node editor for HVAC systems: tree, sockets, nodes made from the catalogue, performance curves, operation schemes, tree <-> description, menus, commands, panels, results on the nodes | `tree`, `nodes`, `curves`, `schemes`, `snapshot`, `upkeep`, `zones`, `check`, `ready_made`, `menus`, `ops`, `panel`, `results` |
 | `blender/panels/` | panels with their operators and lists | `main`, `sidebar`, `render_modes`, `inspector`, `schedule_ui`, `props`, `daylighting`, `search`, `results`, `scripts`, `storey_list`, `text_templates` |
 
 `core/` never imports `openstudio` at import time: the bindings are loaded lazily through `openstudio_env.load`. numpy and, where faster, `mathutils` /
@@ -221,6 +221,7 @@ collection per space. gbXML has no pipeline of its own: it goes through the Open
 | Properties dropdowns, name library, `.osm` template | `props` | `tools_core.scan_osm_names` |
 | Surface Search | `search` | `search_core` (`SearchCriteria`, `matches`, azimuth with north axis) |
 | Inspector | `inspector` | `inspector_schema` (field table `TYPES`) |
+| HVAC systems | `hvac/` | `core/hvac/` (see [HVAC systems](#hvac-systems)) |
 | Results | `results` | `results_core` (`SqlResults`, `match_objects`, `value_range`) |
 | Scripts | `scripts` | `scripts_core` (`UserScript`, `ScriptContext`, registry; scripts in `user_scripts/<group>/`) |
 | Measures | `measures` | `measures_core` (finds measures with `BCLMeasure`, runs them in the OpenStudio CLI) |
@@ -247,6 +248,51 @@ reading an existing `ScheduleRuleset` back into rules is not implemented).
 `results_core.SqlResults` wraps `openstudio.SqlFile`. `results` keyframes a float custom property `zonal_result` on surfaces (key = object name) and zones
 (key = `thermalZoneName`, or space / collection). A shared heatmap material reads it through an Attribute node. Labels are a Geometry Nodes group
 `Zonal_ValueLabel` with a keyframed Value input, so they animate and render without a handler. Geometry Nodes inputs are `mod.properties.inputs.<id>.value` and actions use the 5.x channelbag API (helpers `_set_input`, `_input_path`, `_fcurves`).
+
+## HVAC systems
+
+The user draws a node tree. `core/hvac` never sees Blender nodes: `HvacSpec` (`spec`), a list of nodes with values and links that can be
+saved as JSON, stands between the two. Checks, compiler, reader and ready-made systems work on it and are tested without Blender.
+
+```mermaid
+flowchart LR
+    T[Node tree] -->|snapshot.read_tree / named_tree| S[HvacSpec]
+    S -->|snapshot.write_tree| T
+    S --> A[topology.analyse]
+    A -->|issues| K[check]
+    A -->|loops and branches| C[compiler]
+    C --> M[OpenStudio model]
+    M -->|reader.read_systems| S
+    R[ready_made] --> S
+    Q[eplusout.sql] -->|results| T
+```
+
+Catalogue
+:   `catalog.json` lists the component types with fields, defaults and units, generated from the OpenStudio wheel. `overrides` holds what the wheel
+    cannot tell: labels, menu groups, main fields, sockets, parts. `blender/hvac/nodes.py` makes one node class per type from it.
+    Component and field names stay English. Identifiers of trees, nodes, sockets and fields are in saved files: never rename them.
+
+Topology
+:   `analyse` follows the chains backwards from the loop nodes and returns loops, branches and `Issue`s. The editor (*Check System*,
+    *Check Model*) and the compiler use the same analysis, so both agree about what is wrong.
+
+Export
+:   `snapshot.export_hvac` puts the tree of `Scene.zonal.hvac_tree` into the scene extra `zonalHvac`. `osm_builder.apply_hvac` calls
+    `compiler.compile_spec` after zones and schedules exist. Zone equipment and terminals are one node in the tree and one object per zone in the
+    model. What cannot be built is left out with a warning; the export goes on.
+
+Import
+:   `reader.read_systems` turns the loops, zone equipment, setpoints and curves of a model into an `HvacSpec`, equal copies in several zones
+    into one node. `layout` places the nodes.
+
+Results
+:   With `BuildOptions.hvac_results` the compiler asks EnergyPlus for the variables of each type (`core/hvac/results.py`) and gives the outlet
+    nodes fixed names. `Results` are found by object name, so exports use `named_tree`, which gives each unnamed node a name of its own.
+
+To add a component, add an entry to `TYPES` in `overrides` and run `uv run python scripts/hvac_catalog.py`, which writes `catalog.json`. It stops
+with a list of the setters that need an entry in `FIELDS`, `EXTRA` or `SKIP`. If the component reports results, add its variables in
+`core/hvac/results.py`. `test_hvac_catalog.py` and `test_hvac_reader.py` go through the whole catalogue; `test_hvac_simulation.py` runs EnergyPlus
+(marked `slow`).
 
 ## OpenStudio bindings
 

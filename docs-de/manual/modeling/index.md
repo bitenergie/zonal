@@ -75,8 +75,9 @@ FloorspaceJS zu beginnen und für spätere, detailliertere Darstellungen zu Sket
 
 \+ Sie können zwischen der OpenStudio Application und dem Werkzeug hin- und herwechseln, erzeugen dabei aber leichter
 Modellfehler, wenn Sie nicht sorgfältig sind. Bei Zonal baut [.osm exportieren](../file.md) ein neues Modell
-aus Szene, Vorlagen und Inspector auf: HLK-Systeme, Raumlasten und andere Objekte, die Sie in der OpenStudio
-Application ergänzt haben, liest der Import nicht zurück, und sie können im nächsten Export fehlen.
+aus Szene, Vorlagen, Inspektor und Node-Editor auf. [HLK-Anlagen](../hvac/check-export.md#import) liest der Import zurück, außer
+Komponenten, die der Editor nicht kennt. Raumlasten und andere Objekte, die Sie in der OpenStudio Application ergänzt haben,
+liest er nicht zurück, und sie können im nächsten Export fehlen.
 
 1. SDD: nur SDD-Ergebnisdateien, siehe [Import / Export](../file.md).
 2. Mit den [IFC-Skripten](../scripts/ifc.md), die das Add-on Bonsai benötigen.

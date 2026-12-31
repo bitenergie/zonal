@@ -186,7 +186,7 @@ def key(type, after=0.6, unicode=None, **mods):
 
 
 CHARS = {" ": "SPACE", ".": "PERIOD", "-": "MINUS", "\t": "TAB", "\n": "RET"}
-CHARS |= {":": "SEMI_COLON", "\\": "BACK_SLASH", "_": "MINUS"}
+CHARS |= {":": "SEMI_COLON", "\\": "BACK_SLASH", "_": "MINUS", ",": "COMMA"}
 DIGITS = ["ZERO", "ONE", "TWO", "THREE", "FOUR", "FIVE", "SIX", "SEVEN", "EIGHT", "NINE"]
 
 

@@ -41,7 +41,9 @@ _register_class = bpy.utils.register_class
 def _record(cls):
     """Register a class and remember the 3D viewport panels."""
     _register_class(cls)
-    if issubclass(cls, bpy.types.Panel) and getattr(cls, "bl_category", "") in ("Zonal", "Zonal Data"):
+    if not issubclass(cls, bpy.types.Panel) or cls.bl_space_type != "VIEW_3D":
+        return
+    if getattr(cls, "bl_category", "") in ("Zonal", "Zonal Data"):
         PANELS.append(cls)
 
 

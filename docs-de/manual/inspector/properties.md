@@ -40,5 +40,11 @@ Eine `.epw`-Datei wählen: ihre Standortdaten füllen die Felder. Ein Feld, das 
 Mit diesen Tagen legt EnergyPlus Heiz- und Kühlanlagen aus. Von den vielen in der Datei verwendet der Export Heizen 99,6 % und
 Kühlen 0,4 %, außer *Alle Auslegungstage verwenden* ist an. Sie ersetzen die Auslegungstage der Vorlage.
 
+## Wärmequelle
+
+Ein Feld von *Construction*, für [Fußbodenheizungen und Heiz- und Kühldecken](../hvac/components.md#radiant-floors-and-ceilings).
+*Wärmequelle nach Schicht* ist die Nummer der Schicht, hinter der die Rohre oder Drähte liegen, von außen gezählt. 0
+bedeutet keine. Die Konstruktion braucht mindestens zwei Schichten, und die letzte kann nicht gewählt werden.
+
 !!! note "Hinweis"
     Noch nicht abgedeckt: Facility, ShadingControl, FrameAndDivider.

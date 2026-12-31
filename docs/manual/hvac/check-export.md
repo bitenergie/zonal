@@ -1,0 +1,63 @@
+# Check, Export and Import
+
+!!! reference "Reference"
+
+    Panel
+    :   Sidebar ‣ Zonal ‣ HVAC Systems
+
+## Check System
+
+Lists what OpenStudio or EnergyPlus would not accept, or what would silently do nothing. Click a line to select its nodes.
+The nodes carry the same messages. After the first check, the list follows every change.
+
+<figure markdown="span">
+  ![Without a pump and a setpoint, the loop shows two errors; the radiators have no zones yet.](../../img/hvac/check.webp)
+  <figcaption>Without a pump and a setpoint, the loop shows two errors; the radiators have no zones yet.</figcaption>
+</figure>
+
+| Message | What to do |
+| --- | --- |
+| *has no pump*, *has no fan* | Add one to the supply side. |
+| *has no setpoint manager at the end of the supply side* | Add a [setpoint](controls.md#setpoints) as the last node before the loop. |
+| *serves no thermal zone* | Link a *Thermal Zones* node and fill it. |
+| *no thermostat in …* | Give the zone a heating or cooling setpoint. |
+| *served twice* | The zone gets its air from two air loops. Remove it from one node. |
+| *linked to nothing* | The node is not exported. Link or delete it. |
+| *unknown thermal zone* | The zone was renamed or deleted. Grab the rooms again. |
+| *there are no design days* | See [Design Days](#design-days). |
+
+[Check Model](../modeling/cleanup.md#check-model) includes these problems.
+
+## Design Days
+
+EnergyPlus calculates every *Autosize* value with the hottest and coldest days of the place. Pick the `.ddy` file that
+comes with the weather file. If it has the same name and is next to the `.epw`, choosing the
+[weather file](../inspector/properties.md#weather-file) is enough.
+
+## Export
+
+The systems are in the exported `.osm` and `.idf`. gbXML and SDD contain only what OpenStudio's translators support.
+Parts that cannot be built are left out, with a warning in [*Show Errors and Warnings*](../file.md#tools).
+
+The objects in the model have the names of the nodes. Equipment that exists once per zone also has the name of its zone.
+
+## Import
+
+**Import HVAC**, an option of the `.osm` import, draws the loops, zone equipment, setpoints and curves of the file as nodes.
+If the scene has an exported system already, the imported one is added as a variant.
+
+- Components that the editor does not know are left out. The warnings list them.
+- Schedules are kept by name. Add the file as a [template](../library/index.md) to get the schedules themselves; a
+  message tells you if they are missing.
+
+!!! warning
+    Keep the original file. The next export contains only what the editor shows.
+
+## Not Covered
+
+| Topic | Not available |
+| --- | --- |
+| Air loops | Hybrid ventilation; unitary systems with several stages or variable speed; unitary systems in dual duct loops |
+| Zones | Ventilated slabs; VRF units in an air loop; choosing single surfaces for radiant floors (only floors, ceilings, both or all) |
+| Plant | Operation by temperature difference; heat recovery loops of chillers |
+| Values | Performance tables (`Table:Lookup`) |

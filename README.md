@@ -19,6 +19,7 @@ Existing OpenStudio models can be imported back into Blender to edit them.
 - **Export** to OpenStudio `.osm`, `.gbxml`, `.sdd` and EnergyPlus `.idf`; **import** from the same formats.
 - **Modeling tools:** draw surfaces, create spaces from a diagram or a mesh, match and intersect surfaces, shading and partitions.
 - **Inspector** for buildings, spaces, zones, stories, space types, construction sets and schedules, with templates from `.osm` / `.idf` files.
+- **HVAC systems** as nodes: air loops, plant loops and zone equipment, ready-made systems, checks and results on the nodes.
 - **Surface Search** and render modes (surface type, boundary condition, zone, story) to check a model visually.
 - **Results:** load an EnergyPlus `.sql` file and show heat maps and labels, animated over time.
 - **Scripts:** the OpenStudio user scripts of the SketchUp plug-in, ported to Python, and OpenStudio measures.

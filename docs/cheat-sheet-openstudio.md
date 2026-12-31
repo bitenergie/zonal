@@ -9,7 +9,7 @@ Read each indented item as part of, or used by, the item above it. Zones, spaces
 <div class="zonal-tree" markdown>
 
 - **Thermal Zone**{ .zt .zt-zone } one or more spaces
-    - **Thermostat**{ .zt } links the zone to its **Mechanical System**{ .zt .zt-hvac }
+    - **Thermostat**{ .zt } links the zone to its **Mechanical System**{ .zt .zt-hvac } ([HVAC Systems](manual/hvac/index.md))
     - **Space**{ .zt .zt-space } also belongs to a **Story**{ .zt }
         - **Space Type**{ .zt .zt-type } internal loads shared by all spaces of the type
             - **People**{ .zt .zt-load } **Lights**{ .zt .zt-load } **Electric Equipment**{ .zt .zt-load } **Gas Equipment**{ .zt .zt-load }

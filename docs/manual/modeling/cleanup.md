@@ -86,7 +86,7 @@ These are listed in addition if *Check For* is a file format. Texts from OpenStu
 | Construction Without Layers | EnergyPlus | The construction exists only as a name, for example from *Placeholder Constructions*. |
 | Matched Surfaces With Different Corners | EnergyPlus | EnergyPlus stops if the numbers of corners differ. |
 | No Weather File, No Design Days | EnergyPlus | Needed to run a simulation, not to write the file. Choose both files in the [OpenStudio Inspector](../inspector/properties.md). |
-| HVAC System | all | A problem of the HVAC systems in the node editor. *Check System* there marks the nodes. |
+| HVAC System | all | A problem of the HVAC systems in the node editor. [*Check System*](../hvac/check-export.md#check-system) there marks the nodes. |
 | Message of the Translator | all but OpenStudio | What OpenStudio says when it writes the file. |
 | Not in the File | SDD | OpenStudio does not write this surface, for example interior partitions. |
 

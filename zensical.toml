@@ -28,6 +28,7 @@ nav = [
       { "Columns and small details" = "workflows/from-3d-model/columns-and-details.md" },
     ] },
     { "From IFC (Bonsai)" = "workflows/from-ifc.md" },
+    { "An HVAC system" = "workflows/hvac-system.md" },
   ] },
   { "Reference Manual" = [
     "manual/index.md",
@@ -71,6 +72,14 @@ nav = [
       "manual/inspector/index.md",
       { "Properties" = "manual/inspector/properties.md" },
       { "Schedules" = "manual/inspector/schedules.md" },
+    ] },
+    { "HVAC Systems" = [
+      "manual/hvac/index.md",
+      { "Node Editor" = "manual/hvac/editor.md" },
+      { "Components" = "manual/hvac/components.md" },
+      { "Controls and Operation" = "manual/hvac/controls.md" },
+      { "Check, Export and Import" = "manual/hvac/check-export.md" },
+      { "Results on the Nodes" = "manual/hvac/results.md" },
     ] },
     { "Rendering" = "manual/rendering.md" },
     { "Results" = [

@@ -20,10 +20,11 @@
 
 Export .osm
 :   Reads the evaluated scene directly (no intermediate glTF file), builds the model with the OpenStudio API and
-    writes an `.osm`.
+    writes an `.osm`. The [HVAC systems](hvac/index.md) of the node editor are included.
 
 Import .osm
 :   Reads an `.osm` back: one collection per space, one mesh object per surface, sub surface and shading surface.
+    With *Import HVAC*, on by default, the systems of the file become nodes: see [HVAC Systems](hvac/check-export.md#import).
 
 The arrow next to each button opens a menu with the other formats. All are converted through the OpenStudio model.
 

@@ -20,10 +20,11 @@
 
 .osm exportieren
 :   Liest die ausgewertete Szene direkt (keine glTF-Zwischendatei), erstellt das Modell mit der OpenStudio-API und
-    schreibt eine `.osm`.
+    schreibt eine `.osm`. Die [HLK-Anlagen](hvac/index.md) des Node-Editors sind enthalten.
 
 .osm importieren
 :   Liest eine `.osm` zurück: eine Sammlung pro Raum, ein Mesh-Objekt pro Oberfläche, Teiloberfläche und Verschattungsfläche.
+    Mit *HLK importieren*, standardmäßig an, werden die Anlagen der Datei zu Nodes: siehe [HLK-Anlagen](hvac/check-export.md#import).
 
 Der Pfeil neben jeder Schaltfläche öffnet ein Menü mit den anderen Formaten. Alle werden über das OpenStudio-Modell konvertiert.
 

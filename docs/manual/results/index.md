@@ -45,3 +45,4 @@ Shown once a file is loaded.
 - [Heatmap](heatmap.md)
 - [Labels](labels.md)
 - [Animation](animation.md)
+- HVAC Systems: the same file also shows [results on the nodes](../hvac/results.md) of the node editor.

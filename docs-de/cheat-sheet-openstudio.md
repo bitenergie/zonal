@@ -9,7 +9,7 @@ Lesen Sie jeden eingerückten Eintrag als Teil des darüberstehenden Eintrags od
 <div class="zonal-tree" markdown>
 
 - **Thermische Zone**{ .zt .zt-zone } ein oder mehrere Räume
-    - **Thermostat**{ .zt } verbindet die Zone mit ihrem **Mechanischen System**{ .zt .zt-hvac }
+    - **Thermostat**{ .zt } verbindet die Zone mit ihrem **Mechanischen System**{ .zt .zt-hvac } ([HLK-Anlagen](manual/hvac/index.md))
     - **Raum**{ .zt .zt-space } gehört außerdem zu einem **Stockwerk**{ .zt }
         - **Raumtyp**{ .zt .zt-type } innere Lasten, die alle Räume dieses Typs teilen
             - **Personen**{ .zt .zt-load } **Beleuchtung**{ .zt .zt-load } **Elektrogeräte**{ .zt .zt-load } **Gasgeräte**{ .zt .zt-load }
