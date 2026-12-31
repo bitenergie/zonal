@@ -40,9 +40,11 @@ from hvac_factory import (
 openstudio = pytest.importorskip("openstudio")
 
 from zonal.core.hvac import catalog as C
-from zonal.core.hvac.compiler import compile_spec
+from zonal.core.hvac.compiler import compile_spec, schedule_range
+from zonal.core.hvac.factory import BUILT_IN_SCHEDULES
 from zonal.core.hvac.sockets import THERMAL_ZONES
 from zonal.core.hvac.spec import AUTOSIZE, CurveSpec, HvacSpec, LinkSpec, dumps
+from zonal.core.hvac.topology import BUILT_IN_RANGES
 from zonal.core.inspector.inspector_schema import dumps_model
 from zonal.core.osm.gltf_reader import Face, GltfScene
 from zonal.core.osm.osm_builder import BuildOptions, build_model
@@ -816,3 +818,68 @@ def test_unit_ventilator(model):
         heating = unit.heatingCoil().get().to_CoilHeatingWater().get()
         cooling = unit.coolingCoil().get().to_CoilCoolingWater().get()
         assert heating.plantLoop().is_initialized() and cooling.plantLoop().is_initialized()
+
+
+# --- control zones and values of schedules
+
+
+@pytest.mark.parametrize("kind", ["Reheat", "Cooling", "Heating"])
+def test_setpoint_keeps_its_control_zone(model, kind):
+    """OpenStudio takes the first zone of the loop when the manager gets its node."""
+    name = f"SetpointManagerSingleZone{kind}"
+    assert run(model, vav(types={"sp": name}, fields={"sp": {"controlZone": "Room 2"}})) == []
+    (manager,) = getattr(model, f"get{name}s")()
+    assert manager.controlZone().get().nameString() == "Room 2"
+
+
+def test_control_zone_on_another_loop(model):
+    """The loop keeps a setpoint, and the warning tells which zone it follows."""
+    attic = osm.ThermalZone(model)
+    attic.setName("Attic")
+    spec = vav(types={"sp": "SetpointManagerSingleZoneReheat"}, fields={"sp": {"controlZone": "Attic"}})
+    warnings = run(model, spec)
+    assert len(warnings) == 2 and "does not serve the control zone Attic" in warnings[0]
+    assert warnings[1].endswith("follows Room 1 instead of Attic")
+    (loop,) = model.getAirLoopHVACs()
+    assert len(loop.supplyOutletNode().setpointManagers()) == 1
+
+
+def test_range_of_a_schedule(model):
+    constant = osm.ScheduleConstant(model)
+    constant.setValue(3)
+    assert schedule_range(constant) == (3, 3)
+    ruleset = osm.ScheduleRuleset(model, 1.0)
+    assert schedule_range(ruleset) == (1, 1)
+    day = osm.ScheduleDay(model, 0.0)
+    ruleset.setWinterDesignDaySchedule(day)
+    assert schedule_range(ruleset) == (0, 1)
+    osm.ScheduleRule(ruleset).daySchedule().addValue(openstudio.Time(0, 24, 0, 0), 2.0)
+    assert schedule_range(ruleset) == (0, 2)
+    compact = osm.ScheduleCompact(model)
+    for text in ("Through: 12/31", "For: AllDays", "Until: 08:00", "0.25", "Until: 24:00", "4"):
+        compact.pushExtensibleGroup([text])
+    assert schedule_range(compact) == (0.25, 4)
+    assert schedule_range(osm.ScheduleYear(model)) is None
+    built_in = {name: schedule_range(getattr(model, make)()) for name, make in BUILT_IN_SCHEDULES.items()}
+    assert built_in == BUILT_IN_RANGES
+
+
+def test_fan_that_switches_off_is_left_out(model):
+    """EnergyPlus would stop the whole simulation because of it."""
+    off = osm.ScheduleRuleset(model, 0.0)
+    off.setName("Off")
+    fields = {"i": {"supplyAirFanOperatingModeSchedule": "Off"}}
+    warnings = run(model, vrf(parts={"supplyAirFan": "FanConstantVolume"}, fields=fields))
+    assert "constant volume fan" in warnings[0] and len(warnings) > 1
+    assert not model.getZoneHVACTerminalUnitVariableRefrigerantFlows()
+
+
+def test_swapped_radiant_temperatures_are_left_out(model):
+    cold = osm.ScheduleRuleset(model, 10.0)
+    cold.setName("Cold")
+    for zone in model.getThermalZones():
+        heat_floor(openstudio, zone)
+    spec = radiant(RADIANT_CONST, fields={"heatingCoil": {"heatingHighWaterTemperatureSchedule": "Cold"}})
+    warnings = run(model, spec)
+    assert "is below" in warnings[0]
+    assert not model.getZoneHVACLowTempRadiantConstFlows()

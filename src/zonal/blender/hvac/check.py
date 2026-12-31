@@ -13,6 +13,8 @@ import bpy
 from ...core.hvac import catalog as C
 from ...core.hvac import topology
 from ...core.hvac.overrides import RADIANT_SURFACES
+from ...core.inspector import inspector_schema as S
+from ...core.inspector import schedule_rules as R
 from ...core.osm import ddy
 from ...i18n import pgettext
 from ..data import session, surface_data
@@ -29,6 +31,9 @@ _LINE = 40  # characters that fit on a node
 # Found by the last Check System, by scene; reading templates takes too long
 _design_days: dict[str, bool] = {}
 _template_sources: dict[str, frozenset[str]] = {}  # constructions of the templates with a heat source
+_template_schedules: dict[str, dict[str, tuple[float, float]]] = {}  # their schedules, see `Facts.schedules`
+_built: dict[str, dict[str, tuple]] = {}  # `Facts.heated` of a model built for the zones the objects cannot tell
+_FOUND = (_design_days, _template_sources, _template_schedules, _built)
 
 
 def has_design_days(scene) -> bool:
@@ -41,10 +46,53 @@ def has_design_days(scene) -> bool:
     return any(len(m.getDesignDays()) for m in template_models(scene))
 
 
+def schedule_ranges(scene, spec) -> dict[str, tuple[float, float]]:
+    """`topology.Facts.schedules` for the schedules a specification uses."""
+    from ..panels.inspector import field_values, store_items
+
+    used = {name for n in spec.nodes for name in C.schedules_of(n)}
+    found = {}
+    for item in store_items(scene, "ScheduleConstant"):
+        if item.name in used:
+            values = field_values(item, S.TYPES["ScheduleConstant"])
+            rules, days = R.loads(values.get("rules")), R.loads_days(values.get("dayProfiles"))
+            found[item.name] = R.value_range(float(values.get("scheduleValue") or 0.0), rules, days)
+    # those of a template win, as in the export; the value of a constant one can be edited
+    fixed = {k: v for k, v in _template_schedules.get(scene.name, {}).items() if k in used}
+    return found | {k: v for k, v in fixed.items() if k not in found or v[0] != v[1]}
+
+
+def template_schedules(scene) -> dict[str, tuple[float, float]]:
+    """Lowest and highest value of all schedules of the templates; the first template with a name wins."""
+    from ...core.hvac.compiler import schedule_range
+    from ..panels.inspector import template_models
+
+    found = {}
+    for schedule in (s for m in template_models(scene) for s in m.getSchedules()):
+        if schedule.nameString() not in found and (values := schedule_range(schedule)):
+            found[schedule.nameString()] = values
+    return found
+
+
+def heated_in_model(context) -> dict[str, tuple]:
+    """`topology.Facts.heated` of the model the export would make, without its systems; the scene stays as it is."""
+    from ...core.hvac.compiler import heated_surfaces as of_zones
+    from ...core.osm.osm_builder import build_model
+    from ..io.exporters import build_options, export_targets, scene_faces
+
+    overrides = export_targets(context, False)
+    opts = build_options(context, overrides, scale=context.scene.unit_settings.scale_length or 1.0)
+    faces = scene_faces(context, overrides, opts.scale, sync=False)
+    faces.scene_extras.pop("zonalHvac", None)
+    model, _report = build_model(faces, opts)
+    return of_zones(model.getThermalZones())
+
+
 def heated_surfaces(scene, zones: dict[str, str]) -> dict[str, tuple] | None:
     """`topology.Facts.heated` for the zones where every floor, ceiling and wall tells its construction.
 
-    The others have it from a default construction set, which only the export can follow.
+    The others have it from a default construction set, which only a model can follow: they are known after the
+    operator has built one (`_built`).
     """
     from ..panels.inspector import space_collection_of, store_items
 
@@ -67,12 +115,19 @@ def heated_surfaces(scene, zones: dict[str, str]) -> dict[str, tuple] | None:
                 found[zone].append((kind, min(o.name for o in sides)))
             elif "" in names and sources:
                 unknown.add(zone)
+    built = _built.get(scene.name, {})
     known = {zone: tuple(slabs) for zone, slabs in found.items() if zone not in unknown}
+    known |= {zone: built[zone] for zone in unknown if zone in built}
     return {name: known[zone] for space, zone in zones.items() if zone in known for name in (space, zone)}
 
 
-def facts(scene, radiant: bool = False) -> topology.Facts:
-    """What the checks need to know about the building; `radiant`: also which surfaces have a heat source."""
+def is_radiant(spec) -> bool:
+    """Whether a specification has a system that needs surfaces with a heat source."""
+    return any(C.field_of(n.type, RADIANT_SURFACES) for n in spec.nodes)
+
+
+def facts(scene, spec) -> topology.Facts:
+    """What the checks of a specification need to know about the building."""
     from ..panels.inspector import store_items
 
     zones = zones_of_spaces(scene)
@@ -88,7 +143,8 @@ def facts(scene, radiant: bool = False) -> topology.Facts:
         _design_days.get(scene.name),
         frozenset({*zones, *zones.values()}),
         having(lambda z: z.humidifyingSetpoint or z.dehumidifyingSetpoint),
-        heated_surfaces(scene, zones) if radiant else None,
+        heated_surfaces(scene, zones) if is_radiant(spec) else None,
+        schedule_ranges(scene, spec),
     )
 
 
@@ -97,8 +153,7 @@ def check(tree):
     scene = bpy.context.scene
     names = {uid: getattr(tree.nodes[name], "label", "") or name for name, uid in node_uids(tree).items()}
     spec = read_tree(tree)
-    radiant = any(C.field_of(n.type, RADIANT_SURFACES) for n in spec.nodes)
-    issues = topology.analyse(spec, facts(scene, radiant)).issues
+    issues = topology.analyse(spec, facts(scene, spec)).issues
     state = session.state()
     state.hvac_index = -1
     state.hvac_issues.clear()
@@ -167,15 +222,21 @@ class NODE_OT_zonal_hvac_check(bpy.types.Operator):
         """Check the tree of the editor, elsewhere the exported one."""
         from ..panels.inspector import template_models
 
+        scene, tree = context.scene, shown_tree(context)
+        for found in _FOUND:
+            found.pop(scene.name, None)
         try:
-            scene = context.scene
             _design_days[scene.name] = has_design_days(scene)
             constructions = [m.getConstructionWithInternalSources() for m in template_models(scene)]
             _template_sources[scene.name] = frozenset(c.nameString() for found in constructions for c in found)
-        except Exception:  # without OpenStudio nobody can look into a template
-            _design_days.pop(context.scene.name, None)
-            _template_sources.pop(context.scene.name, None)
-        issues = check(shown_tree(context))
+            _template_schedules[scene.name] = template_schedules(scene)
+            if is_radiant(read_tree(tree)):
+                zones = zones_of_spaces(scene)
+                if set(zones.values()) - (heated_surfaces(scene, zones) or {}).keys():
+                    _built[scene.name] = heated_in_model(context)
+        except Exception as e:  # without OpenStudio nobody can look into a template
+            print(f"Zonal: Check System could not look into the templates: {e}")
+        issues = check(tree)
         errors = sum(i.severity == topology.ERROR for i in issues)
         if issues:
             self.report({"WARNING"}, f"{errors} error(s), {len(issues) - errors} warning(s)")
@@ -229,7 +290,7 @@ def register():
 def unregister():
     """Undo `register`."""
     T.LISTENERS.remove(recheck)
-    _design_days.clear()
-    _template_sources.clear()
+    for found in _FOUND:
+        found.clear()
     for c in reversed(CLASSES):
         bpy.utils.unregister_class(c)

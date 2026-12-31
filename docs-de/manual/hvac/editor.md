@@ -156,3 +156,7 @@ und die Zonen: die ausgewählten Räume, die eines Stockwerks oder alle, die noc
 | 8 | VAV mit Ventilatorboxen | Kältemaschine mit Kühlturm, Luftauslässe mit Ventilator und elektrischer Nachheizung |
 | 9 | Luftheizung, Gas | Ein Luftkreis je Zone, Gasheizung, keine Kühlung |
 | 10 | Luftheizung, elektrisch | Ein Luftkreis je Zone, elektrische Heizung, keine Kühlung |
+
+In den Anlagen 5 und 7 öffnen die Auslässe weiter, wenn ein Raum mehr Wärme braucht (*Damper Heating Action* `Reverse`). Bei
+OpenStudio selbst und bei einem Auslass, den Sie selbst hinzufügen, steht `Normal`: Er heizt nur mit dem kleinsten Luftstrom, und
+Räume können kalt bleiben.

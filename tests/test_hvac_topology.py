@@ -852,6 +852,87 @@ def test_heat_recovery_is_built_in_or_in_the_outdoor_air():
     assert codes(both) == ["TWO_USES"]
 
 
+FAN = "supplyAirFanOperatingModeSchedule"
+SCHEDULES = Facts(
+    schedules={"Zero": (0.0, 0.0), "Mixed": (0.0, 1.0), "Half": (0.5, 1.0), "Two": (1.0, 2.0)}
+    | {f"{t}": (float(t), float(t)) for t in (15, 20, 25, 40)}
+    | {"15-25": (15.0, 25.0), "20-40": (20.0, 40.0)}
+)
+
+
+def packaged(kind, fan, schedule):
+    """A unit in a room with an electric coil if it takes one, and a fan (None: the default one)."""
+    parts = {"supplyAirFan": fan} if fan else {}
+    chains = ["rooms > u", *(f"{slot}.part > u.{slot}" for slot in parts)]
+    return build(
+        {"u": kind, "rooms": THERMAL_ZONES, **parts},
+        *chains,
+        zones={"rooms": ("Room 1",)},
+        fields={"u": {FAN: schedule}},
+    )
+
+
+@pytest.mark.parametrize(
+    "schedule", ["Zero", "Mixed", "Two", "Half", "Unknown", "Always Off Discrete", "Always On Discrete"]
+)
+def test_constant_volume_fan_that_switches_off(schedule):
+    """Found in EnergyPlus for every one of these units and fans."""
+    expected = ["FAN_SWITCHES_OFF"] if schedule in ("Zero", "Mixed", "Two", "Always Off Discrete") else []
+    constant, fields = "FanConstantVolume", {FAN: schedule}
+    make = {
+        "vrf": lambda fan: vrf(parts={"supplyAirFan": fan}, fields={"i": fields}),
+        "ventilator": lambda fan: ventilator(UNIT_VENTILATOR, {"supplyAirFan": fan}, fields={"u": fields}),
+        "unit": lambda fan: unitary(UNIT, {**UNIT_PARTS, "supplyFan": fan}, fields={"u": fields}),
+        "ac": lambda fan: packaged("ZoneHVACPackagedTerminalAirConditioner", fan, schedule),
+        "heat pump": lambda fan: packaged("ZoneHVACPackagedTerminalHeatPump", fan, schedule),
+    }
+    for system in make.values():
+        found = [c for c in codes(system(constant), SCHEDULES) if c == "FAN_SWITCHES_OFF"]
+        assert found == expected
+        assert "FAN_SWITCHES_OFF" not in codes(system("FanOnOff"), SCHEDULES)
+    assert codes(ventilator(UNIT_VENTILATOR, fields={"u": fields}), SCHEDULES) == expected  # its default fan
+    assert codes(vrf(fields={"i": fields}), SCHEDULES) == []
+    for kind in (UNIT_BYPASS, UNIT_HEAT_PUMP):  # these run
+        assert codes(unitary(kind, {"supplyAirFan": constant}, fields={"u": fields}), SCHEDULES) == []
+
+
+WARM, COOL = "heatingHighWaterTemperatureSchedule", "heatingLowWaterTemperatureSchedule"
+
+
+@pytest.mark.parametrize(
+    ("fields", "wrong"),
+    [
+        ({}, False),
+        ({WARM: "25", COOL: "40"}, True),
+        ({WARM: "25", COOL: "25"}, False),
+        ({WARM: "20"}, True),  # below the default of the other one
+        ({WARM: "20-40", COOL: "15-25"}, False),
+        ({WARM: "15-25", COOL: "20-40"}, True),
+        ({WARM: "20-40", COOL: "25"}, True),  # at some time
+        ({WARM: "Unknown", COOL: "40"}, False),
+    ],
+)
+def test_swapped_temperatures_of_a_radiant_system(fields, wrong):
+    found = analyse(radiant(RADIANT_CONST, fields={"heatingCoil": fields}), SCHEDULES).issues
+    assert [i.code for i in found] == (["HIGH_BELOW_LOW"] if wrong else [])
+    assert all(i.uids == ("heatingCoil",) and "High Water" in i.values["field"] for i in found)
+
+
+def test_dehumidifier_needs_a_humidistat():
+    spec = build({"u": "ZoneHVACDehumidifierDX", "z": THERMAL_ZONES}, "z > u", zones={"z": ("Room 1", "Room 2")})
+    issue = the(spec, "DEHUMIDIFIER_OFF", Facts(humidistats=frozenset({"Room 1"})))
+    assert issue.values == {"zone": "Room 2"} and issue.severity == topology.WARNING
+    assert codes(spec) == []
+
+
+@pytest.mark.parametrize("kind", ["Reheat", "Cooling", "Heating"])
+def test_control_zone_of_a_setpoint(kind):
+    make = lambda zone: vav(types={"sp": f"SetpointManagerSingleZone{kind}"}, fields={"sp": {"controlZone": zone}})
+    assert codes(make("Room 2")) == codes(make("")) == []
+    issue = the(make("Attic"), "WRONG_CONTROL_ZONE")
+    assert issue.uids == ("sp", "air") and issue.values == {"zone": "Attic"}
+
+
 def test_unit_ventilator():
     assert codes(ventilator(UNIT_VENTILATOR)) == []
     assert codes(ventilator(UNIT_VENTILATOR, {"heatingCoil": "CoilHeatingGas"})) == []

@@ -7,7 +7,9 @@ correctly are left out as a whole. The order of the steps matters, see `_Compile
 from __future__ import annotations
 
 from collections.abc import Callable
+from itertools import pairwise
 
+from ..inspector import schedule_rules
 from ..inspector.inspector_schema import AUTOCALC, BOOL, FLOAT, INT, REF
 from ..osm.heat_source import source_of
 from . import catalog as C
@@ -43,6 +45,7 @@ BREAKS_LOOP = {
 }
 BREAKS_HOST = {"WRONG_PART", "EMPTY_PART", "NO_COIL", "NO_ZONES", "NO_OUTDOOR_UNIT", "PUMP_POWER", "TWO_USES"}
 BREAKS_HOST |= {"FLOWS_TOGETHER", "PART_NOT_AUTOSIZED", "NO_FLOW_RATE", "ZONE_HUMIDISTAT"}
+BREAKS_HOST |= {"FAN_SWITCHES_OFF", "HIGH_BELOW_LOW"}
 BREAKS_NODE = {
     "NOT_IN_LOOP",
     "MIXED_AIR_AT_END",
@@ -70,6 +73,48 @@ _OUTLETS = {  # (role, medium or side) -> method that returns what follows the c
 }
 FILLED = "Zonal Default Setpoint"  # end of the name of a setpoint manager nobody drew
 ZONE_PREFIX = "SizingZone."  # fields of a Thermal Zones node
+
+
+def schedule_range(schedule) -> tuple[float, float] | None:
+    """Lowest and highest value of all days of an OpenStudio schedule, None if its class is not known here."""
+    constant, ruleset, compact = (
+        getattr(schedule, f"to_Schedule{kind}")() for kind in ("Constant", "Ruleset", "Compact")
+    )
+    values = []
+    if constant.is_initialized():
+        values = [constant.get().value()]
+    elif ruleset.is_initialized():
+        rs = ruleset.get()
+        days = [rs.defaultDaySchedule(), *(r.daySchedule() for r in rs.scheduleRules())]
+        days += [
+            getattr(rs, name[0].lower() + name[1:] + "Schedule")() for _, name in schedule_rules.EXTRA_DAYS.values()
+        ]
+        values = [v for day in days for v in day.values()]
+    elif compact.is_initialized():
+        texts = [
+            g.getString(0).get().strip() for g in compact.get().extensibleGroups() if g.getString(0).is_initialized()
+        ]
+        for before, text in pairwise(texts):  # a value follows each "Until: 18:00"
+            if before.lower().startswith("until"):
+                try:
+                    values.append(float(text))
+                except ValueError:
+                    return None
+    return (min(values), max(values)) if values else None
+
+
+def heated_surfaces(zones) -> dict[str, tuple]:
+    """`topology.Facts.heated` of model zones: their surfaces with a heat source, by names of zones and spaces."""
+    found = {}
+    for zone in zones:
+        slabs = []
+        for surface in (s for space in zone.spaces() for s in space.surfaces()):
+            if source_of(surface) is not None:
+                other = surface.adjacentSurface()
+                sides = [surface, *([other.get()] if other.is_initialized() else [])]
+                slabs.append((surface.surfaceType(), min(s.nameString() for s in sides)))
+        found |= dict.fromkeys((x.nameString() for x in (zone, *zone.spaces())), tuple(slabs))
+    return found
 
 
 def served_by_air(spec: HvacSpec) -> set[str]:
@@ -205,22 +250,15 @@ class _Compiler:
             names(lambda z: z.thermostat().is_initialized()),
             bool(len(self.model.getDesignDays())),
             humidistats=names(lambda z: z.zoneControlHumidistat().is_initialized()),
-            heated=self.heated(zones) if radiant else None,
+            heated=heated_surfaces(zones) if radiant else None,
+            schedules=self.schedule_ranges(),
         )
 
-    @staticmethod
-    def heated(zones) -> dict:
-        """The surfaces with a heat source of every zone, by its name and those of its spaces."""
-        found = {}
-        for zone in zones:
-            slabs = []
-            for surface in (s for space in zone.spaces() for s in space.surfaces()):
-                if source_of(surface) is not None:
-                    other = surface.adjacentSurface()
-                    sides = [surface, *([other.get()] if other.is_initialized() else [])]
-                    slabs.append((surface.surfaceType(), min(s.nameString() for s in sides)))
-            found |= dict.fromkeys((x.nameString() for x in (zone, *zone.spaces())), tuple(slabs))
-        return found
+    def schedule_ranges(self) -> dict[str, tuple[float, float]]:
+        """`topology.Facts.schedules` for the schedules the nodes use."""
+        found = {name: self.schedule(name) for n in self.nodes.values() for name in C.schedules_of(n)}
+        ranges = {name: schedule_range(s) for name, s in found.items() if s is not None}
+        return {name: r for name, r in ranges.items() if r}
 
     def find_zones(self):
         """Look the zones up once; report the missing ones.
@@ -251,6 +289,9 @@ class _Compiler:
             ):
                 out.add(issue.uids[0])  # the other system stays; without a heat source if there is no zone left
         nodes = {uid for issue in t.issues if issue.code in BREAKS_NODE for uid in issue.uids}
+        # A setpoint with a wrong control zone stays, else its loop had none: `keep_control_zone` takes another zone
+        lost = {i.uids[0] for i in t.issues if i.code == "WRONG_CONTROL_ZONE"}
+        nodes -= {u for u in lost if self.role(u) == C.SETPOINT}
         out |= {u for u in nodes if self.role(u) != C.LOOP}
         inside = {x.uid: {x.uid, *x.supply.nodes, *x.demand.nodes, *t.controls[x.uid]} for x in t.loops}
         for nodes in inside.values():
@@ -735,6 +776,17 @@ class _Compiler:
         manager = self.make(uid, zone)
         if self.put(uid, manager, node()) and self.nodes[uid].type == MIXED_AIR:
             self.fan_of_mixed_air(manager)
+        if zone_name := self.nodes[uid].fields.get("controlZone"):
+            self.keep_control_zone(uid, manager, zone_name)
+
+    def keep_control_zone(self, uid: str, manager, name: str):
+        """OpenStudio replaces the control zone by the first zone of the loop when the manager gets its node."""
+        found, loop = self.model.getThermalZoneByName(name), manager.setpointNode().get().airLoopHVAC().get()
+        chosen = self.zones.get(name) or (found.get() if found.is_initialized() else None)
+        if chosen is not None and any(x.handle() == loop.handle() for x in chosen.airLoopHVACs()):
+            self.expect(manager.setControlZone(chosen), uid, f"follow {name}")
+        elif manager.controlZone().is_initialized():
+            self.warn(f"{self.name(uid)}: follows {manager.controlZone().get().nameString()} instead of {name}")
 
     def fan_of_mixed_air(self, manager):
         """OpenStudio finds only some kinds of fans for a mixed air setpoint."""

@@ -195,6 +195,12 @@ def field_of(node_type: str, key: str) -> HvacField | None:
     return t.field(name) if t else None
 
 
+def schedules_of(node) -> set[str]:
+    """Names of the schedules the fields of a `spec.NodeSpec` refer to."""
+    fields = ((field_of(node.type, key), value) for key, value in node.fields.items())
+    return {str(value) for f, value in fields if value and f and f.ref == "schedule"}
+
+
 def object_name(node, zone: str | None = None) -> str:
     """Name of the OpenStudio object of a `spec.NodeSpec`: its own or its type, plus the zone it is a copy for.
 

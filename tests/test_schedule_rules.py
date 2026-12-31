@@ -59,3 +59,10 @@ def test_excluded_dates_take_dates_out_of_the_pattern():
     assert not R.effective(weekend, 1, 3) and R.effective(weekend, 1, 4) and not R.effective(weekend, 1, 5)
     assert R.pattern_dates(weekend)[:3] == [(1, 3), (1, 4), (1, 10)]
     assert R.applications(R.Rule(exclude=((m, d) for m in range(1, 13) for d in range(1, 32)), months=june)) == []
+
+
+def test_value_range():
+    never = R.Rule(value=9, months=(False,) * 12)
+    assert R.value_range(0.5, [], {}) == (0.5, 0.5)
+    assert R.value_range(0.5, [R.Rule(start=8, end=18, value=1), never], {}) == (0.5, 1)
+    assert R.value_range(0.5, [R.Rule(value=1)], {"default": ((24.0, 0.8),), "winter": ((24.0, 0.0),)}) == (0, 1)

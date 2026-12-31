@@ -62,6 +62,22 @@ CYCLING_FANS = {
     "AirLoopHVACUnitaryHeatPumpAirToAir": ("FanOnOff",),
 }
 FAN_SCHEDULE = "supplyAirFanOperatingModeSchedule"
+# EnergyPlus stops at these with a constant volume fan whose schedule is ever outside 0 < value <= 1
+CONTINUOUS_FAN = (
+    "ZoneHVACTerminalUnitVariableRefrigerantFlow",
+    UNIT_VENTILATOR,
+    "ZoneHVACPackagedTerminalAirConditioner",
+    "ZoneHVACPackagedTerminalHeatPump",
+    "AirLoopHVACUnitarySystem",
+)
+DEHUMIDIFIER = "ZoneHVACDehumidifierDX"
+CONSTANT_FLOW_COILS = ("CoilHeatingLowTempRadiantConstFlow", "CoilCoolingLowTempRadiantConstFlow")
+# Schedules every model has -> their lowest and highest value
+BUILT_IN_RANGES = {
+    "Always On Discrete": (1.0, 1.0),
+    "Always Off Discrete": (0.0, 0.0),
+    "Always On Continuous": (1.0, 1.0),
+}
 MASTER_ZONE = "zoneforMasterThermostatLocation"  # of an outdoor unit
 # Fields an outdoor unit needs for some choices: (field, choice, needed field)
 UNIT_NEEDS = (
@@ -156,6 +172,11 @@ ISSUES = {
     "EMPTY_PART": (ERROR, "{0}: link a coil to '{slot}', it needs a water loop"),
     "NO_COIL": (ERROR, "{0}: has neither a cooling nor a heating coil"),
     "FAN_CANNOT_CYCLE": (ERROR, "{0}: '{field}' is empty, but {1} cannot switch on and off with the coils"),
+    "FAN_SWITCHES_OFF": (
+        ERROR,
+        "{0}: with a constant volume fan the values of '{schedule}' have to be above 0 and at most 1 ('{field}')",
+    ),
+    "HIGH_BELOW_LOW": (ERROR, "{0}: '{field}' is below '{other}'"),
     "NO_OUTDOOR_UNIT": (ERROR, "{0}: is linked to no outdoor unit"),
     "NO_INDOOR_UNIT": (ERROR, "{0}: is linked to no indoor unit"),
     "MASTER_ZONE": (ERROR, "{0}: has no indoor unit in the zone of the master thermostat: {zone}"),
@@ -168,6 +189,7 @@ ISSUES = {
     "PART_NOT_AUTOSIZED": (ERROR, "{0}: is autosized, so '{field}' of {1} has to be autosized too"),
     "NO_FLOW_RATE": (ERROR, "{0}: cannot be sized, '{field}' and '{other}' are both 0"),
     "ZONE_HUMIDISTAT": (ERROR, "{0}: '{field}' needs a humidistat in {zone}"),
+    "DEHUMIDIFIER_OFF": (WARNING, "{0}: never runs without a humidistat in {zone}"),
     "PUMP_POWER": (ERROR, "{0}: '{field}' must be at least {limit} W for this flow and pump head"),
     "WRONG_PART": (ERROR, "{0}: {1} does not fit into '{slot}'"),
     "PART_IN_SERIES": (ERROR, "{0}: exists once per zone, so it needs a branch of its own on {1}"),
@@ -262,6 +284,9 @@ class Facts:
     # Name of a zone or space -> (surface type, slab) of all its surfaces with a heat source. The two sides of a slab
     # between rooms are the same slab. Names that are missing are unknown.
     heated: dict[str, tuple[tuple[str, str], ...]] | None = None
+    # Name of a schedule -> lowest and highest value of all its days, also of days it does not use: EnergyPlus takes
+    # them for design days and special days. Names that are missing are unknown.
+    schedules: dict[str, tuple[float, float]] = field(default_factory=dict)
 
 
 @dataclass
@@ -780,7 +805,8 @@ class _Analysis:
             if self.nodes[uid].fields.get("controlType", "StayOff") == "StayOff":
                 self.issue("NIGHT_CYCLE_OFF", uid)
         served = {z for u in loop.demand.nodes for z in self.out.zones.get(u, ())}
-        for uid in uids:
+        setpoints = [u for u in loop.supply.nodes if self.role(u) == C.SETPOINT]
+        for uid in (*uids, *setpoints):
             self.check_control_zones(uid, loop, served)
         schemes = [u for u in uids if self.role(u) == C.SCHEME]
         self.check_schemes(schemes, loop)
@@ -854,7 +880,7 @@ class _Analysis:
                 self.issue("PART_LOAD", uid, field=ratio.label, curve=f.label, limit=f"{limit:g}")
 
     def check_control_zones(self, uid: str, loop: Loop, served: set[str]):
-        """EnergyPlus stops at a control zone the air loop does not serve."""
+        """EnergyPlus stops at a control zone the air loop does not serve; OpenStudio replaces that of a setpoint."""
         node = self.nodes[uid]
         zones = [node.fields["controlZone"]] if node.fields.get("controlZone") else []
         if node.type == NIGHT_CYCLE:
@@ -967,12 +993,52 @@ class _Analysis:
                 self.check_radiant_pump(uid)
             if n.type == VENTILATOR:
                 self.check_ventilator(uid)
+            if n.type in CONTINUOUS_FAN:
+                self.check_fan_schedule(uid)
+            if n.type in CONSTANT_FLOW_COILS:
+                self.check_temperatures(uid)
+            if n.type == DEHUMIDIFIER and self.facts.humidistats is not None:
+                for zone in self.out.zones[uid]:
+                    if zone not in self.facts.humidistats:
+                        self.issue("DEHUMIDIFIER_OFF", uid, zone=zone)
             by_temperature = n.type == UNIT_VENTILATOR and n.fields.get("outdoorAirControlType") == "FixedTemperature"
             if by_temperature and not n.fields.get(MIXED_TEMPERATURE):  # else it would aim at 1 °C
                 self.issue("MISSING_VALUE", uid, field=t.field(MIXED_TEMPERATURE).label)
             for key in t.needs if t else ():
                 if not n.fields.get(key):
                     self.issue("MISSING_VALUE", uid, field=t.field(key).label)
+
+    def schedule_range(self, name: str | None) -> tuple[float, float] | None:
+        """Lowest and highest value of a schedule, None if unknown."""
+        return self.facts.schedules.get(name) or BUILT_IN_RANGES.get(name)
+
+    def check_fan_schedule(self, uid: str):
+        """A constant volume fan cannot cycle with the coils, so its schedule must never tell it to."""
+        slot = next(s for s in self.type(uid).parts if s.is_fan)
+        part, name = self.out.parts[uid].get(slot.key), self.nodes[uid].fields.get(FAN_SCHEDULE)
+        fan = self.nodes[part].type if part else None if slot.optional else slot.default
+        found = self.schedule_range(name)
+        if fan == "FanConstantVolume" and found and not 0 < found[0] <= found[1] <= 1:
+            self.issue("FAN_SWITCHES_OFF", uid, schedule=name, field=self.type(uid).field(FAN_SCHEDULE).label)
+
+    def check_temperatures(self, uid: str):
+        """EnergyPlus stops as soon as a high temperature of a constant flow coil is below the low one.
+
+        That must happen at some time if the lowest or the highest value of the one is below that of the other.
+        """
+        t, fields = self.type(uid), self.nodes[uid].fields
+
+        def values(f):
+            name = fields.get(f.key)
+            return self.schedule_range(name) if name else (f.constant, f.constant)
+
+        for high in t.fields:
+            low = t.field(high.key.replace("High", "Low"))
+            if low is None or low == high:
+                continue
+            above, below = values(high), values(low)
+            if above and below and any(a < b for a, b in zip(above, below, strict=True)):
+                self.issue("HIGH_BELOW_LOW", uid, field=high.label, other=low.label)
 
     def check_ventilator(self, uid: str):
         """The air flows of an energy recovery ventilator, and what the control of the humidity needs."""

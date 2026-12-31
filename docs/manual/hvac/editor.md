@@ -151,3 +151,6 @@ zones: the selected rooms, those of a story, or all that have none yet. Everythi
 | 8 | VAV with Fan Powered Boxes | Chiller with cooling tower, fan powered terminals with electric reheat |
 | 9 | Warm Air Furnace, Gas | One air loop per zone, gas heating, no cooling |
 | 10 | Warm Air Furnace, Electric | One air loop per zone, electric heating, no cooling |
+
+In systems 5 and 7 the terminals open further when a room needs more heat (*Damper Heating Action* `Reverse`). OpenStudio's own
+version and a terminal you add yourself use `Normal`: they heat with the smallest air flow only, and rooms can stay cold.

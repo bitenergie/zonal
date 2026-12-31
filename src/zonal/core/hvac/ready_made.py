@@ -40,6 +40,9 @@ SYSTEMS = (
     System(10, "Warm Air Furnace, Electric", "One air loop per zone with electric heating and no cooling", True),
 )
 BY_NUMBER = {s.number: s for s in SYSTEMS}
+# Values that differ from those of OpenStudio. Its VAV terminals heat with their smallest air flow only (`Normal`), which
+# leaves rooms cold however large the boiler is.
+BETTER = {"AirTerminalSingleDuctVAVReheat": {"damperHeatingAction": "Reverse"}}
 
 
 def build(openstudio, model, number: int, zones: list) -> None:
@@ -61,6 +64,7 @@ def make(openstudio, number: int, zones: list[str], prefix: str = "") -> HvacSpe
     """Specification of a system for the zones with these names.
 
     Its setpoints are the design temperatures of the loops: the schedules OpenStudio makes are not in the scene.
+    `BETTER` has the other values that differ.
 
     Args:
         openstudio: The openstudio module.
@@ -80,5 +84,5 @@ def make(openstudio, number: int, zones: list[str], prefix: str = "") -> HvacSpe
     for node in spec.nodes:
         if node.type == "SetpointManagerScheduled":
             node = replace(node, fields={k: v for k, v in node.fields.items() if k != "schedule"})
-        nodes.append(node)
+        nodes.append(replace(node, fields=node.fields | BETTER.get(node.type, {})))
     return replace(spec, nodes=tuple(nodes))

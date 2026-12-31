@@ -22,6 +22,10 @@ eine Zeile, um ihre Nodes auszuwählen. Die Nodes tragen dieselben Meldungen. Na
 | *hat keinen Sollwertregler am Ende der Versorgungsseite* | Fügen Sie einen [Sollwert](controls.md#setpoints) als letzten Node vor dem Loop hinzu. |
 | *versorgt keine thermische Zone* | Verbinden Sie einen Node *Thermal Zones* und füllen Sie ihn. |
 | *kein Thermostat in …* | Geben Sie der Zone einen Heiz- oder Kühlsollwert. |
+| *läuft nie ohne Hygrostat in …* | Geben Sie der Zone einen Sollwert für die Entfeuchtung. |
+| *mit einem Ventilator mit konstantem Volumenstrom müssen die Werte von … über 0 … sein* | EnergyPlus bricht ab, wenn ein solcher Ventilator ausschalten soll. Verwenden Sie *Fan, On Off* oder einen anderen Zeitplan. Auch Auslegungstage und der Standardtag des Zeitplans zählen. |
+| *… liegt unter …* | Eine hohe und eine niedrige Temperatur einer Flächenheizung sind vertauscht. Prüfen Sie ihre Zeitpläne. |
+| *versorgt die Regelzone … nicht* | Wählen Sie eine Zone, die der Luftkreis versorgt. Ein Sollwert folgt sonst der ersten Zone des Kreises. |
 | *doppelt versorgt* | Die Zone bekommt ihre Luft aus zwei Luftkreisen. Entfernen Sie sie aus einem Node. |
 | *mit nichts verknüpft* | Der Node wird nicht exportiert. Verbinden oder löschen Sie ihn. |
 | *unbekannte thermische Zone* | Die Zone wurde umbenannt oder gelöscht. Übernehmen Sie die Räume neu. |

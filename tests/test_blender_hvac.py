@@ -6,7 +6,7 @@ from types import SimpleNamespace
 import pytest
 
 from conftest import requires_bpy
-from hvac_factory import EACH_FAN, HEATING, dual, heating, plenums, vav
+from hvac_factory import EACH_FAN, HEATING, dual, heating, plenums, vav, vrf
 from zonal.core.hvac import catalog as C
 from zonal.core.hvac import sockets as S
 from zonal.core.hvac import spec as X
@@ -953,7 +953,9 @@ def test_vrf_system(tree):
 def test_radiant_floor_checks_the_constructions(tree, clean_scene):
     """Floors tell their construction or have an unknown one from a set; the ceiling below counts too."""
     from zonal.blender.data.surface_data import set_value
-    from zonal.blender.hvac.check import check, facts
+    from zonal.blender.hvac.check import check
+    from zonal.blender.hvac.check import facts as facts_of
+    from zonal.blender.hvac.snapshot import read_tree
     from zonal.blender.panels.inspector import ensure_item
 
     bpy = clean_scene
@@ -963,19 +965,81 @@ def test_radiant_floor_checks_the_constructions(tree, clean_scene):
     for name in ("A", "Zone B"):
         zones.zones.add().name = name
     link(tree, zones, "zones", electric, "zones")
+    facts = lambda: facts_of(scene, read_tree(tree))
     lost = lambda: [i.values["zone"] for i in check(tree) if i.code == "NO_HEAT_SOURCE"]
     bpy.ops.node.zonal_hvac_check()
     assert lost() == ["A, Zone B"]  # no construction in the file has a heat source
     ensure_item(scene, "Construction", "Heated").sourceAfterLayer = 1
     ensure_item(scene, "Construction", "Plain")
-    assert facts(scene, radiant=True).heated == {} and lost() == []  # they may come from a construction set
+    assert facts().heated == {} and lost() == []  # they may come from a construction set
     set_value(a, "constructionName", "Heated")
     set_value(b, "constructionName", "Plain")
-    assert facts(scene, radiant=True).heated == {"A": (("Floor", "A Floor"),), "B": (), "Zone B": ()}
-    assert facts(scene).heated is None and lost() == ["Zone B"]
+    assert facts().heated == {"A": (("Floor", "A Floor"),), "B": (), "Zone B": ()}
+    assert facts_of(scene, X.HvacSpec()).heated is None and lost() == ["Zone B"]
     set_value(b, "outsideBoundaryConditionObjectName", a.name)
-    assert facts(scene, radiant=True).heated["B"] == (("Floor", "A Floor"),)
+    assert facts().heated["B"] == (("Floor", "A Floor"),)
     assert "HEATED_TWICE" in [i.code for i in check(tree)]
+
+
+def test_radiant_floor_with_a_construction_set(tree, clean_scene):
+    """Only a model can follow the sets: the button builds one, and later checks remember it."""
+    from zonal.blender.hvac.check import check
+    from zonal.blender.panels.inspector import ensure_item
+
+    bpy = clean_scene
+    scene = bpy.context.scene
+    room(bpy, "A", "Zone A")
+    room(bpy, "B", "Zone B")
+    zones, electric = add(tree, S.THERMAL_ZONES), add(tree, "ZoneHVACLowTemperatureRadiantElectric")
+    for name in ("Zone A", "Zone B"):
+        zones.zones.add().name = name
+    link(tree, zones, "zones", electric, "zones")
+    ensure_item(scene, "StandardOpaqueMaterial", "Concrete")
+    heated = ensure_item(scene, "Construction", "Heated")
+    heated.layer1 = heated.layer2 = "Concrete"
+    heated.sourceAfterLayer = 1
+    ensure_item(scene, "Construction", "Plain").layer1 = "Concrete"
+    for space, construction in (("A", "Heated"), ("B", "Plain")):
+        ensure_item(scene, "DefaultSurfaceConstructions", f"{space} Floors").floorConstruction = construction
+        chosen = ensure_item(scene, "DefaultConstructionSet", f"{space} Set")
+        chosen.exteriorSurfaces = chosen.interiorSurfaces = chosen.groundContactSurfaces = f"{space} Floors"
+        bpy.data.collections[space].zonal.defaultConstructionSet = f"{space} Set"
+    lost = lambda: [i.values["zone"] for i in check(tree) if i.code == "NO_HEAT_SOURCE"]
+    assert lost() == []  # nothing is known yet
+    bpy.ops.node.zonal_hvac_check()
+    assert lost() == ["Zone B"]
+
+
+def test_schedules_of_a_fan(tree, clean_scene, tmp_path):
+    """Values of the Inspector and those of a template."""
+    import openstudio
+
+    from zonal.blender.hvac.check import check
+    from zonal.blender.hvac.snapshot import write_tree
+    from zonal.blender.panels.inspector import ensure_item
+
+    bpy = clean_scene
+    scene = bpy.context.scene
+    fields = {"i": {"supplyAirFanOperatingModeSchedule": "Fan"}}
+    write_tree(vrf(parts={"supplyAirFan": "FanConstantVolume"}, fields=fields), tree)
+    wrong = lambda: "FAN_SWITCHES_OFF" in [i.code for i in check(tree)]
+    assert not wrong()  # nobody knows the schedule
+    schedule = ensure_item(scene, "ScheduleConstant", "Fan")
+    assert wrong()
+    schedule.scheduleValue = 1.0
+    assert not wrong()
+    template = tmp_path / "template.osm"
+    model = openstudio.model.Model()
+    ruleset = openstudio.model.ScheduleRuleset(model, 1.0)
+    ruleset.setName("Shifts")
+    openstudio.model.ScheduleRule(ruleset).daySchedule().addValue(openstudio.Time(0, 24, 0, 0), 0.0)
+    model.save(openstudio.toPath(str(template)), True)
+    scene.zonal.template_path = str(template)
+    unit = next(n for n in tree.nodes if n.hvac_type == "ZoneHVACTerminalUnitVariableRefrigerantFlow")
+    unit.values.supplyAirFanOperatingModeSchedule = "Shifts"
+    assert not wrong()  # only the button looks into templates
+    bpy.ops.node.zonal_hvac_check()
+    assert wrong()
 
 
 def test_radiant_schedules_tell_what_an_empty_field_means():

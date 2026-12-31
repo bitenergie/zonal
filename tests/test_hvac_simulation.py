@@ -199,7 +199,7 @@ def simulate(spec, folder, heated=(), month=1, cooling=25, named=True):
     if named:  # OpenStudio numbers equal names, and the results of the nodes could not be told apart
         spec = replace(spec, nodes=tuple(replace(n, name=n.name or f"Test {n.uid}") for n in spec.nodes))
     model, report = build_model(two_rooms(spec, heated), BuildOptions(hvac_results="Hourly"))
-    known = ("no thermostat", "no design days")  # `complete` adds them afterwards
+    known = ("no thermostat", "no design days", "without a humidistat")  # the first two come with `complete`
     assert [w for w in report.warnings if not any(k in w for k in known)] == []
     complete(model, cooling)
     model.getRunPeriod().setBeginMonth(month)

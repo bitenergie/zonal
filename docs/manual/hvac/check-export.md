@@ -21,6 +21,10 @@ The nodes carry the same messages. After the first check, the list follows every
 | *has no setpoint manager at the end of the supply side* | Add a [setpoint](controls.md#setpoints) as the last node before the loop. |
 | *serves no thermal zone* | Link a *Thermal Zones* node and fill it. |
 | *no thermostat in …* | Give the zone a heating or cooling setpoint. |
+| *never runs without a humidistat in …* | Give the zone a dehumidifying setpoint. |
+| *with a constant volume fan the values of … have to be above 0* | EnergyPlus stops if such a fan is told to switch off. Use *Fan, On Off* or another schedule. Design days and the default day of the schedule count too. |
+| *… is below …* | A high and a low temperature of a radiant system are swapped. Check their schedules. |
+| *does not serve the control zone* | Choose a zone that the air loop serves. A setpoint otherwise follows the first zone of the loop. |
 | *served twice* | The zone gets its air from two air loops. Remove it from one node. |
 | *linked to nothing* | The node is not exported. Link or delete it. |
 | *unknown thermal zone* | The zone was renamed or deleted. Grab the rooms again. |

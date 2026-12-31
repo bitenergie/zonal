@@ -747,6 +747,19 @@ def test_prefix_and_order():
     assert sorted(["Room 10", "Room 2", "1", "A"], key=natural) == ["1", "A", "Room 2", "Room 10"]
 
 
+@pytest.mark.parametrize("number", [5, 7])
+def test_ready_made_terminals_open_to_heat(number):
+    """In the model too, and only there: a new terminal keeps the value of OpenStudio."""
+    model = openstudio.model.Model()
+    zones = [openstudio.model.ThermalZone(model) for _ in ROOMS]
+    for zone, name in zip(zones, ROOMS, strict=True):
+        zone.setName(name)
+    compile_spec(openstudio, model, ready_made.make(openstudio, number, list(ROOMS)), lambda _: None, lambda _: None)
+    terminals = model.getAirTerminalSingleDuctVAVReheats()
+    assert [t.damperHeatingAction() for t in terminals] == ["Reverse"] * 2
+    assert C.types()["AirTerminalSingleDuctVAVReheat"].field("damperHeatingAction").default_value == "Normal"
+
+
 @pytest.mark.parametrize("system", ready_made.SYSTEMS, ids=lambda s: str(s.number))
 def test_ready_made_systems(system):
     model = osm.Model()

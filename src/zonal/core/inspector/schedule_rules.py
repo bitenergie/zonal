@@ -80,6 +80,15 @@ def segments(rule: Rule, default: float) -> list[tuple[float, float]]:
     return segs
 
 
+def value_range(default: float, rules: list[Rule], days: dict) -> tuple[float, float]:
+    """Lowest and highest value of all day schedules of a ruleset; `days` as in `loads_days`."""
+    tables = [normalize_profile(days.get("default", ())) or [(24.0, default)]]
+    tables += [segments(rule, default) for rule in rules if applications(rule)]
+    tables += [normalize_profile(days.get(key, ())) for key in EXTRA_DAYS]
+    values = [value for table in tables for _until, value in table]
+    return min(values), max(values)
+
+
 def _runs(flags) -> list[tuple[int, int]]:
     """Consecutive true runs of a 1-based month flag list -> [(first, last)]."""
     runs, first = [], None
