@@ -584,10 +584,16 @@ def test_init_scenes_and_load_post(bs, clean_scene, fakes):
 
 
 def test_register_unregister_cycle(bs, clean_scene):
+    from zonal.blender.panels import measures
+
     bpy = clean_scene
+    measures.unregister()  # uses ZonalScriptArg: with the freed type Blender crashes in a later test
     bs.unregister()
-    assert not hasattr(bpy.types.Scene, "zonal_scripts")
-    bs.register()
+    try:
+        assert not hasattr(bpy.types.Scene, "zonal_scripts")
+    finally:
+        bs.register()
+        measures.register()
     bs.register_handlers = None
     assert hasattr(bpy.types.Scene, "zonal_scripts")
     assert bs._load_post in bpy.app.handlers.load_post

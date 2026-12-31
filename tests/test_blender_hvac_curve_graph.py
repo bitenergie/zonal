@@ -32,6 +32,7 @@ def test_graph_follows_the_curve(tree):  # noqa: F811
     from zonal.blender.hvac import curve_graph as D
     from zonal.blender.hvac.curves import add_curve
 
+    D.clear()  # pictures of other tests
     curve = add_curve(tree, CurveSpec("Own", "CurveLinear", {"maximumValueofx": 2.0}))
     kinds, labels = drawn(curve)
     assert "template_icon" in kinds and {"0", "x", "2"} <= set(labels)
