@@ -6,6 +6,7 @@ import bpy
 from bl_ui.node_add_menu import AddNodeMenu, SwapNodeMenu
 
 from . import nodes as N
+from .schedules import NODE as SCHEDULE_NODE
 from .tree import TREE
 
 
@@ -43,6 +44,7 @@ def draw_add(self, context):
         self.layout.separator()
     _draw(self.layout, context, ADD)
     if context.space_data.tree_type == TREE:
+        self.node_operator(self.layout, SCHEDULE_NODE)
         self.layout.separator()
         for idname in ("NodeFrame", "NodeReroute"):
             self.node_operator(self.layout, idname)

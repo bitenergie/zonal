@@ -20,6 +20,7 @@ SOCKETS = {
     S.PART: "ZonalSocketPart",
     S.CONTROL: "ZonalSocketControl",
     S.REFRIGERANT: "ZonalSocketRefrigerant",
+    S.SCHEDULE: "ZonalSocketSchedule",
 }
 COLOURS = {
     S.AIR: (0.45, 0.8, 0.95, 1.0),
@@ -28,6 +29,7 @@ COLOURS = {
     S.PART: (0.6, 0.6, 0.6, 1.0),
     S.CONTROL: (0.9, 0.6, 0.15, 1.0),
     S.REFRIGERANT: (0.75, 0.35, 0.8, 1.0),
+    S.SCHEDULE: (0.95, 0.9, 0.4, 1.0),
 }
 DELAY = 0.05  # seconds until the listeners run
 
@@ -43,6 +45,23 @@ def is_hvac(tree) -> bool:
 def trees() -> list:
     """All HVAC trees of the file, variants included."""
     return [t for t in bpy.data.node_groups if is_hvac(t)]
+
+
+def sources(socket, seen=()) -> list[tuple]:
+    """``(node, output key)`` an input is linked to, top first; through reroutes and muted nodes to the real one."""
+    out = []
+    for link in sorted(socket.links, key=lambda x: -x.multi_input_sort_id):
+        node, key = link.from_node, link.from_socket.identifier
+        if link.is_muted or node.name in seen:
+            continue
+        if node.bl_idname == "NodeReroute":
+            out += sources(node.inputs[0], (*seen, node.name))
+        elif node.mute:  # as if the component was not there
+            same = next((s for s in node.inputs if s.identifier == key), None)
+            out += sources(same, (*seen, node.name)) if same else []
+        else:
+            out.append((node, key))
+    return out
 
 
 def changed(tree):
@@ -93,6 +112,11 @@ def _socket_class(medium: str) -> type:
 
     def draw(self, context, layout, node, text):
         """Draw the name, the number of links and the plug button of an empty input."""
+        if medium == S.SCHEDULE:
+            from .schedules import draw_socket  # lazy: it needs the sockets
+
+            draw_socket(self, layout, node, text)
+            return
         if self.is_multi_input and len(self.links) > 1:
             text = f"{text} ({len(self.links)})"
         if self.is_output or self.is_linked or not getattr(node, "partner", None) or not node.partner(self.identifier):

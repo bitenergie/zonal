@@ -8,11 +8,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from functools import cache
+from zlib import crc32
 
 from . import catalog as C
 
 # Media; Blender has one socket class for each
 AIR, WATER, ZONES, PART, CONTROL = "air", "water", "zones", "part", "control"
+SCHEDULE = "schedule"  # from a Schedule node to a field; exists in the editor only, see `schedule_inputs`
 REFRIGERANT = "refrigerant"  # from an outdoor unit to its indoor units; also the key of both sockets
 
 # Nodes without an OpenStudio object of their own
@@ -62,6 +64,44 @@ class Sockets:
     def output(self, key: str) -> Socket | None:
         """The output with this key, None if there is none."""
         return next((s for s in self.outputs if s.key == key), None)
+
+
+@dataclass(frozen=True)
+class ScheduleInput:
+    """A schedule field that a Schedule node can be linked to.
+
+    Attributes:
+        identifier: Identifier of the socket.
+        owned: Type of the owned object that has the field, "" = the node itself.
+        field: The field.
+        main: True if the field is shown on the node.
+    """
+
+    identifier: str
+    owned: str
+    field: C.HvacField
+    main: bool
+
+    @property
+    def key(self) -> str:
+        """Key in `spec.NodeSpec.fields`."""
+        return f"{self.owned}.{self.field.key}" if self.owned else self.field.key
+
+
+@cache
+def schedule_inputs(name: str) -> dict[str, ScheduleInput]:
+    """Schedule fields of a node type and of the objects it owns, by the identifier of their socket."""
+    t = C.types().get(name)
+    owned = C.owned_by("ThermalZone" if name == THERMAL_ZONES else name)
+    out = {}
+    for owner, x in (*((("", t),) if t else ()), *((o.name, o) for o in owned)):
+        for f in x.fields:
+            if f.ref == "schedule":
+                key = f"schedule.{owner}.{f.key}" if owner else f"schedule.{f.key}"
+                if len(key) > 63:  # what Blender allows
+                    key = f"{key[:54]}_{crc32(key.encode()):08x}"
+                out[key] = ScheduleInput(key, owner, f, f.key in x.main)
+    return out
 
 
 _AIR, _WATER = Socket("air", "Air", AIR), Socket("water", "Water", WATER)

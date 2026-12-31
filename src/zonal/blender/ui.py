@@ -15,6 +15,7 @@ from .hvac import ops as hvac_ops
 from .hvac import panel as hvac_panel
 from .hvac import ready_made as hvac_ready_made
 from .hvac import results as hvac_results
+from .hvac import schedules as hvac_schedules
 from .hvac import schemes as hvac_schemes
 from .hvac import tree as hvac_tree
 from .hvac import upkeep as hvac_upkeep
@@ -119,6 +120,7 @@ MODULES = (  # in this order: panels appear in the order they are registered, an
     hvac_nodes,
     hvac_curves,
     hvac_schemes,
+    hvac_schedules,
     hvac_menus,
     hvac_ops,
     hvac_zones,

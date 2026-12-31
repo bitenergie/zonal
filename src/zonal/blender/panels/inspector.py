@@ -1126,45 +1126,52 @@ class SCENE_OT_zonal_schedule_duplicate(bpy.types.Operator):
 
     def invoke(self, context, event):
         """Propose a free name and ask for confirmation."""
-        self.name = _free_schedule_name(context.scene, f"{context.scene.zonal_inspector.object} Copy")
+        self.name = free_schedule_name(context.scene, f"{context.scene.zonal_inspector.object} Copy")
         return context.window_manager.invoke_props_dialog(self)
 
     def execute(self, context):
         """Read the source schedule from the template or the store and create the editable copy."""
-        from ...core.inspector import inspector_import
-        from ...core.inspector import schedule_rules as R
-
-        scene, insp = context.scene, context.scene.zonal_inspector
-        source = insp.object
-        name = _free_schedule_name(scene, self.name or f"{source} Copy")
-        item = get_item(scene, "ScheduleConstant", source)
-        data = None
-        info = template_schedule(scene, source)
-        if info is not None:
-            data = inspector_import.read_schedule_from_models(template_models(scene), source)
-            if data is not None and item is not None and info["kind"] == "ScheduleConstant":
-                data["value"] = item.scheduleValue  # edited in the Inspector
-        elif item is not None:
-            data = {
-                "value": item.scheduleValue,
-                "rules": [schedule_ui.to_rule(r) for r in item.rules],
-                "days": R.loads_days(schedule_ui.export_days(item)),
-            }
-        if data is None:
-            self.report({"WARNING"}, f"'{source}' cannot be copied")
+        insp = context.scene.zonal_inspector
+        name = copy_schedule(context.scene, insp.object, self.name)
+        if not name:
+            self.report({"WARNING"}, f"'{insp.object}' cannot be copied")
             return {"CANCELLED"}
-        for rule in data["rules"]:  # "<source> Rule 1" -> "<copy> Rule 1"
-            if rule.name.startswith(source):
-                rule.name = name + rule.name[len(source) :]
-        copy = store_collection(scene, "ScheduleConstant").add()
-        copy.name = name
-        schedule_ui.load_schedule(copy, data)
-        library_add(scene, "schedule", name)
         insp.object = name
         return {"FINISHED"}
 
 
-def _free_schedule_name(scene, base: str) -> str:
+def copy_schedule(scene, source: str, name: str = "") -> str:
+    """Make an editable copy of a schedule of the store or a template; returns its name, "" if it cannot be copied."""
+    from ...core.inspector import inspector_import
+    from ...core.inspector import schedule_rules as R
+
+    name = free_schedule_name(scene, name or f"{source} Copy")
+    item = get_item(scene, "ScheduleConstant", source)
+    data = None
+    info = template_schedule(scene, source)
+    if info is not None:
+        data = inspector_import.read_schedule_from_models(template_models(scene), source)
+        if data is not None and item is not None and info["kind"] == "ScheduleConstant":
+            data["value"] = item.scheduleValue  # edited in the Inspector
+    elif item is not None:
+        data = {
+            "value": item.scheduleValue,
+            "rules": [schedule_ui.to_rule(r) for r in item.rules],
+            "days": R.loads_days(schedule_ui.export_days(item)),
+        }
+    if data is None:
+        return ""
+    for rule in data["rules"]:  # "<source> Rule 1" -> "<copy> Rule 1"
+        if rule.name.startswith(source):
+            rule.name = name + rule.name[len(source) :]
+    copy = store_collection(scene, "ScheduleConstant").add()
+    copy.name = name
+    schedule_ui.load_schedule(copy, data)
+    library_add(scene, "schedule", name)
+    return name
+
+
+def free_schedule_name(scene, base: str) -> str:
     """`base`, numbered until neither the scene nor a template has a schedule of that name."""
     taken = set(ref_names(scene, "schedule"))
     name = unique_name(base, taken)
@@ -1291,6 +1298,19 @@ def _draw_store_fields(layout, scene, tdef: S.TypeDef, item):
             sub.prop(item, fd.key, text="")
         else:
             draw_field(col, item, fd.key)
+
+
+def draw_schedule(layout, scene, name: str) -> bool:
+    """The editor of a schedule outside the Inspector, e.g. on a node; False if there is no such schedule."""
+    item = get_item(scene, "ScheduleConstant", name)
+    if item is not None:
+        layout.context_pointer_set(schedule_ui.POINTER, item)  # tells the buttons which schedule they change
+        _draw_store_fields(layout, scene, S.TYPES["ScheduleConstant"], item)
+        return True
+    info = template_schedule(scene, name)
+    if info is not None:
+        _draw_template_schedule(layout, None, info)
+    return info is not None
 
 
 def _draw_empty_fields(layout, ob):

@@ -68,9 +68,10 @@ def test_every_node_can_be_added(tree):
     for name in N.NODE_CLASSES:
         node = add(tree, name)
         sockets = S.sockets(name)
-        assert [s.identifier for s in node.inputs] == [s.key for s in sockets.inputs]
+        schedules = [i for i, x in S.schedule_inputs(name).items() if x.main]
+        assert [s.identifier for s in node.inputs] == [s.key for s in sockets.inputs] + schedules
         assert [s.identifier for s in node.outputs] == [s.key for s in sockets.outputs]
-        assert [s.is_multi_input for s in node.inputs] == [s.multi for s in sockets.inputs]
+        assert [s.is_multi_input for s in node.inputs] == [s.multi for s in sockets.inputs] + [False] * len(schedules)
         assert N.read_group(node.values, C.types()[name]) == {} if name in C.types() else True
         for t, group in node.field_groups():
             assert N.read_group(group, t) == {}, t.name
@@ -349,7 +350,7 @@ class Layout:
         self.log = [] if log is None else log
 
     def __getattr__(self, name):
-        if name in ("row", "column", "split", "box"):
+        if name in ("row", "column", "split", "box", "grid_flow"):
             return lambda *a, **k: Layout(self.log)
         if name == "panel":
             return lambda *a, **k: (Layout(self.log), Layout(self.log))
@@ -1249,3 +1250,177 @@ def test_export_asks_for_results(clean_scene, tree, tmp_path):
     sql.parent.mkdir(parents=True)
     sql.touch()
     assert H.suggested_file(scene) == str(sql)
+
+
+# --- schedule nodes ---------------------------------------------------------------------------
+
+SETPOINT = "schedule.schedule"
+AVAILABLE = "schedule.availabilitySchedule"
+
+
+def schedule_node(tree, name=""):
+    node = tree.nodes.new("ZonalHvacSchedule")
+    node.schedule = name
+    return node
+
+
+def fields_of(tree, node):
+    from zonal.blender.hvac.snapshot import read_tree
+
+    return next(n.fields for n in read_tree(tree).nodes if n.uid == node.uid)
+
+
+def test_every_schedule_input_can_be_linked(tree):
+    """Blender keeps the identifiers, and each one leads to its own field."""
+    from zonal.blender.hvac import nodes as N
+    from zonal.blender.hvac import schedules as H
+
+    source = schedule_node(tree, "Shifts")
+    for name in N.NODE_CLASSES:
+        slots = S.schedule_inputs(name)
+        if not slots:
+            continue
+        node = add(tree, name)
+        for identifier, slot in slots.items():
+            socket = H.add_socket(node, slot)
+            assert socket.identifier == identifier
+            tree.links.new(source.outputs[0], socket)
+        assert H.linked(node) == {s.key: "Shifts" for s in slots.values()}
+        assert all(C.field_of(name, s.key) == s.field for s in slots.values())
+
+
+def test_linked_schedule_reaches_the_specification(tree):
+    from zonal.blender.hvac.snapshot import read_tree, rename
+
+    setpoint, source = add(tree, "SetpointManagerScheduled"), schedule_node(tree, "Hot Water")
+    setpoint.values.schedule = "Typed"
+    reroute = tree.nodes.new("NodeReroute")
+    tree.links.new(source.outputs[0], reroute.inputs[0])
+    tree.links.new(reroute.outputs[0], setpoint.socket(SETPOINT))
+    spec = read_tree(tree)
+    assert [n.uid for n in spec.nodes] == [setpoint.uid] and spec.links == ()
+    assert fields_of(tree, setpoint)["schedule"] == "Hot Water"
+    rename("schedule", "Hot Water", "HW")
+    assert source.schedule == "HW" and fields_of(tree, setpoint)["schedule"] == "HW"
+    setpoint.hide = True
+    assert setpoint.draw_label().endswith(": HW")
+    source.mute = True  # as if it was not there
+    assert fields_of(tree, setpoint)["schedule"] == "Typed"
+
+
+def test_wrong_links_of_a_schedule_are_left_out(tree):
+    from zonal.blender.hvac.snapshot import read_tree
+
+    loop, source = add(tree, "PlantLoop"), schedule_node(tree, "Shifts")
+    tree.links.new(source.outputs[0], loop.socket("controls"))
+    assert read_tree(tree).links == ()
+
+
+def test_plug_button_of_a_schedule_field(tree, addon):
+    fans = [add(tree, "FanConstantVolume") for _ in range(3)]
+
+    def press(fan):
+        assert addon.ops.node.zonal_hvac_schedule_link(tree=tree.name, node=fan.name, socket=AVAILABLE) == {"FINISHED"}
+
+    def sources():
+        return [n for n in tree.nodes if n.bl_idname == "ZonalHvacSchedule"]
+
+    fans[0].values.availabilitySchedule = fans[1].values.availabilitySchedule = "Shifts"
+    press(fans[0])
+    press(fans[1])  # the same schedule: the same node
+    (source,) = sources()
+    assert source.schedule == "Shifts" and len(source.outputs[0].links) == 2
+    for n in tree.nodes:
+        n.select = n == source
+    press(fans[2])  # empty: the selected node
+    assert fields_of(tree, fans[2])["availabilitySchedule"] == "Shifts" and len(sources()) == 1
+    press(fans[2])
+    assert fans[2].socket(AVAILABLE) is None and fans[2].values.availabilitySchedule == "Shifts"
+    settle()
+
+
+def test_new_schedule_and_copy(tree, addon):
+    from zonal.blender.panels.inspector import get_item
+
+    scene = addon.context.scene
+    setpoint, fan = add(tree, "SetpointManagerScheduled"), add(tree, "FanConstantVolume")
+    addon.ops.node.zonal_hvac_schedule_link(tree=tree.name, node=setpoint.name, socket=SETPOINT)
+    addon.ops.node.zonal_hvac_schedule_link(tree=tree.name, node=fan.name, socket=AVAILABLE)
+    values = []
+    for node in (setpoint, fan):
+        source = next(iter(node.inputs[len(node.inputs) - 1].links)).from_node
+        for n in tree.nodes:
+            n.select = False
+        addon.ops.node.zonal_hvac_schedule(tree=tree.name, node=source.name, action="NEW")
+        values.append(get_item(scene, "ScheduleConstant", source.schedule).scheduleValue)
+    assert values[0] == 20.0
+    first = source.schedule
+    addon.ops.node.zonal_hvac_schedule(tree=tree.name, node=source.name, action="COPY")
+    assert source.schedule == f"{first} Copy" and get_item(scene, "ScheduleConstant", first)
+
+
+def test_schedule_node_is_drawn(tree, addon):
+    from zonal.blender.hvac import schedules as H
+    from zonal.blender.panels.inspector import ensure_item
+
+    scene = addon.context.scene
+    node = schedule_node(tree)
+
+    def texts(draw):
+        layout = Layout()
+        draw(node, addon.context, layout)
+        return [t for _k, t in layout.log]
+
+    draw, sidebar = H.ZonalHvacSchedule.draw_buttons, H.ZonalHvacSchedule.draw_buttons_ext
+    assert "Schedule not found" not in texts(draw)
+    node.schedule = "Gone"
+    assert "Schedule not found" in texts(draw) and "Schedule not found" in texts(sidebar)
+    node.schedule = "Always On Discrete"
+    assert "Schedule of the library" in texts(draw)
+    item = ensure_item(scene, "ScheduleConstant", "Occ")
+    item.rules.add().name = "Night"
+    node.schedule = "Occ"
+    assert any(str(t).startswith("Night: ") for t in texts(draw))
+    assert any(str(t).startswith("Weekdays") for t in texts(sidebar))
+
+
+def test_buttons_change_the_schedule_of_the_node(tree, addon):
+    """Not the one the Inspector shows, also when the operator is repeated."""
+    from zonal.blender.panels.inspector import ensure_item
+
+    scene = addon.context.scene
+    for name in ("Shown", "Of Node"):
+        ensure_item(scene, "ScheduleConstant", name)
+    scene.zonal_inspector.type, scene.zonal_inspector.object = "ScheduleConstant", "Shown"
+    items = scene.zonal.schedule_constant
+    with addon.context.temp_override(zonal_schedule=items["Of Node"]):
+        addon.ops.scene.zonal_rule_add()
+    assert (len(items["Shown"].rules), len(items["Of Node"].rules)) == (0, 1)
+    addon.ops.scene.zonal_rule_add(schedule="Of Node")  # what Adjust Last Operation does
+    assert (len(items["Shown"].rules), len(items["Of Node"].rules)) == (0, 2)
+    addon.ops.scene.zonal_rule_add()
+    assert len(items["Shown"].rules) == 1
+
+
+def test_arrange_with_schedules(tree):
+    from zonal.blender.hvac.ops import arrange_tree
+    from zonal.blender.hvac.snapshot import write_tree
+
+    write_tree(vav(), tree)
+    source = schedule_node(tree, "Shifts")
+    schedule_node(tree, "Unused")
+    for n in list(tree.nodes):
+        if getattr(n, "hvac_type", "") == "SetpointManagerScheduled":
+            tree.links.new(source.outputs[0], n.socket(SETPOINT))
+    assert source.outputs[0].links
+    arrange_tree(tree)
+    for x in tree.links:
+        assert x.from_node.location.x + x.from_node.width < x.to_node.location.x
+    assert overlapping(tree) == []
+
+
+def test_older_files_get_the_schedule_inputs(tree):
+    setpoint = add(tree, "SetpointManagerScheduled")
+    setpoint.inputs.remove(setpoint.socket(SETPOINT))
+    settle()
+    assert setpoint.socket(SETPOINT)

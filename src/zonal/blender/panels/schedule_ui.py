@@ -276,10 +276,16 @@ def summary(r: ZonalScheduleRule) -> str:
     return ", ".join(parts)
 
 
+POINTER = "zonal_schedule"  # context pointer of a layout that shows another schedule than the Inspector
+
+
 def _item(context):
-    """The store item of the schedule shown in the Inspector, else None."""
+    """The store item of the schedule a button belongs to: that of its layout, else the one in the Inspector."""
     from .inspector import get_item
 
+    item = getattr(context, POINTER, None)
+    if item is not None:
+        return item
     insp = context.scene.zonal_inspector
     if insp.type != "ScheduleConstant" or not insp.object:
         return None
@@ -298,12 +304,23 @@ class ZONAL_UL_schedule_rules(bpy.types.UIList):
 
 
 class _RuleOp:
-    """Poll shared by the schedule operators."""
+    """Poll and target shared by the schedule operators."""
+
+    # Adjust Last Operation has no layout: without the name it would change the schedule of the Inspector
+    schedule: StringProperty(options={"HIDDEN", "SKIP_SAVE"})
 
     @classmethod
     def poll(cls, context):
-        """Needs an editable schedule in the Inspector."""
+        """Needs an editable schedule."""
         return _item(context) is not None
+
+    def item(self, context):
+        """The schedule to change, the same when the operator is repeated with other settings."""
+        from .inspector import get_item
+
+        item = get_item(context.scene, "ScheduleConstant", self.schedule) or _item(context)
+        self.schedule = item.name
+        return item
 
 
 class SCENE_OT_zonal_rule_add(_RuleOp, bpy.types.Operator):
@@ -316,7 +333,7 @@ class SCENE_OT_zonal_rule_add(_RuleOp, bpy.types.Operator):
 
     def execute(self, context):
         """Add and select the new rule."""
-        item = _item(context)
+        item = self.item(context)
         rule = item.rules.add()
         rule.name = f"Rule {len(item.rules)}"
         _fill_table(rule.profile, _table(item.profile))  # a time table schedule: start from its default day
@@ -339,7 +356,7 @@ class SCENE_OT_zonal_rule_remove(_RuleOp, bpy.types.Operator):
 
     def execute(self, context):
         """Remove it and keep the index valid."""
-        item = _item(context)
+        item = self.item(context)
         item.rules.remove(item.rule_index)
         item.rule_index = max(0, min(item.rule_index, len(item.rules) - 1))
         return {"FINISHED"}
@@ -357,7 +374,7 @@ class SCENE_OT_zonal_rule_move(_RuleOp, bpy.types.Operator):
 
     def execute(self, context):
         """Swap it with its neighbour."""
-        item = _item(context)
+        item = self.item(context)
         i = item.rule_index
         j = i - 1 if self.direction == "UP" else i + 1
         if 0 <= i < len(item.rules) and 0 <= j < len(item.rules):
@@ -386,7 +403,7 @@ class SCENE_OT_zonal_rule_select(_RuleOp, bpy.types.Operator):
 
     def execute(self, context):
         """Apply the selection mode to the chosen toggles."""
-        item = _item(context)
+        item = self.item(context)
         if not 0 <= item.rule_index < len(item.rules):
             return {"CANCELLED"}
         arr = getattr(item.rules[item.rule_index], self.what.lower())
@@ -424,7 +441,7 @@ class SCENE_OT_zonal_rule_dates(_RuleOp, bpy.types.Operator):
 
     def execute(self, context):
         """Browse the calendar or toggle weeks and months."""
-        item = _item(context)
+        item = self.item(context)
         if not 0 <= item.rule_index < len(item.rules):
             return {"CANCELLED"}
         rule = item.rules[item.rule_index]
@@ -473,7 +490,7 @@ class SCENE_OT_zonal_profile_edit(_RuleOp, bpy.types.Operator):
 
     def execute(self, context):
         """Create, change or remove points of the default day, an extra day or the active rule."""
-        item = _item(context)
+        item = self.item(context)
         rule = None
         if self.target == "rule":
             if not 0 <= item.rule_index < len(item.rules):

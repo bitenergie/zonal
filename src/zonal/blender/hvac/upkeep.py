@@ -10,6 +10,7 @@ from bpy.props import BoolProperty
 from ...core.hvac import sockets as S
 from ...core.hvac import topology
 from . import tree as T
+from .schedules import add_main_sockets
 from .schemes import follow_copies
 from .snapshot import read_tree
 
@@ -50,6 +51,7 @@ def new_sockets(tree):
         for s in sockets.outputs:
             if not n.socket(s.key, output=True):
                 n.outputs.new(T.SOCKETS[s.medium], s.label, identifier=s.key)
+        add_main_sockets(n)
         if len(n.inputs) + len(n.outputs) > count:
             n.show_sockets()
 

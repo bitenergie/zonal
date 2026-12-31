@@ -361,6 +361,9 @@ class HvacNode:
             self.inputs.new(SOCKETS[s.medium], s.label, identifier=s.key, use_multi_input=s.multi)
         for s in sockets.outputs:
             self.outputs.new(SOCKETS[s.medium], s.label, identifier=s.key)
+        from .schedules import add_main_sockets  # lazy: they need the nodes
+
+        add_main_sockets(self)
         self.show_sockets()
         if hasattr(self, "ranges"):
             write_ranges(self, ())
@@ -415,6 +418,10 @@ class HvacNode:
         own = [(t, self.values)] if t else []
         return own + [(o, getattr(self, o.name)) for o in owned(self.hvac_type)]
 
+    def schedule_slots(self) -> dict[tuple[str, str], S.ScheduleInput]:
+        """Type and key of the schedule fields -> their input."""
+        return {(x.owned or self.hvac_type, x.field.key): x for x in S.schedule_inputs(self.hvac_type).values()}
+
     def main_fields(self) -> list[tuple[object, C.HvacField]]:
         """The fields shown on the node, those of owned types included."""
         return [(group, t.field(key)) for t, group in self.field_groups() for key in t.main]
@@ -423,6 +430,7 @@ class HvacNode:
         """Draw what is missing or wrong, the switch of the use and the main fields."""
         from .check import draw_issues  # lazy: they need the nodes
         from .results import draw_node
+        from .schedules import used_name
 
         wanted = [self.socket(s.key) for s in required(self.hvac_type)]
         missing = [s.name for s in wanted if not (s.is_linked or s.hide)]
@@ -436,9 +444,13 @@ class HvacNode:
             if hasattr(self, prop):
                 layout.row(align=True).prop(self, prop, expand=True)
         col = layout.column(align=True)
-        for group, f in self.main_fields():
-            draw_field(col, group, f, SHORT.get(f.key, ""))
-        if self.hvac_type == "SetpointManagerScheduled" and not self.values.schedule:
+        schedules = self.schedule_slots()
+        for t, group in self.field_groups():
+            for key in t.main:
+                slot = schedules.get((t.name, key))
+                if not (slot and self.socket(slot.identifier)):  # else the socket draws the field
+                    draw_field(col, group, t.field(key), SHORT.get(key, ""))
+        if self.hvac_type == "SetpointManagerScheduled" and not used_name(self, schedules[self.hvac_type, "schedule"]):
             layout.label(text="No schedule: loop temperature")
         if self.hvac_type == S.THERMAL_ZONES:
             from .zones import draw_zones
@@ -449,6 +461,9 @@ class HvacNode:
 
     def draw_buttons_ext(self, context, layout):
         """Draw all fields in the sidebar, in groups."""
+        from .schedules import draw_slot
+
+        schedules = self.schedule_slots()
         if self.hvac_type == S.THERMAL_ZONES:
             draw_zone_list(self, layout)
         for i, (t, group) in enumerate(self.field_groups()):
@@ -473,6 +488,8 @@ class HvacNode:
                     for f in shown_fields:
                         if f.ref == "curve":
                             draw_curve_field(col, self, t, group, f)
+                        elif f.ref == "schedule":
+                            draw_slot(col, self, schedules[t.name, f.key])
                         else:
                             draw_field(col, group, f)
         own_fields.draw(layout, own_fields.node_owner(self), self)
@@ -489,7 +506,12 @@ class HvacNode:
         group, f = main[0]
         name = attr(f.key)
         value = getattr(group, name)
-        if f.kind == K.AUTOCALC and getattr(group, f"{name}_auto"):
+        if f.ref == "schedule":
+            from .schedules import used_name
+
+            slots = self.schedule_slots().values()
+            value = next(used_name(self, x) for x in slots if x.field is f)
+        elif f.kind == K.AUTOCALC and getattr(group, f"{name}_auto"):
             value = "Autosize"
         elif isinstance(value, float):
             value = f"{value:.4g} {f.unit}".rstrip()

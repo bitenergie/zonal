@@ -12,36 +12,24 @@ from ...core.hvac.spec import HvacSpec, LinkSpec, NodeSpec, dumps
 from ...core.hvac.topology import HOT_DUCT
 from . import nodes as N
 from .curves import add_curves, read_curves
+from .schedules import NODE as SCHEDULE_NODE
+from .schedules import linked
 from .schemes import read_ranges, write_ranges
-from .tree import trees
+from .tree import SOCKETS, sources, trees
 
 
 def node_uids(tree) -> dict[str, str]:
-    """Node name -> uid; a uid that is there twice gets a number, since a drawing must not fail the export."""
+    """Node name -> uid; a uid that is there twice gets a number, since a drawing must not fail the export.
+
+    Schedule nodes are left out: they only fill fields of the others.
+    """
     seen, out = Counter(), {}
     for n in tree.nodes:
-        if n.bl_idname in ("NodeReroute", "NodeFrame"):
+        if n.bl_idname in ("NodeReroute", "NodeFrame", SCHEDULE_NODE):
             continue
         uid = getattr(n, "uid", "") or n.name
         seen[uid] += 1
         out[n.name] = uid if seen[uid] == 1 else f"{uid}~{seen[uid]}"
-    return out
-
-
-def _sources(socket, seen=()) -> list[tuple]:
-    """``(node, output key)`` an input is linked to, top first; through reroutes and muted nodes to the real one."""
-    out = []
-    for link in sorted(socket.links, key=lambda x: -x.multi_input_sort_id):
-        node, key = link.from_node, link.from_socket.identifier
-        if link.is_muted or node.name in seen:
-            continue
-        if node.bl_idname == "NodeReroute":
-            out += _sources(node.inputs[0], (*seen, node.name))
-        elif node.mute:  # as if the component was not there
-            same = next((s for s in node.inputs if s.identifier == key), None)
-            out += _sources(same, (*seen, node.name)) if same else []
-        else:
-            out.append((node, key))
     return out
 
 
@@ -55,6 +43,7 @@ def read_node(node, uid: str) -> NodeSpec:
     for t, group in node.field_groups():
         front = "" if t.name == hvac_type else f"{t.name}."
         fields |= {front + k: v for k, v in N.read_group(group, t).items()}
+    fields |= linked(node)
     zones = tuple(dict.fromkeys(z.name for z in node.zones if z.name)) if hvac_type == S.THERMAL_ZONES else ()
     ranges = read_ranges(node) if hasattr(node, "ranges") else ()
     return NodeSpec(uid, hvac_type, node.label, fields, zones, place, ranges)
@@ -67,9 +56,29 @@ def read_tree(tree) -> HvacSpec:
     links = []
     for n in used:
         for s in n.inputs:
-            for i, (source, key) in enumerate(_sources(s)):
+            if s.bl_idname == SOCKETS[S.SCHEDULE]:  # `read_node` has the name
+                continue
+            for i, (source, key) in enumerate(x for x in sources(s) if x[0].name in uids):
                 links.append(LinkSpec(uids[source.name], key, uids[n.name], s.identifier, i))
     return HvacSpec(tuple(read_node(n, uids[n.name]) for n in used), tuple(links), read_curves(tree))
+
+
+def drawn_tree(tree) -> tuple[HvacSpec, dict[str, object]]:
+    """The specification with the Schedule nodes, only to arrange the nodes, and uid -> node."""
+    spec, uids = read_tree(tree), node_uids(tree)
+    nodes = {uid: tree.nodes[name] for name, uid in uids.items()}
+    own = {f"schedule:{n.name}": n for n in tree.nodes if n.bl_idname == SCHEDULE_NODE and not n.mute}
+    names = {n.name: uid for uid, n in own.items()}
+    links = [
+        LinkSpec(names[source.name], key, uids[n.name], s.identifier, i)
+        for n in tree.nodes
+        if n.name in uids and not n.mute
+        for s in n.inputs
+        for i, (source, key) in enumerate(sources(s))
+        if source.name in names
+    ]
+    extra = tuple(NodeSpec(uid, SCHEDULE_NODE) for uid in own)
+    return replace(spec, nodes=spec.nodes + extra, links=spec.links + tuple(links)), nodes | own
 
 
 def named_tree(tree) -> HvacSpec:
@@ -137,6 +146,8 @@ def rename(category: str, old: str, new: str):
     """Follow the new name of a thermal zone ("zone") or schedule ("schedule") in all trees."""
     for tree in trees():
         for node in tree.nodes:
+            if node.bl_idname == SCHEDULE_NODE and category == "schedule" and node.schedule == old:
+                node.schedule = new
             if not hasattr(node, "hvac_type"):
                 continue
             if category == "zone" and node.hvac_type == S.THERMAL_ZONES:

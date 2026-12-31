@@ -57,6 +57,7 @@ Drag from socket to socket
 | Grey | A part, such as the coil of a radiator |
 | Orange | Controls of a loop |
 | Purple | Refrigerant of a VRF system |
+| Yellow | A schedule |
 
 A red *Missing* on a node names the inputs that it needs.
 Muted nodes (++m++) are left out of the export. In a chain, the nodes on both sides are then connected directly.
@@ -121,7 +122,24 @@ All Fields
 :   At the end of the sidebar: [fields that Zonal does not show](../inspector/properties.md#all-fields), such as the
     g-functions of a ground heat exchanger.
 
-Schedules come from the [Inspector](../inspector/schedules.md) and the [templates](../library/index.md).
+## Schedules
+
+Schedules come from the [Inspector](../inspector/schedules.md) and the [templates](../library/index.md). Type the name into
+the field of a component, or use the node **Schedule** (menu *Add*): link its output to the yellow inputs of all components
+that share the schedule.
+
+Plus button
+:   Make a new schedule. It starts with 1, or with 20 °C if the linked component needs a temperature.
+
+Copy button
+:   Make an editable copy, for example of a schedule of a template.
+
+The rules and the calendar are in the sidebar (++n++, tab **Node**), as in the Inspector. It is the same schedule: a change
+applies wherever it is used, also in thermal zones.
+
+Only the most important schedule fields have an input on the node. The plug button beside the other fields, in the sidebar,
+adds an input and links it. It uses the Schedule node with the same schedule, for an empty field the selected one, else a new
+one. The same button separates a linked field, which keeps its schedule.
 
 ## Performance Curves
 

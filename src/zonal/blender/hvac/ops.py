@@ -8,7 +8,7 @@ from bpy.props import BoolProperty, StringProperty
 from ...core.hvac import sockets as S
 from ...core.hvac.layout import arrange
 from . import nodes as N
-from .snapshot import node_uids, read_tree, write_tree
+from .snapshot import drawn_tree, node_uids, write_tree
 from .tree import TREE, NodeOperator, changed, is_hvac
 from .upkeep import adopt
 
@@ -19,7 +19,19 @@ def node_height(node) -> float:
     """Height of a node; Blender only knows it after drawing, so it is estimated for new ones."""
     drawn = node.dimensions.y / (bpy.context.preferences.system.ui_scale or 1.0)
     sockets = sum(not s.hide for s in (*node.inputs, *node.outputs))
-    return drawn or 60 + 22 * (sockets + len(node.main_fields()))
+    fields = len(node.main_fields()) if hasattr(node, "main_fields") else 0
+    return drawn or 60 + 22 * (sockets + fields)
+
+
+def place_left(new, node):
+    """Put a new node left of the one it leads to, below the nodes in the way."""
+    x, y = node.location_absolute
+    left = x - new.width - GAP
+    for other in node.id_data.nodes:
+        ox, oy = other.location_absolute
+        if other != new and other != node and abs(ox - left) < new.width and oy - node_height(other) < y < oy + 200:
+            y = min(y, oy - node_height(other) - 30)
+    new.location = (left, y)
 
 
 class NODE_OT_zonal_hvac_partner(NodeOperator, bpy.types.Operator):
@@ -43,13 +55,7 @@ class NODE_OT_zonal_hvac_partner(NodeOperator, bpy.types.Operator):
         new = tree.nodes.new(N.idname(name))
         if hasattr(new, "use"):
             new.use = N.BUILT_IN if wanted == S.PART else N.STREAM
-        x, y = node.location_absolute
-        left = x - new.width - GAP
-        for other in tree.nodes:  # below the nodes in the way
-            ox, oy = other.location_absolute
-            if other != new and other != node and abs(ox - left) < new.width and oy - node_height(other) < y < oy + 200:
-                y = min(y, oy - node_height(other) - 30)
-        new.location = (left, y)
+        place_left(new, node)
         output = next(s for s in S.sockets(name).outputs if s.medium == wanted)
         tree.links.new(new.socket(output.key, output=True), target)
         changed(tree)
@@ -154,8 +160,8 @@ class NODE_OT_zonal_hvac_arrange(bpy.types.Operator):
 
 def arrange_tree(tree):
     """Give the nodes new places; reroutes are not needed any more in a clear graph, but stay where they are."""
-    nodes = {uid: tree.nodes[name] for name, uid in node_uids(tree).items()}
-    places = arrange(read_tree(tree), lambda uid: (nodes[uid].width, node_height(nodes[uid])))
+    spec, nodes = drawn_tree(tree)
+    places = arrange(spec, lambda uid: (nodes[uid].width, node_height(nodes[uid])))
     for uid, place in places.items():
         nodes[uid].location_absolute = place
 

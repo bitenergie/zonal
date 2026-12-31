@@ -58,6 +58,7 @@ Von Socket zu Socket ziehen
 | Grau | Ein Bauteil, etwa das Heizregister eines Heizkörpers |
 | Orange | Regelung eines Kreises |
 | Violett | Kältemittel eines VRF-Systems |
+| Gelb | Ein Zeitplan |
 
 Ein rotes *Fehlt* auf einem Node nennt die Eingänge, die er braucht.
 Stummgeschaltete Nodes (++m++) werden nicht exportiert. In einer Kette werden dann die Nodes davor und dahinter direkt
@@ -124,7 +125,24 @@ Alle Felder
 :   Am Ende der Seitenleiste: [Felder, die Zonal nicht zeigt](../inspector/properties.md#all-fields), etwa die g-Funktionen
     einer Erdsonde.
 
-Zeitpläne kommen aus dem [Inspektor](../inspector/schedules.md) und den [Vorlagen](../library/index.md).
+## Zeitpläne
+
+Zeitpläne kommen aus dem [Inspektor](../inspector/schedules.md) und den [Vorlagen](../library/index.md). Tippen Sie den Namen
+in das Feld einer Komponente, oder verwenden Sie den Node **Zeitplan** (Menü *Add*): Verbinden Sie seinen Ausgang mit den
+gelben Eingängen aller Komponenten, die sich den Zeitplan teilen.
+
+Plus-Schaltfläche
+:   Einen neuen Zeitplan anlegen. Er beginnt mit 1, oder mit 20 °C, wenn die verbundene Komponente eine Temperatur braucht.
+
+Kopieren-Schaltfläche
+:   Eine bearbeitbare Kopie anlegen, zum Beispiel vom Zeitplan einer Vorlage.
+
+Die Regeln und der Kalender stehen in der Seitenleiste (++n++, Tab **Node**), wie im Inspektor. Es ist derselbe Zeitplan: Eine
+Änderung gilt überall, wo er verwendet wird, auch in thermischen Zonen.
+
+Nur die wichtigsten Zeitplanfelder haben einen Eingang auf dem Node. Die Stecker-Schaltfläche neben den anderen Feldern, in
+der Seitenleiste, fügt einen Eingang hinzu und verbindet ihn. Sie nimmt den Zeitplan-Node mit demselben Zeitplan, bei einem
+leeren Feld den ausgewählten, sonst einen neuen. Dieselbe Schaltfläche trennt ein verbundenes Feld, das seinen Zeitplan behält.
 
 ## Kennlinien
 

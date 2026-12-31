@@ -1318,4 +1318,12 @@ TRANSLATIONS: dict[str, str] = {
     'Show Arguments': "Argumente anzeigen",
     'Show the arguments of this measure': "Zeigt die Argumente dieser Maßnahme",
     'This measure only runs with an export': "Diese Maßnahme läuft nur mit einem Export",
+    'A schedule for the components it is linked to': "Ein Zeitplan für die Komponenten, mit denen er verbunden ist",
+    'Link Schedule Node': "Zeitplan-Node verbinden",
+    'Link a Schedule node to this field: the one with the same schedule, for an empty field the selected one, else a new one. A linked field is separated and keeps the name of its schedule': "Einen Zeitplan-Node mit diesem Feld verbinden: den mit demselben Zeitplan, bei einem leeren Feld den ausgewählten, sonst einen neuen. Ein verbundenes Feld wird getrennt und behält den Namen seines Zeitplans",
+    'Make a new schedule; edit it in the sidebar, tab Node': "Einen neuen Zeitplan anlegen; bearbeitet wird er in der Seitenleiste, Tab Node",
+    'Make an editable copy of this schedule and use it here': "Eine bearbeitbare Kopie dieses Zeitplans anlegen und hier verwenden",
+    'Schedule not found': "Zeitplan nicht gefunden",
+    'Schedule of the Inspector or of a template': "Zeitplan des Inspektors oder einer Vorlage",
+    'Schedule of the library': "Zeitplan der Bibliothek",
 }
