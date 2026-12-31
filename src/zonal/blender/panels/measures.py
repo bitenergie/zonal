@@ -150,7 +150,7 @@ class ZonalMeasuresSettings(bpy.types.PropertyGroup):
         ],
         default="SCENE",
     )
-    input_path: StringProperty(name="Input .osm", subtype="FILE_PATH")
+    input_path: StringProperty(name="Input .osm", subtype="FILE_PATH", options={"PATH_SUPPORTS_BLEND_RELATIVE"})
     output: EnumProperty(
         name="Result",
         description="What happens with the changed model",
@@ -167,6 +167,7 @@ class ZonalMeasuresSettings(bpy.types.PropertyGroup):
     output_path: StringProperty(
         name="Output .osm",
         subtype="FILE_PATH",
+        options={"PATH_SUPPORTS_BLEND_RELATIVE"},
         description="File to write; empty: a new file next to the .blend, named after the measure",
     )
     open_window: BoolProperty(

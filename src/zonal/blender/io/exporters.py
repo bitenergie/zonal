@@ -246,6 +246,12 @@ def remember_export(scene, op, path: Path, fmt: str) -> None:
         setattr(scene.zonal_export, key, value)
 
 
+def update_remembered(scene, filepath: str) -> None:
+    """Follow a changed path of the last export, so undo does not bring the old one back."""
+    if values := _remembered.get(scene.session_uid):
+        values["filepath"] = filepath
+
+
 @persistent
 def _undo_post(_scene=None):
     """Keep the last export: its file exists whatever is undone."""

@@ -30,6 +30,7 @@ from ...core.osm import ddy, epw
 from ...core.search_core import class_of
 from ...core.tools_core import AUX_COLLECTIONS, LIBRARY_CATEGORIES, unique_name
 from ...i18n import pgettext
+from .. import project_files
 from ..data import own_fields, session, surface_data
 from ..data.surface_data import SPACE_ATTRS, surface_type
 from ..edit.surface_ops import _space_of, _surface_type, is_loose
@@ -320,6 +321,8 @@ def apply_epw(item, only: str = "") -> bool:
 
 def _on_epw(self, context):
     """Update callback: read the location data of the chosen weather file, and take the .ddy file next to it."""
+    if project_files.relinking():
+        return
     if apply_epw(self) and not self.ddyPath:
         path = f"{self.epwPath.rpartition('.')[0]}.ddy"
         if ddy.read(bpy.path.abspath(path)):
@@ -425,6 +428,7 @@ ZonalModel = type(
                 name="Template",
                 description="Main template file, read when you export or run a script on the scene",
                 subtype="FILE_PATH",
+                options={"PATH_SUPPORTS_BLEND_RELATIVE"},
                 update=_on_templates,
             ),
             "templates": CollectionProperty(  # added template files, see props.extra_template_paths

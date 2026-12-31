@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import bpy
 
-from . import icons, preferences, tabs
+from . import icons, preferences, project_files, tabs
 from .data import own_fields, session
 from .edit import cleanup, cut_plane, draw_tool, mesh_tools, model_check, modeling, separate, storeys, surface_ops
 from .hvac import check as hvac_check
@@ -96,6 +96,7 @@ MODULES = (  # in this order: panels appear in the order they are registered, an
     exporters,
     importers,
     save_export,
+    project_files,
     main,
     session,
     own_fields,

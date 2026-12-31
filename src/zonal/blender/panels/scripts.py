@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import json
 import re
-import tempfile
 import textwrap
 from pathlib import Path
 from types import SimpleNamespace
@@ -27,6 +26,7 @@ from bpy.props import (
 )
 
 from ...core import scripts_core as sc
+from .. import project_files
 from ..icons import PanelIcon, ik
 from ..tabs import ZonalTab
 from ..widgets import BUTTON_SCALE, field, field_row, split_column
@@ -185,7 +185,7 @@ class ZonalScriptsSettings(bpy.types.PropertyGroup):
         ],
         default="SCENE",
     )
-    input_path: StringProperty(name="Input .osm", subtype="FILE_PATH")
+    input_path: StringProperty(name="Input .osm", subtype="FILE_PATH", options={"PATH_SUPPORTS_BLEND_RELATIVE"})
     output: EnumProperty(
         name="Result",
         description="What happens with the changed model",
@@ -195,11 +195,14 @@ class ZonalScriptsSettings(bpy.types.PropertyGroup):
         ],
         default="SCENE",
     )
-    output_path: StringProperty(name="Output .osm", subtype="FILE_PATH", default="//script_result.osm")
+    output_path: StringProperty(
+        name="Output .osm", subtype="FILE_PATH", options={"PATH_SUPPORTS_BLEND_RELATIVE"}, default="//script_result.osm"
+    )
     ifc_path: StringProperty(
         name="IFC File",
         description="IFC file (.ifc, .ifczip) the IFC scripts read; empty: the project open in Bonsai",
         subtype="FILE_PATH",
+        options={"PATH_SUPPORTS_BLEND_RELATIVE"},
     )
     status: StringProperty()
 
@@ -331,16 +334,18 @@ def _save_template(context, model, script=None, extra_name=None):
 
     from .props import add_extra_template, extra_template_paths, sync_library_from_templates
 
-    base = Path(bpy.path.abspath("//")) if bpy.data.filepath else Path(tempfile.gettempdir())
-    stem = Path(bpy.data.filepath).stem if bpy.data.filepath else "zonal"
     label = extra_name or (script.name if script is not None and script.template_extra else None)
     suffix = re.sub(r"\W+", "_", label.lower()).strip("_") if label else "template"
-    path = base / f"{stem}_{suffix}.osm"
+    if bpy.data.filepath:
+        blend = Path(bpy.data.filepath)
+        path = blend.with_name(f"{blend.stem}_{suffix}.osm")
+    else:
+        path = project_files.unsaved_file(context.scene, f"zonal_{suffix}.osm")
     if not model.save(openstudio.path(str(path)), True):
         raise RuntimeError(f"could not write '{path}'")
     scene = context.scene
     if label:
-        if str(path) in extra_template_paths(scene):
+        if any(project_files.same_file(bpy.path.abspath(p), str(path)) for p in extra_template_paths(scene)):
             sync_library_from_templates(scene)  # the file was written again: list its new names
         else:
             add_extra_template(scene, str(path))  # lists its names in the library

@@ -13,6 +13,7 @@ from bpy.props import BoolProperty, CollectionProperty, EnumProperty, IntPropert
 from ...core import schema
 from ...core.inspector import inspector_schema
 from ...core.tools_core import LIBRARY_CATEGORIES, scan_osm_names, unique_name
+from .. import project_files
 from ..data import surface_data
 from ..data.extra_texts import library_file
 from ..data.kept import library_paths
@@ -54,13 +55,16 @@ class ZonalLibraryItem(bpy.types.PropertyGroup):
 
 def _on_templates(self, context):
     """Update of a template path (main file or an added one): list the file's names in the library."""
-    sync_library_from_templates(self.id_data)
+    if not project_files.relinking():
+        sync_library_from_templates(self.id_data)
 
 
 class ZonalTemplateFile(bpy.types.PropertyGroup):
     """A template file added to the main one (its space types, construction sets, constructions, schedules)."""
 
-    path: StringProperty(name="File", subtype="FILE_PATH", update=_on_templates)
+    path: StringProperty(
+        name="File", subtype="FILE_PATH", options={"PATH_SUPPORTS_BLEND_RELATIVE"}, update=_on_templates
+    )
 
 
 class ZonalKeptFile(bpy.types.PropertyGroup):

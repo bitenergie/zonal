@@ -140,6 +140,14 @@ Accurate Shadows
 Untranslated
 :   IDF only. Write the OpenStudio (`OS:`) objects as IDF text, without the EnergyPlus translation.
 
+## Linked Files { #linked-files }
+
+When you save the `.blend`, Zonal stores the paths of templates, weather file, results and exports in its folder or below
+relative to it, so you can move the whole folder. Files elsewhere keep their full path.
+
+Templates and weather files that scripts or measures wrote to the temporary folder while the scene was unsaved are copied
+next to the `.blend` on the first save. Simulation results are not copied.
+
 ## Export After Saving { #export-after-saving }
 
 With *Ask to Export After Saving* in the [Preferences](preferences.md), the dialog *Export Model?* opens after every save

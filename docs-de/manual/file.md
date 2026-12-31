@@ -145,6 +145,15 @@ Genaue Schatten
 Unübersetzt
 :   Nur IDF. Die OpenStudio-Objekte (`OS:`) ohne EnergyPlus-Übersetzung als IDF-Text schreiben.
 
+## Verknüpfte Dateien { #linked-files }
+
+Beim Speichern der `.blend` legt Zonal die Pfade von Vorlagen, Wetterdatei, Ergebnissen und Exporten, die in ihrem Ordner
+oder darunter liegen, relativ zu ihr ab. Der ganze Ordner lässt sich so verschieben. Andere Dateien behalten ihren vollen
+Pfad.
+
+Vorlagen und Wetterdateien, die Skripte oder Measures bei ungespeicherter Szene in den temporären Ordner geschrieben haben,
+werden beim ersten Speichern neben die `.blend` kopiert. Simulationsergebnisse werden nicht kopiert.
+
 ## Export nach dem Speichern { #export-after-saving }
 
 Ist *Nach dem Speichern Export anbieten* in den [Einstellungen](preferences.md) an, öffnet sich nach jedem Speichern der
