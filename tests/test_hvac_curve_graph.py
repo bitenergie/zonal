@@ -81,3 +81,14 @@ def test_picture():
     assert px.shape == (64, 64, 4) and px.dtype == np.float32 and (px[..., 3] == 1).all()
     assert px[30, 30, 0] == pytest.approx(1.0)  # on the diagonal
     assert px[8, 40, 0] == pytest.approx(G.WASH) and px[40, 8, 0] == 0.0  # below and above it
+
+
+def test_outdoor_air_reset():
+    g = G.reset_graph(-10, 60, 15, 30)
+    assert g.x == (-22.5, 27.5) and g.axis == "2.5"  # the points are on grid lines
+    assert (g.lines[0, 0], g.lines[0, -1]) == (60, 30)  # level outside of the two points
+    x = np.linspace(*g.x, g.lines.shape[1])
+    assert np.interp(2.5, x, g.lines[0]) == pytest.approx(45, abs=0.2)
+    assert g.y[0] <= 30 and g.y[1] >= 60
+    assert G.reset_graph(-10, 40, 15, 40).y[0] < 40  # the same setpoint all the time
+    assert G.reset_graph(15, 30, 15, 60) is None and G.reset_graph(20, 30, 10, 60) is None

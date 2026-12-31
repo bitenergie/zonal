@@ -1326,4 +1326,7 @@ TRANSLATIONS: dict[str, str] = {
     'Schedule not found': "Zeitplan nicht gefunden",
     'Schedule of the Inspector or of a template': "Zeitplan des Inspektors oder einer Vorlage",
     'Schedule of the library': "Zeitplan der Bibliothek",
+    'Outdoor Low must be below Outdoor High': "Outdoor Low muss unter Outdoor High liegen",
+    'Outdoor Temperature': "Außentemperatur",
+    'Setpoint Temperature': "Solltemperatur",
 }

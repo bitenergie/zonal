@@ -1,4 +1,4 @@
-"""The graph of a performance curve: its values and a picture of them.
+"""The graph of a performance curve or an outdoor air reset: its values and a picture of them.
 
 A curve with one input is one line. With more inputs the first one runs along the axis, the second one has a line each
 for its lowest, middle and highest value, and the others stay in the middle of their range.
@@ -29,7 +29,7 @@ class Graph:
     """What is drawn of a curve.
 
     Attributes:
-        axis: Letter of the input along the horizontal axis.
+        axis: Text below the middle of the horizontal axis: the input of a curve, for a reset the value there.
         x: Its lowest and highest value.
         y: Lower and upper end of the vertical axis, round numbers.
         lines: Values of the curve, one row per line, evenly spaced over `x`.
@@ -147,6 +147,23 @@ def graph(spec: CurveSpec) -> Graph | None:
     if names and np.allclose(lines, lines[:1], rtol=1e-6, atol=1e-12, equal_nan=True):
         lines, names = lines[:1], ()  # the second input changes nothing
     return Graph(axis, ranges[axis], _round_range(float(finite.min()), float(finite.max())), lines, names, held)
+
+
+def reset_graph(low: float, at_low: float, high: float, at_high: float) -> Graph | None:
+    """The setpoint of an outdoor air reset over the outdoor temperature, None if `low` is not below `high`.
+
+    Args:
+        low: Lower outdoor temperature; below it the setpoint stays at `at_low`.
+        at_low: Setpoint at `low`.
+        high: Higher outdoor temperature; above it the setpoint stays at `at_high`.
+        at_high: Setpoint at `high`.
+    """
+    if low >= high:
+        return None
+    margin = (high - low) / 2  # so that the two points are on grid lines
+    x = (low - margin, high + margin)
+    line = np.interp(np.linspace(*x, SAMPLES), (low, high), (at_low, at_high))
+    return Graph(number((low + high) / 2), x, _round_range(min(at_low, at_high), max(at_low, at_high)), line[None, :])
 
 
 def picture(g: Graph, surface, grid, colours, size: int = SIZE) -> np.ndarray:

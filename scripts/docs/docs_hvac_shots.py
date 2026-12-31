@@ -221,6 +221,18 @@ def curve():
     yield 0.1
 
 
+def reset():
+    """The heating curve on its node."""
+    tree = draw(one_boiler(), keep=lambda uid: uid == "sp")
+    tree.nodes.clear()
+    node = tree.nodes.new("ZonalHvacSetpointManagerOutdoorAirReset")
+    v = node.values
+    v.outdoorLowTemperature, v.setpointatOutdoorLowTemperature = -10, 60
+    v.outdoorHighTemperature, v.setpointatOutdoorHighTemperature = 15, 30
+    yield from tidy(tree)
+    yield from save("reset")
+
+
 GROUPS = {
     "heating": heating,
     "parallel": parallel,
@@ -229,6 +241,7 @@ GROUPS = {
     "operation": operation,
     "result": result,
     "curve": curve,
+    "reset": reset,
 }
 
 

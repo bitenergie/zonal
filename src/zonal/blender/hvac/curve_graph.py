@@ -1,7 +1,7 @@
-"""The graph of a performance curve in a panel (imports bpy).
+"""The graph of a performance curve in a panel, and of an outdoor air reset on its node (imports bpy).
 
 Blender's own curve widget only takes control points, so the plot area is a picture, shown as a preview icon. There is one
-for each tree, made again when its curve or the theme changes. Numbers and names around it are labels.
+for each tree and each such node, made again when its curve or the theme changes. Numbers and names around it are labels.
 """
 
 from __future__ import annotations
@@ -12,6 +12,7 @@ import numpy as np
 
 from ...core.hvac import curve_graph as G
 from ...core.hvac.spec import CurveSpec
+from ...i18n import pgettext
 from ..icons import theme_variant
 
 
@@ -28,6 +29,7 @@ COLOURS = {
 SMALLEST, WIDEST = 6.0, 18.0  # of the region in UI units, one is the height of a button
 MARGIN = 2.8  # of the panel and the tabs beside it
 AXIS = 2.6  # width of the numbers beside the plot
+NODE_MARGIN = 1.2  # both sides of a node
 SWATCH = 16  # pixels
 
 _previews: bpy.utils.previews.ImagePreviewCollection | None = None
@@ -75,13 +77,36 @@ def draw(layout, tree, spec: CurveSpec, width: float):
     g = G.graph(spec)
     if g is None:
         return
+    side = min(max(width, SMALLEST), WIDEST) - MARGIN - AXIS
+    _plot(layout, f"tree {tree.session_uid}", (spec.type, tuple(sorted(spec.values.items()))), g, side)
+
+
+def draw_reset(layout, node):
+    """The setpoint of an outdoor air reset between its two points; a hint if they are in the wrong order."""
+    v = node.values
+    points = (
+        v.outdoorLowTemperature,
+        v.setpointatOutdoorLowTemperature,
+        v.outdoorHighTemperature,
+        v.setpointatOutdoorHighTemperature,
+    )
+    g = G.reset_graph(*points)
+    if g is None:
+        row = layout.row()
+        row.alert = True
+        row.label(text="Outdoor Low must be below Outdoor High", icon="ERROR")
+        return
+    layout.label(text=f"{pgettext('Setpoint Temperature')} (°C)", translate=False)
+    side = min(max(node.width / 20, SMALLEST), WIDEST) - NODE_MARGIN - AXIS
+    _plot(layout, f"node {node.id_data.session_uid} {node.uid}", points, g, side)
+    _text(layout, f"{pgettext('Outdoor Temperature')} (°C)", "RIGHT")
+
+
+def _plot(layout, name: str, values: tuple, g: G.Graph, side: float):
+    """A graph with its numbers; `name` is that of the preview, which is made again for other `values`."""
     variant = theme_variant()
     surface, grid, colours, alone = COLOURS[variant]
-    content = (variant, spec.type, tuple(sorted(spec.values.items())))
-    picture = _icon(
-        f"tree {tree.session_uid}", content, lambda: G.picture(g, surface, grid, colours if g.names else [alone])
-    )
-    side = min(max(width, SMALLEST), WIDEST) - MARGIN - AXIS
+    picture = _icon(name, (variant, *values), lambda: G.picture(g, surface, grid, colours if g.names else [alone]))
 
     col = layout.column(align=True)
     row = col.row(align=True)
@@ -104,8 +129,8 @@ def draw(layout, tree, spec: CurveSpec, width: float):
 
     if g.names:
         row = col.row(align=True)
-        for i, name in enumerate(g.names):
-            row.label(text=name, icon_value=_swatch(variant, i), translate=False)
+        for i, text in enumerate(g.names):
+            row.label(text=text, icon_value=_swatch(variant, i), translate=False)
     if g.held:
         _text(col, ", ".join(g.held), "CENTER")
 

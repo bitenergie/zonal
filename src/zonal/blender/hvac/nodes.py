@@ -452,6 +452,10 @@ class HvacNode:
                     draw_field(col, group, t.field(key), SHORT.get(key, ""))
         if self.hvac_type == "SetpointManagerScheduled" and not used_name(self, schedules[self.hvac_type, "schedule"]):
             layout.label(text="No schedule: loop temperature")
+        if self.hvac_type == "SetpointManagerOutdoorAirReset":
+            from .curve_graph import draw_reset
+
+            draw_reset(layout, self)
         if self.hvac_type == S.THERMAL_ZONES:
             from .zones import draw_zones
 

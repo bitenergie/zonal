@@ -26,6 +26,14 @@ Luftkreis und jeder Wasserkreis braucht einen am Ende der Versorgungsseite, dire
 | Setpoint, Minimum Humidity, Maximum Humidity | Den Hygrostaten der Zonen |
 | Setpoint, Scheduled High and Low | Zwei Zeitplänen, für Kreise, die heizen und kühlen |
 
+<figure markdown="span">
+  ![Setpoint, Outdoor Air Reset: Je wärmer es draußen ist, desto kälter wird das Wasser.](../../img/hvac/reset.webp)
+  <figcaption>Setpoint, Outdoor Air Reset: Je wärmer es draußen ist, desto kälter wird das Wasser.</figcaption>
+</figure>
+
+*Setpoint, Outdoor Air Reset* zeigt seinen Sollwert über der Außentemperatur. Das Diagramm folgt jeder Änderung der beiden
+Punkte. Unter dem ersten und über dem zweiten Punkt bleibt der Sollwert gleich.
+
 ## Betrieb
 
 Nodes des Menüs *Operation* werden mit dem Eingang **Controls** eines Loops verbunden. Ohne sie läuft ein Wasserkreis, sobald es

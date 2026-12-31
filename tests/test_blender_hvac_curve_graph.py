@@ -66,3 +66,27 @@ def test_pictures_are_freed(tree):  # noqa: F811
     D.clear()
     assert D._previews is None and not D._shown
     assert "template_icon" in drawn(curve)[0]
+
+
+def test_graph_of_an_outdoor_air_reset(tree):  # noqa: F811
+    from unittest.mock import MagicMock
+
+    from zonal.blender.hvac import curve_graph as D
+
+    D.clear()
+    nodes = [tree.nodes.new("ZonalHvacSetpointManagerOutdoorAirReset") for _ in range(2)]
+
+    def shown():
+        for n in nodes:
+            D.draw_reset(MagicMock(), n)
+        return dict(D._shown)
+
+    before = shown()
+    assert len(before) == 2  # one picture for each node
+    nodes[0].values.setpointatOutdoorLowTemperature = 60
+    assert sum(before[k] != v for k, v in shown().items()) == 1
+    nodes[0].values.outdoorLowTemperature = 50
+    layout = MagicMock()
+    D.draw_reset(layout, nodes[0])
+    assert layout.row().alert and not layout.column.called
+    D.clear()

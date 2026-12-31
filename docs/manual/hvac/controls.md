@@ -26,6 +26,14 @@ and every plant loop needs one at the end of the supply side, directly before th
 | Setpoint, Minimum Humidity, Maximum Humidity | The humidistats of the zones |
 | Setpoint, Scheduled High and Low | Two schedules, for loops that heat and cool |
 
+<figure markdown="span">
+  ![Setpoint, Outdoor Air Reset: the water gets colder the warmer it is outdoors.](../../img/hvac/reset.webp)
+  <figcaption>Setpoint, Outdoor Air Reset: the water gets colder the warmer it is outdoors.</figcaption>
+</figure>
+
+*Setpoint, Outdoor Air Reset* shows its setpoint over the outdoor temperature. The graph follows every change of the two
+points. Below the first and above the second point the setpoint stays the same.
+
 ## Operation
 
 Nodes of the menu *Operation* are linked to the input **Controls** of a loop. Without any, the loop runs whenever there is a
