@@ -18,5 +18,6 @@ Humidifying Setpoint Schedule, Dehumidifying Setpoint Schedule
 :   Humidistat schedules.
 
 The **+** button creates a constant schedule and uses it as the setpoint, for the zones of all selected objects. It starts
-at 0 °C: set its *Value* in the [Inspector](../inspector/schedules.md). The **-** button removes the schedule from
+with 20 °C for heating, 26 °C for cooling, 30 % for humidifying and 60 % for dehumidifying; change its *Value* in the
+[Inspector](../inspector/schedules.md). The **-** button removes the schedule from
 the zone.

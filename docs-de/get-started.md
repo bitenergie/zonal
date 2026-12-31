@@ -10,7 +10,7 @@ Wenn Blender neu für Sie ist (oder Sie von SketchUp kommen), lesen Sie zuerst [
 
 !!! note "Namen in der Oberfläche"
     Die Bezeichnungen von Panels, Schaltflächen und Optionen entsprechen der **deutschen** Oberfläche (*Edit > Preferences > Interface > Language > Deutsch*).
-    Bei englischer Oberfläche lauten sie wie im [englischen Handbuch](../../get-started/); wichtige Begriffe stehen beim ersten Auftreten zusätzlich in Klammern.
+    Bei englischer Oberfläche lauten sie wie im [englischen Handbuch](../get-started/); wichtige Begriffe stehen beim ersten Auftreten zusätzlich in Klammern.
 
 ## Bevor Sie beginnen
 

@@ -18,11 +18,8 @@ A system heats thermal zones, and only if they have a thermostat.
 3. Click [**Zone per Space**](../manual/modeling/spaces-groups.md#zone-per-space) (*Modeling > Spaces & Groups*).
 4. In [*Properties > Thermal Zone*](../manual/properties/thermal-zone.md), click the **add** button next to **Heating Setpoint
    Schedule** and press ++enter++. All selected rooms get the new schedule.
-5. Open the [**OpenStudio Inspector**](../manual/inspector/index.md), choose *Type* and *OS:Schedule*, pick *Heating Setpoint* and
-   set **Value** to 20.
-
-!!! warning
-    A new setpoint schedule starts at **0 °C**. If you forget step 5, the simulation runs, but the heating never does.
+5. Open the [**OpenStudio Inspector**](../manual/inspector/index.md), choose *Type* and *OS:Schedule*, and pick *Heating Setpoint*.
+   Its **Value** is 20 °C. Change it if you need another temperature.
 
 ## 2. Start an empty system
 

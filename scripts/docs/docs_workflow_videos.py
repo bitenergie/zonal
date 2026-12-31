@@ -1788,10 +1788,7 @@ def hvac_zones():
     yield from type_text("heating setpoint", 0.12)
     yield from wait(0.6)
     yield from key("RET", after=1.0)
-    yield from double_click(1190, 717)
-    yield from key("A", ctrl=True, after=0.2)
-    yield from type_text("20", 0.2)
-    yield from key("RET", after=1.0)
+    yield from move(1190, 717)  # its value
     yield from rest()
 
 

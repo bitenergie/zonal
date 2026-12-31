@@ -18,5 +18,6 @@ Befeuchtungssollwert-Zeitplan, Entfeuchtungssollwert-Zeitplan
 :   Hygrostat-Zeitpläne.
 
 Die Schaltfläche **+** erstellt einen konstanten Zeitplan und verwendet ihn als Sollwert, für die Zonen aller ausgewählten
-Objekte. Er beginnt bei 0 °C: Stellen Sie seinen *Wert* im [Inspektor](../inspector/schedules.md) ein. Die Schaltfläche **-** entfernt den Zeitplan von
+Objekte. Er beginnt mit 20 °C zum Heizen, 26 °C zum Kühlen, 30 % zum Befeuchten und 60 % zum Entfeuchten; seinen *Wert*
+ändern Sie im [Inspektor](../inspector/schedules.md). Die Schaltfläche **-** entfernt den Zeitplan von
 der Zone.

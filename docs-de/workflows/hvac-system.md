@@ -21,10 +21,7 @@ Eine Anlage beheizt thermische Zonen, und nur, wenn sie einen Thermostat haben.
 4. Klicken Sie in [*Eigenschaften > Thermische Zone*](../manual/properties/thermal-zone.md) auf die Schaltfläche **+** neben
    **Heizsollwert-Zeitplan** und drücken Sie ++enter++. Alle ausgewählten Räume bekommen den neuen Zeitplan.
 5. Öffnen Sie den [**OpenStudio-Inspektor**](../manual/inspector/index.md), wählen Sie *Typ* und *OS:Schedule*, dann
-   *Heating Setpoint*, und stellen Sie **Wert** auf 20.
-
-!!! warning "Warnung"
-    Ein neuer Sollwert-Zeitplan beginnt bei **0 °C**. Wenn Sie Schritt 5 vergessen, läuft die Simulation, aber die Heizung nie.
+   *Heating Setpoint*. Sein **Wert** ist 20 °C. Ändern Sie ihn, wenn Sie eine andere Temperatur brauchen.
 
 ## 2. Eine leere Anlage beginnen
 
