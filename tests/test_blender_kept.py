@@ -247,7 +247,7 @@ def test_idf(clean_scene, source, export, tmp_path):
     path = tmp_path / "in.idf"
     openstudio.energyplus.ForwardTranslator().translateModel(load(source)).save(openstudio.path(str(path)), True)
     clean_scene.ops.import_scene.openstudio_idf(filepath=str(path))
-    assert "objects of the .idf, they are left out: " in messages()
+    assert "objects of the .idf: they come back when you export an .idf" in messages()
     m = export()
     assert m.getElectricEquipments()
     assert m.getSimulationControl().maximumNumberofWarmupDays() == 77

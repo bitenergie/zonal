@@ -50,6 +50,8 @@ def start(scene, data: dict, name: str):
     if reading is not None:
         kept.origins, kept.unknown, reading.kept = reading.origins, list(reading.left), True
         kept.schedules = reading.schedules
+    if data.get("idf"):
+        kept.idf = packed(data["idf"])
     return _add(scene, kept)
 
 
@@ -70,6 +72,8 @@ def replace(context, model, data: dict, report, name: str) -> list[str]:
 
     kept = KeptFile(name, model_text(model))
     if report is not None:
+        lost = next((k for k in kept_files(context.scene) if k.idf), None)  # the script did not see it
+        kept.idf = lost.idf if lost is not None else ""
         context.scene.zonal.kept.clear()
         kept.origins, kept.unknown, kept.schedules = report.hvac_nodes, report.hvac_unknown, report.hvac_schedules
     return finish(context, _add(context.scene, kept), data)

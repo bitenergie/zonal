@@ -22,17 +22,19 @@ KIND_TYPES = {  # kind of an imported object -> OpenStudio type
 }
 
 
-def run_read(osm_path: str, fmt: str = "osm", hvac: bool = False) -> dict:
+def run_read(osm_path: str, fmt: str = "osm", hvac: bool = False, keep: bool = False) -> dict:
     """Read a model file of format `fmt` ("osm", "gbxml", "idf" or "sdd") into plain scene data.
 
-    With `hvac` the systems of an .osm file are read, too.
+    With `hvac` the systems of an .osm file are read, too; with `keep` what OpenStudio loses of an .idf.
     """
     preferences.load_openstudio()
     from ...core.osm.osm_reader import read_gbxml, read_idf, read_osm, read_sdd
 
     if fmt == "osm":
         return read_osm(osm_path, hvac)
-    return {"gbxml": read_gbxml, "idf": read_idf, "sdd": read_sdd}[fmt](osm_path)
+    if fmt == "idf":
+        return read_idf(osm_path, keep)
+    return {"gbxml": read_gbxml, "sdd": read_sdd}[fmt](osm_path)
 
 
 def center_import(data: dict) -> None:
@@ -179,7 +181,7 @@ class _ImportOptions:
         """Read the file and create its mesh objects in the scene."""
         src = Path(self.filepath)
         try:
-            data = run_read(str(src), self.fmt, self.import_hvac)
+            data = run_read(str(src), self.fmt, self.import_hvac, self.keep_unknown)
             center_import(data)
             kept = kept_data.start(context.scene, data, src.name) if self.keep_unknown and "text" in data else None
             data["warnings"] = [
@@ -265,7 +267,10 @@ class IMPORT_SCENE_OT_openstudio_idf(_ImportOptions, bpy.types.Operator, ImportH
         """The options, and what is lost on the way."""
         self.layout.prop(self, "apply_unit_scale")
         self.layout.prop(self, "keep_unknown")
-        self.layout.label(text="HVAC systems are not imported", icon="INFO")
+        if self.keep_unknown:
+            self.layout.label(text="HVAC systems only come back in an .idf export", icon="INFO")
+        else:
+            self.layout.label(text="HVAC systems are not imported", icon="INFO")
 
 
 class IMPORT_SCENE_OT_openstudio_sdd(_ImportOptions, bpy.types.Operator, ImportHelper):

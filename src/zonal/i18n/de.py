@@ -1286,6 +1286,7 @@ TRANSLATIONS: dict[str, str] = {
     'a group is not complete': "eine Zeile ist nicht vollständig",
     'Add all objects of a text file. The file is copied into the .blend and not read again': "Fügt alle Objekte einer Textdatei hinzu. Die Datei wird in die .blend kopiert und nicht noch einmal gelesen",
     'Add an empty text to write objects into': "Fügt einen leeren Text hinzu, in den Sie Objekte schreiben können",
+    'HVAC systems only come back in an .idf export': "HVAC-Systeme kommen nur beim Export als .idf zurück",
     'Add the OpenStudio or EnergyPlus objects in the clipboard, as copied from an .osm or .idf file': "Fügt die OpenStudio- oder EnergyPlus-Objekte in der Zwischenablage hinzu, etwa aus einer .osm- oder .idf-Datei",
     'Add the objects of this text on export': "Die Objekte dieses Texts beim Export hinzufügen",
     'Check Objects': "Objekte prüfen",

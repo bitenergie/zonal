@@ -57,9 +57,21 @@ Die Dateien stehen in *Vorlage & Bibliothek* unter *Aus Importen behalten*. Das 
 bleiben, alles andere wird nicht mehr exportiert.
 
 !!! note "Hinweis"
-    OpenStudio kann nicht jedes EnergyPlus-Objekt lesen. Eine Warnung listet auf, was ein `.idf`-Import auslässt.
-
     Ohne *HLK importieren* bleiben auch die Anlagen einer `.osm` nicht erhalten.
+
+#### EnergyPlus-Dateien { #keep-unknown-idf }
+
+OpenStudio kann nicht jedes Objekt einer `.idf` lesen, darunter alle HLK-Anlagen. Zonal behält diese Objekte als Text. Sie kommen
+beim Export als `.idf` zurück; die anderen Formate haben keinen Platz dafür, und eine Warnung nennt die Anzahl der ausgelassenen.
+
+- Die HLK-Anlagen erscheinen nicht im Node-Editor. Sie kommen nur als Ganzes zurück: nicht, wenn Sie in Zonal Anlagen oder
+  ideale Luftlasten hinzufügen, und nicht, wenn eine versorgte Zone fehlt. Eine Warnung nennt den Grund. Dasselbe gilt für
+  Programme des Energiemanagements (EMS) und in Python.
+- Ein Sollwert-Zeitplan, den Sie in Zonal für eine Zone wählen, ersetzt den der Datei.
+- Die Datei muss die EnergyPlus-Version haben, die Zonal exportiert. Sonst nennt eine Warnung diese Version; ältere Dateien
+  wandelt der *IDFVersionUpdater* von EnergyPlus um.
+- OpenStudio fasst mehrere Räume einer Zone zusammen. Was sich auf einen einzelnen davon bezieht, wird ausgelassen, und damit
+  auch die HLK-Anlagen.
 
 ### gbXML: derselbe Raum auf beiden Seiten { #gbxml-same-room }
 

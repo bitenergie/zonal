@@ -27,9 +27,10 @@ def put(model, text):
 
 def translated(text, model=None):
     """Objects of the .idf by type, as lists of values, and the warnings."""
-    workspace = openstudio.energyplus.ForwardTranslator().translateModel(model or openstudio.model.exampleModel())
+    made = model or openstudio.model.exampleModel()
+    file = openstudio.energyplus.ForwardTranslator().translateModel(made).toIdfFile()
     warnings = []
-    file = X.add_to_idf(openstudio, workspace, read(text).energyplus, warnings.append)
+    X.add_to_idf(openstudio, file, read(text).energyplus, warnings.append)
     found = {}
     for o in file.objects():
         values = [v.get() if (v := o.getString(i)).is_initialized() else "" for i in range(o.numFields())]
@@ -41,7 +42,7 @@ def translated(text, model=None):
 
 
 def test_comments_and_lines():
-    objects, rest = X.split("! a; b\nZone,\n  My   Zone, !- Name; or not\n  3;\n\n;Timestep,4; Zone, open")
+    objects, rest = X.split("! a; b\nZone,\n  My\n   Zone, !- Name; or not\n  3;\n\n;Timestep,4; Zone, open")
     assert objects == [["Zone", "My Zone", "3"], ["Timestep", "4"]] and rest == "Zone, open"
 
 

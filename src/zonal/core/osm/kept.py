@@ -43,7 +43,6 @@ GEOMETRY = {
         "Construction Name",
         "Space Name",
         "Outside Boundary Condition",
-        "Outside Boundary Condition Object",
         "Sun Exposure",
         "Wind Exposure",
         "Number of Vertices",
@@ -77,6 +76,7 @@ GEOMETRY = {
     "OS_IlluminanceMap": None,
     "OS_Glare_Sensor": None,
 }
+OTHER_SIDE = "Outside Boundary Condition Object"  # the scene knows surfaces, but no foundations or coefficients
 ROOMS = {"OS_BuildingStory", "OS_BuildingUnit"}  # part of the scene, but one nobody uses is put back
 PLUMBING = {
     "OS_Node",
@@ -148,6 +148,7 @@ class KeptFile:
         objects: Handles of the objects to put back.
         fields: (handle, name of the field or "" for the list at the end, value the scene gives it).
         places: Handle of an unknown HVAC component -> where it belongs.
+        idf: What OpenStudio lost of an .idf (`kept_idf.Loss`), packed.
     """
 
     name: str
@@ -161,6 +162,7 @@ class KeptFile:
     objects: list[str] = field(default_factory=list)
     fields: list[tuple] = field(default_factory=list)
     places: dict[str, list] = field(default_factory=dict)
+    idf: str = ""
 
     def notes(self) -> str:
         """Everything but the text, as JSON."""
@@ -432,6 +434,9 @@ class Keeper:
             self.warn(f"{self.kept.name}: OpenStudio did not take back {len(objects)} objects")
             for h in texts:
                 del self.handles[h]
+        for h in texts:  # its name is that of the meter, there can be one per frequency
+            if self.of(h).type == "OS_Output_Meter" and h in self.handles:
+                self.model.getOutputMeter(self.os.toUUID(self.handles[h])).get().setName(self.of(h).name)
         self.taken |= {self.handles[h] for h in texts if h in self.handles}
 
     def exists(self, kind: str, name: str) -> bool:
@@ -462,11 +467,8 @@ class Keeper:
                 continue  # the scene has one, or it comes with the zone
             kind = self.os.IddObjectType(o.type)
             if self.is_setting(o):
-                there = list(model.getObjectsByType(kind))
-                if there and (not self.kept.settings or any(str(x.handle()) in self.taken for x in there)):
-                    continue  # the first file imported has the say
-                for old in there:
-                    old.remove()
+                if not self.make_way(o):
+                    continue
             elif LIBRARY.match(o.type) and self.exists(o.type, o.name):
                 other = model.getObjectByTypeAndName(kind, o.name).get()
                 self.handles[h] = str(other.handle())
@@ -478,6 +480,21 @@ class Keeper:
         if replaced and self.kept.pending:
             names = ", ".join(sorted(replaced)[:5]) + (", …" if len(replaced) > 5 else "")
             self.warn(f"{self.kept.name}: the scene has others of the same name already, which are used: {names}")
+
+    def make_way(self, o: _Object) -> bool:
+        """Remove the present settings of the type of `o`; False if they stay: the first file imported has the say."""
+        there = list(self.model.getObjectsByType(self.os.IddObjectType(o.type)))
+        if there and (not self.kept.settings or any(str(x.handle()) in self.taken for x in there)):
+            return False
+        for old in there:
+            old.remove()
+        return True
+
+    def add_rest(self, handles: list[str]) -> None:
+        """`add`, where settings (some name zones, like the groups for shadows) replace the present ones."""
+        self.add(
+            [h for h in handles if h in self.handles or not self.is_setting(self.of(h)) or self.make_way(self.of(h))]
+        )
 
     def alike(self, o: _Object, other) -> bool:
         """Whether an object of the model says the same as one of the file; colours do not count."""
@@ -511,7 +528,7 @@ class Keeper:
         dependent, systems = self.reaches()
         if self.kept.pending:
             self.note([h for h in dependent - systems])
-        self.add([h for h in self.kept.objects if h not in systems])
+        self.add_rest([h for h in self.kept.objects if h not in systems])
         self.set_fields(systems, False)
 
     def late(self, model, made: dict[tuple, object]) -> None:
@@ -523,7 +540,7 @@ class Keeper:
             self.kept.places = {h: p for h in self.kept.unknown if (p := self.place_of(h))}
         for h, places in self.kept.places.items():
             self.put_component(h, places)
-        self.add([h for h in self.kept.objects if h in systems])
+        self.add_rest([h for h in self.kept.objects if h in systems])
         self.set_fields(systems, True)
         self.rename_keys()
         if self.kept.pending:
@@ -592,6 +609,8 @@ class Keeper:
             if label == "Use Ideal Air Loads" and any(z == target.nameString() for _u, z in self.made):
                 continue
             index, value = o.labels.index(label), o.fields[o.labels.index(label)]
+            if label == OTHER_SIDE and not _same(self.value(target, index - 1), o.fields[index - 1]):
+                continue  # no foundation any more
             if not _same(self.value(target, index), base):
                 continue
             if HANDLE.fullmatch(value):

@@ -57,9 +57,20 @@ The files are listed in *Template & Library* under *Kept from Imports*. The **X*
 stay, everything else is no longer exported.
 
 !!! note
-    OpenStudio cannot read every EnergyPlus object. A warning lists what an `.idf` import leaves out.
-
     Without *Import HVAC* the systems of an `.osm` are not kept either.
+
+#### EnergyPlus files { #keep-unknown-idf }
+
+OpenStudio cannot read every object of an `.idf`, among them all HVAC systems. Zonal keeps these objects as text. They come
+back when you export an `.idf`; the other formats have no place for them, and a warning tells how many are left out.
+
+- The HVAC systems do not appear in the node editor. They come back only as a whole: not if you add systems or ideal air
+  loads in Zonal, and not if a zone they serve is gone. A warning gives the reason. The same goes for energy management (EMS)
+  and Python programs.
+- A setpoint schedule you choose for a zone in Zonal replaces that of the file.
+- The file must have the version of EnergyPlus that Zonal exports. A warning names it if not; convert older files with the
+  *IDFVersionUpdater* of EnergyPlus.
+- OpenStudio joins several spaces in one zone. What refers to a single one of them is left out, and with it the HVAC systems.
 
 ### gbXML: the same room on both sides { #gbxml-same-room }
 

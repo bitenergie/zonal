@@ -74,6 +74,15 @@ What Zonal cannot represent of an `.osm` / `.idf` comes back on export. The whol
 - Traps: `find` returns nothing for nodes between a splitter and a mixer; an object that refers to such a node is left out, with a warning. Adding a setpoint manager to the node it is on already removes it.
 - SWIG objects in a module cache crash Python at exit, hence `_Object`. `IdfFile.load` is ten times faster than `VersionTranslator`, which only older files need.
 
+## Kept from .idf files (`core/osm/kept_idf.py`, `idf_repair.py`)
+What OpenStudio loses of an `.idf` is found by comparing the file with its own way through OpenStudio (`lost`), stored as `KeptFile.idf` (`Loss`, JSON) and added in `write_idf` (`put_back`). Text and names, no pointers, as in Extra Objects.
+- `without_unreadable` takes HVAC systems out before OpenStudio reads the file: it reads fragments and crashes at some terminals. One object invalid at Draft makes it refuse the file; with two run periods it reads none.
+- Systems and EMS come back only as a whole: EnergyPlus stops at a reference to something that is gone (`5ZoneAirCooledWithSpacesHVAC`).
+- `idf_repair` corrects what OpenStudio reads wrong (place of heat sources, `Outdoors` surfaces that name themselves, fraction of an exposed foundation perimeter: random memory). Add new cases there, not in `kept_idf`.
+- OpenStudio gives loads other names (`_2` -> `_3`, `<space> ` in front): `_renumbered`, else they are there twice. EnergyPlus names the loads of a zone list after the space as soon as there is one: `_name_loads`, `_zone_lists`.
+- Traps: `OptionalIdfFile.get()` returns a copy each time; EnergyPlus 25.2 crashes with a tariff and life cycle costs if only design days run; OpenStudio adds `Sizing:Parameters` with 1.25 / 1.15, while EnergyPlus without it takes 1.
+- Check changes with the example files of EnergyPlus: import, export, run both files and compare the energy. Known differences: several spaces per zone, DElight, daylight through an interior window.
+
 ## All Fields (`core/osm/all_fields.py`, `blender/data/own_fields.py`)
 Values for fields Zonal has no control for, as text, in the collection `own_fields` of nodes, objects, spaces and store items; scene extra `zonalFields`. Fields are named by their label in the data dictionary of OpenStudio. Applied last in `_Builder.run`, so they win over kept values too.
 `fields_of` leaves out what Zonal has itself (labels compared with keys and setters without punctuation), connections (`WIRING`, `FREE`) and the place of empties (`PLACE`). A new control in the schema or catalogue removes its field from the list, but values already in a scene then no longer apply (warning "there is no such field").

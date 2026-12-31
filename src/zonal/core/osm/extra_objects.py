@@ -16,6 +16,7 @@ from .kept import HANDLE, LIBRARY, _same
 
 IGNORED = {"Version", "OS:Version", "Catchall", "CommentOnly", "UserCustom"}
 REFERENCE = "ObjectListType"
+METER = re.compile(r"(OS:)?Output:Meter\b")  # their name is that of the meter: several can have the same
 WRONG = {  # `DataErrorType` of OpenStudio -> what is wrong with a value
     "DataType": "is not a value this field takes",
     "NumericBound": "is out of range",
@@ -72,7 +73,7 @@ def split(text: str) -> tuple[list[list[str]], str]:
     """The objects of a text as lists of values, the type first; and what is left without a semicolon at its end."""
     bare = "\n".join(line.partition("!")[0] for line in text.splitlines())
     *objects, rest = bare.split(";")
-    values = [[" ".join(v.split()) for v in o.split(",")] for o in objects]
+    values = [[re.sub(r"\s*\n\s*", " ", v.strip()) for v in o.split(",")] for o in objects]
     return [v for v in values if any(v)], " ".join(rest.split())
 
 
@@ -173,6 +174,8 @@ def _key(idd, e: Extra) -> tuple[int, str]:
 
     Types without a name can begin with a reference instead, like the sizing of a zone: there is one per zone.
     """
+    if METER.match(e.type):
+        return -1, ""
     if name := _name(idd, e):
         return _name_index(idd), name
     first = 1 if e.openstudio else 0
@@ -182,6 +185,12 @@ def _key(idd, e: Extra) -> tuple[int, str]:
 
 
 # --- OpenStudio objects ----------------------------------------------------------------------
+
+
+def set_name(model, obj, name: str) -> None:
+    """Name an object; only the class of a meter accepts a name that exists."""
+    meter = model.getOutputMeter(obj.handle())
+    (meter.get() if meter.is_initialized() else obj).setName(name)
 
 
 class ModelExtras:
@@ -249,8 +258,8 @@ class ModelExtras:
         new = model.addObject(self.os.IdfObject(kind))
         if not new.is_initialized():
             return None
-        if _name(idd, e):
-            new.get().setName(value)
+        if name := _name(idd, e):
+            set_name(model, new.get(), name)
         return new.get()
 
     def fill(self, model, e: Extra, obj) -> None:
@@ -289,7 +298,7 @@ class ModelExtras:
     def drop_doubles(self, model, objects: list) -> None:
         """Take out new objects without a name of their own that say the same as one of the model."""
         for obj in objects:
-            named = _name_index(obj.iddObject())
+            named = -1 if METER.match(obj.iddObject().name()) else _name_index(obj.iddObject())
             values = lambda o, skip=named: [
                 v.get() if (v := o.getString(i, True)).is_initialized() else ""
                 for i in range(1, o.numFields())
@@ -307,16 +316,15 @@ class ModelExtras:
 # --- EnergyPlus objects ----------------------------------------------------------------------
 
 
-def add_to_idf(openstudio, workspace, extras: list[Extra], warn: Callable[[str], None]):
-    """The translated model as an `IdfFile` with the EnergyPlus objects of the user.
+def add_to_idf(openstudio, file, extras: list[Extra], warn: Callable[[str], None]) -> None:
+    """Put the EnergyPlus objects of the user into the translated model.
 
     Args:
         openstudio: The openstudio module.
-        workspace: Result of the translation.
+        file: Result of the translation, as `IdfFile`.
         extras: The objects; only those of EnergyPlus count.
         warn: Called with the text of every problem.
     """
-    file = workspace.toIdfFile()
     added = []
     for e in extras:
         idd = _idd(openstudio, e.type)
@@ -341,7 +349,6 @@ def add_to_idf(openstudio, workspace, extras: list[Extra], warn: Callable[[str],
         file.addObject(new.get())
         added.append((e, new.get()))
     _check_references(file, added, warn)
-    return file
 
 
 def _value(o, index: int) -> str:

@@ -34,9 +34,9 @@ from ..hvac import compiler as hvac_compiler
 from ..hvac import reader as hvac_reader
 from ..hvac import spec as hvac_spec
 from ..inspector import inspector_schema, schedule_rules
-from . import all_fields, daylighting, ddy, extra_objects, heat_source
+from . import all_fields, daylighting, ddy, extra_objects, heat_source, kept_idf
 from .gltf_reader import Face, GltfScene, read_gltf
-from .kept import GROUND_HEAT_EXCHANGER, Keeper, KeptFile
+from .kept import GROUND_HEAT_EXCHANGER, Keeper, KeptFile, unpacked
 from .room_volume import closed_volume
 
 MIN_AREA = 1e-6  # m2: smaller polygons are degenerate
@@ -133,6 +133,7 @@ class BuildReport:
     hvac_unknown: list[str] = field(default_factory=list)  # handles of the kept components without a node
     hvac_schedules: list[str] | None = None  # names of the schedules the nodes refer to
     energyplus: list[extra_objects.Extra] = field(default_factory=list)  # added by the user, for an .idf
+    kept_idf: list[KeptFile] = field(default_factory=list)  # imported .idf files with what OpenStudio lost
 
     def summary(self) -> str:
         """One line with the object counts and the number of warnings."""
@@ -230,6 +231,7 @@ class _Builder:
     def load_kept(self):
         """Start with the constructions, schedules, settings... of the imported models."""
         taken = set()
+        self.report.kept_idf = [kept for kept in self.opts.kept if kept.idf]
         for kept in self.opts.kept:
             try:
                 keeper = Keeper(self.os, kept, self.warn, taken)
@@ -1994,6 +1996,9 @@ def _tell_energyplus(report: BuildReport) -> None:
     """Warn that a format has no place for the EnergyPlus objects of the user."""
     if n := len(report.energyplus):
         report.warnings.append(f"{n} added EnergyPlus object(s) are left out: only an EnergyPlus .idf can have them")
+    for kept in report.kept_idf:
+        if n := len(kept_idf.Loss.loads(unpacked(kept.idf)).objects):
+            report.warnings.append(f"{kept.name}: {n} EnergyPlus objects are left out: only an .idf can have them")
 
 
 def write_idf(model, path, report: BuildReport | None = None) -> tuple:
@@ -2006,8 +2011,13 @@ def write_idf(model, path, report: BuildReport | None = None) -> tuple:
     ft = openstudio.energyplus.ForwardTranslator()
     workspace = ft.translateModel(model)
     file = workspace
-    if report is not None and report.energyplus:
-        file = extra_objects.add_to_idf(openstudio, workspace, report.energyplus, report.warnings.append)
+    if report is not None and (report.energyplus or report.kept_idf):
+        file, warn = workspace.toIdfFile(), report.warnings.append
+        for kept in report.kept_idf:
+            loss = kept_idf.Loss.loads(unpacked(kept.idf))
+            renamed = {old: new for names in kept.names.values() for old, new in names.items()}
+            kept_idf.put_back(openstudio, file, kept.name, loss, renamed, warn, kept_idf.setpoints(model))
+        extra_objects.add_to_idf(openstudio, file, report.energyplus, warn)
     if not file.save(openstudio.path(str(path)), True):
         raise _write_error(path, ft)
     return ft, workspace

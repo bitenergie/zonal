@@ -12,11 +12,14 @@ coordinates (space origin / relative north applied), in metres.
 
 from __future__ import annotations
 
+import tempfile
 import uuid
 from collections import Counter
+from pathlib import Path
 
 import numpy as np
 
+from .. import schema
 from ..rooms.rebuild_core import gbxml_shells
 from .gbxml_facing import correct_facing
 from .gbxml_ground import correct_ground
@@ -34,6 +37,7 @@ CONNECTIONS = (  # objects of an .idf that only join others
     "ZoneHVAC:EquipmentConnections",
     "ZoneHVAC:EquipmentList",
 )
+_SURFACE_TYPES = {t.casefold(): t for t in schema.ALL_SURFACE_TYPES}
 FAR_DISTANCE = 1000.0  # m from the origin in plan: Blender's 32 bit coordinates get inaccurate far away
 
 
@@ -51,6 +55,11 @@ def _name(o) -> str:
 def _poly(tr, vertices) -> list[list[float]]:
     """Vertices as coordinate lists, transformed by `tr` when given."""
     return [[p.x(), p.y(), p.z()] for p in (tr * vertices if tr is not None else vertices)]
+
+
+def _surface_type(text: str) -> str:
+    """The type in our spelling; an .idf can have it in capitals."""
+    return _SURFACE_TYPES.get(text.casefold(), text)
 
 
 def _put(props: dict, key: str, value):
@@ -187,9 +196,9 @@ def model_text(model) -> str:
     return "\n".join(str(o) for o in (*first, *(o for o in file.objects() if o.iddObject().name() != "OS:Version")))
 
 
-def not_read(translator) -> list[str]:
+def not_read(objects) -> list[str]:
     """What the EnergyPlus reader of OpenStudio leaves out without a word."""
-    found = Counter(o.iddObject().name() for o in translator.untranslatedIdfObjects())
+    found = Counter(o.iddObject().name() for o in objects)
     for name in ("Version", *CONNECTIONS):
         found.pop(name, None)
     if not found:
@@ -241,19 +250,58 @@ def read_gbxml(path) -> dict:
     return out
 
 
-def read_idf(path) -> dict:
-    """EnergyPlus .idf -> same dict as `read_osm`, through OpenStudio's EnergyPlus reverse translator."""
+def read_idf(path, keep: bool = False) -> dict:
+    """EnergyPlus .idf -> same dict as `read_osm`, through OpenStudio's EnergyPlus reverse translator.
+
+    With `keep` its key `idf` has what OpenStudio loses, for the next .idf export (`kept_idf.Loss`).
+    """
     import openstudio
 
-    rt = openstudio.energyplus.ReverseTranslator()
-    loaded = rt.loadModel(openstudio.path(str(path)))
+    from . import idf_repair, kept_idf
+
+    rt, taken, source = openstudio.energyplus.ReverseTranslator(), [], str(path)
+    load = lambda: openstudio.IdfFile.load(openstudio.path(str(path)), openstudio.IddFileType("EnergyPlus"))
+    original, readable = load(), load()
+    with tempfile.TemporaryDirectory() as tmp:
+        if readable.is_initialized():
+            readable = readable.get()  # each `get` is another copy
+            taken = kept_idf.without_unreadable(openstudio, readable)
+            source = str(Path(tmp) / "read.idf")
+            readable.save(openstudio.path(source), True)
+        loaded = rt.loadModel(openstudio.path(source))
     if not loaded.is_initialized():
         errs = "; ".join(e.logMessage() for e in rt.errors())
         raise RuntimeError(f"could not load '{path}' as an IDF" + (f": {errs}" if errs else ""))
+    if original.is_initialized():
+        idf_repair.repair(original.get(), loaded.get())
     out = read_model(loaded.get())
     out["text"] = model_text(loaded.get())
-    out["warnings"] = [*not_read(rt)] + [w.logMessage() for w in rt.warnings()] + out["warnings"]
+    notes = not_read([*rt.untranslatedIdfObjects(), *taken])
+    if keep:
+        out["idf"], notes = _what_is_lost(path, original, rt, loaded.get(), notes)
+    out["warnings"] = notes + [w.logMessage() for w in rt.warnings()] + out["warnings"]
     return out
+
+
+def _what_is_lost(path, file, translator, model, notes: list[str]) -> tuple[str, list[str]]:
+    """The loss of an .idf as text, and the messages about it; `notes` are those without keeping anything."""
+    import openstudio
+
+    from . import kept_idf
+
+    now, version = openstudio.energyPlusVersion(), openstudio.IdfFile.loadVersionOnly(openstudio.path(str(path)))
+    if not version.is_initialized() or not file.is_initialized() or not now.startswith(version.get().str()):
+        if notes:
+            found = version.get().str() if version.is_initialized() else "?"
+            notes = [*notes, f"To keep them, convert the file from EnergyPlus {found} to {now} (IDFVersionUpdater)"]
+        return "", notes
+    back = openstudio.energyplus.ForwardTranslator().translateModel(model)
+    loss = kept_idf.lost(openstudio, file.get(), translator.untranslatedIdfObjects(), back)
+    loss.setpoints = kept_idf.setpoints(model)
+    if loss.objects:
+        n = len(loss.objects)
+        notes = [f"OpenStudio cannot represent {n} objects of the .idf: they come back when you export an .idf"]
+    return loss.dumps(), notes
 
 
 def read_sdd(path) -> dict:
@@ -308,7 +356,7 @@ def read_model(model) -> dict:
         base = space_props(sp)
         for s in _by_name(sp.surfaces()):
             props = dict(base)
-            props["surfaceType"] = s.surfaceType()
+            props["surfaceType"] = _surface_type(s.surfaceType())
             _put(props, "constructionName", _construction_name(s))
             props["outsideBoundaryCondition"] = s.outsideBoundaryCondition()
             _put(props, "outsideBoundaryConditionObjectName", _name(s.adjacentSurface()))
@@ -325,7 +373,7 @@ def read_model(model) -> dict:
             )
             for ss in _by_name(s.subSurfaces()):
                 sprops = dict(base)
-                sprops["surfaceType"] = ss.subSurfaceType()
+                sprops["surfaceType"] = _surface_type(ss.subSurfaceType())
                 sprops["surfaceName"] = s.nameString()
                 sprops["subSurfaceName"] = ss.nameString()
                 _put(sprops, "constructionName", _construction_name(ss))

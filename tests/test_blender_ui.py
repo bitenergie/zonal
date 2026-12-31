@@ -319,12 +319,12 @@ def test_import_errors_and_warnings(clean_scene, monkeypatch, tmp_path):
         "northAxis": None,
         "warnings": ["w1"],
     }
-    monkeypatch.setattr(importers, "run_read", lambda p, fmt, hvac: data)
+    monkeypatch.setattr(importers, "run_read", lambda p, fmt, hvac, keep: data)
     assert bpy.ops.import_scene.openstudio_osm(filepath=str(tmp_path / "x.osm")) == {"FINISHED"}
     assert bpy.data.collections.get("Shading") and bpy.data.collections.get("Unassigned")
     assert bpy.context.scene["northAxis"] == 0.0
     # nothing imported
-    monkeypatch.setattr(importers, "run_read", lambda p, fmt, hvac: {"objects": []})
+    monkeypatch.setattr(importers, "run_read", lambda p, fmt, hvac, keep: {"objects": []})
     assert bpy.ops.import_scene.openstudio_osm(filepath=str(tmp_path / "x.osm")) == {"FINISHED"}
 
 
