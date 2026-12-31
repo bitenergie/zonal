@@ -7,6 +7,7 @@ from dataclasses import replace
 
 import pytest
 
+from conftest import requires_bpy
 from hvac_factory import (
     CONDENSER_CHAINS,
     CONDENSER_LOOP,
@@ -45,14 +46,16 @@ from test_measures_core import CLI, needs_cli
 
 openstudio = pytest.importorskip("openstudio")
 
-from zonal.core.hvac import ready_made
+from zonal.core.hvac import catalog as C
+from zonal.core.hvac import ready_made, results
 from zonal.core.hvac.sockets import THERMAL_ZONES
 from zonal.core.hvac.spec import CurveSpec, LinkSpec, NodeSpec, RangeSpec, dumps
+from zonal.core.hvac.topology import analyse
 from zonal.core.inspector.inspector_schema import dumps_model
 from zonal.core.osm import ddy
 from zonal.core.osm.gltf_reader import Face, GltfScene
 from zonal.core.osm.heat_source import source_of
-from zonal.core.osm.osm_builder import build_model
+from zonal.core.osm.osm_builder import BuildOptions, build_model
 
 pytestmark = [pytest.mark.slow, needs_cli]
 ROOMS = ("Room 1", "Room 2")
@@ -163,12 +166,39 @@ def complete(model, cooling=25):
     period.setEndDayOfMonth(3)
 
 
-def simulate(spec, folder, heated=(), month=1, cooling=25):
+def check_results(spec, sql):
+    """Every component has all its results."""
+    found, topology = results.of_nodes(results.read(str(sql)), spec), analyse(spec)
+    gaps = {}
+    for n in spec.nodes:
+        wanted = set(results.variables(n).values())
+        if n.type == "PlantLoop":  # loads that are always 0 are left out
+            wanted = {"Supply Temp.", "Return Temp."}
+        if n.type == "AirLoopHVAC":
+            wanted |= {"Return Air"}
+        elif C.types()[n.type].role if n.type in C.types() else "":
+            streams = {x or "Outlet" for x in results.outlets(n.type).values()}
+            if n.uid in topology.hosts:  # air stays inside the unit
+                streams -= {"Air", "Outlet", "Outdoor Air", "Relief Air"}
+            if not any(link.target == n.uid and link.input == "demand_water" for link in spec.links):
+                streams -= {"Demand Water"}  # cooled by air
+            if C.types()[n.type].role in (C.ZONE_EQUIPMENT, C.OUTDOOR_UNIT):  # some have no node of their own
+                streams = set()
+            wanted |= streams
+        rows = found[n.uid].rows if n.uid in found else ()
+        if gap := wanted - {r.text for r in rows}:
+            gaps[n.uid, n.type] = gap
+    assert gaps == {}
+
+
+def simulate(spec, folder, heated=(), month=1, cooling=25, named=True):
     """Build, run three days; returns (severe errors, end use of heating or cooling in GJ, text of the .err file)."""
     weather = next(CLI.parent.parent.rglob("USA_CO_Golden*.epw"), None)
     if weather is None:
         pytest.skip("no weather file next to the OpenStudio Application")
-    model, report = build_model(two_rooms(spec, heated))
+    if named:  # OpenStudio numbers equal names, and the results of the nodes could not be told apart
+        spec = replace(spec, nodes=tuple(replace(n, name=n.name or f"Test {n.uid}") for n in spec.nodes))
+    model, report = build_model(two_rooms(spec, heated), BuildOptions(hvac_results="Hourly"))
     known = ("no thermostat", "no design days")  # `complete` adds them afterwards
     assert [w for w in report.warnings if not any(k in w for k in known)] == []
     complete(model, cooling)
@@ -181,6 +211,9 @@ def simulate(spec, folder, heated=(), month=1, cooling=25):
     assert err.is_file(), p.stdout.decode("utf-8", "replace")[-2000:]
     text = err.read_text("utf-8", "replace")
     assert "EnergyPlus Completed Successfully" in text, text[-3000:]
+    missing = re.search(r"requested but not generated.*?(?=\n   \*\* Warning|\n   \*{5})", text, re.DOTALL)
+    assert missing is None, missing.group()
+    check_results(spec, folder / "run" / "eplusout.sql")
     table = (folder / "run" / "eplustbl.htm").read_text("utf-8", "replace")
     use = "Heating" if month == 1 else "Cooling"
     row = re.search(rf"<td[^>]*>{use}</td>(.*?)</tr>", table, re.DOTALL).group(1)
@@ -819,3 +852,32 @@ def test_ventilators(name, tmp_path):
     severe, used, text = simulate(spec, tmp_path, month=month, cooling=22)  # the rooms stay below 25 °C
     assert severe == 0, "\n".join(x for x in text.splitlines() if "Severe" in x or "~~~" in x)
     assert used > (0.02 if month == 7 else 0.05) or (name in ONLY_AIR and month == 7)
+
+
+@requires_bpy
+def test_results_come_back_to_the_nodes(clean_scene, tmp_path):
+    """From the node tree to its results, with two boilers nobody named."""
+    from zonal.blender.hvac import results as H
+    from zonal.blender.hvac.snapshot import named_tree, write_tree
+
+    clean_scene.ops.scene.zonal_hvac_new()
+    scene = clean_scene.context.scene
+    tree = scene.zonal.hvac_tree
+    write_tree(build(HEATING, *HEATING_CHAINS, zones={"rooms": ROOMS}), tree)
+    severe, _heating, _text = simulate(named_tree(tree), tmp_path, named=False)
+    assert severe == 0
+    scene.zonal_results.sql_path = str(tmp_path / "run" / "eplusout.sql")
+    results = H.load(scene.zonal_results.sql_path)
+    assert len(results.times) == 72 and set(results.hours.tolist()) == {1.0}
+    nodes = {n.uid: n for n in tree.nodes}
+
+    def total(uid, text):
+        """Sum of all hours and copies."""
+        row = next(r for r in H.of_node(scene, nodes[uid]).rows if r.text == text)
+        return float(sum(v.sum() for v in row.values.values()))
+
+    boilers = [total(uid, "Heating") for uid in ("b1", "b2")]
+    assert boilers[0] > 0 and boilers[1] == 0  # the first one is large enough
+    assert sum(boilers) == pytest.approx(total("loop", "Heating"), rel=0.02)
+    assert sum(boilers) == pytest.approx(total("base", "Heating"), rel=0.1)
+    assert H.of_node(scene, nodes["base"]).sizes.keys() == set(ROOMS)

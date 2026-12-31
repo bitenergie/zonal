@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+import re
 from collections import Counter
+from dataclasses import replace
 
+from ...core.hvac import catalog as C
 from ...core.hvac import sockets as S
 from ...core.hvac.spec import HvacSpec, LinkSpec, NodeSpec, dumps
 from ...core.hvac.topology import HOT_DUCT
@@ -69,6 +72,23 @@ def read_tree(tree) -> HvacSpec:
     return HvacSpec(tuple(read_node(n, uids[n.name]) for n in used), tuple(links), read_curves(tree))
 
 
+def named_tree(tree) -> HvacSpec:
+    """The specification with the number of the node (`Fan.001`) in the names nobody chose.
+
+    Else OpenStudio would number equal names itself, and the results could not be told apart.
+    """
+    spec = read_tree(tree)
+    names = {uid: name for name, uid in node_uids(tree).items()}
+    numbers = {n.uid: re.search(r"\.(\d+)$", names[n.uid]) for n in spec.nodes if not n.name}
+    return replace(
+        spec,
+        nodes=tuple(
+            replace(n, name=f"{C.object_name(n)} {int(found.group(1))}") if (found := numbers.get(n.uid)) else n
+            for n in spec.nodes
+        ),
+    )
+
+
 def write_tree(spec: HvacSpec, tree) -> list[str]:
     """Add the nodes and links of a specification to a tree; returns the types that are unknown and left out."""
     made, unknown = {}, []
@@ -109,7 +129,7 @@ def write_tree(spec: HvacSpec, tree) -> list[str]:
 def export_hvac(scene) -> str:
     """The active tree of the scene as JSON for the scene extra ``zonalHvac``, "" without a system."""
     tree = scene.zonal.hvac_tree
-    spec = read_tree(tree) if tree else HvacSpec()
+    spec = named_tree(tree) if tree else HvacSpec()
     return dumps(spec) if spec.nodes else ""
 
 

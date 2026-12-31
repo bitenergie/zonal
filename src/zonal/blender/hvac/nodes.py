@@ -420,7 +420,8 @@ class HvacNode:
 
     def draw_buttons(self, context, layout):
         """Draw what is missing or wrong, the switch of the use and the main fields."""
-        from .check import draw_issues  # lazy: it needs the nodes
+        from .check import draw_issues  # lazy: they need the nodes
+        from .results import draw_node
 
         wanted = [self.socket(s.key) for s in required(self.hvac_type)]
         missing = [s.name for s in wanted if not (s.is_linked or s.hide)]
@@ -429,6 +430,7 @@ class HvacNode:
             row.alert = True
             row.label(text=f"{pgettext('Missing')}: {', '.join(missing)}", icon="ERROR", translate=False)
         draw_issues(self, layout)
+        draw_node(self, layout)
         for prop in ("use", "medium", "ducts"):
             if hasattr(self, prop):
                 layout.row(align=True).prop(self, prop, expand=True)

@@ -33,6 +33,7 @@ from ...i18n import pgettext
 from ..data import session, surface_data
 from ..data.surface_data import SPACE_ATTRS, surface_type
 from ..edit.surface_ops import _space_of, _surface_type, is_loose
+from ..hvac import results as hvac_results
 from ..hvac.snapshot import rename as rename_in_hvac
 from ..hvac.tree import is_hvac
 from ..icons import PanelIcon, icon_id, ik
@@ -440,6 +441,7 @@ ZonalModel = type(
                 description="Node tree with the HVAC systems of the building; other trees are variants",
                 poll=lambda self, tree: is_hvac(tree),
             ),
+            "hvac_frequency": hvac_results.FREQUENCY,
             **{store_attr(n): CollectionProperty(type=TYPE_CLASSES[n]) for n in STORE_TYPES},
         },
     },

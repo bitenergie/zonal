@@ -26,6 +26,7 @@ Select buttons (`widgets.draw_select_button` -> `object.zonal_select_members`): 
 - `zones.py`: *Grab Selection* stores zones (never live); a space without a zone stands for the zone the export makes. `check.py`: issues in `WindowManager.zonal.hvac_issues`; a tree checked once is checked again after each change. Design days and constructions with a heat source are looked up in templates only by the operator (slow). `heated_surfaces` leaves out zones whose floors have no construction of their own: a construction set may give them one, which only the export can follow.
 - Messages of the checks are the templates in `core/hvac/topology.ISSUES`, translated before `format`.
 - `ready_made.py`: *Ready-Made System* (dialog: system, zones). `ops.insert` adds a specification below the nodes that are there; `ops.imported` makes the tree of an imported `.osm`: exported if the scene has none, else a variant.
+- `hvac/results.py`: results on the nodes of the exported tree only, from the file of the *Results* panel (`zonal_results_load` calls `load`). Read data are module globals, found again after each change of a tree (`forget`); texts of the period are cached, as nodes are drawn often. Exports use `snapshot.named_tree`: the number of an unnamed node (`Fan.001`) gets into the name of its object. Do not translate the name of a socket for other texts: Blender translates sockets itself.
 - Menus are sub menus per group, for *Add* and *Swap*, on Blender's `AddNodeMenu` / `SwapNodeMenu`.
 
 ## Panels

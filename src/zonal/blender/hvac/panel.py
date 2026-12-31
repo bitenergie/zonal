@@ -22,6 +22,13 @@ def draw_tree_choice(layout, context):
     layout.template_ID(context.scene.zonal, "hvac_tree", new="scene.zonal_hvac_new")
 
 
+def draw_frequency(layout, context):
+    """How often EnergyPlus reports the results of the systems."""
+    row = layout.split(factor=0.4)
+    row.label(text="Results")
+    row.prop(context.scene.zonal, "hvac_frequency", text="")
+
+
 class VIEW3D_PT_zonal_hvac(ZonalTab, bpy.types.Panel):
     """HVAC systems of the building."""
 
@@ -39,6 +46,7 @@ class VIEW3D_PT_zonal_hvac(ZonalTab, bpy.types.Panel):
         row.scale_y = PRIMARY_SCALE
         row.operator("scene.zonal_hvac_edit", icon="NODETREE")
         draw_check(layout, context)
+        draw_frequency(layout, context)
         draw_design_days(layout, weather_item(context.scene))
 
 
@@ -64,6 +72,7 @@ class NODE_PT_zonal_hvac(bpy.types.Panel):
         layout.operator("node.zonal_hvac_ready_made", text="Ready-Made System...", icon="PRESET")
         layout.operator("node.zonal_hvac_arrange", icon="ALIGN_JUSTIFY")
         draw_check(layout, context)
+        draw_frequency(layout, context)
 
 
 CLASSES = (VIEW3D_PT_zonal_hvac, NODE_PT_zonal_hvac)

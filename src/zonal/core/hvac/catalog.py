@@ -195,6 +195,16 @@ def field_of(node_type: str, key: str) -> HvacField | None:
     return t.field(name) if t else None
 
 
+def object_name(node, zone: str | None = None) -> str:
+    """Name of the OpenStudio object of a `spec.NodeSpec`: its own or its type, plus the zone it is a copy for.
+
+    Without the comma of the type labels, which EnergyPlus would show as `&#44`.
+    """
+    t = types().get(node.type)
+    name = node.name or (t.label.replace(",", "") if t else node.type)
+    return f"{name} {zone}" if zone else name
+
+
 def is_dual_duct(name: str) -> bool:
     """Whether a type is an air terminal with an inlet for each of two ducts."""
     return name.startswith("AirTerminalDualDuct")

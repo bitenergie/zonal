@@ -151,6 +151,7 @@ def build_options(
         create_constructions=create_constructions,
         match_surfaces=match_surfaces,
         pixel_shadows=pixel_shadows,
+        hvac_results="" if sc.zonal.hvac_frequency == "NEVER" else sc.zonal.hvac_frequency,
         overrides=overrides,
         excluded=excluded_pairs(sc),
         template_osm=template,

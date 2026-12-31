@@ -1055,3 +1055,123 @@ def test_unit_ventilator_needs_no_coil(tree):
 
     assert [s.key for s in N.required("ZoneHVACUnitVentilator")] == ["zones"]
     assert N.partners("ZoneHVACUnitVentilator")["heatingCoil"] == "CoilHeatingWater"
+
+
+# --- results
+
+
+@pytest.fixture
+def heated_rooms(tree, tmp_path):
+    """The heating system on the tree, and a file with its results."""
+    from hvac_sql import HEATING_SERIES, NAMES, make_sql
+    from zonal.blender.hvac.snapshot import write_tree
+
+    write_tree(heating(), tree)
+    settle()
+    nodes = {n.uid: n for n in tree.nodes}
+    for uid, name in NAMES.items():
+        nodes[uid].label = name
+    nodes["b2"].values.fuelType = "Electricity"
+    return nodes, make_sql(tmp_path / "eplusout.sql", HEATING_SERIES, [("FIRST", "Design Size Capacity", 5000, "W")])
+
+
+def test_results_on_the_nodes(clean_scene, tree, heated_rooms):
+    from zonal.blender.hvac import results as H
+
+    nodes, path = heated_rooms
+    scene = clean_scene.context.scene
+    s = scene.zonal_results
+    assert H.of_node(scene, nodes["b1"]) is None
+    H.load(path)
+    assert H.loaded(scene) is None  # the scene names another file
+    s.sql_path = path
+    show = lambda uid, mode: dict(H.lines(scene, H.loaded(scene), H.of_node(scene, nodes[uid]), mode, uid))
+    assert show("b1", "PERIOD")["Heating"] == "max. 2 kW, 3 kWh"
+    assert show("base", "PERIOD") == {"Heating": "max. 900 W, 2.3 kWh"}
+    s.hvac_show = "FRAME"
+    for frame, value in ((-5, "2 kW"), (1, "2 kW"), (2, "0 W"), (3, "1 kW"), (50, "1 kW")):
+        scene.frame_set(frame)
+        assert show("b1", "FRAME")["Heating"] == value
+    # the panel animates daily values of another variable: one frame is a day
+    s.variables.add().name = "Surface Inside Face Temperature"
+    assert H.step_of_frame(scene, H.loaded(scene)) == 2
+    s.variables.clear()
+    # another name: no results; the same as another node: a hint
+    nodes["b1"].label = "Renamed"
+    H.forget()
+    assert H.of_node(scene, nodes["b1"]) is None
+    nodes["b1"].label = "Second"
+    H.forget()
+    assert H.of_node(scene, nodes["b1"]).twice
+    # a variant shows nothing
+    scene.zonal.hvac_tree = None
+    assert H.of_node(scene, nodes["b2"]) is None
+    H._file_opened()
+    assert H.loaded(scene) is None
+
+
+def test_results_are_drawn(clean_scene, tree, heated_rooms):
+    from unittest.mock import MagicMock
+
+    from zonal.blender.hvac import results as H
+
+    nodes, path = heated_rooms
+    scene = clean_scene.context.scene
+    scene.zonal_results.sql_path = path
+    context = SimpleNamespace(
+        scene=scene, active_node=nodes["b1"], space_data=SimpleNamespace(tree_type=tree.bl_idname)
+    )
+
+    def texts(draw, *args):
+        """All texts a function draws."""
+        found = []
+        layout = MagicMock()
+        layout.label.side_effect = lambda text="", **_kw: found.append(text)
+        for part in ("row", "column", "box", "split"):
+            getattr(layout, part).return_value = layout
+        layout.panel.return_value = (layout, layout)
+        draw(*(layout if a is ... else a for a in args))
+        return found
+
+    assert texts(H.draw_node, nodes["b1"], ...) == []
+    H.load(path)
+    assert "max. 2 kW, 3 kWh" in texts(H.draw_node, nodes["b1"], ...)
+    assert {"First", "Values", "Capacity", "5 kW"} <= set(texts(H.draw_active, ..., scene, nodes["b1"]))
+    assert {"Room 1", "Room 2", "max. 800 W, 1.2 kWh"} <= set(texts(H.draw_active, ..., scene, nodes["base"]))
+    scene.zonal_results.hvac_show = "FRAME"
+    assert texts(H.draw_settings, ..., context) == ["01-01  01:00"]
+    scene.zonal_results.hvac_show = "NOTHING"
+    assert texts(H.draw_node, nodes["b1"], ...) == []
+    assert H.NODE_PT_zonal_hvac_results.poll(context)
+    H._loaded.series.clear()
+    assert "No results of the systems in the file" in texts(H.draw_settings, ..., context)
+
+
+def test_numbers_of_nodes_get_into_the_names(tree):
+    from zonal.blender.hvac.snapshot import named_tree, read_tree
+
+    first, second, third = (add(tree, "PumpVariableSpeed") for _ in range(3))
+    third.label = "Mine"
+    names = {n.uid: n.name for n in named_tree(tree).nodes}
+    assert names[first.uid] == "" and names[third.uid] == "Mine"
+    assert names[second.uid] == f"{C.object_name(X.NodeSpec('', 'PumpVariableSpeed'))} 1"
+    assert {n.name for n in read_tree(tree).nodes} == {"", "Mine"}
+
+
+def test_export_asks_for_results(clean_scene, tree, tmp_path):
+    from zonal.blender.hvac import results as H
+    from zonal.blender.io.exporters import build_options
+
+    scene = clean_scene.context.scene
+    options = lambda: build_options(clean_scene.context, {}, scale=1.0).hvac_results
+    assert options() == "Hourly"
+    scene.zonal.hvac_frequency = "NEVER"
+    assert options() == ""
+    # the results of the last export are found
+    assert H.suggested_file(scene) == ""
+    scene.zonal_export.filepath = str(tmp_path / "house.osm")
+    assert H.suggested_file(scene) == ""
+    sql = tmp_path / "house" / "run" / "eplusout.sql"
+    sql.parent.mkdir(parents=True)
+    sql.touch()
+    assert H.suggested_file(scene) == str(sql)

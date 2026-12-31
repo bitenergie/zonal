@@ -11,7 +11,7 @@ from collections.abc import Callable
 from ..inspector.inspector_schema import AUTOCALC, BOOL, FLOAT, INT, REF
 from ..osm.heat_source import source_of
 from . import catalog as C
-from . import factory
+from . import factory, results
 from .overrides import RADIANT_SURFACES, SENSOR, SENSOR_PLACES, THERMOSTAT, WATER_COOLED
 from .sockets import DEMAND, SUPPLY, THERMAL_ZONES
 from .spec import AUTOSIZE, HvacSpec
@@ -85,7 +85,9 @@ def served_by_air(spec: HvacSpec) -> set[str]:
     return served | set(topology.plenum_zones.values())
 
 
-def compile_spec(openstudio, model, spec: HvacSpec, warn: Callable[[str], None], schedule: Callable) -> int:
+def compile_spec(
+    openstudio, model, spec: HvacSpec, warn: Callable[[str], None], schedule: Callable, frequency: str = ""
+) -> int:
     """Create everything in `spec`.
 
     Args:
@@ -95,12 +97,16 @@ def compile_spec(openstudio, model, spec: HvacSpec, warn: Callable[[str], None],
         spec: What to build.
         warn: Called with the text of every problem.
         schedule: Schedule name -> schedule of the model or None.
+        frequency: How often EnergyPlus reports the results of the systems (`results.FREQUENCIES`), "" = never.
 
     Returns:
         Number of components created.
     """
     compiler = _Compiler(openstudio, model, spec, warn, schedule)
     compiler.run()
+    outlets = compiler.name_outlets()
+    if frequency:
+        results.request(openstudio, model, spec, outlets, frequency)
     return len(compiler.made)
 
 
@@ -173,14 +179,8 @@ class _Compiler:
             self.warn(f"{self.name(uid)}: {str(e).splitlines()[0]}")
 
     def name(self, uid: str, zone: str | None = None) -> str:
-        """Name of the OpenStudio object: that of the node, or its type, plus the zone it is a copy for.
-
-        Without the comma of the type labels, which EnergyPlus would show as `&#44`.
-        """
-        node = self.nodes[uid]
-        t = C.types().get(node.type)
-        name = node.name or (t.label.replace(",", "") if t else node.type)
-        return f"{name} {zone}" if zone else name
+        """Name of the OpenStudio object, see `catalog.object_name`."""
+        return C.object_name(self.nodes[uid], zone)
 
     def role(self, uid: str) -> str:
         """Role of the component, "" if it has none."""
@@ -484,6 +484,24 @@ class _Compiler:
                     self.guard(uid, self.owned_fields, zone, "SizingZone", values)
 
     # --- places
+
+    def name_outlets(self) -> list[str]:
+        """Name the nodes behind the components after them, so that their results can be found; returns the names."""
+        names = []
+
+        def rename(node, name):
+            node.setName(name)
+            names.append(node.nameString())
+
+        for (uid, zone), obj in self.made.items():
+            for key, stream in results.outlets(self.nodes[uid].type).items():
+                node = results.outlet_node(self.nodes[uid].type, key, obj)
+                if node is not None:
+                    rename(node, results.outlet_name(self.name(uid, zone), stream))
+        for uid, loop in self.loops.items():
+            if self.nodes[uid].type == "AirLoopHVAC":
+                rename(loop.supplyInletNode(), f"{self.name(uid)} {results.RETURN}")
+        return names
 
     def outlet(self, uid: str, obj, side: str, medium: str):
         """Node behind a component."""

@@ -22,6 +22,7 @@ from mathutils import Quaternion, Vector
 from ...core.results_core import ObjectInfo, SqlResults, frame_times, key_kind, key_label, match_objects, value_range
 from ..data.surface_data import surface_type
 from ..edit.surface_ops import is_loose
+from ..hvac import results as hvac_results
 from ..icons import PanelIcon, ik
 from ..tabs import ZonalTab
 
@@ -195,6 +196,7 @@ class ZonalResultsSettings(bpy.types.PropertyGroup):
     set_range: BoolProperty(
         name="Set Frame Range", default=True, description="Set the scene frame range to the animation"
     )
+    hvac_show: hvac_results.SHOW
     status: StringProperty(default="", options={"HIDDEN"})
 
 
@@ -511,7 +513,7 @@ class SCENE_OT_zonal_results_browse(bpy.types.Operator):
 
     def invoke(self, context, event):
         """Open the file browser at the current file."""
-        current = bpy.path.abspath(context.scene.zonal_results.sql_path)
+        current = bpy.path.abspath(context.scene.zonal_results.sql_path) or hvac_results.suggested_file(context.scene)
         if current:
             self.filepath = current
         context.window_manager.fileselect_add(self)
@@ -534,11 +536,14 @@ class SCENE_OT_zonal_results_load(bpy.types.Operator):
         """Fill the period, frequency and variable lists."""
         s = context.scene.zonal_results
         _cache["sql"] = None
+        s.sql_path = s.sql_path or hvac_results.suggested_file(context.scene)
         try:
             sql = _sql(s)
             envs = sql.env_periods()
+            hvac_results.load(bpy.path.abspath(s.sql_path))
         except Exception as e:
             _cache["sql"] = None
+            hvac_results.clear()
             s.status = str(e)
             self.report({"ERROR"}, s.status)
             return {"CANCELLED"}
@@ -743,6 +748,18 @@ class VIEW3D_PT_zonal_results(PanelIcon, ZonalTab, bpy.types.Panel):
         row.operator("scene.zonal_results_clear", **ik("results_clear", "X"))
 
 
+class VIEW3D_PT_zonal_results_hvac(_ResultsSub, bpy.types.Panel):
+    """Results on the nodes of the HVAC systems."""
+
+    bl_label = "HVAC Systems"
+    bl_idname = "VIEW3D_PT_zonal_results_hvac"
+    bl_options = {"DEFAULT_CLOSED"}
+
+    def draw(self, context):
+        """Choose what the nodes show."""
+        hvac_results.draw_settings(self.layout, context)
+
+
 class VIEW3D_PT_zonal_results_heatmap(_ResultsSub, bpy.types.Panel):
     """Heatmap colours."""
 
@@ -823,6 +840,7 @@ CLASSES_TO_REGISTER = (
     SCENE_OT_zonal_results_clear,
     ZONAL_UL_results_vars,
     VIEW3D_PT_zonal_results,
+    VIEW3D_PT_zonal_results_hvac,
     VIEW3D_PT_zonal_results_heatmap,
     VIEW3D_PT_zonal_results_labels,
     VIEW3D_PT_zonal_results_animation,

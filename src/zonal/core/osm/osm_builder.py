@@ -69,6 +69,7 @@ class BuildOptions:
             OpenStudio's per-object creation and naming get slower with every object (quadratic).
         new_zone_for_space: Give spaces left without a thermal zone one of their own.
         pixel_shadows: Let EnergyPlus calculate shadows by PixelCounting, see `set_shadow_method`.
+        hvac_results: How often EnergyPlus reports the results of the HVAC systems, "" = never.
         overrides: Node name -> default extras.
         template_osm: Main .osm template whose resources (space types, constructions, ...) seed the model.
         excluded: (library category, name) pairs that are removed from the templates and never created.
@@ -82,6 +83,7 @@ class BuildOptions:
     bulk_surfaces: int = 1500  # this many base surfaces or more are loaded from OSM text (0: always)
     new_zone_for_space: bool = False  # the plugin's "New Zone for Space": spaces left without a thermal zone get one
     pixel_shadows: bool = True  # shadows by PixelCounting instead of PolygonClipping
+    hvac_results: str = ""  # "Hourly", "Daily" or "Monthly"
     overrides: dict = field(default_factory=dict)  # node name -> default extras
     template_osm: str = ""  # .osm whose templates (space types, constructions...) seed the model
     template_types: list[str] = field(default_factory=lambda: list(TEMPLATE_TYPES))
@@ -1037,7 +1039,9 @@ class _Builder:
         """Build the systems; loading many surfaces replaces the model, so nothing may be kept from before."""
         if self.hvac and self.hvac.nodes:
             find = lambda name: self.resolve_ref("schedule", name)
-            self.report.hvac = hvac_compiler.compile_spec(self.os, self.model, self.hvac, self.warn_hvac, find)
+            self.report.hvac = hvac_compiler.compile_spec(
+                self.os, self.model, self.hvac, self.warn_hvac, find, self.opts.hvac_results
+            )
 
     # -- main --------------------------------------------------------------------
     def run(self) -> BuildReport:
