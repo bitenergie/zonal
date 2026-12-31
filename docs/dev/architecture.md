@@ -16,15 +16,15 @@ The package `src/zonal/` is split so that everything worth testing runs without 
 | `core/` | shared by the folders below | `schema`, `tools_core`, `search_core`, `info_core`, `results_core`, `scripts_core` |
 | `core/geom/` | polygon and mesh maths, knows no rooms and no OpenStudio | `geometry`, `tools_geometry`, `mesh2d_core`, `cleanup_core`, `skeleton_core` (with the vendored `bpypolyskel/`), `snap_core`, `volume_core`, `diagram_core` |
 | `core/rooms/` | repair and checks of whole rooms | `rebuild_core`, `wall_align`, `stepped_rooms`, `exterior_shell`, `empty_areas`, `roof_gaps`, `near_wall`, `ground_level`, `storey_cut`, `model_check` |
-| `core/osm/` | OpenStudio models and file formats | `osm_builder`, `osm_reader`, `kept`, `all_fields`, `openstudio_env`, `gltf_reader`, `gbxml_facing`, `gbxml_ground`, `gbxml_same_room`, `heat_source`, `daylighting`, `room_volume`, `epw`, `format_check` |
+| `core/osm/` | OpenStudio models and file formats | `osm_builder`, `osm_reader`, `kept`, `all_fields`, `extra_objects`, `openstudio_env`, `gltf_reader`, `gbxml_facing`, `gbxml_ground`, `gbxml_same_room`, `heat_source`, `daylighting`, `room_volume`, `epw`, `format_check` |
 | `core/inspector/` | types and fields of the Inspector | `inspector_schema`, `inspector_import`, `inspector_tree`, `schedule_rules` |
 | `core/hvac/` | HVAC systems: component catalogue, description as nodes and links, checks, compiler to OpenStudio and reader back, ready-made systems | `catalog`, `overrides`, `factory`, `sockets`, `spec`, `topology`, `compiler`, `reader`, `ready_made`, `outdoor_air_systems`, `layout`, `results` |
 | `blender/` | registration and File menu, preferences | `ui`, `preferences`, `tabs`, `icons`, `widgets` |
 | `blender/io/` | export and import of whole models | `exporters`, `importers` |
-| `blender/data/` | data on objects, collections and the session | `surface_data`, `scene`, `session`, `own_fields`, `displace` |
+| `blender/data/` | data on objects, collections and the session | `surface_data`, `scene`, `session`, `own_fields`, `extra_texts`, `displace` |
 | `blender/edit/` | commands that create, change or check geometry | `modeling`, `draw_tool`, `separate`, `mesh_tools`, `cleanup`, `rebuild`, `storeys`, `cut_plane`, `surface_ops`, `model_check` |
 | `blender/hvac/` | node editor for HVAC systems: tree, sockets, nodes made from the catalogue, performance curves, operation schemes, tree <-> description, menus, commands, panels, results on the nodes | `tree`, `nodes`, `curves`, `schemes`, `snapshot`, `upkeep`, `zones`, `check`, `ready_made`, `menus`, `ops`, `panel`, `results` |
-| `blender/panels/` | panels with their operators and lists | `main`, `sidebar`, `render_modes`, `inspector`, `schedule_ui`, `props`, `daylighting`, `search`, `results`, `scripts`, `storey_list`, `text_templates` |
+| `blender/panels/` | panels with their operators and lists | `main`, `sidebar`, `render_modes`, `inspector`, `schedule_ui`, `props`, `extra_objects`, `daylighting`, `search`, `results`, `scripts`, `storey_list`, `text_templates` |
 
 `core/` never imports `openstudio` at import time: the bindings are loaded lazily through `openstudio_env.load`. numpy and, where faster, `mathutils` /
 `bpy` are allowed there. Everything in `blender/` imports `bpy`. The text below names modules without their folder.

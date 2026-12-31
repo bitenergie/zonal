@@ -14,6 +14,7 @@ from ...core import schema
 from ...core.inspector import inspector_schema
 from ...core.tools_core import LIBRARY_CATEGORIES, scan_osm_names, unique_name
 from ..data import surface_data
+from ..data.extra_texts import library_file
 from ..data.kept import library_paths
 from ..data.surface_data import (
     ENUM_FIELDS,
@@ -83,13 +84,14 @@ def extra_template_paths(scene) -> list[str]:
 def template_files(scene) -> list[tuple[str, tuple | None, str]]:
     """(path, library kinds, name) of every file the export takes library objects from; None = all kinds.
 
-    The first file wins: the main template, the added files, then the imported models.
+    The first file wins: the objects added as text, the main template, the added files, then the imported models.
     """
     main = scene.zonal.template_path
     files = [(main, None)] if main else []
     files += [(p, ADDED_FILE_KINDS) for p in extra_template_paths(scene)]
     found = [(bpy.path.abspath(p), kinds, Path(bpy.path.abspath(p)).name) for p, kinds in files]
-    return found + [(p, None, name) for p, name in library_paths(scene)]
+    extra, kept = ([(p, None, name) for p, name in x(scene)] for x in (library_file, library_paths))
+    return extra + found + kept
 
 
 def add_extra_template(scene, path: str) -> None:

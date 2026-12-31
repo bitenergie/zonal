@@ -38,3 +38,4 @@ The Blender scene is not changed. glTF export does not use templates.
 ## Sections
 
 - [Library](library.md)
+- [Extra Objects](extra-objects.md)

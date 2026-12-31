@@ -79,6 +79,14 @@ Values for fields Zonal has no control for, as text, in the collection `own_fiel
 `fields_of` leaves out what Zonal has itself (labels compared with keys and setters without punctuation), connections (`WIRING`, `FREE`) and the place of empties (`PLACE`). A new control in the schema or catalogue removes its field from the list, but values already in a scene then no longer apply (warning "there is no such field").
 `Keeper.warn_bores`: g-functions of the file with a changed bore field.
 
+## Extra Objects (`core/osm/extra_objects.py`, `blender/panels/extra_objects.py`)
+Text blocks with objects of the user (`Scene.zonal.extra` -> `BuildOptions.extra`). `OS:` objects go into the model: `seed` = what others can name (`LIBRARY`, before the scene, so the Inspector wins), `late` = the rest, before All Fields. EnergyPlus objects wait in `BuildReport.energyplus` for `write_idf`; other formats warn (`_tell_energyplus`), so a new writer needs that call.
+- They are added to an `IdfFile`, not to the workspace: that one has pointers instead of names and refuses or renames. `_key` says which object is meant: name, else a reference in the first field (one `Sizing:Zone` per zone).
+- Without a name of its own an object is compared as a whole (`drop_doubles`, `_equal`), since scripts keep the built model and the texts are applied again.
+- `kept.finish` builds without them, else their values would count as edits of the user.
+- `library_model` makes a model of the texts alone, so that the library and the Inspector read it like a template.
+- OpenStudio traps: `IdfObject.load` with an empty handle logs a failed assertion; `validityReport` errors only have a field in scope Field.
+
 ## Constructions with a heat source (`core/osm/heat_source.py`)
 The Inspector has one type `Construction`; with `sourceAfterLayer` > 0 the builder makes a `ConstructionWithInternalSource` with the same name that takes over all references (`take_place`), so editing the floor of the template heats all floors that inherit it. `getConstructionByName` does not find this class: `lookup` and `inspector_import._find` ask for both. `match_partners` gives the other side of a slab the reversed construction: OpenStudio's own `reverseConstructionWithInternalSource` sets the place before the layers and so loses it, and `Surface.construction()` looks at both sides of a pair (ask `isConstructionDefaulted` / `Space.getDefaultConstruction`).
 

@@ -22,6 +22,7 @@ from .hvac import zones as hvac_zones
 from .io import exporters, importers, save_export
 from .panels import (
     daylighting,
+    extra_objects,
     inspector,
     main,
     measures,
@@ -99,6 +100,7 @@ MODULES = (  # in this order: panels appear in the order they are registered, an
     session,
     own_fields,
     props,
+    extra_objects,
     surface_ops,
     mesh_tools,
     separate,

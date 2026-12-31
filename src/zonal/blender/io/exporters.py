@@ -14,6 +14,7 @@ from ...core.osm.osm_builder import OPTIONAL_TEMPLATE_TYPES, TEMPLATE_TYPES, Bui
 from .. import preferences
 from ..data import surface_data
 from ..data.displace import DISPLACE_NAME, sync_subsurface_displace
+from ..data.extra_texts import extra_texts
 from ..data.kept import kept_files
 
 SPACE_ATTR_KEYS = (  # properties of the Space (one value per space), not of a single surface
@@ -156,6 +157,7 @@ def build_options(
         overrides=overrides,
         excluded=excluded_pairs(sc),
         kept=kept_files(sc),
+        extra=extra_texts(sc),
         template_osm=template,
         extra_templates=[
             (template_osm_path(bpy.path.abspath(path)), [*TEMPLATE_TYPES, *OPTIONAL_TEMPLATE_TYPES])

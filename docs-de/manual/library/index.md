@@ -38,3 +38,4 @@ Die Blender-Szene wird nicht verändert. Der glTF-Export verwendet keine Vorlage
 ## Abschnitte
 
 - [Bibliothek](library.md)
+- [Zusätzliche Objekte](extra-objects.md)

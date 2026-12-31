@@ -87,6 +87,7 @@ def finish(context, item, data: dict) -> list[str]:
     index = list(context.scene.zonal.kept).index(item)
     overrides = export_targets(context, False)
     opts = build_options(context, overrides, scale=context.scene.unit_settings.scale_length or 1.0)
+    opts.extra = []  # they are no edits: without them the values of the file have to come back
     kept = opts.kept[index]
     kept.names = data.get("names", {})
     faces = scene_faces(context, overrides, opts.scale, sync=False)

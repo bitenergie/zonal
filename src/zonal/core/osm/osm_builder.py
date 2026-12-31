@@ -34,7 +34,7 @@ from ..hvac import compiler as hvac_compiler
 from ..hvac import reader as hvac_reader
 from ..hvac import spec as hvac_spec
 from ..inspector import inspector_schema, schedule_rules
-from . import all_fields, daylighting, ddy, heat_source
+from . import all_fields, daylighting, ddy, extra_objects, heat_source
 from .gltf_reader import Face, GltfScene, read_gltf
 from .kept import GROUND_HEAT_EXCHANGER, Keeper, KeptFile
 from .room_volume import closed_volume
@@ -76,6 +76,7 @@ class BuildOptions:
         template_osm: Main .osm template whose resources (space types, constructions, ...) seed the model.
         excluded: (library category, name) pairs that are removed from the templates and never created.
         kept: Imported models: what Zonal does not know of them is put back (`kept`).
+        extra: Name and content of the texts with objects of the user (`extra_objects`).
     """
 
     y_up: bool | None = None  # None: auto-detect from glTF generator
@@ -89,6 +90,7 @@ class BuildOptions:
     hvac_results: str = ""  # "Hourly", "Daily" or "Monthly"
     overrides: dict = field(default_factory=dict)  # node name -> default extras
     kept: list[KeptFile] = field(default_factory=list)  # imported models with what Zonal cannot represent
+    extra: list[tuple[str, str]] = field(default_factory=list)  # texts with OpenStudio and EnergyPlus objects
     template_osm: str = ""  # .osm whose templates (space types, constructions...) seed the model
     template_types: list[str] = field(default_factory=lambda: list(TEMPLATE_TYPES))
     # more resource files (.osm), each with its own categories: [(path, ["Construction", "Schedule"]), ...]
@@ -130,6 +132,7 @@ class BuildReport:
     hvac_nodes: dict[str, tuple] = field(default_factory=dict)  # handle of a component -> (its node, zone or None)
     hvac_unknown: list[str] = field(default_factory=list)  # handles of the kept components without a node
     hvac_schedules: list[str] | None = None  # names of the schedules the nodes refer to
+    energyplus: list[extra_objects.Extra] = field(default_factory=list)  # added by the user, for an .idf
 
     def summary(self) -> str:
         """One line with the object counts and the number of warnings."""
@@ -184,6 +187,7 @@ class _Builder:
         self.model = opts.base_model or self.load_template() or osm.Model()
         if opts.base_model is None:
             self.load_kept()
+        self.extras = self.load_extras()
         self.cache: dict[tuple[str, str], object] = {}
         self.surfaces: dict[str, object] = {}  # by name
         self.surface_polys: dict[str, tuple] = {}  # name -> (poly, normal, space name)
@@ -221,7 +225,7 @@ class _Builder:
     @property
     def has_template(self) -> bool:
         """Whether a main or an extra template was given, or an imported model is kept."""
-        return bool(self.opts.template_osm or self.opts.extra_templates or self.keepers)
+        return bool(self.opts.template_osm or self.opts.extra_templates or self.keepers or self.extras)
 
     def load_kept(self):
         """Start with the constructions, schedules, settings... of the imported models."""
@@ -234,6 +238,25 @@ class _Builder:
             except Exception as e:
                 self.warn(f"{kept.name}: its unknown values are left out: {e}")
         self.kept_schedules = {o.name for k in self.keepers for o in k.objects.values() if "Schedule" in o.type}
+
+    def load_extras(self) -> extra_objects.ModelExtras | None:
+        """Read the texts of the user; what others can name goes into the model now."""
+        if not self.opts.extra:
+            return None
+        found = extra_objects.read(self.os, self.opts.extra)
+        for problem in found.problems:
+            self.warn(problem)
+        self.report.energyplus = found.energyplus
+        extras = extra_objects.ModelExtras(self.os, found.model, self.warn)
+        self.run_extras(extras, "seed")
+        return extras
+
+    def run_extras(self, extras: extra_objects.ModelExtras, step: str):
+        """One step of the objects of the user; an error never stops the build."""
+        try:
+            getattr(extras, step)(self.model)
+        except Exception as e:
+            self.warn(f"Extra objects are left out: {e}")
 
     def run_kept(self, step: str, *args):
         """One step of every imported model; an error costs only its unknown values."""
@@ -344,7 +367,7 @@ class _Builder:
         if not self.has_template or self.keep_schedules:
             return
         own = {o["name"] for o in self.store if o["type"] == "ScheduleConstant"}  # made / edited in the Inspector
-        own |= self.kept_schedules
+        own |= self.kept_schedules | (self.extras.names if self.extras else set())
         for getter in (self.model.getScheduleRulesets, self.model.getScheduleConstants):
             for o in list(getter()):
                 if o.directUseCount() == 0 and o.nameString() not in own:
@@ -1181,6 +1204,8 @@ class _Builder:
         # Needs every zone and construction; ideal air loads set later would remove the systems again
         self.apply_hvac()
         self.run_kept("late", self.hvac_made)
+        if self.extras:
+            self.run_extras(self.extras, "late")
         self.apply_own_fields(all_fields.loads(sc.get(all_fields.EXTRA)))
         if self.hvac:
             self.report.hvac_nodes = {str(o.handle()): key for key, o in self.hvac_made.items()}
@@ -1877,6 +1902,7 @@ def build_model(scene: GltfScene, opts: BuildOptions | None = None):
 def scene_to_osm(scene: GltfScene, osm_path, opts: BuildOptions | None = None) -> BuildReport:
     """Build the model from already collected faces (e.g. straight from Blender meshes) and save the .osm."""
     model, report = build_model(scene, opts or BuildOptions())
+    _tell_energyplus(report)
     import openstudio
 
     _localize_weather_file(model, osm_path, report)
@@ -1964,13 +1990,25 @@ def write_gbxml(model, path) -> tuple:
     return ft, None
 
 
-def write_idf(model, path) -> tuple:
-    """Write an EnergyPlus .idf; returns ``(translator with its log, EnergyPlus workspace)``."""
+def _tell_energyplus(report: BuildReport) -> None:
+    """Warn that a format has no place for the EnergyPlus objects of the user."""
+    if n := len(report.energyplus):
+        report.warnings.append(f"{n} added EnergyPlus object(s) are left out: only an EnergyPlus .idf can have them")
+
+
+def write_idf(model, path, report: BuildReport | None = None) -> tuple:
+    """Write an EnergyPlus .idf; returns ``(translator with its log, EnergyPlus workspace)``.
+
+    `report` is that of the build: its EnergyPlus objects are added, and it gets the warnings about them.
+    """
     import openstudio
 
     ft = openstudio.energyplus.ForwardTranslator()
     workspace = ft.translateModel(model)
-    if not workspace.save(openstudio.path(str(path)), True):
+    file = workspace
+    if report is not None and report.energyplus:
+        file = extra_objects.add_to_idf(openstudio, workspace, report.energyplus, report.warnings.append)
+    if not file.save(openstudio.path(str(path)), True):
         raise _write_error(path, ft)
     return ft, workspace
 
@@ -2017,7 +2055,12 @@ def translator_messages(translator) -> list[str]:
 def _scene_to(write, scene: GltfScene, path, opts: BuildOptions | None) -> BuildReport:
     """Build the model like `scene_to_osm`, then write it with one of the `write_*` functions."""
     model, report = build_model(scene, opts or BuildOptions())
-    report.warnings.extend(translator_messages(write(model, path)[0]))
+    if write is write_idf:
+        translator = write(model, path, report)[0]
+    else:
+        _tell_energyplus(report)
+        translator = write(model, path)[0]
+    report.warnings.extend(translator_messages(translator))
     return report
 
 
@@ -2034,6 +2077,7 @@ def scene_to_idf(scene: GltfScene, idf_path, opts: BuildOptions | None = None) -
 def scene_to_idf_untranslated(scene: GltfScene, idf_path, opts: BuildOptions | None = None) -> BuildReport:
     """The model's OS: objects as an IDF text file, without the EnergyPlus translation (Export Untranslated Idf)."""
     model, report = build_model(scene, opts or BuildOptions())
+    _tell_energyplus(report)
     import openstudio
 
     if not model.toIdfFile().save(openstudio.path(str(idf_path)), True):

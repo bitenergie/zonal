@@ -41,6 +41,7 @@ from ..tabs import ZonalTab
 from ..widgets import draw_select_button, field_row, split_column
 from ..widgets import field as draw_field
 from . import schedule_ui
+from .extra_objects import ZonalExtraText
 from .props import (
     ZonalExcludedName,
     ZonalKeptFile,
@@ -435,6 +436,11 @@ ZonalModel = type(
                 type=ZonalKeptFile,
                 name="Kept from Imports",
                 description="Imported models: the export puts back what Zonal does not know of them",
+            ),
+            "extra": CollectionProperty(  # see data.extra_texts
+                type=ZonalExtraText,
+                name="Extra Objects",
+                description="Texts with OpenStudio and EnergyPlus objects the export adds",
             ),
             "excluded": CollectionProperty(  # see props.excluded_names
                 type=ZonalExcludedName,

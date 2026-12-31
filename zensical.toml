@@ -59,6 +59,7 @@ nav = [
     { "Template & Library" = [
       "manual/library/index.md",
       { "Library" = "manual/library/library.md" },
+      { "Extra Objects" = "manual/library/extra-objects.md" },
     ] },
     { "Surface Search" = [
       "manual/search/index.md",
