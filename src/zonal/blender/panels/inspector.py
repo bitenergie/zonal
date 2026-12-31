@@ -329,14 +329,28 @@ def _on_epw(self, context):
             self.ddyPath = path
 
 
+# what Check System reads, see `hvac.check.facts`
+CHECKED_FIELDS = {
+    *("heatingSetpoint", "coolingSetpoint", "humidifyingSetpoint", "dehumidifyingSetpoint"),
+    *("thermalZone", "scheduleValue", "sourceAfterLayer", "ddyPath"),
+}
+
+
+def _on_checked(self, context):
+    """Update callback: a value set by an operator counts as a change of the scene too, not only a typed one."""
+    self.id_data.update_tag()
+
+
 SOURCE_FIELDS = S.SOURCE_DEFAULTS.keys() - {"sourceAfterLayer"}  # of a construction, only with a heat source
 
 
 def _make_prop(fd: S.FieldDef) -> dict:
     """Annotations (key -> property) for one field; AUTOCALC adds a ``<key>_hard`` flag."""
     label = fd.title
+    update = _on_epw if fd.key == "epwPath" else _on_checked if fd.key in CHECKED_FIELDS else None
     if fd.kind == S.REF:
-        return {fd.key: StringProperty(name=label, search=_ref_search(fd.ref), search_options={"SUGGESTION"})}
+        search = _ref_search(fd.ref)
+        return {fd.key: StringProperty(name=label, search=search, search_options={"SUGGESTION"}, update=update)}
     if fd.kind == S.OBJECT:
         return {
             fd.key: PointerProperty(
@@ -346,7 +360,7 @@ def _make_prop(fd: S.FieldDef) -> dict:
             )
         }
     if fd.kind == S.FILE:
-        return {fd.key: StringProperty(name=label, **({"update": _on_epw} if fd.key == "epwPath" else {}))}
+        return {fd.key: StringProperty(name=label, update=update)}
     if fd.kind in (S.RULES, S.DAYS):
         return {}  # collections declared on ZonalModelObject, see schedule_ui
     if fd.kind == S.COLOR:
@@ -357,9 +371,9 @@ def _make_prop(fd: S.FieldDef) -> dict:
             ),
         }
     if fd.kind == S.FLOAT:
-        return {fd.key: FloatProperty(name=label, default=float(fd.default_value))}
+        return {fd.key: FloatProperty(name=label, default=float(fd.default_value), update=update)}
     if fd.kind == S.INT:
-        return {fd.key: IntProperty(name=label, default=int(fd.default_value), min=0)}
+        return {fd.key: IntProperty(name=label, default=int(fd.default_value), min=0, update=update)}
     if fd.kind == S.BOOL:
         return {fd.key: BoolProperty(name=label, default=bool(fd.default_value))}
     if fd.kind == S.ENUM:
@@ -1085,6 +1099,7 @@ class SCENE_OT_zonal_model_remove(bpy.types.Operator):
         t = S.TYPES[insp.type]
         if _removable(t):
             exclude_name(context.scene, t.category, insp.object)
+        context.scene.update_tag()  # Check System reads zones, schedules and the weather file
         coll = store_collection(context.scene, insp.type)
         if coll is not None and (i := coll.find(insp.object)) >= 0:
             coll.remove(i)

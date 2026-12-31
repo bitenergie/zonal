@@ -358,6 +358,7 @@ class SCENE_OT_zonal_rule_remove(_RuleOp, bpy.types.Operator):
         """Remove it and keep the index valid."""
         item = self.item(context)
         item.rules.remove(item.rule_index)
+        context.scene.update_tag()  # Check System reads schedules
         item.rule_index = max(0, min(item.rule_index, len(item.rules) - 1))
         return {"FINISHED"}
 
@@ -536,6 +537,7 @@ class SCENE_OT_zonal_profile_edit(_RuleOp, bpy.types.Operator):
         elif len(points) > 1:
             points.remove(i)
             points[len(points) - 1].until = 24.0
+        context.scene.update_tag()  # Check System reads schedules
         return {"FINISHED"}
 
 

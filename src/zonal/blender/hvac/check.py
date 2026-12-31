@@ -1,6 +1,6 @@
 """Check System: problems of a tree as a list and on its nodes (imports bpy).
 
-The list is in `WindowManager.zonal`. Once a tree was checked, every change checks it again.
+The list is in `WindowManager.zonal`. Once a tree was checked, every change of it or of the scene checks it again.
 """
 
 from __future__ import annotations
@@ -9,6 +9,7 @@ import json
 import textwrap
 
 import bpy
+from bpy.app.handlers import persistent
 
 from ...core.hvac import catalog as C
 from ...core.hvac import topology
@@ -27,23 +28,24 @@ ICONS = {"ERROR": "CANCEL", "WARNING": "ERROR"}
 # told by the line "Missing" of the node already
 _MISSING = {"NO_SUPPLY", "NO_DEMAND", "EMPTY_PART", "NO_ZONES", "EMPTY_DUCT"}
 _LINE = 40  # characters that fit on a node
+_DELAY = 0.3  # seconds from a change of the scene to the next check: dragging an object changes it all the time
 
 # Found by the last Check System, by scene; reading templates takes too long
-_design_days: dict[str, bool] = {}
+_design_days: dict[str, bool] = {}  # whether a template has some
 _template_sources: dict[str, frozenset[str]] = {}  # constructions of the templates with a heat source
 _template_schedules: dict[str, dict[str, tuple[float, float]]] = {}  # their schedules, see `Facts.schedules`
 _built: dict[str, dict[str, tuple]] = {}  # `Facts.heated` of a model built for the zones the objects cannot tell
 _FOUND = (_design_days, _template_sources, _template_schedules, _built)
 
 
-def has_design_days(scene) -> bool:
-    """Whether the .ddy file or a template has design days."""
-    from ..panels.inspector import get_item, template_models
+def has_design_days(scene) -> bool | None:
+    """Whether the .ddy file or a template has design days; None = no Check System looked into the templates yet."""
+    from ..panels.inspector import get_item
 
     item = get_item(scene, "WeatherFile", "Weather File")
     if item and item.ddyPath and ddy.read(bpy.path.abspath(item.ddyPath)):
         return True
-    return any(len(m.getDesignDays()) for m in template_models(scene))
+    return _design_days.get(scene.name)
 
 
 def schedule_ranges(scene, spec) -> dict[str, tuple[float, float]]:
@@ -140,7 +142,7 @@ def facts(scene, spec) -> topology.Facts:
 
     return topology.Facts(
         having(lambda z: z.heatingSetpoint or z.coolingSetpoint),
-        _design_days.get(scene.name),
+        has_design_days(scene),
         frozenset({*zones, *zones.values()}),
         having(lambda z: z.humidifyingSetpoint or z.dehumidifyingSetpoint),
         heated_surfaces(scene, zones) if is_radiant(spec) else None,
@@ -154,14 +156,18 @@ def check(tree):
     names = {uid: getattr(tree.nodes[name], "label", "") or name for name, uid in node_uids(tree).items()}
     spec = read_tree(tree)
     issues = topology.analyse(spec, facts(scene, spec)).issues
+    rows = [
+        (i.code, i.severity.upper(), topology.message(i, lambda uid: names.get(uid, uid), pgettext), json.dumps(i.uids))
+        for i in sorted(issues, key=lambda i: i.severity != topology.ERROR)
+    ]
     state = session.state()
+    if state.hvac_checked == tree.name and rows == [(r.code, r.severity, r.message, r.uids) for r in state.hvac_issues]:
+        return issues  # the chosen line stays chosen
     state.hvac_index = -1
     state.hvac_issues.clear()
-    for issue in sorted(issues, key=lambda i: i.severity != topology.ERROR):
+    for values in rows:
         row = state.hvac_issues.add()
-        row.code, row.severity = issue.code, issue.severity.upper()
-        row.message = topology.message(issue, lambda uid: names.get(uid, uid), pgettext)
-        row.uids = json.dumps(issue.uids)
+        row.code, row.severity, row.message, row.uids = values
     state.hvac_checked = tree.name
     for window in bpy.context.window_manager.windows:
         for area in window.screen.areas:
@@ -174,6 +180,30 @@ def recheck(tree):
     """Keep the marks true: check a tree again after a change, if it was checked before."""
     if session.state().hvac_checked == tree.name:
         check(tree)
+
+
+def recheck_scene():
+    """Check the tree of the list again, after a change of the zones, the weather file, a schedule, ..."""
+    tree = bpy.data.node_groups.get(session.state().hvac_checked)
+    if T.is_hvac(tree):
+        check(tree)
+
+
+@persistent
+def _scene_changed(_scene=None, _depsgraph=None):
+    """Values of the Inspector and the rooms count too; a timer checks once for many changes."""
+    if session.state().hvac_checked and not bpy.app.timers.is_registered(recheck_scene):
+        bpy.app.timers.register(recheck_scene, first_interval=_DELAY)
+
+
+@persistent
+def _file_opened(_path=None):
+    """The problems belong to the file that was open before."""
+    for found in _FOUND:
+        found.clear()
+    state = session.state()
+    state.hvac_index, state.hvac_checked = -1, ""
+    state.hvac_issues.clear()
 
 
 def draw_issues(node, layout):
@@ -226,8 +256,9 @@ class NODE_OT_zonal_hvac_check(bpy.types.Operator):
         for found in _FOUND:
             found.pop(scene.name, None)
         try:
-            _design_days[scene.name] = has_design_days(scene)
-            constructions = [m.getConstructionWithInternalSources() for m in template_models(scene)]
+            models = template_models(scene)
+            _design_days[scene.name] = any(len(m.getDesignDays()) for m in models)
+            constructions = [m.getConstructionWithInternalSources() for m in models]
             _template_sources[scene.name] = frozenset(c.nameString() for found in constructions for c in found)
             _template_schedules[scene.name] = template_schedules(scene)
             if is_radiant(read_tree(tree)):
@@ -285,10 +316,16 @@ def register():
     for c in CLASSES:
         bpy.utils.register_class(c)
     T.LISTENERS.append(recheck)
+    bpy.app.handlers.depsgraph_update_post.append(_scene_changed)
+    bpy.app.handlers.load_post.append(_file_opened)
 
 
 def unregister():
     """Undo `register`."""
+    bpy.app.handlers.load_post.remove(_file_opened)
+    bpy.app.handlers.depsgraph_update_post.remove(_scene_changed)
+    if bpy.app.timers.is_registered(recheck_scene):
+        bpy.app.timers.unregister(recheck_scene)
     T.LISTENERS.remove(recheck)
     for found in _FOUND:
         found.clear()

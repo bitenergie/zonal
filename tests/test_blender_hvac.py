@@ -522,6 +522,51 @@ def test_check_system(tree, addon, tmp_path):
     assert [n for n in tree.nodes if n.select] == [loop] and tree.nodes.active == loop
 
 
+def test_check_follows_the_scene(tree, addon, tmp_path):
+    """What is solved outside of the node editor leaves the list too, with or without a weather file."""
+    from test_ddy import NAMES, new_day
+    from zonal.blender.hvac import check as K
+    from zonal.blender.hvac.snapshot import write_tree
+    from zonal.blender.panels.inspector import ensure_item
+
+    bpy = addon
+    scene, state = bpy.context.scene, bpy.context.window_manager.zonal
+
+    def scene_settles():
+        bpy.context.view_layer.update()
+        assert bpy.app.timers.is_registered(K.recheck_scene)
+        bpy.app.timers.unregister(K.recheck_scene)
+        K.recheck_scene()
+
+    room(bpy, "R1", "Room 1")
+    room(bpy, "R2", "Room 2")
+    write_tree(heating(), tree)
+    settle()
+    bpy.ops.node.zonal_hvac_check()
+    assert codes(bpy) == ["NO_DESIGN_DAYS", "NO_THERMOSTAT"]
+    for name in ("Room 1", "Room 2"):
+        ensure_item(scene, "ThermalZone", name).heatingSetpoint = "Heat"
+    scene_settles()
+    assert codes(bpy) == ["NO_DESIGN_DAYS"]
+    state.hvac_index = 0
+    bpy.data.objects["R1 Floor"].location.z = 1
+    scene_settles()
+    assert state.hvac_index == 0  # nothing new: the chosen line stays
+
+    path = tmp_path / "a.ddy"
+    path.write_text("".join(new_day(n) for n in NAMES), encoding="utf-8")
+    weather = ensure_item(scene, "WeatherFile", "Weather File")
+    weather.ddyPath = str(path)
+    scene_settles()
+    assert codes(bpy) == []
+    weather.ddyPath = ""
+    scene_settles()
+    assert codes(bpy) == ["NO_DESIGN_DAYS"]
+
+    K._file_opened()
+    assert (codes(bpy), state.hvac_checked) == ([], "")
+
+
 def test_zone_size_factor_and_design_days_reach_the_file(tree, addon, tmp_path):
     import openstudio
 
