@@ -1,9 +1,14 @@
-"""Ready-made HVAC systems: the ten system types of ASHRAE 90.1 Appendix G as OpenStudio builds them."""
+"""Ready-made HVAC systems.
+
+1 to 10 are the system types of ASHRAE 90.1 Appendix G as OpenStudio builds them, the others are from
+`outdoor_air_systems`.
+"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
 
+from . import outdoor_air_systems
 from .reader import read_systems
 from .spec import HvacSpec
 
@@ -13,7 +18,7 @@ class System:
     """One of the systems.
 
     Attributes:
-        number: Number of the system type.
+        number: Up to 10 that of the system type in ASHRAE 90.1.
         label: Name in the menu.
         note: What it consists of.
         per_zone: True if every zone gets an air loop of its own.
@@ -38,6 +43,18 @@ SYSTEMS = (
     System(8, "VAV with Fan Powered Boxes", "Chiller with cooling tower, fan powered terminals with electric reheat"),
     System(9, "Warm Air Furnace, Gas", "One air loop per zone with gas heating and no cooling", True),
     System(10, "Warm Air Furnace, Electric", "One air loop per zone with electric heating and no cooling", True),
+    System(11, "Fan Coils with Outdoor Air System", "Fan coils in the zones, chiller with cooling tower and boiler"),
+    System(
+        12,
+        "Chilled Beams with Outdoor Air System",
+        "Active chilled beams and baseboards in the zones, chiller with cooling tower and boiler",
+    ),
+    System(13, "VRF with Outdoor Air System", "Indoor units in the zones that share one outdoor unit, no water loops"),
+    System(
+        14,
+        "Geothermal Heat Pumps with Outdoor Air System",
+        "Heat pumps in the zones on a loop with a bore field, whose size you have to enter",
+    ),
 )
 BY_NUMBER = {s.number: s for s in SYSTEMS}
 # Values that differ from those of OpenStudio. Its VAV terminals heat with their smallest air flow only (`Normal`), which
@@ -46,7 +63,7 @@ BETTER = {"AirTerminalSingleDuctVAVReheat": {"damperHeatingAction": "Reverse"}}
 
 
 def build(openstudio, model, number: int, zones: list) -> None:
-    """Let OpenStudio add a system to a model for these zones."""
+    """Let OpenStudio add one of its systems, 1 to 10, to a model for these zones."""
     osm = openstudio.model
     add = getattr(osm, f"addSystemType{number}")
     if number in (1, 2):  # units in the zones without an air loop
@@ -68,10 +85,12 @@ def make(openstudio, number: int, zones: list[str], prefix: str = "") -> HvacSpe
 
     Args:
         openstudio: The openstudio module.
-        number: System type, 1 to 10.
+        number: One of `SYSTEMS`.
         zones: Names of the thermal zones, at least one.
         prefix: Start of the node identifiers.
     """
+    if number in outdoor_air_systems.PARTS:
+        return outdoor_air_systems.make(number, zones, prefix)
     model = openstudio.model.Model()
     made = []
     for name in zones:

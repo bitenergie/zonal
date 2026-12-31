@@ -19,6 +19,7 @@ The nodes carry the same messages. After the first check, the list follows every
 | --- | --- |
 | *has no pump*, *has no fan* | Add one to the supply side. |
 | *has no setpoint manager at the end of the supply side* | Add a [setpoint](controls.md#setpoints) as the last node before the loop. |
+| *put it behind the mixer* | A setpoint right behind a ground heat exchanger in parallel branches. EnergyPlus then sends the water around the exchanger and can stop. Move the setpoint to the end, before the loop. |
 | *serves no thermal zone* | Link a *Thermal Zones* node and fill it. |
 | *no thermostat in …* | Give the zone a heating or cooling setpoint. |
 | *never runs without a humidistat in …* | Give the zone a dehumidifying setpoint. |

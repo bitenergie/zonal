@@ -140,8 +140,8 @@ nicht unter seinem Maximum, gibt es kein Diagramm.
 
 ## Fertige Anlagen
 
-**Fertige Anlage** fügt eine vollständige Anlage hinzu: die zehn Anlagentypen aus ASHRAE 90.1 Anhang G. Wählen Sie die Anlage
-und die Zonen: die ausgewählten Räume, die eines Stockwerks oder alle, die noch keine Anlage haben. Danach lässt sich alles
+**Fertige Anlage** fügt eine vollständige Anlage hinzu: 1 bis 10 sind die Anlagentypen aus ASHRAE 90.1 Anhang G, 11 bis 14
+verbinden Geräte in den Räumen mit einem Luftkreis für die Außenluft. Wählen Sie die Anlage und die Zonen: die ausgewählten Räume, die eines Stockwerks oder alle, die noch keine Anlage haben. Danach lässt sich alles
 ändern.
 
 | Nr. | Anlage | Inhalt |
@@ -156,7 +156,19 @@ und die Zonen: die ausgewählten Räume, die eines Stockwerks oder alle, die noc
 | 8 | VAV mit Ventilatorboxen | Kältemaschine mit Kühlturm, Luftauslässe mit Ventilator und elektrischer Nachheizung |
 | 9 | Luftheizung, Gas | Ein Luftkreis je Zone, Gasheizung, keine Kühlung |
 | 10 | Luftheizung, elektrisch | Ein Luftkreis je Zone, elektrische Heizung, keine Kühlung |
+| 11 | Gebläsekonvektoren mit Außenluftanlage | Gebläsekonvektoren, Kältemaschine mit Kühlturm, Kessel |
+| 12 | Kühlbalken mit Außenluftanlage | Aktive Kühlbalken, Heizkörper, Kältemaschine mit Kühlturm, Kessel |
+| 13 | VRF mit Außenluftanlage | Innengeräte mit einem gemeinsamen Außengerät, elektrische Zusatzheizung |
+| 14 | Erdwärmepumpen mit Außenluftanlage | Wärmepumpen an einem Kreis mit Erdsondenfeld, elektrische Zusatzheizung |
 
 In den Anlagen 5 und 7 öffnen die Auslässe weiter, wenn ein Raum mehr Wärme braucht (*Damper Heating Action* `Reverse`). Bei
 OpenStudio selbst und bei einem Auslass, den Sie selbst hinzufügen, steht `Normal`: Er heizt nur mit dem kleinsten Luftstrom, und
 Räume können kalt bleiben.
+
+In den Anlagen 11 bis 14 hat der Luftkreis eine Wärmerückgewinnung und ist für die Außenluft ausgelegt, die die Räume brauchen.
+Er bläst Luft mit 18 °C ein, bei Kühlbalken mit 14 °C. Die Geräte in den Räumen heizen und kühlen nur.
+
+!!! warning "Das Erdsondenfeld von Anlage 14 auslegen"
+
+    EnergyPlus legt es nicht aus. Der Node *Ground Heat Exchanger, Vertical* beginnt mit 120 Bohrungen von 76,2 m und 0,03 m³/s.
+    Geben Sie Anzahl, Länge und Auslegungsvolumenstrom für Ihr Gebäude ein, dazu die Werte des Erdreichs.

@@ -43,8 +43,8 @@ class NODE_OT_zonal_hvac_ready_made(bpy.types.Operator):
     bl_idname = "node.zonal_hvac_ready_made"
     bl_label = "Add Ready-Made System"
     bl_description = (
-        "Add a complete HVAC system for a choice of zones: the ten system types of ASHRAE 90.1 Appendix G. "
-        "Everything can be changed afterwards"
+        "Add a complete HVAC system for a choice of zones: the ten system types of ASHRAE 90.1 Appendix G and four "
+        "with an outdoor air system. Everything can be changed afterwards"
     )
     bl_options = {"REGISTER", "UNDO"}
 

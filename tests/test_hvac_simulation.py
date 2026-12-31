@@ -2,8 +2,11 @@
 
 import json
 import re
+import sqlite3
 import subprocess
+from contextlib import closing
 from dataclasses import replace
+from itertools import pairwise
 
 import pytest
 
@@ -191,7 +194,7 @@ def check_results(spec, sql):
     assert gaps == {}
 
 
-def simulate(spec, folder, heated=(), month=1, cooling=25, named=True):
+def simulate(spec, folder, heated=(), month=1, cooling=25, named=True, warned=()):
     """Build, run three days; returns (severe errors, end use of heating or cooling in GJ, text of the .err file)."""
     weather = next(CLI.parent.parent.rglob("USA_CO_Golden*.epw"), None)
     if weather is None:
@@ -199,7 +202,7 @@ def simulate(spec, folder, heated=(), month=1, cooling=25, named=True):
     if named:  # OpenStudio numbers equal names, and the results of the nodes could not be told apart
         spec = replace(spec, nodes=tuple(replace(n, name=n.name or f"Test {n.uid}") for n in spec.nodes))
     model, report = build_model(two_rooms(spec, heated), BuildOptions(hvac_results="Hourly"))
-    known = ("no thermostat", "no design days", "without a humidistat")  # the first two come with `complete`
+    known = ("no thermostat", "no design days", "without a humidistat", *warned)  # the first two come with `complete`
     assert [w for w in report.warnings if not any(k in w for k in known)] == []
     complete(model, cooling)
     model.getRunPeriod().setBeginMonth(month)
@@ -230,6 +233,41 @@ def check(spec, folder, **options):
 @pytest.mark.parametrize("system", ready_made.SYSTEMS, ids=lambda s: str(s.number))
 def test_ready_made_systems(system, tmp_path):
     check(ready_made.make(openstudio, system.number, list(ROOMS)), tmp_path)
+
+
+OUTDOOR_AIR_SYSTEMS = [s for s in ready_made.SYSTEMS if s.number > 10]
+
+
+@pytest.mark.parametrize("system", OUTDOOR_AIR_SYSTEMS, ids=lambda s: str(s.number))
+def test_ready_made_outdoor_air_systems_hold_the_rooms(system, tmp_path):
+    """Also on the design days: the VRF outdoor unit stops at -20 °C. The air loop brings only the outdoor air."""
+    severe, _, _ = simulate(ready_made.make(openstudio, system.number, list(ROOMS)), tmp_path, month=7)
+    assert severe == 0
+    query = (
+        "select min(Value), max(Value) from ReportData join ReportDataDictionary using (ReportDataDictionaryIndex) "
+        "where Name = ? and KeyValue like ?"
+    )
+    with closing(sqlite3.connect(tmp_path / "run" / "eplusout.sql")) as sql:
+        low, high = sql.execute(query, ("Zone Mean Air Temperature", "ROOM _")).fetchone()
+        flow = sql.execute(query, ("System Node Mass Flow Rate", "TEST FAN OUTLET")).fetchone()
+    assert low > 20.5 and high < 25.5
+    needed = 2 * 30 * 0.0005  # m³/s, of the rooms in `complete`
+    assert flow == pytest.approx((needed * 0.97, needed * 0.97), rel=0.05)  # density in Golden
+
+
+def test_setpoint_behind_ground_heat_exchanger(tmp_path):
+    """Why the check reports it: with a bypass the water goes around the ground heat exchanger."""
+    spec = ready_made.make(openstudio, 14, list(ROOMS))
+    more = {"inside": SETPOINT, "mix": "Mixer", "pipe": "PipeAdiabatic"}
+    links = [x for x in spec.links if "ground_setpoint" not in (x.source, x.target)]
+    chain = ("bore_field", "inside", "mix", "ground_setpoint")
+    links += [LinkSpec(a, "water", b, "water") for a, b in pairwise(chain)]
+    links += [LinkSpec("ground_pump", "water", "pipe", "water"), LinkSpec("pipe", "water", "mix", "water", 1)]
+    links.append(LinkSpec("ground_setpoint", "water", "ground", "supply"))
+    spec = replace(spec, nodes=(*spec.nodes, *(NodeSpec(*x) for x in more.items())), links=tuple(links))
+    assert [i.code for i in analyse(spec).issues] == ["SETPOINT_BEHIND_GROUND"]
+    with pytest.raises(AssertionError, match="too hot"):
+        simulate(spec, tmp_path, warned=("put it behind the mixer",))
 
 
 def test_baseboards(tmp_path):

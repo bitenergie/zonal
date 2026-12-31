@@ -603,6 +603,16 @@ def read(tree):
     return read_tree(tree)
 
 
+def test_ready_made_systems_with_outdoor_air_loop(tree, rooms, addon):
+    pytest.importorskip("openstudio")
+    for system in ("11", "12", "13", "14"):
+        tree.nodes.clear()
+        assert addon.ops.node.zonal_hvac_ready_made(system=system, source="FREE") == {"FINISHED"}
+        settle()
+        assert codes(addon) == [] and topology.analyse(read(tree)).issues == []
+        assert len(of_type(tree, "AirLoopHVAC")) == 1 and not overlapping(tree)
+
+
 def test_ready_made_system_makes_the_tree(clean_scene):
     pytest.importorskip("openstudio")
     room(clean_scene, "Room", "Zone")

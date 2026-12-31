@@ -109,7 +109,7 @@ Sie die Simulation im Tab *Run Simulation*. Die Ergebnisse liegen im Ordner `run
 <video class="zonal-video" muted loop playsinline controls preload="metadata" src="../img/workflows/hvac-9.mp4"></video>
 
 1. Wählen Sie die Räume aus.
-2. Klicken Sie im Panel **HLK-Anlagen** auf **Fertige Anlage**, wählen Sie eine der zehn
+2. Klicken Sie im Panel **HLK-Anlagen** auf **Fertige Anlage**, wählen Sie eine der
    [Anlagen](../manual/hvac/editor.md#ready-made-systems) und drücken Sie ++enter++.
 3. Klicken Sie auf **HLK-Editor öffnen**, drücken Sie ++ctrl+space++ darüber, um das Fenster zu füllen, und ++home++, um alle Nodes
    zu sehen. Alles lässt sich ändern.

@@ -333,6 +333,18 @@ def test_double_setpoint():
     assert "DOUBLE_SETPOINT" not in codes(apart)
 
 
+def test_setpoint_behind_ground_heat_exchanger():
+    """Only in parallel branches: `test_setpoint_behind_ground_heat_exchanger` of the simulations shows why."""
+    types = {"loop": "PlantLoop", "pump": "PumpVariableSpeed", "g": "GroundHeatExchangerVertical"}
+    types["sp"] = "SetpointManagerScheduled"
+    bypass = {**types, "mix": "Mixer", "pipe": "PipeAdiabatic", "sp2": types["sp"]}
+    issue = the(build(bypass, "pump > g > sp > mix > sp2 > loop.supply", "pump > pipe > mix"), "SETPOINT_BEHIND_GROUND")
+    assert issue.uids == ("sp", "g") and issue.severity == topology.WARNING
+    behind = build(bypass, "pump > g > mix > sp > loop.supply", "pump > pipe > sp2 > mix")
+    alone = build(types, "pump > g > sp > loop.supply")
+    assert all("SETPOINT_BEHIND_GROUND" not in codes(x) for x in (behind, alone))
+
+
 def test_empty_part_matters_only_if_the_default_needs_water():
     terminal = {"vav": "AirTerminalSingleDuctVAVReheat"}
     assert the(build(terminal), "EMPTY_PART").values == {"slot": "Reheat Coil"}

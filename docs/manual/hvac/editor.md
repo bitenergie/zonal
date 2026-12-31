@@ -136,8 +136,8 @@ the middle of their range; the values are given below the graph. If a minimum is
 
 ## Ready-Made Systems
 
-**Ready-Made System** adds a complete system: the ten system types of ASHRAE 90.1 Appendix G. Choose the system and the
-zones: the selected rooms, those of a story, or all that have none yet. Everything can be changed afterwards.
+**Ready-Made System** adds a complete system: 1 to 10 are the system types of ASHRAE 90.1 Appendix G, 11 to 14 combine
+units in the rooms with an air loop for the outdoor air. Choose the system and the zones: the selected rooms, those of a story, or all that have none yet. Everything can be changed afterwards.
 
 | No. | System | Contents |
 | --- | --- | --- |
@@ -151,6 +151,18 @@ zones: the selected rooms, those of a story, or all that have none yet. Everythi
 | 8 | VAV with Fan Powered Boxes | Chiller with cooling tower, fan powered terminals with electric reheat |
 | 9 | Warm Air Furnace, Gas | One air loop per zone, gas heating, no cooling |
 | 10 | Warm Air Furnace, Electric | One air loop per zone, electric heating, no cooling |
+| 11 | Fan Coils with Outdoor Air System | Fan coils, chiller with cooling tower, boiler |
+| 12 | Chilled Beams with Outdoor Air System | Active chilled beams, baseboards, chiller with cooling tower, boiler |
+| 13 | VRF with Outdoor Air System | Indoor units that share one outdoor unit, electric backup heating |
+| 14 | Geothermal Heat Pumps with Outdoor Air System | Heat pumps on a loop with a bore field, electric backup heating |
 
 In systems 5 and 7 the terminals open further when a room needs more heat (*Damper Heating Action* `Reverse`). OpenStudio's own
 version and a terminal you add yourself use `Normal`: they heat with the smallest air flow only, and rooms can stay cold.
+
+In systems 11 to 14 the air loop has heat recovery and is sized for the outdoor air the spaces need. It blows in air of
+18 °C, with chilled beams 14 °C. The units in the rooms only heat and cool.
+
+!!! warning "Size the bore field of system 14"
+
+    EnergyPlus does not size it. The node *Ground Heat Exchanger, Vertical* starts with 120 holes of 76.2 m and 0.03 m³/s.
+    Enter the number, the length and the design flow rate for your building, and the values of the ground.

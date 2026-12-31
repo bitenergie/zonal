@@ -103,7 +103,7 @@ the tab *Run Simulation*. The results are in the folder `run`, in a folder named
 <video class="zonal-video" muted loop playsinline controls preload="metadata" src="../img/workflows/hvac-9.mp4"></video>
 
 1. Select the rooms.
-2. In the panel **HVAC Systems**, click **Ready-Made System**, choose one of the ten
+2. In the panel **HVAC Systems**, click **Ready-Made System**, choose one of the
    [systems](../manual/hvac/editor.md#ready-made-systems) and press ++enter++.
 3. Click **Open HVAC Editor**, press ++ctrl+space++ over it to fill the window and ++home++ to see all nodes. Everything can
    be changed.

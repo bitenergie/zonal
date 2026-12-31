@@ -762,9 +762,10 @@ def test_ready_made_terminals_open_to_heat(number):
 
 @pytest.mark.parametrize("system", ready_made.SYSTEMS, ids=lambda s: str(s.number))
 def test_ready_made_systems(system):
-    model = osm.Model()
-    ready_made.build(openstudio, model, system.number, zones(model))
-    assert read(model).unknown == {}
+    if system.number <= 10:
+        model = osm.Model()
+        ready_made.build(openstudio, model, system.number, zones(model))
+        assert read(model).unknown == {}
     spec = ready_made.make(openstudio, system.number, list(ROOMS))
     assert topology.analyse(spec).issues == []
     assert sum(n.type == "AirLoopHVAC" for n in spec.nodes) == (
@@ -776,6 +777,25 @@ def test_ready_made_systems(system):
     assert (again.unknown, again.notes, again.schedules) == ({}, [], [])
     assert graph(again.spec) == graph(spec)
     assert (MIXER in {n.type for n in spec.nodes}) == (system.number in (1, 5, 7, 8))
+
+
+def test_ready_made_systems_with_outdoor_air_loop():
+    """Only the air loop brings outdoor air, and the nodes of two systems have different identifiers."""
+    for number in (11, 12, 13, 14):
+        spec = ready_made.make(openstudio, number, list(ROOMS), "a-")
+        assert {n.uid[:2] for n in spec.nodes} == {"a-"}
+        assert [n.zones for n in spec.nodes if n.type == THERMAL_ZONES] == [ROOMS]
+        model, _ = compiled(spec)
+        (loop,) = model.getAirLoopHVACs()
+        assert loop.sizingSystem().typeofLoadtoSizeOn() == "VentilationRequirement"
+        assert [c.maximumOutdoorAirFlowRate().get() for c in model.getZoneHVACFourPipeFanCoils()] == [0.0] * (
+            2 if number == 11 else 0
+        )
+        units = [*model.getZoneHVACTerminalUnitVariableRefrigerantFlows(), *model.getZoneHVACWaterToAirHeatPumps()]
+        assert len(units) == (2 if number > 12 else 0)
+        for u in units:
+            flows = u.outdoorAirFlowRateDuringCoolingOperation(), u.outdoorAirFlowRateDuringHeatingOperation()
+            assert [f.get() for f in flows] == [0.0, 0.0]
 
 
 CONTROLLER = f"{VENTILATOR}Controller"

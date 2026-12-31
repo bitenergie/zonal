@@ -160,6 +160,10 @@ ISSUES = {
     "PLENUM_ZONES": (ERROR, "{0}: is one thermal zone, but {count} are linked"),
     "PLENUM_CONDITIONED": (ERROR, "{0}: its zone has equipment of its own ({1}): {zone}"),
     "DOUBLE_SETPOINT": (ERROR, "{all}: two setpoint managers for {controlVariable} at the same place"),
+    "SETPOINT_BEHIND_GROUND": (
+        WARNING,
+        "{0}: put it behind the mixer; right behind {1} EnergyPlus can switch that off and the loop overheats",
+    ),
     "MIXED_AIR_AT_END": (ERROR, "{0}: belongs between the components, it follows the setpoint at the end of {1}"),
     "NO_HUMIDITY_SETPOINT": (ERROR, "{0}: needs a setpoint manager for the minimum humidity ratio right behind it"),
     "NO_HUMIDISTAT": (ERROR, "{0}: no zone of {1} has a humidistat"),
@@ -745,10 +749,21 @@ class _Analysis:
         thermostat = any(self.role(u) == C.UNITARY and not self.keeps_setpoint(u) for u in supply)
         if not loop.dual_duct and not thermostat and all(self.nodes[u].type == MIXED_AIR for u in managers):
             self.issue("NO_SETPOINT", loop.uid)
+        if len(loop.supply.branches) > 1:
+            self.check_ground(loop.supply.branches)
         for side in (loop.supply, loop.demand):
             for chain in (side.before, *side.branches, side.after):
                 self.check_setpoints(chain)
                 self.check_parts(chain, loop.uid, chain in side.branches)
+
+    def check_ground(self, branches: tuple[tuple[str, ...], ...]):
+        """A setpoint right behind a ground heat exchanger makes OpenStudio operate it by that setpoint.
+
+        Otherwise it always runs. In parallel branches the water then goes around it, and nothing cools the loop.
+        """
+        for source, uid in (pair for b in branches for pair in pairwise(b)):
+            if self.is_a(source, "GroundHeatExchanger") and self.role(uid) == C.SETPOINT:
+                self.issue("SETPOINT_BEHIND_GROUND", uid, source)
 
     def at_end(self, chain: tuple[str, ...]) -> list[str]:
         """The setpoint managers behind the last component."""

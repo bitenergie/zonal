@@ -18,7 +18,7 @@ The package `src/zonal/` is split so that everything worth testing runs without 
 | `core/rooms/` | repair and checks of whole rooms | `rebuild_core`, `wall_align`, `stepped_rooms`, `exterior_shell`, `empty_areas`, `roof_gaps`, `near_wall`, `ground_level`, `storey_cut`, `model_check` |
 | `core/osm/` | OpenStudio models and file formats | `osm_builder`, `osm_reader`, `openstudio_env`, `gltf_reader`, `gbxml_facing`, `gbxml_ground`, `gbxml_same_room`, `heat_source`, `daylighting`, `room_volume`, `epw`, `format_check` |
 | `core/inspector/` | types and fields of the Inspector | `inspector_schema`, `inspector_import`, `inspector_tree`, `schedule_rules` |
-| `core/hvac/` | HVAC systems: component catalogue, description as nodes and links, checks, compiler to OpenStudio and reader back, ready-made systems | `catalog`, `overrides`, `factory`, `sockets`, `spec`, `topology`, `compiler`, `reader`, `ready_made`, `layout`, `results` |
+| `core/hvac/` | HVAC systems: component catalogue, description as nodes and links, checks, compiler to OpenStudio and reader back, ready-made systems | `catalog`, `overrides`, `factory`, `sockets`, `spec`, `topology`, `compiler`, `reader`, `ready_made`, `outdoor_air_systems`, `layout`, `results` |
 | `blender/` | registration and File menu, preferences | `ui`, `preferences`, `tabs`, `icons`, `widgets` |
 | `blender/io/` | export and import of whole models | `exporters`, `importers` |
 | `blender/data/` | data on objects, collections and the session | `surface_data`, `scene`, `session`, `displace` |

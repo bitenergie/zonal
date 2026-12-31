@@ -20,6 +20,7 @@ eine Zeile, um ihre Nodes auszuwählen. Die Nodes tragen dieselben Meldungen. Na
 | --- | --- |
 | *hat keine Pumpe*, *hat keinen Ventilator* | Fügen Sie der Versorgungsseite eine Pumpe oder einen Ventilator hinzu. |
 | *hat keinen Sollwertregler am Ende der Versorgungsseite* | Fügen Sie einen [Sollwert](controls.md#setpoints) als letzten Node vor dem Loop hinzu. |
+| *setzen Sie ihn hinter den Mixer* | Ein Sollwert steht in parallelen Zweigen direkt hinter einer Erdsonde. EnergyPlus leitet das Wasser dann an ihr vorbei und kann abbrechen. Setzen Sie den Sollwert ans Ende, vor den Loop. |
 | *versorgt keine thermische Zone* | Verbinden Sie einen Node *Thermal Zones* und füllen Sie ihn. |
 | *kein Thermostat in …* | Geben Sie der Zone einen Heiz- oder Kühlsollwert. |
 | *läuft nie ohne Hygrostat in …* | Geben Sie der Zone einen Sollwert für die Entfeuchtung. |
