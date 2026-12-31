@@ -105,6 +105,7 @@ nav = [
   { "Cheat sheet" = [
     { "Blender" = "cheat-sheet.md" },
     { "OpenStudio energy model" = "cheat-sheet-openstudio.md" },
+    { "HVAC components" = "cheat-sheet-hvac.md" },
   ] },
   { "Dev" = [
     { "Setup" = "dev/setup.md" },

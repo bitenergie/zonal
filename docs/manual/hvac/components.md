@@ -9,6 +9,7 @@
     :   Add (++shift+a++)
 
 The nodes of the *Add* menu, by sub menu. *Controls* and *Operation* have [a page of their own](controls.md).
+Which components fit together: [HVAC components cheat sheet](../../cheat-sheet-hvac.md).
 
 ## Loops
 

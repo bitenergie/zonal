@@ -9,7 +9,7 @@
     :   Add (++shift+a++)
 
 Die Nodes des Menüs *Add*, nach Untermenüs. Ihre Namen sind die von OpenStudio und bleiben englisch. *Controls* und *Operation*
-haben [eine eigene Seite](controls.md).
+haben [eine eigene Seite](controls.md). Welche Komponenten zusammenpassen: [Spickzettel HLK-Komponenten](../../cheat-sheet-hvac.md).
 
 ## Loops
 

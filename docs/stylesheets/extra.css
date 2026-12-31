@@ -192,6 +192,22 @@ body[data-md-color-scheme="slate"][data-md-color-primary="custom"] {
 .md-typeset .zonal-tree .zt-light { --zt: #4fa3b8; }
 .md-typeset .zonal-tree .zt-hvac, .md-typeset .zonal-tree .zt-res { --zt: #6b7078; }
 
+.md-typeset .zonal-tree .zt-air { --zt: #35a7cf; }
+.md-typeset .zonal-tree .zt-water { --zt: #2f5fd6; }
+.md-typeset .zonal-tree .zt-must { --zt: #c62828; }
+.md-typeset .zonal-tree .zt-can { --zt: #3f9a52; }
+
+/* cheat sheet: HVAC components, colours of the sockets in the node editor */
+.md-typeset .zonal-hvac .zh { --zh: #8a8f98; display: inline-block; padding: 0 .4rem; border-radius: 4px; border-left: .2rem solid var(--zh); white-space: nowrap;
+  background: color-mix(in srgb, var(--zh) 18%, transparent); }
+.md-typeset .zonal-hvac .zh-air { --zh: #35a7cf; }
+.md-typeset .zonal-hvac .zh-water { --zh: #2f5fd6; }
+.md-typeset .zonal-hvac .zh-both { border-left-color: #35a7cf; border-right: .2rem solid #2f5fd6;
+  background: linear-gradient(90deg, color-mix(in srgb, #35a7cf 20%, transparent), color-mix(in srgb, #2f5fd6 20%, transparent)); }
+.md-typeset .zonal-hvac table:not([class]) th { min-width: 0; }
+.md-typeset .zonal-hvac table:not([class]) :is(th, td) { padding: .4rem .6rem; }
+.md-typeset .zonal-hvac--places table:not([class]) :is(th, td):nth-child(n+3) { padding-inline: .3rem; }
+
 /* cheat sheet: OpenStudio inheritance matrix (dots, arrows drawn upwards) */
 .md-typeset .zonal-inherit { overflow-x: auto; margin: 1em 0; font-size: .66rem; }
 .md-typeset .zonal-inherit__table { width: 100%; min-width: 36rem; table-layout: fixed; border-collapse: collapse; }
