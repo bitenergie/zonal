@@ -96,6 +96,13 @@ Text blocks with objects of the user (`Scene.zonal.extra` -> `BuildOptions.extra
 - `library_model` makes a model of the texts alone, so that the library and the Inspector read it like a template.
 - OpenStudio traps: `IdfObject.load` with an empty handle logs a failed assertion; `validityReport` errors only have a field in scope Field.
 
+## Measures of the export (`core/export_measures.py`, `measure_runner/`)
+Only `scene_to_*` run them, never `build_model`: Check, scripts and `kept.finish` see the model without.
+- EnergyPlus measures run on the written `.idf` through our own `run.rb` / `run.py`: a workflow of the CLI with an `.idf` as seed translates it to an OpenStudio model and back and loses objects. `OSRunner` needs a `WorkflowJSON` with a current step.
+- `.osm`: steps of `<name>/workflow.osw`; ours are known by `MARK` in their name.
+- `Workspace.load` empties references to missing objects and only logs it (`LOST`).
+- `openstudio measure -a` rewrites `measure.xml` in the folder of the user: `compute_arguments` puts the original back. Try the CLI only on copies of measures.
+
 ## Constructions with a heat source (`core/osm/heat_source.py`)
 The Inspector has one type `Construction`; with `sourceAfterLayer` > 0 the builder makes a `ConstructionWithInternalSource` with the same name that takes over all references (`take_place`), so editing the floor of the template heats all floors that inherit it. `getConstructionByName` does not find this class: `lookup` and `inspector_import._find` ask for both. `match_partners` gives the other side of a slab the reversed construction: OpenStudio's own `reverseConstructionWithInternalSource` sets the place before the layers and so loses it, and `Surface.construction()` looks at both sides of a pair (ask `isConstructionDefaulted` / `Space.getDefaultConstruction`).
 

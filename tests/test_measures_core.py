@@ -68,11 +68,11 @@ def test_find_measures_first_folder_and_newest_version_win(tmp_path):
     assert mc.find_measures([tmp_path / "missing"]) == []
 
 
-def test_only_model_measures(tmp_path):
+def test_kind_of_a_measure(tmp_path):
     shutil.copytree(MEASURES / "zonal_test_measure", tmp_path / "r")
     xml = tmp_path / "r" / "measure.xml"
     xml.write_text(xml.read_text(encoding="utf-8").replace("ModelMeasure<", "ReportingMeasure<"), encoding="utf-8")
-    assert mc.find_measures([tmp_path]) == []
+    assert [m.kind for m in mc.find_measures([tmp_path])] == [mc.REPORTING]
 
 
 def test_measure_from_xml(measure):

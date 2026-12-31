@@ -27,7 +27,7 @@ NUMBERS = {"Double": float, "Integer": int}
 OBJECT_CHOICE = "object:"
 STAMP = "%Y%m%d-%H%M%S"
 LOG_NAME = "cli.log"
-MEASURE_TYPE = "ModelMeasure"  # EnergyPlus and reporting measures do not change the model
+MODEL, ENERGYPLUS, REPORTING = KINDS = ("ModelMeasure", "EnergyPlusMeasure", "ReportingMeasure")
 
 
 # --- finding measures ------------------------------------------------------------------------
@@ -48,7 +48,7 @@ class MeasureArg:
 
 @dataclass
 class Measure:
-    """A model measure found on disk."""
+    """A measure found on disk."""
 
     uid: str
     name: str
@@ -58,6 +58,9 @@ class Measure:
     folder: Path
     modified: str = ""
     args: list[MeasureArg] = field(default_factory=list)
+    kind: str = MODEL  # one of `KINDS`; only model measures can run by themselves
+    script: Path = Path()
+    class_name: str = ""
 
 
 def default_folders(home: Path | None = None) -> list[Path]:
@@ -116,13 +119,17 @@ def _xml_arg(a) -> MeasureArg:
 
 
 def _measure(openstudio, folder: Path) -> Measure | None:
-    """The model measure in `folder`, None for other kinds and unreadable ones."""
+    """The measure in `folder`, None if it is unreadable or of another kind."""
     loaded = openstudio.BCLMeasure.load(openstudio.toPath(str(folder)))
     if not loaded.is_initialized():
         return None
     m = loaded.get()
-    if m.measureType().valueName() != MEASURE_TYPE:
+    kind = m.measureType().valueName()
+    if kind not in KINDS:
         return None
+    script = m.primaryRubyScriptPath()
+    if not script.is_initialized():
+        script = m.primaryPythonScriptPath()
     modified = m.versionModified()
     return Measure(
         uid=m.uid() or str(folder),
@@ -133,11 +140,22 @@ def _measure(openstudio, folder: Path) -> Measure | None:
         folder=folder,
         modified=modified.get().toISO8601() if modified.is_initialized() else "",
         args=[_xml_arg(a) for a in m.arguments()],
+        kind=kind,
+        script=Path(str(script.get())) if script.is_initialized() else Path(),
+        class_name=m.className(),
     )
 
 
+def measure_uid(folder: Path) -> str:
+    """The id of the measure in `folder`, empty if there is none."""
+    import openstudio
+
+    loaded = openstudio.BCLMeasure.load(openstudio.toPath(str(folder)))
+    return loaded.get().uid() if loaded.is_initialized() else ""
+
+
 def find_measures(folders: Iterable[str | os.PathLike]) -> list[Measure]:
-    """The model measures below `folders`, sorted by title.
+    """The measures below `folders`, sorted by title.
 
     A measure found several times is listed once: the first folder wins, inside a folder the newest version.
     """
@@ -330,18 +348,60 @@ def save_model(model, path: Path):
         raise RuntimeError(f"could not write '{path}'")
 
 
+def load_model(path: Path):
+    """Load an .osm.
+
+    Raises:
+        RuntimeError: The file is not a loadable model.
+    """
+    import openstudio
+
+    loaded = openstudio.osversion.VersionTranslator().loadModel(openstudio.toPath(str(path)))
+    if not loaded.is_initialized():
+        raise RuntimeError(f"could not load '{path}' as an OpenStudio model")
+    return loaded.get()
+
+
+def run_cli(cmd: list[str], folder: Path, log: Path, timeout: float) -> tuple[int, str]:
+    """Run the CLI in `folder`; returns its exit code and output, which is also written to `log`.
+
+    Raises:
+        RuntimeError: It did not end in time.
+    """
+    with log.open("wb") as f:
+        try:
+            p = subprocess.run(
+                cmd, check=False, stdout=f, stderr=subprocess.STDOUT, timeout=timeout, **_popen_options(folder)
+            )
+        except subprocess.TimeoutExpired:
+            raise RuntimeError(f"no answer from the OpenStudio CLI after {timeout:.0f} s") from None
+    return p.returncode, log.read_text(encoding="utf-8", errors="replace")
+
+
 def compute_arguments(cli: Path, measure: Measure, model, work: Path, timeout: float = 120.0) -> list[MeasureArg]:
     """The arguments of `measure` for `model`, including the choices that depend on it.
 
     Raises:
         RuntimeError: The CLI cannot load the measure.
     """
-    save_model(model, work / "in.osm")
-    cmd = [str(cli), "measure", "-a", str(work / "in.osm"), str(measure.folder)]
+    if measure.kind == ENERGYPLUS:
+        import openstudio
+
+        source = work / "in.idf"
+        openstudio.energyplus.ForwardTranslator().translateModel(model).save(openstudio.toPath(str(source)), True)
+    else:
+        source = work / "in.osm"
+        save_model(model, source)
+    cmd = [str(cli), "measure", "-a", str(source), str(measure.folder)]
+    xml = measure.folder / "measure.xml"
+    before = xml.read_bytes()
     try:
         p = subprocess.run(cmd, check=False, capture_output=True, timeout=timeout, **_popen_options(work))
     except subprocess.TimeoutExpired:
         raise RuntimeError(f"no answer from the OpenStudio CLI after {timeout:.0f} s") from None
+    finally:
+        if xml.read_bytes() != before:  # the CLI "updates" the measure, which gives it another version
+            xml.write_bytes(before)
     out = p.stdout.decode("utf-8", "replace")
     for m in re.finditer(r"^\{", out, re.MULTILINE):  # log lines come first
         try:
@@ -415,9 +475,17 @@ class MeasureRun:
         self.process.kill()
         self.process.wait()
 
-    def result(self) -> RunResult:
-        """Wait for the end and read what the measure reported."""
-        code = self.process.wait()
+    def result(self, timeout: float | None = None) -> RunResult:
+        """Wait for the end and read what the measure reported.
+
+        Raises:
+            RuntimeError: It did not end within `timeout` seconds.
+        """
+        try:
+            code = self.process.wait(timeout)
+        except subprocess.TimeoutExpired:
+            self.cancel()
+            raise RuntimeError(f"no answer from the OpenStudio CLI after {timeout:.0f} s") from None
         log = (self.work / LOG_NAME).read_text(encoding="utf-8", errors="replace")
         return read_result(self.work, code, log)
 
@@ -429,13 +497,18 @@ def read_result(work: Path, code: int, log: str) -> RunResult:
     if out.is_file():
         steps = json.loads(out.read_text(encoding="utf-8")).get("steps") or [{}]
         step = steps[0].get("result") or {}
+    osm = work / "run" / "in.osm"
+    return step_result(step, code or not osm.is_file(), log, osm)
+
+
+def step_result(step: dict, code: int, log: str, osm: Path | None = None) -> RunResult:
+    """The `RunResult` of a step as the CLI describes it; with a `code` other than 0 a success is none."""
     messages = [("ERROR", t) for t in step.get("step_errors", [])]
     messages += [("WARNING", t) for t in step.get("step_warnings", [])]
     messages += [("INFO", t) for t in step.get("step_info", [])]
     messages += [("INFO", t) for k in ("step_initial_condition", "step_final_condition") if (t := step.get(k))]
     status = str(step.get("step_result") or "Fail")
-    osm = work / "run" / "in.osm"
-    if status not in ("NA", "Fail") and (code or not osm.is_file()):
+    if status not in ("NA", "Fail") and code:
         status = "Fail"
     if status == "Fail" and not step.get("step_errors"):
         messages.insert(0, ("ERROR", _explain(log)))

@@ -219,5 +219,5 @@ merge_init_into_class = true
 #mkdocs-autoapi does the same job as api-autonav; enable only one of them or pages get generated twice.
 [project.plugins.mkdocs-autoapi]
 autoapi_dir = "src"
-autoapi_ignore = ["**/wheels/**"]
+autoapi_ignore = ["**/wheels/**", "**/measure_runner/**"]  # the runner is a script for the OpenStudio CLI
 autoapi_add_nav_entry = false     # the API reference is listed under Dev in nav

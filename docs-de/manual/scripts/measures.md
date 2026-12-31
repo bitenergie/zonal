@@ -8,7 +8,7 @@
     Panel
     :   Seitenleiste ‣ Zonal-Daten ‣ Skripte ‣ Maßnahmen
 
-Führt OpenStudio-Maßnahmen (*Measures*) auf dem Modell der Szene oder auf einer `.osm`-Datei aus. Die meisten Maßnahmen sind in Ruby
+Führt OpenStudio-Maßnahmen (*Measures*) auf dem Modell der Szene, auf einer `.osm`-Datei oder [bei jedem Export](#run-on-export) aus. Die meisten Maßnahmen sind in Ruby
 geschrieben und laufen daher in der OpenStudio-CLI: Legen Sie die **OpenStudio Application** in den
 [Einstellungen](../preferences.md) fest. Sie darf nicht älter sein als die OpenStudio-Version des Add-ons, die unten in den Einstellungen
 steht.
@@ -21,8 +21,10 @@ Diese Ordner werden mit allen Unterordnern durchsucht:
 2. `OpenStudio/Measures` in Ihrem Benutzerordner: Ihre eigenen Maßnahmen,
 3. `BCL` in Ihrem Benutzerordner: mit der OpenStudio Application heruntergeladene Maßnahmen.
 
-Eine mehrfach gefundene Maßnahme wird einmal aufgelistet: Der erste Ordner hat Vorrang, innerhalb eines Ordners die neueste Version. Nur
-*Modell-Maßnahmen* werden aufgelistet. EnergyPlus- und Berichtsmaßnahmen ändern das Modell nicht.
+Eine mehrfach gefundene Maßnahme wird einmal aufgelistet: Der erste Ordner hat Vorrang, innerhalb eines Ordners die neueste Version.
+
+Es gibt drei Arten. *Modell-Maßnahmen* ändern das OpenStudio-Modell und können sofort laufen. *EnergyPlus-Maßnahmen* ändern die `.idf`,
+und *Berichtsmaßnahmen* werten eine fertige Simulation aus: Diese beiden laufen nur mit einem Export.
 
 Kategorie
 :   Schränkt die Liste ein. Die Schaltfläche daneben durchsucht die Ordner erneut.
@@ -61,6 +63,38 @@ Was die Maßnahme außerhalb von Räumen und Nodes geändert hat, etwa Lasten un
 Weitere Dateien, die eine Maßnahme schreibt, etwa Tabellen, Datenbanken oder Bilder, bleiben bei beiden Ausgaben erhalten: in einem
 neuen Ordner in `zonal_measures`, benannt nach der `.blend`, der Maßnahme und der Zeit. Manche Maßnahmen schreiben viel (die
 Radiance-Maßnahme über 100 MB pro Lauf). Zonal löscht diese Ordner nie.
+
+## Beim Export ausführen { #run-on-export }
+
+**Zum Export hinzufügen** setzt die gewählte Maßnahme mit ihren jetzigen Argumenten auf die Liste *Beim Export ausführen*. Die Maßnahmen
+der Liste laufen bei jedem Export. Die Szene ändert sich nicht, es muss also nichts rückgängig gemacht werden. Eine Maßnahme kann
+mehrmals mit verschiedenen Argumenten auf der Liste stehen.
+
+Der Pfeil vor einer Maßnahme zeigt ihre Argumente, das Kontrollkästchen schaltet sie aus. Die Maßnahmen laufen von oben nach unten, jede
+mit dem Ergebnis der vorherigen. Die Liste wird in der `.blend` gespeichert.
+
+| Art | `.osm` | `.idf` | Andere Formate |
+| --- | --- | --- | --- |
+| Modell-Maßnahme | ändert das Modell | ändert das Modell | ändert das Modell |
+| EnergyPlus-Maßnahme | Schritt des Workflows | ändert die Datei | ausgelassen |
+| Berichtsmaßnahme | Schritt des Workflows | ausgelassen | ausgelassen |
+
+Eine Warnung nennt die ausgelassenen Maßnahmen.
+
+Die Schritte des Workflows stehen in `workflow.osw` im Ordner, der wie die `.osm` heißt, mit einer Kopie der Maßnahme. Die OpenStudio
+Application zeigt sie im Reiter *Measures* und führt sie mit der Simulation aus. Ihre Namen beginnen mit `Zonal:`. Jeder Export ersetzt
+diese Schritte. Schritte, die Sie in der OpenStudio Application hinzufügen, bleiben.
+
+Schlägt eine Maßnahme fehl, wird nichts exportiert, und eine vorhandene Datei bleibt, wie sie war. Ist eine Maßnahme nicht anwendbar, geht
+der Export mit einer Warnung weiter. Dateien, die eine Maßnahme schreibt, kommen in den Ordner `<Dateiname>_measures` neben der
+exportierten Datei. Der nächste Export überschreibt sie.
+
+Die `.blend` enthält nur die Auswahl und die Argumente, nicht die Maßnahmen selbst. Auf einem anderen Computer müssen sie in einem der
+[Maßnahmenordner](#finding-measures) liegen, sonst bricht der Export mit einer Meldung ab. Blender reagiert nicht, während die Maßnahmen
+laufen.
+
+!!! note "Hinweis"
+    OpenStudio leert Felder einer `.idf`, die auf ein nicht vorhandenes Objekt verweisen. Eine Warnung nennt sie.
 
 ## Sicherungen { #backups }
 

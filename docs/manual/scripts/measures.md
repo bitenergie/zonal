@@ -8,7 +8,7 @@
     Panel
     :   Sidebar ‣ Zonal Data ‣ Scripts ‣ Measures
 
-Runs OpenStudio measures on the model of the scene or on an `.osm` file. Most measures are written in Ruby, so they run
+Runs OpenStudio measures on the model of the scene, on an `.osm` file, or [with every export](#run-on-export). Most measures are written in Ruby, so they run
 in the OpenStudio CLI: set the **OpenStudio Application** in the [preferences](../preferences.md). It must not be older
 than the OpenStudio version of the add-on, shown at the bottom of the preferences.
 
@@ -20,8 +20,10 @@ These folders are searched, with all their sub folders:
 2. `OpenStudio/Measures` in your user folder: your own measures,
 3. `BCL` in your user folder: measures downloaded with the OpenStudio Application.
 
-A measure found several times is listed once: the first folder wins, and inside a folder the newest version. Only
-*model measures* are listed. EnergyPlus and reporting measures do not change the model.
+A measure found several times is listed once: the first folder wins, and inside a folder the newest version.
+
+There are three kinds. *Model measures* change the OpenStudio model and can run at once. *EnergyPlus measures* change the
+`.idf`, and *reporting measures* evaluate a finished simulation: these two only run with an export.
 
 Category
 :   Limits the list. The button next to it searches the folders again.
@@ -60,6 +62,38 @@ What the measure changed outside of rooms and nodes, such as loads and simulatio
 Other files a measure writes, such as tables, databases or images, are kept with both outputs: in a new folder in
 `zonal_measures`, named after the `.blend`, the measure and the time. Some measures write a lot (the Radiance measure
 over 100 MB per run). Zonal never deletes these folders.
+
+## Run on Export { #run-on-export }
+
+**Add to Export** puts the selected measure with its current arguments into the list *Run on Export*. The measures of the
+list run with every export. The scene does not change, so nothing has to be undone. A measure can be in the list several
+times with different arguments.
+
+The arrow in front of a measure shows its arguments, the check box switches it off. The measures run from top to bottom,
+each one on the result of the one before. The list is saved in the `.blend`.
+
+| Kind | `.osm` | `.idf` | Other formats |
+| --- | --- | --- | --- |
+| Model measure | changes the model | changes the model | changes the model |
+| EnergyPlus measure | step of the workflow | changes the file | left out |
+| Reporting measure | step of the workflow | left out | left out |
+
+A warning names the measures that were left out.
+
+Steps of the workflow are in `workflow.osw` in the folder named after the `.osm`, with a copy of the measure. The
+OpenStudio Application shows them in the tab *Measures* and runs them with the simulation. Their names start with
+`Zonal:`. Each export replaces these steps; steps you add in the OpenStudio Application stay.
+
+If a measure fails, nothing is exported and an existing file stays as it was. If a measure is not applicable, the export
+goes on with a warning. Files a measure writes go to the folder `<file name>_measures` next to the exported file and are
+overwritten by the next export.
+
+The `.blend` contains only the choice and the arguments, not the measures. On another computer they must be in one of the
+[measure folders](#finding-measures), else the export stops with a message. Blender does not respond while the measures
+run.
+
+!!! note
+    OpenStudio empties fields of an `.idf` that refer to an object that does not exist. A warning names them.
 
 ## Backups { #backups }
 

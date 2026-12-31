@@ -8,13 +8,17 @@ from __future__ import annotations
 
 import math
 import re
+import shutil
+import tempfile
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import UTC
+from pathlib import Path
 
 import numpy as np
 
 from .. import schema
+from ..export_measures import ExportMeasures, set_workflow_steps
 from ..geom.geometry import (
     best_fit_plane,
     dot,
@@ -34,6 +38,7 @@ from ..hvac import compiler as hvac_compiler
 from ..hvac import reader as hvac_reader
 from ..hvac import spec as hvac_spec
 from ..inspector import inspector_schema, schedule_rules
+from ..measures_core import ENERGYPLUS, REPORTING
 from . import all_fields, daylighting, ddy, extra_objects, heat_source, kept_idf
 from .gltf_reader import Face, GltfScene, read_gltf
 from .kept import GROUND_HEAT_EXCHANGER, Keeper, KeptFile, unpacked
@@ -102,6 +107,7 @@ class BuildOptions:
     sub_parallel: float = 0.98
     base_model: object = None  # build into this model instead of a new one (templates are then ignored)
     excluded: set[tuple[str, str]] = field(default_factory=set)  # names the user removed from the library
+    measures: ExportMeasures | None = None  # run by the `scene_to_*` functions, never by `build_model`
 
 
 # template categories that can be taken over from `template_osm` (OpenStudio class names)
@@ -1263,7 +1269,6 @@ class _Builder:
         """
         import tempfile
         import uuid
-        from pathlib import Path
 
         if not base or len(base) < (self.opts.bulk_surfaces or 0):
             return
@@ -1903,14 +1908,27 @@ def build_model(scene: GltfScene, opts: BuildOptions | None = None):
 
 def scene_to_osm(scene: GltfScene, osm_path, opts: BuildOptions | None = None) -> BuildReport:
     """Build the model from already collected faces (e.g. straight from Blender meshes) and save the .osm."""
-    model, report = build_model(scene, opts or BuildOptions())
+    model, report = _final_model(scene, opts)
     _tell_energyplus(report)
     import openstudio
 
     _localize_weather_file(model, osm_path, report)
+    if opts is not None and opts.measures is not None:
+        opts.measures.add_to_workflow(Path(osm_path).resolve(), model)
+    else:
+        set_workflow_steps(Path(osm_path).resolve(), [])
     if not model.save(openstudio.path(str(osm_path)), True):
         raise RuntimeError(f"could not write {osm_path}")
     return report
+
+
+def _final_model(scene: GltfScene, opts: BuildOptions | None) -> tuple:
+    """`build_model`, then the measures of the export that change the model."""
+    opts = opts or BuildOptions()
+    model, report = build_model(scene, opts)
+    if opts.measures is not None:
+        model = opts.measures.change_model(model, report.warnings.append)
+    return model, report
 
 
 def _localize_weather_file(model, osm_path, report: BuildReport):
@@ -1919,8 +1937,6 @@ def _localize_weather_file(model, osm_path, report: BuildReport):
     The app resolves a weather file through the model's file paths (``<osm name>/files``, ...), so an absolute
     path to some other folder shows up as "not set" in its GUI.
     """
-    import shutil
-    from pathlib import Path
 
     osm_path = Path(osm_path)
     osw = osm_path.resolve().parent / osm_path.stem / "workflow.osw"
@@ -2064,11 +2080,22 @@ def translator_messages(translator) -> list[str]:
 
 def _scene_to(write, scene: GltfScene, path, opts: BuildOptions | None) -> BuildReport:
     """Build the model like `scene_to_osm`, then write it with one of the `write_*` functions."""
-    model, report = build_model(scene, opts or BuildOptions())
+    model, report = _final_model(scene, opts)
+    measures, warn = opts.measures if opts is not None else None, report.warnings.append
     if write is write_idf:
-        translator = write(model, path, report)[0]
+        if measures is None:
+            translator = write(model, path, report)[0]
+        else:
+            with tempfile.TemporaryDirectory(prefix="zonal_measure_", ignore_cleanup_errors=True) as folder:
+                idf = Path(folder) / "in.idf"  # no file without the measures is left if one fails
+                translator = write(model, idf, report)[0]
+                measures.change_idf(idf, model, warn)
+                shutil.copyfile(idf, path)
+            measures.tell_left_out((REPORTING,), warn)
     else:
         _tell_energyplus(report)
+        if measures is not None:
+            measures.tell_left_out((ENERGYPLUS, REPORTING), warn)
         translator = write(model, path)[0]
     report.warnings.extend(translator_messages(translator))
     return report
@@ -2086,8 +2113,10 @@ def scene_to_idf(scene: GltfScene, idf_path, opts: BuildOptions | None = None) -
 
 def scene_to_idf_untranslated(scene: GltfScene, idf_path, opts: BuildOptions | None = None) -> BuildReport:
     """The model's OS: objects as an IDF text file, without the EnergyPlus translation (Export Untranslated Idf)."""
-    model, report = build_model(scene, opts or BuildOptions())
+    model, report = _final_model(scene, opts)
     _tell_energyplus(report)
+    if opts is not None and opts.measures is not None:
+        opts.measures.tell_left_out((ENERGYPLUS, REPORTING), report.warnings.append)
     import openstudio
 
     if not model.toIdfFile().save(openstudio.path(str(idf_path)), True):

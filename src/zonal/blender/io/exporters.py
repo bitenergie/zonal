@@ -179,6 +179,19 @@ def scene_faces(context, overrides: dict, scale: float, *, sync: bool = True):
     return collect_scene(context, overrides, scale=scale, store_json=store, hvac_json=hvac, sync=sync)
 
 
+def add_measures(op, context, opts: BuildOptions, out: Path) -> None:
+    """Add the measures of the list *Run on Export*, unless the preferences switch scripts and measures off."""
+    from ..panels import measures, scripts  # lazy: the panels import this module
+
+    if not any(i.use for i in context.scene.zonal_export_measures):
+        return
+    if scripts.scripts_disabled():
+        op.report({"WARNING"}, "Exported without the measures: they are disabled in the add-on preferences")
+        return
+    preferences.load_openstudio()
+    opts.measures = measures.export_measures(context, out)
+
+
 def run_build(context, osm_path: str, overrides: dict, opts: BuildOptions, fmt: str = "osm") -> BuildReport:
     """Write the scene as .osm (or gbXML) with the OpenStudio API; the faces come straight from the meshes."""
     preferences.load_openstudio()
@@ -289,6 +302,7 @@ class _ExportOptions:
                 match_surfaces=self.match_surfaces,
                 pixel_shadows=self.pixel_shadows,
             )
+            add_measures(self, context, opts, out)
             report = run_build(context, str(out), overrides, opts, self.writer_format())
         except Exception as e:
             self.report({"ERROR"}, str(e))
@@ -296,6 +310,8 @@ class _ExportOptions:
         remember_export(context.scene, self, out, self.writer_format())
         preferences.report_messages(self, report.warnings)
         self.report({"INFO"}, f"Wrote {out.name}: {report.summary()}")
+        if opts.measures is not None and opts.measures.done:
+            self.report({"INFO"}, f"Measures: {', '.join(opts.measures.done)}")
         return {"FINISHED"}
 
 
@@ -393,6 +409,7 @@ class SCENE_OT_zonal_open_in_app(bpy.types.Operator):
             folder.mkdir(parents=True, exist_ok=True)
             out = folder / f"{blend.stem if blend else 'untitled'}.osm"
             opts = build_options(context, overrides, scale=context.scene.unit_settings.scale_length)
+            add_measures(self, context, opts, out)
             report = run_build(context, str(out), overrides, opts)
             subprocess.Popen([str(exe), str(out)], cwd=str(exe.parent))
         except Exception as e:

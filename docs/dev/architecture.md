@@ -224,7 +224,7 @@ collection per space. gbXML has no pipeline of its own: it goes through the Open
 | HVAC systems | `hvac/` | `core/hvac/` (see [HVAC systems](#hvac-systems)) |
 | Results | `results` | `results_core` (`SqlResults`, `match_objects`, `value_range`) |
 | Scripts | `scripts` | `scripts_core` (`UserScript`, `ScriptContext`, registry; scripts in `user_scripts/<group>/`) |
-| Measures | `measures` | `measures_core` (finds measures with `BCLMeasure`, runs them in the OpenStudio CLI) |
+| Measures | `measures` | `measures_core` (finds measures with `BCLMeasure`, runs them in the OpenStudio CLI), `export_measures` (list *Run on Export*) |
 | Spaces & Groups (Create Spaces From Diagram / Mesh), Info Tool | `modeling` | `diagram_core`, `volume_core`, `info_core` |
 | Schedule rules (Inspector) | `schedule_ui` | `schedule_rules` (builder: `osm_builder.rules_schedule`) |
 
