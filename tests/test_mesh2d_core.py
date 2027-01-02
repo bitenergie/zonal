@@ -195,3 +195,145 @@ def test_faces_figure_eight_pinch():
 
     verts, faces, _ = m.faces_from_segments(sq(0, 0, 5, 5) + sq(5, 5, 10, 10))
     assert len(faces) == 2 and all(len(set(f)) == len(f) for f in faces)
+
+
+BAY = [(0, 0), (8, 0), (8, -1.5), (12, -1.5), (12, 0), (20, 0), (20, 10), (0, 10)]
+ROOFS = {  # footprint, holes
+    "bay": (BAY, []),
+    "bays on three sides": (
+        [(0, 0), (4, 0), (4, -0.5), (7, -0.5), (7, 0), (10, 0), (10, -1.5), (14, -1.5), (14, 0), (16.79, 0)]
+        + [(16.79, -2.26), (20.54, -2.26), (20.54, 0), (23.12, 0), (23.12, 5.5), (22.23, 5.5), (22.23, 12.76)]
+        + [(23.12, 12.76), (23.12, 19.36), (22.12, 19.36), (22.12, 21.36), (15.12, 21.36), (15.12, 19.36)]
+        + [(10.12, 19.36), (10.12, 16.86), (4.12, 16.86), (4.12, 19.36), (0, 19.36)],
+        [],
+    ),
+    "bays beside the corner": (
+        [
+            (0.0, 0.0),
+            (23.4124, 0.0),
+            (23.4124, 19.5184),
+            (20.9428, 19.5184),
+            (20.9428, 20.8699),
+            (19.7117, 20.8699),
+            (19.7117, 19.5184),
+            (7.4124, 19.5184),
+            (7.4124, 22.0184),
+            (0.4124, 22.0184),
+            (0.4124, 19.5184),
+            (0.0, 19.5184),
+        ],
+        [],
+    ),
+    "wings that never meet": (  # raised a TypeError in the original bpypolyskel
+        [(0, -2), (16.129, -2), (16.129, 12), (11.872, 12), (11.872, 3), (5.285, 3), (5.285, 11), (3.517, 11)]
+        + [(3.517, 5), (0, 5)],
+        [],
+    ),
+    "wings of four depths": (
+        [(0, -2), (4, -2), (4, -3), (7.69, -3), (7.69, 0), (13.69, 0), (13.69, -2), (22.27, -2), (22.27, 3)]
+        + [(13.69, 3), (13.69, 10), (7.69, 10), (7.69, 5), (4, 5), (4, 6), (0, 6)],
+        [],
+    ),
+    "star": (
+        [(4.765, 7.345), (-0.486, 11.29), (-7.683, -0.455), (-4.243, -1.951), (-12.17, -4.175), (0.441, -10.732)]
+        + [(3.129, -8.989), (3.783, -5.494), (3.807, -9.426)],
+        [],
+    ),
+    "thin triangle": ([(3.381, 3.329), (1.734, 8.758), (2.479, -9.25)], []),
+    "courtyard": (
+        [(0, 0), (24, 0), (24, 18), (0, 18)],
+        [[(5.98, 2.8), (5.98, 4.63), (14.62, 4.63), (14.62, 2.8)]],
+    ),
+}
+
+
+def check_roof(footprint, holes=()):
+    """Roof at 45 degrees; every face must look up, lie on the plane of its eaves edge, and all cover the footprint."""
+    from zonal.core.geom.skeleton_core import roof_faces
+
+    verts, faces = roof_faces([(*p, 0.0) for p in footprint], [[(*p, 0.0) for p in h] for h in holes], pitch_deg=45)
+    loops = [[verts[i] for i in f] for f in faces]
+    areas = [m.polygon_area_xy(loop) for loop in loops]
+    assert min(areas) > 0
+    covered = abs(m.polygon_area_xy(footprint)) - sum(abs(m.polygon_area_xy(h)) for h in holes)
+    assert sum(areas) == pytest.approx(covered, rel=1e-4)
+    for loop in loops:
+        eaves = [(a, b) for a, b in zip(loop, loop[1:] + loop[:1]) if a[2] == b[2] == 0 and math.dist(a, b) > 1e-6]
+        assert eaves, "face without an eaves edge"
+        (ax, ay, _), (bx, by, _) = eaves[0]
+        length = math.hypot(bx - ax, by - ay)
+        for x, y, z in loop:  # at 45 degrees the height is the distance from the eaves
+            assert ((bx - ax) * (y - ay) - (by - ay) * (x - ax)) / length == pytest.approx(z, abs=0.05)
+    return verts, faces
+
+
+@pytest.mark.parametrize("name", ROOFS)
+def test_hip_roof_shapes(name):
+    pytest.importorskip("mathutils")
+    check_roof(*ROOFS[name])
+
+
+@pytest.mark.parametrize("start", range(len(BAY)))
+def test_hip_roof_with_a_bay_does_not_depend_on_the_first_corner(start):
+    """The original bpypolyskel added a stray ridge point when the outline began inside the bay."""
+    pytest.importorskip("mathutils")
+    verts, _ = check_roof(BAY[start:] + BAY[:start])
+    nodes = sorted(tuple(round(c, 3) + 0.0 for c in v) for v in verts if v[2] > 1e-6)
+    assert nodes == [(5, 5, 5), (10, 0.5, 2), (10, 2, 2), (15, 5, 5)]
+
+
+@pytest.mark.parametrize(("radius", "segments", "length"), [(3.987, 7, 9.601), (5.058, 6, 19.272), (2.9, 9, 21.37)])
+def test_hip_roof_apse_covers_its_footprint(radius, segments, length):
+    """Many edges meet in one point; the last of these raised an error in the original bpypolyskel."""
+    pytest.importorskip("mathutils")
+    from zonal.core.geom.skeleton_core import roof_faces
+
+    arc = [math.pi * (1 + i / segments) for i in range(segments + 1)]
+    apse = [(radius * math.cos(a), radius * math.sin(a), 0.0) for a in arc]
+    apse += [(radius, length, 0.0), (-radius, length, 0.0)]
+    verts, faces = roof_faces(apse, pitch_deg=45)
+    areas = [m.polygon_area_xy([verts[i] for i in f]) for f in faces]
+    assert min(areas) > 0 and sum(areas) == pytest.approx(m.polygon_area_xy(apse), rel=1e-3)
+
+
+def test_offset_polygon_edge_cases():
+    from zonal.core.geom.skeleton_core import offset_polygon
+
+    square = [(0, 0, 2), (4, 0, 2), (4, 4, 2), (0, 4, 2)]
+    assert offset_polygon(square, 0) == square
+    doubled = offset_polygon([square[0], *square], 1)  # the edge without length is left out
+    assert doubled == offset_polygon(square, 1)
+    assert set(doubled) == {(-1, -1, 2), (5, -1, 2), (5, 5, 2), (-1, 5, 2)}
+
+
+def test_roof_errors(monkeypatch):
+    pytest.importorskip("mathutils")
+    from zonal.core.geom import bpypolyskel
+    from zonal.core.geom import skeleton_core as sk
+
+    square = [(0, 0, 0), (4, 0, 0), (4, 4, 0), (0, 4, 0)]
+    two_rooms = [
+        (0, 0),
+        (4, 0),
+        (4, 1.5),
+        (6, 1.5),
+        (6, 0),
+        (10, 0),
+        (10, 4),
+        (6, 4),
+        (6, 2.5),
+        (4, 2.5),
+        (4, 4),
+        (0, 4),
+    ]
+    two_rooms = [(*p, 0) for p in two_rooms]
+    with pytest.raises(sk.RoofError, match="no single outline"):
+        sk.eaves_outline(two_rooms, -1)  # eaves moved inward cut it at the narrow passage
+
+    def broken(*_args, **_kw):
+        raise ZeroDivisionError
+
+    monkeypatch.setattr(bpypolyskel, "polygonize", broken)
+    sk._skeleton.cache_clear()
+    with pytest.raises(sk.RoofError, match="ZeroDivisionError"):  # an error without a text gives its type
+        sk.roof_faces(square)

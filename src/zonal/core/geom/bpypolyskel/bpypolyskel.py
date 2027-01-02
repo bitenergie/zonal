@@ -19,6 +19,9 @@ in order to be able to use it in Blender. The main changes are:
 - Some parts of the skeleton computations have been changed to fix errors produced by the original implementation.
 - Algorithms to merge clusters of skeleton nodes and to filter ghost edges have been added.
 - A pattern matching algorithm to detect apses, that creates a multi-edge event to create a proper apse skeleton.
+
+Changed for Zonal (2027-01): unused code and parameters removed; dormers are judged by their own neighbours, found across
+the start of the contour and skipped if their sides never meet; coincident nodes are always merged.
 """
 
 import heapq
@@ -33,15 +36,9 @@ from .bpyeuclid import *
 from .poly2FacesGraph import poly2FacesGraph
 
 EPSILON = 0.00001
+COINCIDENT = 0.0001
 PARALLEL = 0.01     # set this value to 1-cos(alpha), where alpha is the largest angle 
                     # between lines to accept them as parallelaccepted as 'parallel'.
-
-# Add a key to enable debug output. For example:
-# debugOutputs["skeleton"] = 1
-# Then the Python list <skeleton> will be added to <debugOutputs> with the key <skeleton>
-# in the function skeletonize(..)
-debugOutputs = {}
-
 
 def _iterCircularPrevNext(lst):
     prevs, nexts = tee(lst)
@@ -56,12 +53,6 @@ def _iterCircularPrevThisNext(lst):
     
 def _approximately_equals(a, b):
     return a == b or ( (a-b).magnitude <= max( a.magnitude, b.magnitude) * 0.001)
-
-def robustFloatEqual(f1,f2):
-    if abs(f1-f2) <= EPSILON:
-        return True
-    else:
-        return abs(f1-f2) <= EPSILON * max(abs(f1),abs(f2))
 
 class _SplitEvent(namedtuple("_SplitEvent", "distance, intersection_point, vertex, opposite_edge")):
     __slots__ = ()
@@ -81,12 +72,7 @@ class DormerEvent():
         self.intersection_point = intersection_point
         self.eventList = eventList
     def __lt__(self, other):
-        # print('difference S: ', self.distance - other.distance, self.distance < other.distance, (self.distance - other.distance)< -EPSILON)
         return self.distance < other.distance
-    def __str__(self):
-        return "DormerEvent:%4d d=%4.2f, ip=%s"%(self.id,self.distance,self.intersection_point)
-    def __repr__(self):
-        return "DormerEvent:%4d d=%4.2f, ip=%s"%(self.id,self.distance,self.intersection_point)
 
 _OriginalEdge = namedtuple("_OriginalEdge", "edge bisector_prev, bisector_next")
 
@@ -172,7 +158,7 @@ class _LAVertex:
                     bisecvec = edvec + linvec
                     if not bisecvec.magnitude:
                         continue
-                    bisector = Line2(i, bisecvec, 'pv')
+                    bisector = Line2(i, bisecvec)
 
                     b = bisector.intersect(self.bisector)
 
@@ -444,9 +430,6 @@ class _EventQueue:
         for item in iterable:
             heapq.heappush(self.__data, item)
 
-    def get(self):
-        return heapq.heappop(self.__data)
-
     def getAllEqualDistance(self):
         item = heapq.heappop(self.__data)
         equalDistanceList = [item]
@@ -458,39 +441,6 @@ class _EventQueue:
 
     def empty(self):
         return not self.__data
-
-    def peek(self):
-            return self.__data[0]
-
-    def show(self):
-        for item in self.__data:
-            print(item)
-
-
-def checkEdgeCrossing(skeleton):
-    # extract all edges
-    sk_edges = []
-    for arc in skeleton:
-        p1 = arc.source
-        for p2 in arc.sinks:
-            sk_edges.append( Edge2(p1,p2) )
-
-    combs = combinations(sk_edges,2)
-    nrOfIntsects = 0
-    for e in combs:
-        # check for intersection, exclude endpoints
-        denom = ((e[0].p2.x-e[0].p1.x)*(e[1].p2.y-e[1].p1.y))-((e[0].p2.y-e[0].p1.y)*(e[1].p2.x-e[1].p1.x))
-        if not denom:
-            continue
-        n1 = ((e[0].p1.y-e[1].p1.y)*(e[1].p2.x-e[1].p1.x))-((e[0].p1.x-e[1].p1.x)*(e[1].p2.y-e[1].p1.y))
-        r = n1 / denom
-        n2 = ((e[0].p1.y-e[1].p1.y)*(e[0].p2.x-e[0].p1.x))-((e[0].p1.x-e[1].p1.x)*(e[0].p2.y-e[0].p1.y))
-        s = n2 / denom
-        if ((r <= EPSILON or r >= 1.0-EPSILON) or (s <= EPSILON or s >= 1.0-EPSILON)):
-            continue    # no intersection
-        else:
-            nrOfIntsects += 1
-    return nrOfIntsects
 
 
 def removeGhosts(skeleton):
@@ -546,7 +496,6 @@ def removeGhosts(skeleton):
                                     break
 
 def detectApses(outerContour):
-    import re
     # compute cross-product between consecutive edges of outer contour
     # set True for angles a, where sin(a) < 0.5 -> 30°
     sequence = "".join([ 'L' if abs(p.norm.cross(n.norm))<0.5 else 'H' for p,n in _iterCircularPrevNext(outerContour) ])
@@ -674,6 +623,18 @@ def mergeCluster(skeleton, cluster):
         del skeleton[i]
     skeleton.append(newnode)
 
+def mergeCoincidentNodes(skeleton):
+    # Nodes that differ by rounding only are one node, also in an apse (where findClusters leaves them alone):
+    # their edge would have no direction, which the order of the edges around a node depends on.
+    i = 0
+    while i < len(skeleton):
+        source = skeleton[i].source
+        cluster = [k for k in range(i, len(skeleton)) if (skeleton[k].source-source).magnitude < COINCIDENT]
+        if len(cluster) > 1:
+            mergeCluster(skeleton, cluster)
+        else:
+            i += 1
+
 def mergeNodeClusters(skeleton,edgeContours):
     # first merge all nodes that have exactly the same source
     sources = {}
@@ -710,10 +671,11 @@ def mergeNodeClusters(skeleton,edgeContours):
         cluster = max(clusters, key = lambda clstr: len(clstr))
         mergeCluster(skeleton, cluster)
 
+    mergeCoincidentNodes(skeleton)
+
     return skeleton
 
 def detectDormers(slav, edgeContours):
-    import re
     outerContour = edgeContours[0]
     def coder(cp):
         if cp > 0.99:
@@ -767,8 +729,8 @@ def detectDormers(slav, edgeContours):
         d = abs(d1-d2)/(d1+d2)  # "contrast" of side edges lengths^2
         d3 = outerContour[(oi[0]+N-1)%N].length_squared()   # length^2 of previous edge
         d4 = outerContour[oi[3]].length_squared()           # length^2 of next edge
-        facLeft = 0.125 if sequence[(s+N-1)%N] != 'L' else 1.5
-        facRight = 0.125 if sequence[(s+4)%N] != 'L' else 1.5
+        facLeft = 0.125 if sequence[(oi[0]+N-1)%N] != 'L' else 1.5
+        facRight = 0.125 if sequence[(oi[0]+4)%N] != 'L' else 1.5
         if w < 100 and d < 0.35 and d3 >= w*facLeft and d4 >= w*facRight:
             dormers.append((oi,(outerContour[oi[1]].p1-outerContour[oi[1]].p2).magnitude))
             
@@ -779,7 +741,7 @@ def processDormers(dormers,initialEvents):
     dormerEventIndices = []
     for dormer in dormers:
         dormerIndices = dormer[0]
-        d_events = [ev for i,ev in enumerate(initialEvents) if i in dormerIndices]
+        d_events = [initialEvents[i] for i in dormerIndices]
         if all([(d is not None) for d in d_events]): # if all events are valid
             if  not isinstance(d_events[0], _SplitEvent) or \
                 not isinstance(d_events[1], _EdgeEvent) or \
@@ -790,6 +752,8 @@ def processDormers(dormers,initialEvents):
             v_prev = ev_prev.vertex
             v_next = ev_next.vertex
             p = v_prev.bisector.intersect(v_next.bisector)
+            if p is None:   # sides of very different length: the ordinary events handle it
+                continue
             d = dormer[1]/2.0
             # process events:                         split1       split2       edge
             dormerEvents.append( DormerEvent(d, p, [d_events[0], d_events[3] ,d_events[1]]) )
@@ -879,7 +843,7 @@ return:         A list of subtrees (of type Subtree) of the straight skeleton. A
 
     return output
 
-def polygonize(verts, firstVertIndex, numVerts, holesInfo=None, height=0., tan=0., faces=None, unitVectors=None):
+def polygonize(verts, firstVertIndex, numVerts, holesInfo=None, tan=0.):
     """
     polygonize() computes the faces of a hipped roof from a footprint polygon of a building, skeletonized
     by a straight skeleton. It accepts a simple description of the vertices of the footprint polygon,
@@ -918,29 +882,7 @@ def polygonize(verts, firstVertIndex, numVerts, holesInfo=None, height=0., tan=0
 
                         The default value of holesInfo is None, which means that there are no holes.
 
-    height: 	        The maximum height of the hipped roof to be generated. If both `height` and `tan` are equal
-                        to zero, flat faces are generated. `height` takes precedence over `tan` if both have a non-zero
-                        value. The default value of `height` is 0.0.
-
-    tan:                In many cases it's desirable to deal with the roof pitch angle instead of the maximum roof
-                        height. The tangent `tan` of the roof pitch angle can be supplied for that case. If both `height`
-                        and `tan` are equal to zero, flat faces are generated. `height` takes precedence over `tan` if
-                        both have a non-zero value. The default value of `tan` is 0.0.
-
-    faces:              An already existing Python list of faces. Every face in this list is itself a list of
-                        indices of the face-vertices in the verts list. If this argument is None (its default value),
-                        a new list with the new faces created by the straight skeleton is created and returned by
-                        polygonize(), else faces is extended by the new list.
-
-    unitVectors:        A Python list of unit vectors along the polygon edges (including holes if they are present).
-                        These vectors are of type `mathutils.Vector` with three dimensions. The direction of the vectors
-                        corresponds to order of the vertices in the polygon and its holes. The order of the unit
-                        vectors in the unitVectors list corresponds to the order of vertices in the input Python list
-                        verts.
-
-                        The list `unitVectors` (if given) gets used inside polygonize() function instead of calculating
-                        it once more. If this argument is None (its default value), the unit vectors get calculated
-                        inside polygonize().
+    tan:                The tangent of the roof pitch angle. Flat faces are generated for 0.0, the default value.
 
     Output:
     ------
@@ -950,9 +892,6 @@ def polygonize(verts, firstVertIndex, numVerts, holesInfo=None, height=0., tan=0
                         indices of the face-vertices in the verts list. The order of vertices of the faces is
                         counterclockwise, as the order of vertices in the input Python list `verts`. The first edge of
                         a face is always an edge of the polygon or its holes.
-
-                        If a list of faces has been given in the argument faces, it gets extended at its end by the
-                        new list.
     """
     # assume that all vertices of polygon and holes have the same z-value
     zBase = verts[firstVertIndex][2]
@@ -965,58 +904,31 @@ def polygonize(verts, firstVertIndex, numVerts, holesInfo=None, height=0., tan=0
     center[2] = 0.0
 
     # create 2D edges as list and as contours for skeletonization and graph construction
-    lastUIndex = numVerts-1
-    lastVertIndex = firstVertIndex + lastUIndex
-    if unitVectors:
-        edges2D = [
-            Edge2(index, index+1, unitVectors[uIndex], verts, center)\
-                for index, uIndex in zip( range(firstVertIndex, lastVertIndex), range(lastUIndex) )
-        ]
-        edges2D.append(Edge2(lastVertIndex, firstVertIndex, unitVectors[lastUIndex], verts, center))
-    else:
-        edges2D = [
-            Edge2(index, index+1, None, verts, center) for index in range(firstVertIndex, lastVertIndex)
-        ]
-        edges2D.append(Edge2(lastVertIndex, firstVertIndex, None, verts, center))
+    lastVertIndex = firstVertIndex + numVerts-1
+    edges2D = [
+        Edge2(index, index+1, verts, center) for index in range(firstVertIndex, lastVertIndex)
+    ]
+    edges2D.append(Edge2(lastVertIndex, firstVertIndex, verts, center))
     edgeContours = [edges2D.copy()]
-    
-    uIndex = numVerts
+
     if holesInfo:
         for firstVertIndexHole,numVertsHole in holesInfo:
             lastVertIndexHole = firstVertIndexHole + numVertsHole-1
-            if unitVectors:
-                lastUIndex = uIndex+numVertsHole-1
-                holeEdges = [
-                    Edge2(index, index+1, unitVectors[uIndex], verts, center)\
-                    for index, uIndex in zip(range(firstVertIndexHole, lastVertIndexHole), range(uIndex, lastUIndex))
-                ]
-                holeEdges.append(Edge2(lastVertIndexHole, firstVertIndexHole, unitVectors[lastUIndex], verts, center))
-            else:
-                holeEdges = [
-                    Edge2(index, index+1, None, verts, center) for index in range(firstVertIndexHole, lastVertIndexHole)
-                ]
-                holeEdges.append(Edge2(lastVertIndexHole, firstVertIndexHole, None, verts, center))
+            holeEdges = [
+                Edge2(index, index+1, verts, center) for index in range(firstVertIndexHole, lastVertIndexHole)
+            ]
+            holeEdges.append(Edge2(lastVertIndexHole, firstVertIndexHole, verts, center))
             edges2D.extend(holeEdges)
             edgeContours.append(holeEdges)
-            uIndex += numVertsHole
 
 	# compute skeleton
     skeleton = skeletonize(edgeContours)
 
-    # evetual debug output of skeleton
-    if 'skeleton' in debugOutputs:
-        debugOutputs['skeleton'] = skeleton
-
 	# compute skeleton node heights and append nodes to original verts list,
 	# see also issue #4 at https://github.com/prochitecture/bpypolyskel
-    if height:
-        maxSkelHeight = max(arc.height for arc in skeleton)
-        tan_alpha = height/maxSkelHeight
-    else:
-        tan_alpha = tan
     skeleton_nodes3D = []
     for arc in skeleton:
-        node = mathutils.Vector((arc.source.x, arc.source.y, arc.height*tan_alpha+zBase))
+        node = mathutils.Vector((arc.source.x, arc.source.y, arc.height*tan+zBase))
         skeleton_nodes3D.append(node+center)
     firstSkelIndex = len(verts) # first skeleton index in verts
     verts.extend(skeleton_nodes3D)
@@ -1046,11 +958,11 @@ def polygonize(verts, firstVertIndex, numVerts, holesInfo=None, height=0., tan=0
                 if skelIndex:
                     sIndex = skelIndex[0] + firstSkelIndex
                 else:
-                    sIndex = -1 # error
+                    raise Exception('Skeleton edge without end node')
             graph.add_edge( (aIndex,sIndex) )
 
     # generate clockwise circular embedding
-    embedding = graph.circular_embedding(verts,'CCW')
+    embedding = graph.circular_embedding(verts)
 
     # compute list of faces, the vertex indices are still related to verts2D
     faces3D = graph.faces(embedding, firstSkelIndex)
@@ -1170,8 +1082,4 @@ def polygonize(verts, firstVertIndex, numVerts, holesInfo=None, height=0., tan=0
         for item in verticesToRemove:
             face.remove(item) 
 
-    if faces is None:
-        return faces3D
-    else:
-        faces.extend(faces3D)
-        return faces
+    return faces3D

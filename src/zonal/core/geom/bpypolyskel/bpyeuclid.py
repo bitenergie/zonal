@@ -27,14 +27,13 @@ def _intersect_line2_line2(A, B):
     return mathutils.Vector((A.p.x + ua * A.v.x, A.p.y + ua * A.v.y))
 
 class Edge2:
-    def __init__(self, p1, p2, norm=None, verts=None, center=mathutils.Vector((0,0))):  # evtl. conversion from 3D to 2D
+    def __init__(self, p1, p2, verts=None, center=mathutils.Vector((0,0))):  # evtl. conversion from 3D to 2D
         """
         Args:
             p1 (mathutils.Vector | int): Index of the first edge vertex if <verts> is given or
                 the vector of the first edge vertex otherwise
             p2 (mathutils.Vector | int): Index of the second edge vertex if <verts> is given or
                 the vector of the seconf edge vertex otherwise
-            norm (mathutils.Vector): Normalized edge vector
             verts (list): Python list of vertices
         """
         if verts:
@@ -44,12 +43,9 @@ class Edge2:
             p2 = verts[p2]-center
         self.p1 = mathutils.Vector((p1[0], p1[1]))
         self.p2 = mathutils.Vector((p2[0], p2[1]))
-        if norm:
-            self.norm = mathutils.Vector((norm[0], norm[1]))
-        else:
-            norm = self.p2-self.p1
-            norm.normalize()
-            self.norm = norm
+        norm = self.p2-self.p1
+        norm.normalize()
+        self.norm = norm
 
     def length_squared(self):
         return (self.p2-self.p1).length_squared
@@ -68,14 +64,11 @@ class Ray2:
         return _intersect_line2_line2(self,other)
 
 class Line2:
-    def __init__(self, p1, p2=None, ptype=None):
+    def __init__(self, p1, p2=None):
         if p2 is None: # p1 is a LineSegment2, a Line2 or a Ray2
             self.p = p1.p1.copy()
             self.v = (p1.p2-p1.p1).copy()
-        elif ptype == 'pp':
-            self.p = p1.p.copy()
-            self.v = p2-p1
-        elif ptype == 'pv':
+        else: # a point and a direction
             self.p = p1.copy()
             self.v = p2.copy()
         self.p1 = self.p

@@ -1,8 +1,6 @@
 from collections import defaultdict
 from functools import cmp_to_key
 
-EPSILON = 0.00001
-
 # Adapted from https://stackoverflow.com/questions/16542042/fastest-way-to-sort-vectors-by-angle-without-actually-computing-that-angle
 # Input:  d: difference vector.
 # Output: a number from the range [0 .. 4] which is monotonic
@@ -52,17 +50,13 @@ class poly2FacesGraph:
                     edges.append((vertex, neighbour))
         return edges
 
-    def circular_embedding(self, vList, direction = 'CCW'):
+    def circular_embedding(self, vList):
         embedding = defaultdict(list)
 
         for vertex in self.g_dict:
             neighbors = (self.g_dict[vertex])
-            ordering = sorted(neighbors, key = cmp_to_key( lambda a,b: compare_angles(vList,a,b,vertex)) )
-		
-            if direction == 'CCW':  # counter-clockwise
-                embedding[vertex] = ordering	
-            elif direction == 'CW': # clockwise
-                embedding[vertex] = ordering[::-1]
+            # counter-clockwise
+            embedding[vertex] = sorted(neighbors, key = cmp_to_key( lambda a,b: compare_angles(vList,a,b,vertex)) )
 
         return embedding
 
@@ -77,7 +71,6 @@ class poly2FacesGraph:
         # storage for face paths
         faces = []
         path = []
-        face_id = 0
         for edge in edgeset:
             path.append(edge)
             edgeset -= set([edge])
@@ -89,10 +82,7 @@ class poly2FacesGraph:
             next_node = neighbors[(neighbors.index(path[-1][-2])+1)%(len(neighbors))]
             tup = (path[-1][-1],next_node)
             if tup == path[0]:
-                # convert edge list in vertices list
-                vert_list = [e[0] for e in path]
                 faces.append(path)
-                face_id += 1
                 path = []
                 for edge in edgeset:
                     path.append(edge)
@@ -104,8 +94,6 @@ class poly2FacesGraph:
                 path.append(tup)
                 edgeset -= set([tup])
         if (len(path) != 0):
-            # convert edge list in vertices list
-            vert_list = [e[0] for e in path]
             faces.append(path) 
 
         final_faces = []
