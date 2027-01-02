@@ -18,6 +18,7 @@ from ..panels import daylighting
 from . import own_fields, surface_data
 
 _SKIP_PREFIXES = ("_", "cycles")
+MAX_WARP = 0.05  # m from the best-fit plane: a single face up to here stays one surface, which the builder flattens
 
 
 def plain(value):
@@ -107,9 +108,9 @@ def object_faces(ob, depsgraph, *, scale: float = 1.0, overrides: dict | None = 
         else:
             extras[k] = v
     polys = faces_from_triangles(positions, indices)
-    if only and len(polys) > 1:  # the normals of thin triangles are too inexact to join them: keep a flat face whole
+    if only and len(polys) > 1:  # keep a (nearly) flat face whole: matched surfaces find each other by its name
         outline = [positions[i] for i in only]
-        if max_plane_distance(outline, *best_fit_plane(outline)) < 1e-3:
+        if max_plane_distance(outline, *best_fit_plane(outline)) <= MAX_WARP:
             polys = [outline]
     faces = []
     for k, poly in enumerate(polys):

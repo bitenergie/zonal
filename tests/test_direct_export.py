@@ -325,3 +325,33 @@ def test_air_loops_are_set_on_the_zone(clean_scene, tmp_path):
     assert loops == ["Loop 1"]  # the stale per-surface loop is ignored
     zone = m.getThermalZoneByName("Zone A").get()
     assert [a.nameString() for a in zone.airLoopHVACs()] == ["Loop 1"]
+
+
+@pytest.mark.parametrize("at", [0.0, 100.0], ids=["origin", "100m"])
+@pytest.mark.parametrize("warp", [0.0, 0.005, 0.03], ids=["flat", "5mm", "30mm"])
+def test_warped_matched_walls_stay_whole_and_paired(clean_scene, tmp_path, warp, at):
+    """One corner out of plane: the wall is flattened, not split into "A 1" and "A 2", which no partner finds."""
+    bpy = clean_scene
+    corners = [(at, at, 0), (at + 4, at, 0), (at + 4, at + warp, 3), (at, at, 3)]
+    walls = {}
+    for name, points in (("A", corners), ("B", corners[::-1])):
+        mesh = bpy.data.meshes.new(name)
+        mesh.from_pydata(points, [], [range(4)])
+        walls[name] = ob = bpy.data.objects.new(name, mesh)
+        space = bpy.data.collections.new(f"Space {name}")
+        bpy.context.scene.collection.children.link(space)
+        space.objects.link(ob)
+        ob.zonal.surfaceType = "Wall"
+        ob.zonal.outsideBoundaryCondition = "Surface"
+    walls["A"].zonal.adjacentSurface, walls["B"].zonal.adjacentSurface = walls["B"], walls["A"]
+
+    out = tmp_path / "warped.osm"
+    assert _export(bpy, out) == {"FINISHED"}
+    model = _load(out)  # kept: surfaces lose their links with it
+    surfaces = model.getSurfaces()
+    assert sorted(s.nameString() for s in surfaces) == ["A", "B"]
+    partners = {s.nameString(): s.adjacentSurface() for s in surfaces}
+    assert {k: p.get().nameString() for k, p in partners.items() if p.is_initialized()} == {"A": "B", "B": "A"}
+    for s in surfaces:
+        assert len(s.vertices()) == 4
+        assert all(s.plane().pointOnPlane(v, 1e-4) for v in s.vertices())
