@@ -443,7 +443,10 @@ class _Placer:
         import openstudio
 
         points = openstudio.Point3dVector([openstudio.Point3d(*p) for p in poly])
-        ss = openstudio.model.SubSurface(base.transform.inverse() * points, self.model)
+        try:
+            ss = openstudio.model.SubSurface(base.transform.inverse() * points, self.model)
+        except Exception:  # the bindings raise SystemError for a polygon without a plane
+            return None
         ss.setName(name)
         if not ss.setSurface(base.obj):
             ss.remove()

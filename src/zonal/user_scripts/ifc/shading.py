@@ -270,7 +270,7 @@ class Shading(IfcScript):
                 points = openstudio.Point3dVector([openstudio.Point3d(*p) for p in poly])
                 try:
                     surface = openstudio.model.ShadingSurface(points, model)
-                except RuntimeError as e:
+                except Exception as e:  # the bindings raise SystemError for a polygon without a plane
                     ctx.warning(f"{label}: {e}")
                     continue
                 surface.setName(label)
