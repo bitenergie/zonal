@@ -6,9 +6,11 @@ import shutil
 import tempfile
 
 # The bpy module uses the real Blender profile too, and with factory settings it deletes the Python packages of all
-# extensions there. Set before the first import of bpy; processes started by tests inherit it.
-if not os.environ.get("BLENDER_USER_RESOURCES"):
-    os.environ["BLENDER_USER_RESOURCES"] = tempfile.mkdtemp(prefix="zonal_blender_profile_")
+# extensions there. Set before the first import of bpy; processes started by tests inherit it. The tests write to the
+# folder, so each worker of pytest-xdist gets its own inside that of the main process, which removes them all.
+_profile = os.environ.get("BLENDER_USER_RESOURCES")
+if not _profile or "PYTEST_XDIST_WORKER" in os.environ:
+    os.environ["BLENDER_USER_RESOURCES"] = tempfile.mkdtemp(prefix="zonal_blender_profile_", dir=_profile or None)
     atexit.register(shutil.rmtree, os.environ["BLENDER_USER_RESOURCES"], ignore_errors=True)
 
 
