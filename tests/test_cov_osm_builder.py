@@ -7,6 +7,7 @@ import openstudio
 
 from gltf_factory import box_quads, write_gltf
 from zonal.core.inspector import inspector_schema as S
+from zonal.core.osm import model_writer as mw
 from zonal.core.osm import osm_builder as ob
 from zonal.core.osm.gltf_reader import GltfScene, read_gltf
 from zonal.core.osm.osm_builder import BuildOptions, build_model
@@ -179,7 +180,7 @@ def test_match_surfaces_failure(tmp_path, monkeypatch):
 def test_save_and_gbxml_errors(tmp_path, monkeypatch):
     g = write_gltf(tmp_path / "m.gltf", [("F", [Q["floor"]], {})])
     with pytest.raises(RuntimeError):
-        ob.gltf_to_osm(g, tmp_path / "no" / "such" / "dir" / "m.osm", BuildOptions(y_up=False))
+        mw.gltf_to_osm(g, tmp_path / "no" / "such" / "dir" / "m.osm", BuildOptions(y_up=False))
 
     class Msg:
         def logMessage(self):
@@ -197,7 +198,7 @@ def test_save_and_gbxml_errors(tmp_path, monkeypatch):
 
     monkeypatch.setattr(openstudio.gbxml, "GbXMLForwardTranslator", FT)
     with pytest.raises(RuntimeError, match="boom"):
-        ob.gltf_to_gbxml(g, tmp_path / "o.xml", BuildOptions(y_up=False))
+        mw.gltf_to_gbxml(g, tmp_path / "o.xml", BuildOptions(y_up=False))
 
     class FT2(FT):
         def modelToGbXML(self, *a):
@@ -207,7 +208,7 @@ def test_save_and_gbxml_errors(tmp_path, monkeypatch):
             return [Msg()]
 
     monkeypatch.setattr(openstudio.gbxml, "GbXMLForwardTranslator", FT2)
-    assert "boom" in ob.gltf_to_gbxml(g, tmp_path / "o.xml", BuildOptions(y_up=False)).warnings
+    assert "boom" in mw.gltf_to_gbxml(g, tmp_path / "o.xml", BuildOptions(y_up=False)).warnings
 
 
 def test_store_materials_constructions_schedules(tmp_path):

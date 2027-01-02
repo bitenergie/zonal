@@ -11,7 +11,8 @@ from gltf_factory import box_quads
 from zonal.core.osm import format_check
 from zonal.core.osm.format_check import KINDS, check_format
 from zonal.core.osm.gltf_reader import Face, GltfScene
-from zonal.core.osm.osm_builder import BuildOptions, scene_to_idf, scene_to_sdd
+from zonal.core.osm.model_writer import scene_to_idf, scene_to_sdd
+from zonal.core.osm.osm_builder import BuildOptions
 from zonal.core.rooms.model_check import Finding
 
 TEMPLATE = str(Path(__file__).resolve().parent.parent / "src" / "zonal" / "templates" / "MinimalTemplate.osm")

@@ -195,7 +195,7 @@ def add_measures(op, context, opts: BuildOptions, out: Path) -> None:
 def run_build(context, osm_path: str, overrides: dict, opts: BuildOptions, fmt: str = "osm") -> BuildReport:
     """Write the scene as .osm (or gbXML) with the OpenStudio API; the faces come straight from the meshes."""
     preferences.load_openstudio()
-    from ...core.osm.osm_builder import (
+    from ...core.osm.model_writer import (
         scene_to_gbxml,
         scene_to_idf,
         scene_to_idf_untranslated,

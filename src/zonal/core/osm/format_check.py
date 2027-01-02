@@ -18,7 +18,8 @@ from ..hvac.topology import ISSUES
 from ..rooms.model_check import Finding
 from .gbxml_facing import _outwards
 from .gbxml_same_room import _Faces, _normal
-from .osm_builder import LEFT_OUT, build_model, write_gbxml, write_idf, write_sdd
+from .model_writer import LEFT_OUT, write_gbxml, write_idf, write_sdd
+from .osm_builder import build_model
 from .room_volume import closed_volume
 
 TINY_AREA = 0.1  # m2

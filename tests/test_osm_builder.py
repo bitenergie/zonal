@@ -7,7 +7,8 @@ import openstudio
 
 from gltf_factory import box_quads, write_gltf
 from zonal.core.geom.geometry import faces_from_triangles
-from zonal.core.osm.osm_builder import BuildOptions, gltf_to_osm
+from zonal.core.osm.model_writer import gltf_to_osm
+from zonal.core.osm.osm_builder import BuildOptions
 
 
 def load(osm_path):
@@ -162,7 +163,8 @@ def test_template_seeds_resources(tmp_path):
     """Constructions / space types from a template .osm are reused instead of created as placeholders."""
 
     from gltf_factory import box_quads, write_gltf
-    from zonal.core.osm.osm_builder import BuildOptions, gltf_to_osm
+    from zonal.core.osm.model_writer import gltf_to_osm
+    from zonal.core.osm.osm_builder import BuildOptions
 
     tpl = Path(__file__).resolve().parent.parent / "src" / "zonal" / "templates" / "MinimalTemplate.osm"
     src = openstudio.osversion.VersionTranslator().loadModel(openstudio.path(str(tpl))).get()

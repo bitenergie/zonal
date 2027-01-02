@@ -16,7 +16,7 @@ The package `src/zonal/` is split so that everything worth testing runs without 
 | `core/` | shared by the folders below | `schema`, `tools_core`, `search_core`, `info_core`, `results_core`, `scripts_core` |
 | `core/geom/` | polygon and mesh maths, knows no rooms and no OpenStudio | `geometry`, `tools_geometry`, `mesh2d_core`, `cleanup_core`, `skeleton_core` (with the vendored `bpypolyskel/`), `snap_core`, `volume_core`, `diagram_core` |
 | `core/rooms/` | repair and checks of whole rooms | `rebuild_core`, `wall_align`, `stepped_rooms`, `exterior_shell`, `empty_areas`, `roof_gaps`, `near_wall`, `ground_level`, `storey_cut`, `model_check` |
-| `core/osm/` | OpenStudio models and file formats | `osm_builder`, `osm_reader`, `kept`, `kept_idf`, `idf_repair`, `all_fields`, `extra_objects`, `openstudio_env`, `gltf_reader`, `gbxml_facing`, `gbxml_ground`, `gbxml_same_room`, `heat_source`, `daylighting`, `room_volume`, `epw`, `format_check` |
+| `core/osm/` | OpenStudio models and file formats | `osm_builder`, `surface_geometry`, `bulk_load`, `model_writer`, `osm_reader`, `kept`, `kept_idf`, `idf_repair`, `all_fields`, `extra_objects`, `openstudio_env`, `gltf_reader`, `gbxml_facing`, `gbxml_ground`, `gbxml_same_room`, `heat_source`, `daylighting`, `room_volume`, `epw`, `format_check` |
 | `core/inspector/` | types and fields of the Inspector | `inspector_schema`, `inspector_import`, `inspector_tree`, `schedule_rules` |
 | `core/hvac/` | HVAC systems: component catalogue, description as nodes and links, checks, compiler to OpenStudio and reader back, ready-made systems | `catalog`, `overrides`, `factory`, `sockets`, `spec`, `topology`, `compiler`, `reader`, `ready_made`, `outdoor_air_systems`, `layout`, `results` |
 | `blender/` | registration and File menu, preferences | `ui`, `preferences`, `tabs`, `icons`, `widgets` |
@@ -90,13 +90,14 @@ flowchart LR
    (`northAxis`, `modelObjectMetaData`, the Inspector store as `zonalModel`, the HVAC systems of the node editor as `zonalHvac`, ...) and per-object defaults such as `spaceName` = collection name.
 2. **`osm_builder.build_model`** creates the OpenStudio model from the scene and a `BuildOptions` (scale, default space name,
    template `.osm`, per-node `overrides`, optional `match_surfaces`). It returns the model plus a `BuildReport` (counts and warnings).
-3. The model is saved as `.osm` (`scene_to_osm`), or translated to gbXML (`scene_to_gbxml`), SDD (`scene_to_sdd`) or IDF.
+3. The model is saved as `.osm` (`scene_to_osm`), or translated to gbXML (`scene_to_gbxml`), SDD (`scene_to_sdd`) or IDF. These functions are in `model_writer`.
 
 glTF is one more, standalone, import / export format. `GltfScene` and `Face` (in `gltf_reader`) are the builder's input types for every source.
 
 ### Repairs
 
-Like the SketchUp plug-in, `osm_builder` repairs geometry and adds a `BuildReport` warning for every fix: `sanitize` (drop polygons with fewer than 3 vertices,
+Like the SketchUp plug-in, the builder repairs geometry and adds a `BuildReport` warning for every fix. `surface_geometry` checks all polygons once, before any OpenStudio
+object is made; large models are then loaded as text (`bulk_load`), small ones built surface by surface: `sanitize` (drop polygons with fewer than 3 vertices,
 project out-of-plane vertices), `orient` (reverse upside-down Floor / RoofCeiling), `locate_parent` / `conform_to_parent` for sub surfaces (strict match first,
 then a relaxed one: flipped, or within 5 cm of the base plane, is fixed), `prepare_sub_surfaces` (openings that fill their base surface lose 1 % along the edges, with their partners), `check_adjacency` and
 `check_sub_adjacency` (every `Surface` boundary needs a partner pointing back). Sub surfaces that are `contained` (also with an explicit `surfaceName`) or

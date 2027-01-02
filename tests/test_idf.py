@@ -6,7 +6,8 @@ pytest.importorskip("openstudio")
 
 from gltf_factory import box_quads, write_gltf
 from zonal.core.osm.gltf_reader import read_gltf
-from zonal.core.osm.osm_builder import BuildOptions, scene_to_idf
+from zonal.core.osm.model_writer import scene_to_idf
+from zonal.core.osm.osm_builder import BuildOptions
 from zonal.core.osm.osm_reader import read_idf
 
 

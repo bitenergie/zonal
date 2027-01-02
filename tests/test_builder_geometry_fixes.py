@@ -263,7 +263,7 @@ def test_window_touching_one_wall_edge_is_still_attached():
 
 
 def test_strips_energyplus_would_collapse_are_left_out():
-    from zonal.core.osm.osm_builder import collapses
+    from zonal.core.osm.surface_geometry import collapses
 
     def strip(h):
         return [(0.0, 0.0, 3.0), (5.0, 0.0, 3.0), (5.0, 0.0, 3.0 + h), (0.0, 0.0, 3.0 + h)]

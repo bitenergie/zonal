@@ -276,12 +276,12 @@ def test_export_gltf_tolerates_unknown_props(clean_scene, monkeypatch, tmp_path)
 def test_run_build_run_read_paths(monkeypatch):
     from zonal.blender import preferences
     from zonal.blender.io import exporters, importers
-    from zonal.core.osm import osm_builder, osm_reader
+    from zonal.core.osm import model_writer, osm_builder, osm_reader
 
     monkeypatch.setattr(preferences, "load_openstudio", lambda: None)
     monkeypatch.setattr(exporters, "scene_faces", lambda *a: "faces")
-    monkeypatch.setattr(osm_builder, "scene_to_gbxml", lambda *a: "gb")
-    monkeypatch.setattr(osm_builder, "scene_to_osm", lambda *a: "osm")
+    monkeypatch.setattr(model_writer, "scene_to_gbxml", lambda *a: "gb")
+    monkeypatch.setattr(model_writer, "scene_to_osm", lambda *a: "osm")
     opts = osm_builder.BuildOptions()
     assert exporters.run_build(None, "b", {}, opts, "gbxml") == "gb"
     assert exporters.run_build(None, "b", {}, opts) == "osm"

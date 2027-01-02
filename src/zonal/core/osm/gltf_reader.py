@@ -40,6 +40,12 @@ class Face:
     node_face_count: int = 1
 
 
+def extra_text(extras: dict, key: str) -> str:
+    """The string value of `extras[key]`, "" if missing or not a string."""
+    v = extras.get(key)
+    return v if isinstance(v, str) else ""
+
+
 @dataclass
 class GltfScene:
     """Everything the model builder needs from a scene, whether read from a glTF file or from Blender.

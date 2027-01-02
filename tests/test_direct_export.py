@@ -69,7 +69,7 @@ def test_export_parity_with_gltf_path(clean_scene, tmp_path):
     """Direct export == Blender glTF export -> read_gltf -> build, for the same scene."""
     bpy = clean_scene
     from zonal.blender.io import exporters
-    from zonal.core.osm.osm_builder import gltf_to_osm
+    from zonal.core.osm.model_writer import gltf_to_osm
 
     scene = _scene(bpy)
     scene["northAxis"] = 15.0

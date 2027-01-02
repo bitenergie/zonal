@@ -8,7 +8,8 @@ import openstudio
 
 from gltf_factory import box_quads, write_gltf
 from zonal.core.inspector import inspector_schema as S
-from zonal.core.osm.osm_builder import BuildOptions, gltf_to_osm
+from zonal.core.osm.model_writer import gltf_to_osm
+from zonal.core.osm.osm_builder import BuildOptions
 
 TEMPLATE = str(Path(__file__).resolve().parent.parent / "src" / "zonal" / "templates" / "MinimalTemplate.osm")
 
