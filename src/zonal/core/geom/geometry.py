@@ -8,39 +8,50 @@ from __future__ import annotations
 
 import math
 from collections import defaultdict
+from collections.abc import Sequence
+from typing import TYPE_CHECKING
 
 import numpy as np
 
+if TYPE_CHECKING:
+    from types import ModuleType
+
+    from mathutils import Vector
+
 Vec = tuple[float, float, float]
+# What the functions accept (evaluated lazily, so `mathutils` is not needed at run time).
+type VecLike = Sequence[float] | np.ndarray | Vector
+type Points = Sequence[VecLike] | np.ndarray
+type Tri = Sequence[int] | np.ndarray
 
 
-def sub(a, b):
+def sub(a: VecLike, b: VecLike) -> Vec:
     """Vector difference `a - b`."""
     return (a[0] - b[0], a[1] - b[1], a[2] - b[2])
 
 
-def dot(a, b):
+def dot(a: VecLike, b: VecLike) -> float:
     """Dot product of two 3D vectors."""
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
 
 
-def cross(a, b):
+def cross(a: VecLike, b: VecLike) -> Vec:
     """Cross product `a x b`."""
     return (a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0])
 
 
-def norm(a):
+def norm(a: VecLike) -> float:
     """Euclidean length of a vector."""
     return math.sqrt(dot(a, a))
 
 
-def unit(a):
+def unit(a: VecLike) -> Vec:
     """The vector scaled to length 1 (a zero vector stays zero)."""
     n = norm(a)
     return (a[0] / n, a[1] / n, a[2] / n) if n > 0 else (0.0, 0.0, 0.0)
 
 
-def polygon_normal(pts) -> Vec:
+def polygon_normal(pts: Points) -> Vec:
     """Newell normal (area-weighted, magnitude = 2*area)."""
     nx = ny = nz = 0.0
     for i, p in enumerate(iterable=pts):
@@ -51,12 +62,12 @@ def polygon_normal(pts) -> Vec:
     return (nx, ny, nz)
 
 
-def polygon_normal_unit(pts) -> Vec:
+def polygon_normal_unit(pts: Points) -> Vec:
     """Unit normal of a polygon (counter-clockwise seen from the side the normal points to)."""
     return unit(polygon_normal(pts))
 
 
-def polygon_area(pts) -> float:
+def polygon_area(pts: Points) -> float:
     """Area of a planar polygon in 3D."""
     return 0.5 * norm(polygon_normal(pts))
 
@@ -64,7 +75,7 @@ def polygon_area(pts) -> float:
 _KD_MIN_POINTS = 256  # below this the dict based weld beats building a KDTree
 
 
-def weld(points, tol=1e-4):
+def weld[V: VecLike](points: Sequence[V], tol: float = 1e-4) -> tuple[list[V], list[int]]:
     """Merge coincident positions. Returns (unique_points, old_index -> new_index).
 
     Large inputs use ``mathutils.kdtree`` (C), small ones or a missing bpy the dict grid below."""
@@ -78,7 +89,7 @@ def weld(points, tol=1e-4):
     return _weld_grid(points, tol)
 
 
-def _weld_kdtree(points, tol, kdtree):
+def _weld_kdtree[V: VecLike](points: Sequence[V], tol: float, kdtree: ModuleType) -> tuple[list[V], list[int]]:
     """Weld points closer than `tol` using a `mathutils` KD tree.
     Returns:
         The unique points and, for every input point, the index of its unique point.
@@ -107,7 +118,7 @@ def _weld_kdtree(points, tol, kdtree):
     return uniq, remap
 
 
-def _weld_grid(points, tol):
+def _weld_grid[V: VecLike](points: Sequence[V], tol: float) -> tuple[list[V], list[int]]:
     """Pure-Python fallback of `_weld_kdtree` using a hash grid with cell size `tol`.
     Returns:
         The unique points and, for every input point, the index of its unique point.
@@ -137,7 +148,9 @@ def _weld_grid(points, tol):
     return uniq, remap
 
 
-def cluster_coplanar(points, tris, ntol=1e-3, dtol=1e-3):
+def cluster_coplanar[T: Tri](
+    points: Points, tris: Sequence[T], ntol: float = 1e-3, dtol: float = 1e-3
+) -> list[list[T]]:
     """Group triangles into edge-connected, coplanar clusters. Returns list of tri lists."""
     if not len(tris):
         return []
@@ -169,7 +182,7 @@ def cluster_coplanar(points, tris, ntol=1e-3, dtol=1e-3):
         k += 1
     parent = list(range(len(tris)))
 
-    def find(x):
+    def find(x: int) -> int:
         """Union-find root of triangle `x`, halving the path on the way."""
         while parent[x] != x:
             parent[x] = parent[parent[x]]
@@ -187,7 +200,7 @@ def cluster_coplanar(points, tris, ntol=1e-3, dtol=1e-3):
     return list(groups.values())
 
 
-def boundary_loops(tris) -> list[list[int]]:
+def boundary_loops(tris: Sequence[Tri]) -> list[list[int]]:
     """Trace boundary loops (vertex index lists) of a triangle cluster, preserving winding."""
     directed = set()
     for a, b, c in tris:
@@ -218,7 +231,7 @@ def boundary_loops(tris) -> list[list[int]]:
     return loops
 
 
-def seg_dist3(p, a, b) -> float:
+def seg_dist3(p: VecLike, a: VecLike, b: VecLike) -> float:
     """Distance from point p to the segment a-b (3D)."""
     ab = sub(b, a)
     l2 = dot(ab, ab)
@@ -226,7 +239,7 @@ def seg_dist3(p, a, b) -> float:
     return norm(sub(p, (a[0] + t * ab[0], a[1] + t * ab[1], a[2] + t * ab[2])))
 
 
-def simplify(pts, tol=1e-4):
+def simplify[V: VecLike](pts: Sequence[V], tol: float = 1e-4) -> list[V]:
     """Drop coincident and collinear vertices (a vertex within ``tol`` of the line through its neighbours,
     which also removes spikes). A single distance tolerance, like SketchUp's."""
     out = list(pts)
@@ -244,13 +257,13 @@ def simplify(pts, tol=1e-4):
     return out
 
 
-def polygon_centroid(pts) -> Vec:
+def polygon_centroid(pts: Points) -> Vec:
     """Area-weighted centroid of a planar polygon (falls back to the vertex mean when degenerate)."""
     n = polygon_normal(pts)
     a2 = dot(n, n)
     if a2 <= 0:
         k = len(pts) or 1
-        return tuple(sum(p[i] for p in pts) / k for i in range(3))
+        return (sum(p[0] for p in pts) / k, sum(p[1] for p in pts) / k, sum(p[2] for p in pts) / k)
     o = pts[0]
     cx = cy = cz = tot = 0.0
     for i in range(1, len(pts) - 1):
@@ -260,10 +273,10 @@ def polygon_centroid(pts) -> Vec:
         cy += w * (o[1] + pts[i][1] + pts[i + 1][1]) / 3
         cz += w * (o[2] + pts[i][2] + pts[i + 1][2]) / 3
         tot += w
-    return (cx / tot, cy / tot, cz / tot) if tot else o
+    return (cx / tot, cy / tot, cz / tot) if tot else (o[0], o[1], o[2])
 
 
-def polygon_is_valid(pts, tol=1e-3) -> bool:
+def polygon_is_valid(pts: Sequence[VecLike], tol: float = 1e-3) -> bool:
     """At least 3 distinct non-collinear points, non-zero area and all points within ``tol`` of the best plane
     (through the centroid with the Newell normal)."""
     red = simplify(pts, tol)
@@ -276,17 +289,17 @@ def polygon_is_valid(pts, tol=1e-3) -> bool:
     return all(abs(dot(n, sub(p, c))) <= tol for p in red)
 
 
-def best_fit_plane(pts) -> tuple[Vec, Vec]:
+def best_fit_plane(pts: Points) -> tuple[Vec, Vec]:
     """(centroid, unit Newell normal) of a polygon; the normal is (0, 0, 0) for a degenerate polygon."""
     return polygon_centroid(pts), unit(polygon_normal(pts))
 
 
-def max_plane_distance(pts, centroid: Vec, normal: Vec) -> float:
+def max_plane_distance(pts: Points, centroid: VecLike, normal: VecLike) -> float:
     """Largest distance of any point from the plane through ``centroid`` with the unit ``normal``."""
     return max((abs(dot(normal, sub(p, centroid))) for p in pts), default=0.0)
 
 
-def project_to_plane(pts, centroid: Vec, normal: Vec) -> list[Vec]:
+def project_to_plane(pts: Points, centroid: VecLike, normal: VecLike) -> list[Vec]:
     """Orthogonal projection of the points onto the plane through ``centroid`` with the unit ``normal``."""
     out = []
     for p in pts:
@@ -295,7 +308,9 @@ def project_to_plane(pts, centroid: Vec, normal: Vec) -> list[Vec]:
     return out
 
 
-def faces_from_triangles(positions, indices, weld_tol=1e-4):
+def faces_from_triangles[V: VecLike](
+    positions: Sequence[V], indices: Sequence[int] | np.ndarray, weld_tol: float = 1e-4
+) -> list[list[V]]:
     """positions: [(x,y,z)], indices: flat list. Returns list of polygons (list of Vec).
 
     Holes are dropped: OpenStudio models openings as sub surfaces, which glTF from
@@ -319,7 +334,9 @@ def faces_from_triangles(positions, indices, weld_tol=1e-4):
     return polys
 
 
-def point_in_polygon(pt, poly, normal, tol: float = 1e-4, include_border: bool = True) -> bool:
+def point_in_polygon(
+    pt: VecLike, poly: Points, normal: VecLike, tol: float = 1e-4, include_border: bool = True
+) -> bool:
     """Ray casting after projecting to the dominant plane of `normal`. A point within ``tol`` of an edge is on
     the border and returns ``include_border`` (so a window flush with its wall's edge is still inside)."""
     n = len(poly)
@@ -338,7 +355,7 @@ def point_in_polygon(pt, poly, normal, tol: float = 1e-4, include_border: bool =
     return inside
 
 
-def inset(poly, distance: float):
+def inset(poly: Sequence[VecLike], distance: float) -> list[Vec]:
     """The polygon with every edge moved inwards by ``distance`` (small compared with its edges), corners mitred."""
     n = polygon_normal_unit(poly)
     # inward normal of the edge that starts at each vertex
@@ -347,11 +364,11 @@ def inset(poly, distance: float):
     for k, p in enumerate(poly):
         a, b = inward[k - 1], inward[k]
         f = distance / max(1.0 + dot(a, b), 0.05)  # the limit keeps very sharp corners near their place
-        out.append(tuple(c + f * (x + y) for c, x, y in zip(p, a, b)))
+        out.append((p[0] + f * (a[0] + b[0]), p[1] + f * (a[1] + b[1]), p[2] + f * (a[2] + b[2])))
     return out
 
 
-def keep_off(poly, ring, gap: float):
+def keep_off(poly: Sequence[VecLike], ring: Sequence[VecLike], gap: float) -> list[VecLike]:
     """`poly` with the corners closer than `gap` to an edge of the surrounding `ring` moved inwards to that distance.
 
     Both lie in one plane. Edges `poly` lies outside of (it fills a notch of the ring) are left alone.
@@ -377,7 +394,7 @@ def keep_off(poly, ring, gap: float):
     return out
 
 
-def fill_notches(outer, subs, tol=1e-4):
+def fill_notches[V: VecLike](outer: Sequence[V], subs: Sequence[Sequence[V]], tol: float = 1e-4) -> list[V]:
     """Union `outer` with sub polygons that share edges with it.
 
     A door/window touching its parent's edge is a notch (not a hole) in the triangulated
@@ -391,7 +408,7 @@ def fill_notches(outer, subs, tol=1e-4):
         polys.append([remap[k + i] for i in range(len(poly))])
         k += len(poly)
 
-    def edges(loop):
+    def edges(loop: list[int]) -> set[tuple[int, int]]:
         """The directed edges of a vertex loop."""
         return {(loop[i], loop[(i + 1) % len(loop)]) for i in range(len(loop))}
 
