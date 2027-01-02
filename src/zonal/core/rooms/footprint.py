@@ -8,6 +8,8 @@ from .limits import FLAT, LOW, ON, STEP, WALL
 from .outlines import area_of, odd_loops, oriented, simplify_loop, straighten, union_outline
 from .room_faces import is_level, normal_z, roof_plane
 
+_EVEN = 0.1  # a roof with no more height difference is a level ceiling: its planes are too alike to meet in clean edges
+
 
 def _outline_at(faces, z: float, tol: float) -> list:
     """Outline loops of the level faces at the height `z`."""
@@ -91,7 +93,7 @@ def footprint(faces, tol: float = 1e-3, area: float = 0.0, volume: float = 0.0):
     """``(outline loops, z0, z1, roofs)`` of a room shell, or a string saying why it cannot be rebuilt.
 
     `area` and `volume` are the values stated for the room (0 = unknown); an outline that fits neither is rejected.
-    `roofs` is empty for a room with a level ceiling, see `Room`.
+    `roofs` is empty for a room with a level or nearly level ceiling, see `Room`.
     """
     zs = [p[2] for f in faces for p in f]
     z0, z1 = min(zs), max(zs)
@@ -119,4 +121,7 @@ def footprint(faces, tol: float = 1e-3, area: float = 0.0, volume: float = 0.0):
             outline = simplify_loop([plan[i] for i in keep[0]], ON) if keep else []
             if outline:
                 roofs.append((straighten(outline) if len(outline) > 12 else outline, roof_plane(f)))
-    return (loops, z0, z1, roofs) if roofs else "no ceiling"
+    if not roofs:
+        return "no ceiling"
+    lowest = min(a * x + b * y + c for outline, (a, b, c) in roofs for x, y in outline)
+    return loops, z0, z1, roofs if z1 - lowest > _EVEN else []  # from z1: walls can rise above the roof

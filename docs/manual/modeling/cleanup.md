@@ -165,7 +165,8 @@ Fill Empty Areas
 Smallest Courtyard
 :   Empty areas smaller than this, 15 m² by default, are filled even if windows face them.
 
-Sloped roofs are kept: the walls follow them. Walls that lean slightly are made vertical.
+Sloped roofs are kept: the walls follow them. A roof with a height difference of 10 cm or less becomes a level ceiling at
+its highest point. Walls that lean slightly are made vertical.
 
 A room is left unchanged if it has no floor area (such as a wall cavity), if its floor is sloped, if its roof is too
 complex to close, or if the outline found in its shell fits neither the floor area nor the volume stated in the file. It is matched again

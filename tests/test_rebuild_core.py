@@ -510,3 +510,26 @@ def test_roof_that_fails_beside_held_walls_is_built_without_holding(monkeypatch)
     rooms, skipped = rb.rebuild(shells, aligned=frozenset(shells))
     assert len(rooms) == 2 and not skipped
     assert calls[0] == frozenset(shells) and calls[-1] == frozenset()
+
+
+def pitched(rise, parapet=0.0):
+    """A 4 x 3 room with a roof rising by `rise` along x, in two planes; the walls can end above it."""
+    steep, top = 0.9 * rise, 3 + rise
+    faces = [[(0, 0, 0), (0, 3, 0), (4, 3, 0), (4, 0, 0)]]
+    faces.append([(0, 0, 3), (0.4, 0, 3 + steep), (0.4, 3, 3 + steep), (0, 3, 3)])
+    faces.append([(0.4, 0, 3 + steep), (4, 0, top), (4, 3, top), (0.4, 3, 3 + steep)])
+    faces.append([(0, 0, 0), (4, 0, 0), (4, 0, top + parapet), (0.4, 0, 3 + steep), (0, 0, 3)])
+    faces.append([(4, 3, 0), (0, 3, 0), (0, 3, 3), (0.4, 3, 3 + steep), (4, 3, top + parapet)])
+    faces.append([(4, 0, 0), (4, 3, 0), (4, 3, top + parapet), (4, 0, top + parapet)])
+    faces.append([(0, 3, 0), (0, 0, 0), (0, 0, 3), (0, 3, 3)])
+    return faces
+
+
+def test_nearly_flat_roof_becomes_a_level_ceiling():
+    _, _, z1, roofs = footprint(pitched(0.099))
+    assert roofs == [] and z1 == pytest.approx(3.099)
+
+
+@pytest.mark.parametrize(("rise", "parapet"), [(0.2, 0.0), (0.099, 1.0)])
+def test_roof_with_a_slope_or_below_a_parapet_is_kept(rise, parapet):
+    assert len(footprint(pitched(rise, parapet))[3]) == 2

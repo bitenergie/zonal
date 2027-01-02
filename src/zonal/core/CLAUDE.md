@@ -15,6 +15,7 @@ The lines `align` makes can lie within `gap` of each other, so a second run woul
 
 ## Rebuild Rooms, sloped roofs (`room_faces._cells`)
 `faces_from_segments` skips a cell around a separate loop (island). `_links` connects islands first, else the strip between the old roof ring and a grown outline is lost and the walls stay at the old position.
+`footprint._EVEN`: roofs within 10 cm of the highest point are read as a level ceiling; their planes are too alike for clean edges, and the rooms were skipped as too complex.
 
 ## Rebuild Rooms, rooms with steps (`stepped_rooms.py`)
 `steps` splits a shell of level and vertical faces into parts; `rebuild` aligns them as rooms of the same name (`Room.parts` afterwards) and `united` joins them. Parts are chosen by likeness to the shell, not by the stated volume (Revit states it net, 8-25 % smaller). In `wall_align.stitch` a room's parts have one turn, by total area, and look at other rooms before each other: the part beside a wall is always closest and hides the neighbour. `drop_doubles` leaves out parts inside another room (`Room.dropped`).

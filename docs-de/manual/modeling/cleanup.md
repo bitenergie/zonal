@@ -177,7 +177,8 @@ Leere Bereiche füllen
 Kleinster Innenhof
 :   Leere Bereiche mit weniger Fläche, standardmäßig 15 m², werden auch dann gefüllt, wenn Fenster an ihnen liegen.
 
-Geneigte Dächer bleiben erhalten: Die Wände folgen ihnen. Leicht geneigte Wände werden senkrecht gestellt.
+Geneigte Dächer bleiben erhalten: Die Wände folgen ihnen. Ein Dach mit höchstens 10 cm Höhenunterschied wird zu einer
+waagerechten Decke auf Höhe seines höchsten Punkts. Leicht geneigte Wände werden senkrecht gestellt.
 
 Ein Raum bleibt unverändert, wenn er keine Bodenfläche hat (etwa ein Wandhohlraum), sein Boden geneigt ist, sein Dach zu
 komplex zum Schließen ist oder der in seiner Hülle gefundene Umriss weder zur angegebenen Bodenfläche noch zum angegebenen Volumen der Datei passt.
