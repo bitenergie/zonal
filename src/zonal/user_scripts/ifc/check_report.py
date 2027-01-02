@@ -11,6 +11,7 @@ import io
 from collections import Counter
 
 from ...core.scripts_core import ArgDef, register
+from .boundaries import level_of
 from .layers import Materials
 from .shading import looks_like_shading, shade_boundaries
 from .source import IfcData, IfcScript
@@ -56,15 +57,6 @@ def _some(entities) -> str:
     return f"{len(entities)}: {names}" + ("; ..." if len(entities) > LISTED else "")
 
 
-def boundary_level(boundary) -> int:
-    """2 for a second level space boundary (by class, name or description), else 1."""
-    name = (boundary.Name or "").replace(" ", "").lower()
-    description = (boundary.Description or "").strip().lower()
-    if boundary.is_a("IfcRelSpaceBoundary2ndLevel") or name == "2ndlevel" or description in ("2a", "2b"):
-        return 2
-    return 1
-
-
 def boundary_defects(data: IfcData) -> dict:
     """The counts and defective entities of the file's space boundaries.
 
@@ -73,7 +65,7 @@ def boundary_defects(data: IfcData) -> dict:
     all_boundaries = data.by_type("IfcRelSpaceBoundary")
     shades = {b.id() for b in shade_boundaries(data)}
     boundaries = [b for b in all_boundaries if b.id() not in shades]
-    second = [b for b in boundaries if boundary_level(b) == 2]
+    second = [b for b in boundaries if level_of(b) == 2]
     used = second or boundaries
     physical = [b for b in used if b.PhysicalOrVirtualBoundary != "VIRTUAL"]
     linked = [b for b in used if hasattr(b, "CorrespondingBoundary")]

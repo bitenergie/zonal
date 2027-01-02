@@ -453,7 +453,14 @@ def test_first_level_fallback_shading_and_missing_geometry(schema):
 
 @pytest.mark.parametrize(
     ("name", "description", "level"),
-    [("2ndLevel", None, 2), ("2NDLEVEL.009", None, 2), (None, "2a", 2), (None, "2B", 2), ("1stLevel", None, 1)],
+    [
+        ("2ndLevel", None, 2),
+        ("2NDLEVEL.009", None, 2),
+        ("2nd Level", None, 2),
+        (None, "2a", 2),
+        (None, "2B", 2),
+        ("1stLevel", None, 1),
+    ],
 )
 def test_level_detection(name, description, level):
     f = IfcFactory("IFC2X3").build()

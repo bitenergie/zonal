@@ -32,11 +32,11 @@ def level_of(boundary) -> int:
     """2 for a second level boundary, else 1.
 
     IFC4 has subclasses; IFC2X3 files (and some IFC4 ones) only say so in `Name` ("2ndLevel", sometimes with a
-    suffix such as "2ndLevel.009") or `Description` ("2a" / "2b").
+    suffix such as "2ndLevel.009", or written "2nd Level") or `Description` ("2a" / "2b").
     """
     if boundary.is_a("IfcRelSpaceBoundary2ndLevel"):
         return 2
-    name = (boundary.Name or "").strip().lower()
+    name = (boundary.Name or "").replace(" ", "").lower()
     description = (boundary.Description or "").strip().lower()
     return 2 if name.startswith("2ndlevel") or description in ("2a", "2b") else 1
 

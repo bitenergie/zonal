@@ -177,6 +177,15 @@ def test_map_conversion():
     assert "EPSG:2056" in rows["Map conversion"] and "2600000" in rows["Map conversion"]
 
 
+@pytest.mark.parametrize("name", ["2ndLevel", "2ndLevel.009", "2nd Level"])
+def test_report_reads_the_level_like_the_space_boundaries_script(name):
+    f = IfcFactory("IFC2X3").build()
+    for b in f.boundaries:
+        b.Name, b.Description = name, None
+    defects = check_report.boundary_defects(source.IfcData(f.file))
+    assert (defects["first"], defects["second"]) == (0, len(f.boundaries))
+
+
 def test_report_defects(tmp_path):
     f = IfcFactory("IFC4").build(links=False)
     values = {(s, i): v for s, i, v in check_report.build_report(source.IfcData(f.file))}
