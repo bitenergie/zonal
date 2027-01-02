@@ -18,6 +18,7 @@ uv run pytest -q tests/test_x.py          # while iterating: affected tests only
 uv run pytest -q                          # all but `slow` (~1.5 min)
 uv run pytest -q -m ""                    # incl. slow (real IFC, wizard; ~5 min)
 uv run pytest -q -m "" -n 10 --dist loadfile   # the same in parallel (~2.5 min); --dist loadfile keeps each file in one process
+uv run python scripts/fetch_gbxml_samples.py   # real gbXML files for tests/test_gbxml_samples.py (slow; skipped without them)
 uv run ruff check .
 uv run python scripts/build.py [--install]   # dist/zonal-<ver>.zip; --install puts it in Blender's user_default
 BLENDER_USER_RESOURCES=<empty scratch dir> blender -b --factory-startup --python tests/blender_smoke.py -- C:\path\out.osm   # headless e2e (Windows paths)

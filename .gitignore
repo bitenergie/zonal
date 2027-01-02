@@ -36,3 +36,6 @@ src/zonal/wheels/
 
 # Local-only reference material
 /reference/
+
+# Sample files of others for optional tests (scripts/fetch_gbxml_samples.py)
+/tests/data/gbxml_samples/

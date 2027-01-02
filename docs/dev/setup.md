@@ -5,6 +5,7 @@
 ```
 uv sync                       # Python 3.13 venv with the openstudio wheel
 uv run pytest -q              # unit tests (no Blender needed)
+uv run python scripts/fetch_gbxml_samples.py  # optional: real gbXML files (340 MB) for the slow tests
 uv run ruff check .
 ```
 
