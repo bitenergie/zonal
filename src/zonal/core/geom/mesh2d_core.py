@@ -8,7 +8,8 @@ from __future__ import annotations
 import itertools
 import math
 
-from .tools_geometry import _bounded_faces, _seg_cross, _seg_dist, area2d
+from .geometry import loop_sides
+from .tools_geometry import _bounded_faces, _seg_cross, _seg_dist, area2d, point_in_polygon_2d
 
 
 def _xy(p):
@@ -26,6 +27,11 @@ def _param(p, a, b) -> float:
     dx, dy = b[0] - a[0], b[1] - a[1]
     l2 = dx * dx + dy * dy
     return 0.0 if l2 == 0 else ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2
+
+
+def flat_segments(loops) -> list:
+    """The sides of 2D loops as 3D segments at the height 0, as the functions below take them."""
+    return [((*a, 0.0), (*b, 0.0)) for loop in loops for a, b in loop_sides(loop)]
 
 
 # --- noding ----------------------------------------------------------------------------------------
@@ -265,13 +271,7 @@ def positive_boundary(poly, tol: float = 1e-6):
     return loops
 
 
-def inside_xy(p, poly) -> bool:
-    """Even-odd point in polygon test (2D)."""
-    inside = False
-    for a, b in zip(poly, poly[1:] + poly[:1]):
-        if (a[1] > p[1]) != (b[1] > p[1]) and p[0] < a[0] + (p[1] - a[1]) / (b[1] - a[1]) * (b[0] - a[0]):
-            inside = not inside
-    return inside
+inside_xy = point_in_polygon_2d
 
 
 def polygon_area_xy(poly) -> float:

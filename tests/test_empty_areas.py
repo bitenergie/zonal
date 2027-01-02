@@ -5,6 +5,7 @@ import pytest
 from test_rebuild_core import box, shell
 from zonal.core.geom.mesh2d_core import faces_from_segments
 from zonal.core.geom.tools_geometry import area2d
+from zonal.core.rooms import outlines, room_faces
 from zonal.core.rooms import rebuild_core as rb
 from zonal.core.rooms.empty_areas import Filling
 
@@ -22,7 +23,7 @@ def ring(z0=0.0, z1=3.0, x=(4, 6), y=(4, 6), prefix=""):
 def fill(shells, **known):
     filling = Filling(**known)
     rooms, skipped = rb.rebuild(shells, filling=filling)
-    assert all(rb._is_closed(r.faces) for r in rooms)
+    assert all(room_faces.is_closed(r.faces) for r in rooms)
     return {r.name: r for r in rooms}, filling, skipped
 
 
@@ -33,7 +34,7 @@ def window(x, z=1.0):
 def test_hole_between_rooms_becomes_a_room():
     rooms, filling, _ = fill(ring())
     new = rooms["Empty Area 1"]
-    assert rb.area_of(new.loops) == pytest.approx(4.0) and (new.z0, new.z1) == (0.0, 3.0)
+    assert outlines.area_of(new.loops) == pytest.approx(4.0) and (new.z0, new.z1) == (0.0, 3.0)
     assert set(filling.sources["Empty Area 1"]) == {"north", "south", "east", "west"}
     assert not filling.notes
 
@@ -53,7 +54,7 @@ def narrow():
 def test_small_and_narrow_areas_go_to_a_neighbour(shells):
     rooms, _, _ = fill(shells)
     assert len(rooms) == 4
-    assert sum(rb.area_of(r.loops) for r in rooms.values()) == pytest.approx(100.0, abs=0.1)
+    assert sum(outlines.area_of(r.loops) for r in rooms.values()) == pytest.approx(100.0, abs=0.1)
 
 
 def test_open_side_is_not_filled():
@@ -107,7 +108,7 @@ def test_place_of_other_rooms_is_not_filled():
 
 def test_free_standing_room_is_left_out_of_the_new_one():
     rooms, _, _ = fill(ring(x=(2, 8), y=(2, 8)) | {"core": shell(box(4, 4, 6, 6))})
-    assert rb.area_of(rooms["Empty Area 1"].loops) == pytest.approx(32.0)
+    assert outlines.area_of(rooms["Empty Area 1"].loops) == pytest.approx(32.0)
 
 
 def test_taken_names_are_skipped():

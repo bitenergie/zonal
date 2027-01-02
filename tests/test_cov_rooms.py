@@ -7,15 +7,17 @@ import pytest
 
 from test_rebuild_core import box, gable, shell
 from test_stepped_rooms import _under_a_shed_roof, flat, stepped, wall
+from zonal.core.rooms import outlines, room_faces
 from zonal.core.rooms import rebuild_core as rb
 from zonal.core.rooms import stepped_rooms as sr
 from zonal.core.rooms.exterior_shell import _Room, extract, measure
+from zonal.core.rooms.footprint import footprint
 
 
 def strip(columns, hits=None):
     """A plan of 2 x 2 m cells in a row with these columns (None = unknown)."""
     cells = [box(2 * i, 0, 2 * i + 2, 2) for i in range(len(columns))]
-    plan = sr._Plan([e for c in cells for e in sr._sides(c)])
+    plan = sr._Plan([e for c in cells for e in sr.loop_sides(c)])
     order = [next(i for i, c in enumerate(cells) if sr.inside_xy(p, c)) for p in plan.inner]
     known = [columns[i] for i in order]
     plan.columns = [c or () for c in known]
@@ -95,7 +97,7 @@ def test_samples_ignore_slivers():
 
 def test_floor_steps_need_trusted_data():
     hall = _under_a_shed_roof()
-    _, z0, z1, roofs = rb.footprint(hall)
+    _, z0, z1, roofs = footprint(hall)
     block = ([box(0, 0, 10, 6)], z0, z1)
     found = sr.floor_steps(hall, block, roofs)
     assert sorted(z for _, z in found) == [0, 3]
@@ -114,28 +116,28 @@ def test_common_area_with_other_rooms():
 
 
 def test_reasons_for_leaving_a_room_out():
-    assert rb.footprint(shell(box(0, 0, 4, 3), 0, 0.3)) == "too low"
-    assert rb.footprint(gable(), area=1000.0) == "incomplete floor and ceiling"
+    assert footprint(shell(box(0, 0, 4, 3), 0, 0.3)) == "too low"
+    assert footprint(gable(), area=1000.0) == "incomplete floor and ceiling"
 
 
 def test_small_holes_and_outlines_are_dropped():
     room, hole = box(0, 0, 4, 4), box(1, 1, 1.5, 1.5)[::-1]
-    assert len(rb._clean_loops([room, hole], 1e-3, 1.0, 0.05)) == 1
-    assert len(rb._clean_loops([room, hole], 1e-3, 0.1, 0.05)) == 2
-    assert rb._clean_loops([box(0, 0, 0.2, 0.2)], 1e-3, 1.0, 0.0) == []
+    assert len(outlines.clean_loops([room, hole], 1e-3, 1.0, 0.05)) == 1
+    assert len(outlines.clean_loops([room, hole], 1e-3, 0.1, 0.05)) == 2
+    assert outlines.clean_loops([box(0, 0, 0.2, 0.2)], 1e-3, 1.0, 0.0) == []
 
 
 def test_floor_beside_the_known_floors_is_the_nearest():
     room = rb.Room("a", [box(0, 0, 8, 4)], 0, 5)
     room.floors = [([box(0, 0, 4, 4)], 0.0), ([box(4, 0, 8, 4)], 1.0)]
-    assert [rb._floor_at(room, p) for p in ((1, 1), (5, 1), (8.1, 1))] == [0.0, 1.0, 1.0]
+    assert [room_faces._floor_at(room, p) for p in ((1, 1), (5, 1), (8.1, 1))] == [0.0, 1.0, 1.0]
 
 
 @pytest.mark.parametrize("slope", [1.0, -1.0])
 def test_wall_between_crossing_roofs_is_a_triangle(slope):
     """Two roof planes that cross above an edge: each side only gets the part where it is higher."""
     level, tilted = (0.0, 0.0, 3.0), (slope, 0.0, 3.0 - 2 * slope)  # equal at x = 2
-    ((kind, face),) = rb._wall({}, (0, 0), (4, 0), tilted, level, 0.0, 1e-3)
+    ((kind, face),) = room_faces._wall({}, (0, 0), (4, 0), tilted, level, 0.0, 1e-3)
     assert kind == "wall" and len(face) == 3
     assert {p[0] for p in face} == ({2, 4} if slope > 0 else {0, 2})
     assert max(p[2] for p in face) == 5 and min(p[2] for p in face) == 3
@@ -143,9 +145,9 @@ def test_wall_between_crossing_roofs_is_a_triangle(slope):
 
 def test_closed_faces():
     faces = [("", f) for f in shell(box(0, 0, 4, 3))]
-    assert rb._is_closed([]) and rb._is_closed(faces) and not rb._is_closed(faces[1:])
+    assert room_faces.is_closed([]) and room_faces.is_closed(faces) and not room_faces.is_closed(faces[1:])
     twice = [(k, [f[0], *f]) for k, f in faces]  # a repeated corner changes nothing
-    assert rb._is_closed(twice)
+    assert room_faces.is_closed(twice)
 
 
 def test_move_that_the_points_do_not_tell():
@@ -180,4 +182,4 @@ def test_roof_beyond_its_outline_goes_on():
     assert room.interval((1, 1))[0][1] == roofs[0][1]
     assert room.interval((4.5, 1))[0][1] == roofs[1][1]  # the nearest roof
     assert room.interval((9, 9)) == []
-    assert math.isclose(sr._at(roofs[1][1], (4.5, 1)), 2.75)
+    assert math.isclose(sr.height_at(roofs[1][1], (4.5, 1)), 2.75)

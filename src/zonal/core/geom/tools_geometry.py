@@ -295,6 +295,14 @@ def _seg_dist(p, a, b) -> float:
     return math.hypot(p[0] - a[0] - t * dx, p[1] - a[1] - t * dy)
 
 
+def seg_foot(p, a, b) -> tuple:
+    """The point of the 2D segment a-b closest to `p`."""
+    dx, dy = b[0] - a[0], b[1] - a[1]
+    l2 = dx * dx + dy * dy
+    t = 0.0 if l2 == 0 else min(max(((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2, 0.0), 1.0)
+    return (a[0] + t * dx, a[1] + t * dy)
+
+
 def _seg_cross(a, b, c, d):
     """Intersection point of the 2D segments a-b and c-d, None if they are parallel or do not meet."""
     rx, ry, sx, sy = b[0] - a[0], b[1] - a[1], d[0] - c[0], d[1] - c[1]

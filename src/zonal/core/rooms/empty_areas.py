@@ -11,13 +11,13 @@ import math
 from collections import Counter
 from dataclasses import dataclass, field
 
-from ..geom.geometry import polygon_centroid
-from ..geom.mesh2d_core import faces_from_segments, inside_xy
+from ..geom.geometry import loop_sides, polygon_centroid
+from ..geom.mesh2d_core import faces_from_segments, flat_segments, inside_xy
 from ..geom.tools_geometry import _interior_point, _seg_dist, area2d, boolean_split_2d
-
-_TOL = 0.012  # m: as the thinnest surface OpenStudio accepts
-_STEP = 0.3  # m: rooms sharing less height are on different storeys
-_LOW = 0.5  # m: lower spaces are not made
+from .footprint import footprint
+from .limits import COURTYARD, LOW, STEP, THIN
+from .outlines import flat_pieces, odd_loops, oriented, simplify_loop
+from .room_faces import Room
 
 
 @dataclass
@@ -33,7 +33,7 @@ class Filling:
     others: dict = field(default_factory=dict)
     taken: set = field(default_factory=set)
     name: str = "Empty Area"
-    courtyard: float = 15.0
+    courtyard: float = COURTYARD
     notes: list = field(default_factory=list)
     sources: dict = field(default_factory=dict)
 
@@ -53,37 +53,30 @@ class _Area:
 
     def edges(self) -> list:
         """The sides of all loops."""
-        return [e for lp in self.loops for e in _sides(lp)]
-
-
-def _sides(loop) -> list:
-    """The edges of a closed loop."""
-    return list(zip(loop, loop[1:] + loop[:1]))
+        return [e for lp in self.loops for e in loop_sides(lp)]
 
 
 def _share(area: _Area, pieces) -> float:
     """Length of the outline of an area that runs along the plan polygons of a room."""
-    sides = [s for piece in pieces for s in _sides(piece)]
+    sides = [s for piece in pieces for s in loop_sides(piece)]
     total = 0.0
     for a, b in area.edges():
         n = max(1, math.ceil(math.dist(a, b)))  # sampled: the two sides can be split differently
         for k in range(n):
             t = (k + 0.5) / n
             p = (a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1]))
-            if any(_seg_dist(p, c, d) <= 2 * _TOL for c, d in sides):
+            if any(_seg_dist(p, c, d) <= 2 * THIN for c, d in sides):
                 total += math.dist(a, b) / n
     return total
 
 
 def _survey(items):
     """``(uncovered enclosed areas, {pair of rooms: overlapping area})`` of ``[(room, plan polygons)]``."""
-    from .rebuild_core import _odd_loops, _oriented
-
     plans = [(k, p, (*map(min, zip(*p)), *map(max, zip(*p)))) for k, (_, ps) in enumerate(items) for p in ps]
-    segments = [((*a, 0.0), (*b, 0.0)) for _, p, _ in plans for a, b in _sides(p)]
+    segments = flat_segments(p for _, p, _ in plans)
     if not segments:
         return [], Counter()
-    verts, cells, _ = faces_from_segments(segments, _TOL)
+    verts, cells, _ = faces_from_segments(segments, THIN)
     covered, doubled = [], Counter()
     for cell in cells:
         poly = [(verts[i][0], verts[i][1]) for i in cell]
@@ -93,11 +86,11 @@ def _survey(items):
         x, y = point = _interior_point(poly)
         owners = sorted({k for k, p, b in plans if b[0] <= x <= b[2] and b[1] <= y <= b[3] and inside_xy(point, p)})
         if owners:
-            covered += [((*a, 0.0), (*b, 0.0)) for a, b in _sides(poly)]
+            covered += flat_segments([poly])
         for i, k in enumerate(owners):
             for other in owners[i + 1 :]:
                 doubled[k, other] += size
-    loops = _oriented(_odd_loops(covered, _TOL), 1e-3)
+    loops = oriented(odd_loops(covered, THIN), 1e-3)
     holes = [lp for lp in loops if area2d(lp) < 0]
     areas = []
     for hole in holes:
@@ -137,8 +130,6 @@ def fill_empty_areas(rooms: list, filling: Filling, gap: float, min_area: float)
         gap: Areas narrower than this are left over wall thickness.
         min_area: Smaller areas are joined to a neighbour as well.
     """
-    from .rebuild_core import Room, flat_pieces, footprint
-
     filling.notes.clear()
     filling.sources.clear()
     fixed, unclear = [], []
@@ -159,13 +150,13 @@ def fill_empty_areas(rooms: list, filling: Filling, gap: float, min_area: float)
             if r.z0 == level:
                 tops[round(r.z1, 3)] += sum(map(area2d, r.loops))
         top = tops.most_common(1)[0][0]
-        here = [r for r in rooms + fixed if min(r.z1, top) - max(r.z0, level) > min(_STEP, 0.5 * (top - level))]
+        here = [r for r in rooms + fixed if min(r.z1, top) - max(r.z0, level) > min(STEP, 0.5 * (top - level))]
         areas, overlaps = _survey([(r, plans[id(r)]) for r in here])
         for (i, k), size in overlaps.items():
             a, b = here[i], here[k]
             if a.name == b.name or keep & {id(a), id(b)}:
                 continue  # stays as it is, which is not the outline used here
-            if size >= max(min_area, 0.5) and min(a.z1, b.z1) - max(a.z0, b.z0) > _STEP:
+            if size >= max(min_area, 0.5) and min(a.z1, b.z1) - max(a.z0, b.z0) > STEP:
                 pair = tuple(sorted((a.name, b.name)))
                 doubled[pair] = max(size, doubled.get(pair, 0.0))
         for area in areas:
@@ -173,31 +164,31 @@ def fill_empty_areas(rooms: list, filling: Filling, gap: float, min_area: float)
             around = sorted((r for r in here if shares[id(r)] > 0.05), key=lambda r: -shares[id(r)])
             length = sum(math.dist(a, b) for a, b in area.edges())
             if 2 * area.size <= gap * length or area.size < min_area:
-                host = next((r for r in around if r.z0 == level and id(r) not in keep and r.z1 <= top + _STEP), None)
+                host = next((r for r in around if r.z0 == level and id(r) not in keep and r.z1 <= top + STEP), None)
                 if host and not any(id(r) in keep for r in around):
                     _join(host, area, plans)
                 continue
-            if sum(shares[id(r)] for r in around if abs(r.z0 - level) <= _STEP) < 0.5 * length:
+            if sum(shares[id(r)] for r in around if abs(r.z0 - level) <= STEP) < 0.5 * length:
                 continue  # a landing or a shaft starting between two storeys, not a storey
             place = f"near {around[0].name}, {area.size:.1f} m²"
             flat: Counter = Counter()
             for r in around:
-                if not r.roofs and r.z1 - level >= _LOW:
+                if not r.roofs and r.z1 - level >= LOW:
                     flat[r.z1] += shares[id(r)]
             if not flat:
                 filling.notes.append(f"Empty area not filled ({place}): under a sloped roof")
                 continue
             z1 = flat.most_common(1)[0][0]
-            above = [r.z0 for r in rooms + fixed if level + _STEP < r.z0 < z1 and _meets(area, plans[id(r)])]
+            above = [r.z0 for r in rooms + fixed if level + STEP < r.z0 < z1 and _meets(area, plans[id(r)])]
             z1 = min([z1, *above])
-            if z1 - level < _LOW:
+            if z1 - level < LOW:
                 continue
             inside = next(
                 (
                     name
                     for name, faces in unclear
                     if min(max(p[2] for f in faces for p in f), z1) - max(min(p[2] for f in faces for p in f), level)
-                    > _STEP
+                    > STEP
                     and (any(area.contains(p[:2], gap) for f in faces for p in f) or _around(faces, area))
                 ),
                 None,
@@ -211,8 +202,8 @@ def fill_empty_areas(rooms: list, filling: Filling, gap: float, min_area: float)
                 and 0.5 * area.size
                 > max(
                     (
-                        sum(_common(area, plans[id(r)]) for r in rooms + fixed if abs(r.z0 - z) <= _STEP)
-                        for z in {r.z0 for r in rooms + fixed if r.z0 >= z1 - _STEP and r.name not in filling.sources}
+                        sum(_common(area, plans[id(r)]) for r in rooms + fixed if abs(r.z0 - z) <= STEP)
+                        for z in {r.z0 for r in rooms + fixed if r.z0 >= z1 - STEP and r.name not in filling.sources}
                     ),
                     default=0.0,
                 )
@@ -281,11 +272,8 @@ def _around(faces, area: _Area) -> bool:
 
 def _join(host, area: _Area, plans: dict) -> None:
     """Add a left over area to the outline of a room, if the outline stays one piece."""
-    from .rebuild_core import _odd_loops, _oriented, flat_pieces
-    from .wall_align import _simplify
-
-    edges = [((*a, 0.0), (*b, 0.0)) for lp in [*host.loops, *area.loops] for a, b in _sides(lp)]
-    loops = [s for lp in _oriented(_odd_loops(edges, _TOL)) if (s := _simplify(lp, _TOL))]
+    edges = flat_segments([*host.loops, *area.loops])
+    loops = [s for lp in oriented(odd_loops(edges, THIN)) if (s := simplify_loop(lp, THIN))]
     before, after = sum(map(area2d, host.loops)), sum(map(area2d, loops))
     if abs(after - before - area.size) <= 0.05 * area.size + 0.02 and len(loops) <= len(host.loops):
         host.loops = loops

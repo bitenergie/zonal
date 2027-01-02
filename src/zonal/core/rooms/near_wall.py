@@ -6,8 +6,8 @@ import math
 
 from ..geom.geometry import polygon_area, polygon_centroid, polygon_normal_unit
 from ..geom.tools_geometry import project_polygon
+from .limits import WALL
 
-_UPRIGHT = 0.2  # faces with a larger normal z are no walls
 _STEP = 0.1  # m: distance of the places tried along a wall
 
 
@@ -15,7 +15,7 @@ def _direction(poly):
     """Plan direction a wall or opening faces, None for floors and roofs."""
     n = polygon_normal_unit(poly)
     size = math.hypot(n[0], n[1])
-    return (n[0] / size, n[1] / size) if size and abs(n[2]) <= _UPRIGHT else None
+    return (n[0] / size, n[1] / size) if size and abs(n[2]) <= WALL else None
 
 
 def _frame(poly, facing, origin):

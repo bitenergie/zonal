@@ -5,10 +5,10 @@ from __future__ import annotations
 import math
 import re
 
-from ..geom.geometry import cross, dot
+from ..geom.geometry import cross, dot, loop_sides
 from ..geom.mesh2d_core import faces_from_segments
 from ..geom.tools_geometry import _seg_cross, _seg_dist, area2d, basis, boolean_split_2d, point_in_polygon_2d
-from .rebuild_core import _odd_loops, _oriented, flat_pieces
+from .outlines import flat_pieces, odd_loops, oriented
 
 _EPS = 2e-3  # a level is looked at this far above and below: vertices this close count as on it
 _MIN_AREA = 0.01
@@ -67,7 +67,7 @@ def _section(faces, z: float, at: float) -> list:
     out = []
     for f in faces:
         hits = []
-        for a, b in zip(f, f[1:] + f[:1]):
+        for a, b in loop_sides(f):
             if (a[2] > at) != (b[2] > at):
                 t = min(max((z - a[2]) / (b[2] - a[2]), 0.0), 1.0)
                 hits.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, 0.0))
@@ -85,7 +85,7 @@ def level_pieces(faces, z: float, tol: float = 1e-3, cells: bool = False):
     found = []
     for at in (z - _EPS, z + _EPS):
         segments = _section(faces, z, at)
-        loops = _oriented(_odd_loops(segments, tol), _MIN_AREA) if segments else []
+        loops = oriented(odd_loops(segments, tol), _MIN_AREA) if segments else []
         pieces = flat_pieces(loops, tol)
         if segments and not pieces and cells:
             verts, polys, _ = faces_from_segments(segments, tol)
@@ -113,7 +113,7 @@ def reaches(faces, z: float, outline, pieces=None, tol: float = _EPS) -> bool:
     if pieces is not None:
         overlaps = (boolean_split_2d(p, outline) for p in pieces)
         return any(sum(abs(area2d(q)) for q in both[0]) > _MIN_AREA for both in overlaps if both)
-    ring = list(zip(outline, outline[1:] + outline[:1]))
+    ring = loop_sides(outline)
     for at in (z - _EPS, z + _EPS):
         for p, q in _section(faces, z, at):
             a, b = p[:2], q[:2]

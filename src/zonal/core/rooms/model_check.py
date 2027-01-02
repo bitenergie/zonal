@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..osm.gbxml_same_room import _in_polygon, _normal, _samples
+from .limits import GAP
 
 _LEVEL = 0.3  # m: horizontal faces closer in height are one
 _ON = 0.02  # m: a wall this close stands on the floor edge
@@ -349,7 +350,7 @@ def _check_openings(openings, by_name) -> list:
     return found
 
 
-def check(surfaces, openings=(), shells: dict | None = None, gap: float = 0.45) -> list:
+def check(surfaces, openings=(), shells: dict | None = None, gap: float = GAP) -> list:
     """All problems of a model, sorted by kind and size.
 
     Args:

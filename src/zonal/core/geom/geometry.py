@@ -231,6 +231,11 @@ def boundary_loops(tris: Sequence[Tri]) -> list[list[int]]:
     return loops
 
 
+def loop_sides(loop: list) -> list[tuple]:
+    """The sides of a closed loop (a list without a repeated end point), the last one back to its start."""
+    return list(zip(loop, loop[1:] + loop[:1]))
+
+
 def seg_dist3(p: VecLike, a: VecLike, b: VecLike) -> float:
     """Distance from point p to the segment a-b (3D)."""
     ab = sub(b, a)

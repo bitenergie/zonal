@@ -12,46 +12,14 @@ import math
 
 import numpy as np
 
-from ..geom.geometry import polygon_normal
+from ..geom.geometry import loop_sides, polygon_normal
 from ..geom.geometry import unit as unit_vector
 from ..geom.tools_geometry import _seg_dist, area2d
+from .limits import GAP, LOW, ON, STEP, WALL
+from .outlines import area_of, simplify_loop
+from .room_faces import is_sliver
 
 _ANGLE = math.radians(3.0)  # walls within this angle share a direction
-_WALL = 0.2  # faces with a smaller normal z are walls, also when they lean a little
-
-
-def area_of(loops) -> float:
-    """Floor area of an outline (holes are clockwise, so they subtract)."""
-    return sum(area2d(lp) for lp in loops)
-
-
-def _simplify(loop, tol: float) -> list:
-    """Without repeated points, collinear points and zero width spikes."""
-    out = list(loop)
-    i = 0
-    while i < len(out) and len(out) >= 3:
-        a, b, c = out[i - 1], out[i], out[(i + 1) % len(out)]
-        base = math.dist(a, c)
-        if (
-            math.dist(a, b) <= tol
-            or base <= tol
-            or abs((c[0] - a[0]) * (b[1] - a[1]) - (c[1] - a[1]) * (b[0] - a[0])) <= tol * base
-        ):
-            del out[i]
-            i = max(i - 1, 0)
-        else:
-            i += 1
-    return out if len(out) >= 3 else []
-
-
-def _is_sliver(face, width: float = 0.01) -> bool:
-    """Whether a face is thinner than OpenStudio's tolerance: it refuses to create such a surface."""
-    area = [0.0, 0.0, 0.0]
-    for a, b in zip(face, face[1:] + face[:1]):
-        area[0] += (a[1] - b[1]) * (a[2] + b[2])
-        area[1] += (a[2] - b[2]) * (a[0] + b[0])
-        area[2] += (a[0] - b[0]) * (a[1] + b[1])
-    return math.hypot(*area) < width * sum(math.dist(a, b) for a, b in zip(face, face[1:] + face[:1]))
 
 
 # --- alignment -------------------------------------------------------------------------------------
@@ -147,7 +115,7 @@ def _edges(rooms, tol: float) -> list:
     edges = []
     for r, room in enumerate(rooms):
         for k, loop in enumerate(room.loops):
-            for i, (a, b) in enumerate(zip(loop, loop[1:] + loop[:1])):
+            for i, (a, b) in enumerate(loop_sides(loop)):
                 length = math.dist(a, b)
                 if length > tol:
                     angle = math.atan2(b[1] - a[1], b[0] - a[0]) % math.pi
@@ -184,7 +152,7 @@ def align(rooms, gap: float, tol: float = 1e-3):
     for e in edges:
         by_loop.setdefault((e["room"], e["loop"]), []).append(e)
     for (r, k), loop_edges in by_loop.items():
-        rooms[r].loops[k] = _simplify(_corners(sorted(loop_edges, key=lambda e: e["i"]), gap), tol)
+        rooms[r].loops[k] = simplify_loop(line_corners(sorted(loop_edges, key=lambda e: e["i"]), gap), tol)
 
 
 def _foot(p, line):
@@ -194,7 +162,7 @@ def _foot(p, line):
     return (p[0] + d * n[0], p[1] + d * n[1])
 
 
-def _corners(edges, gap: float) -> list:
+def line_corners(edges, gap: float) -> list:
     """The outline made by the new lines of consecutive edges."""
     out = []
     for e, f in zip(edges[-1:] + edges[:-1], edges):
@@ -243,7 +211,7 @@ class _Walls:
         self.reach, self.segments, self.cells = reach, [], {}
         for poly in walls:
             n = unit_vector(polygon_normal(poly))
-            if n == (0.0, 0.0, 0.0) or abs(n[2]) > _WALL:
+            if n == (0.0, 0.0, 0.0) or abs(n[2]) > WALL:
                 continue
             a, b = _foot_line(poly, n)
             length = math.dist(a, b)
@@ -273,7 +241,7 @@ class _Walls:
         best, line = self.reach, None
         for i in self.cells.get((math.floor(p[0] / _CELL), math.floor(p[1] / _CELL)), ()):
             a, d, length, found, low, high = self.segments[i]
-            if abs(d[0] * t[0] + d[1] * t[1]) < _TURN or min(high, z1) - max(low, z0) < 0.5:
+            if abs(d[0] * t[0] + d[1] * t[1]) < _TURN or min(high, z1) - max(low, z0) < LOW:
                 continue
             x, y = p[0] - a[0], p[1] - a[1]
             away = abs(y * d[0] - x * d[1])
@@ -285,7 +253,7 @@ class _Walls:
 def _snap_loop(loop, walls: _Walls, z0: float, z1: float) -> list:
     """The outline with its sides moved onto the original walls next to them."""
     runs: list = []  # [first point, last point, line, is an original wall]
-    for a, b in zip(loop, loop[1:] + loop[:1]):
+    for a, b in loop_sides(loop):
         length = math.dist(a, b)
         if length < 1e-6:
             continue
@@ -306,8 +274,8 @@ def _snap_loop(loop, walls: _Walls, z0: float, z1: float) -> list:
     kept = [r for r in runs if math.dist(r[0], r[1]) >= (_STEP if r[3] else walls.reach)]
     if len(kept) < 3 or not any(r[3] for r in kept):
         return loop
-    out = _corners([{"a": r[0], "b": r[1], "line": r[2]} for r in kept], walls.reach)
-    return _simplify(out, 0.02)
+    out = line_corners([{"a": r[0], "b": r[1], "line": r[2]} for r in kept], walls.reach)
+    return simplify_loop(out, 0.02)
 
 
 def _crossings(loops) -> int:
@@ -378,7 +346,7 @@ def _bounds(room) -> tuple:
 def _touching(loops, walls, z0: float, z1: float) -> float:
     """Length of the outline that lies on `walls`."""
     index, length = _Walls(walls, 0.02), 0.0
-    for a, b in (side for lp in loops for side in zip(lp, lp[1:] + lp[:1])):
+    for a, b in (side for lp in loops for side in loop_sides(lp)):
         size = math.dist(a, b)
         if size < 1e-6:
             continue
@@ -400,10 +368,10 @@ def _stitch_to(room, others, reach: float, follow: bool = False) -> None:
     walls = [
         [(*a, other.z0), (*b, other.z0), (*b, other.z1), (*a, other.z1)]
         for other, olow, ohigh in others
-        if min(other.z1, room.z1) - max(other.z0, room.z0) >= 0.5
+        if min(other.z1, room.z1) - max(other.z0, room.z0) >= LOW
         and all(low[i] <= ohigh[i] + reach and high[i] >= olow[i] - reach for i in (0, 1))
         for lp in other.loops
-        for a, b in zip(lp, lp[1:] + lp[:1])
+        for a, b in loop_sides(lp)
     ]
     if not walls:
         return
@@ -448,7 +416,6 @@ def stitch(rooms, reach: float, keep=frozenset()):
 
 # --- existing surfaces ---------------------------------------------------------------------------------
 
-_ON = 0.005  # m: a point this close to a wall in plan belongs to it
 _FACING = math.cos(math.radians(15))  # walls more askew than this are not joined
 
 
@@ -538,7 +505,7 @@ def _neighbours(edges, reach: float):
 def _gap_between(e, f):
     """``(distance, common length)`` of two roughly parallel walls, or None."""
     (ux, uy), length = e["dir"], e["length"]
-    if abs(ux * f["dir"][0] + uy * f["dir"][1]) < _FACING or min(e["z1"], f["z1"]) - max(e["z0"], f["z0"]) < 0.3:
+    if abs(ux * f["dir"][0] + uy * f["dir"][1]) < _FACING or min(e["z1"], f["z1"]) - max(e["z0"], f["z0"]) < STEP:
         return None
     a = e["a"]
     ends = [
@@ -570,15 +537,15 @@ def _corner(p, lines):
 def _plan(edges, gap: float, banned: set):
     """The new line of every wall: walls of different rooms facing each other within `gap` share one."""
     groups = _Groups(edges, gap)
-    near = sorted(_neighbours(edges, gap + _ON))
+    near = sorted(_neighbours(edges, gap + ON))
     facing = []
     for i, j in near:
         e, f = edges[i], edges[j]
         if (found := _gap_between(e, f)) is None:
             continue
         away, run = found
-        if e["room"] != f["room"] and away <= _ON and abs(e["dir"][0] * f["dir"][1] - e["dir"][1] * f["dir"][0]) < 0.01:
-            groups.join(i, j, 2 * _ON)  # already one wall: they can only move together
+        if e["room"] != f["room"] and away <= ON and abs(e["dir"][0] * f["dir"][1] - e["dir"][1] * f["dir"][0]) < 0.01:
+            groups.join(i, j, 2 * ON)  # already one wall: they can only move together
         elif e["room"] != f["room"] and away <= gap and e["out"][0] * f["out"][0] + e["out"][1] * f["out"][1] < 0:
             facing.append((away, -run, i, j))
     base = [groups.find(i) for i in range(len(edges))]
@@ -589,7 +556,7 @@ def _plan(edges, gap: float, banned: set):
     return [lines[groups.find(i)] for i in range(len(edges))], base
 
 
-def _carried(p, edges, new, reach: float = _ON):
+def _carried(p, edges, new, reach: float = ON):
     """`p` moved along with the wall it lies on: between the new positions of the two wall ends."""
     best = None
     for a, b in edges:
@@ -608,7 +575,7 @@ def _carried(p, edges, new, reach: float = _ON):
 def _moved_face(poly, edges, new) -> list:
     """The face with its points carried along with the walls; sloped roofs keep their plane."""
     n = _normal(poly)
-    sloped = _WALL < abs(n[2]) < 0.999
+    sloped = WALL < abs(n[2]) < 0.999
     out = []
     for p in poly:
         x, y = _carried(p, edges, new)
@@ -620,7 +587,7 @@ def _moved_face(poly, edges, new) -> list:
     return out
 
 
-def move_walls(rooms: dict, gap: float = 0.45, fixed=frozenset(), tol: float = 1e-3):
+def move_walls(rooms: dict, gap: float = GAP, fixed=frozenset(), tol: float = 1e-3):
     """Move the walls of existing room surfaces so that walls of neighbouring rooms coincide.
 
     Args:
@@ -639,7 +606,7 @@ def move_walls(rooms: dict, gap: float = 0.45, fixed=frozenset(), tol: float = 1
     for name, faces in rooms.items():
         for f in faces:
             n = _normal(f)
-            if abs(n[2]) > _WALL:
+            if abs(n[2]) > WALL:
                 continue
             a, b = _wall_edge(f, n)
             length = math.dist(a, b)
@@ -673,7 +640,7 @@ def move_walls(rooms: dict, gap: float = 0.45, fixed=frozenset(), tol: float = 1
                 at.setdefault((e["room"], _key(end)), (end, []))[1].append(i)
         for (name, _), (point, found) in at.items():  # a wall end next to the middle of another wall
             for i, e in enumerate(edges):
-                if i not in found and e["room"] == name and _seg_dist(point, e["a"], e["b"]) <= _ON:
+                if i not in found and e["room"] == name and _seg_dist(point, e["a"], e["b"]) <= ON:
                     found.append(i)
         new: dict = {name: {} for name in rooms}
         bad: set = set()
@@ -702,10 +669,10 @@ def move_walls(rooms: dict, gap: float = 0.45, fixed=frozenset(), tol: float = 1
         floor = 0.0
         for i, f in enumerate(faces):
             n = _normal(f) if len(f) >= 3 else (0.0, 0.0, 0.0)
-            if n == (0.0, 0.0, 0.0) or _is_sliver(f):
+            if n == (0.0, 0.0, 0.0) or is_sliver(f):
                 # only what the move collapsed goes; a surface that was thin before stays as it is
                 old = rooms[name][i]
-                faces[i] = old if _normal(old) == (0.0, 0.0, 0.0) or _is_sliver(old) else None
+                faces[i] = old if _normal(old) == (0.0, 0.0, 0.0) or is_sliver(old) else None
                 continue
             if max(abs(sum(n[k] * (p[k] - f[0][k]) for k in range(3))) for p in f) > 0.01:
                 good = False

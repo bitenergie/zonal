@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import math
 
-from ..geom.geometry import polygon_normal
+from ..geom.geometry import loop_sides, polygon_normal
 from ..geom.geometry import unit as unit_vector
 from ..geom.tools_geometry import area2d, boolean_split_2d
-from .wall_align import _WALL, _corners, _simplify
+from .limits import GAP, ON, STEP, THIN, WALL
+from .outlines import simplify_loop
+from .wall_align import line_corners
 
 _PARALLEL = math.cos(math.radians(5))
-_ON = 0.005  # m: closer edges already meet
 
 
 def _segment(a, b):
@@ -42,7 +43,7 @@ def _beside(edge, a, b):
 def _edges(ring) -> list:
     """Edge records of a counter-clockwise plan ring."""
     out = []
-    for a, b in zip(ring, ring[1:] + ring[:1]):
+    for a, b in loop_sides(ring):
         d, length = _segment(a, b)
         offset = a[0] * -d[1] + a[1] * d[0]
         out.append({"a": a, "b": b, "dir": d, "length": length, "line": ((-d[1], d[0]), offset, None)})
@@ -59,18 +60,18 @@ def _target(edge, walls, others, gap: float):
         if edge["dir"][0] * other["dir"][0] + edge["dir"][1] * other["dir"][1] > -_PARALLEL:
             continue
         away = _beside(edge, other["a"], other["b"])
-        if away is not None and -_ON <= away <= gap and (facing is None or away < facing):
+        if away is not None and -ON <= away <= gap and (facing is None or away < facing):
             facing = away
     best = None
     for a, b in walls:
         away = _beside(edge, a, b)
-        if away is None or abs(away) > gap or (facing is not None and away > facing + _ON):
+        if away is None or abs(away) > gap or (facing is not None and away > facing + ON):
             continue
         if best is None or abs(away) < abs(best):
             best = away
     if best is None and facing is not None:
         best = facing / 2
-    if best is None or abs(best) <= _ON:
+    if best is None or abs(best) <= ON:
         return None
     (nx, ny), offset, _ = edge["line"]
     return (nx, ny), offset - best, None  # the normal of a ccw edge points inwards
@@ -97,7 +98,7 @@ def _widened(poly, walls, others, gap: float):
     for i, edge in enumerate(edges):  # edges on one line share a key, so their corner stays where it is
         (nx, ny), c, _ = edge["line"]
         edge["line"] = ((nx, ny), c, (round(math.atan2(ny, nx), 3), round(c, 2)))
-    out = _simplify(_corners(edges, gap), 0.012)
+    out = simplify_loop(line_corners(edges, gap), THIN)
     before, after = area2d(ring), area2d(out) if out else 0.0
     if not 0.9 * before <= after <= 1.6 * before:
         return None
@@ -124,7 +125,7 @@ def _ring(poly) -> list:
     return ring if area2d(ring) >= 0 else ring[::-1]
 
 
-def close_roof_gaps(rooms: dict, gap: float = 0.45, only=None) -> dict:
+def close_roof_gaps(rooms: dict, gap: float = GAP, only=None) -> dict:
     """Widen floors, ceilings and roofs to the walls of their room.
 
     Args:
@@ -144,7 +145,7 @@ def close_roof_gaps(rooms: dict, gap: float = 0.45, only=None) -> dict:
             n, offset = _plane(f)
             if n == (0.0, 0.0, 0.0):
                 continue
-            if abs(n[2]) <= _WALL:
+            if abs(n[2]) <= WALL:
                 ordered = sorted(f, key=lambda p: p[1] * n[0] - p[0] * n[1])
                 a, b = ordered[0][:2], ordered[-1][:2]
                 if math.dist(a, b) > 0.05:
@@ -154,7 +155,7 @@ def close_roof_gaps(rooms: dict, gap: float = 0.45, only=None) -> dict:
         rings = {i: _ring(f) for i, f, *_ in pieces}  # as they are now, widened ones included
         for i, f, n, offset, _ in pieces:
             low, high = min(p[2] for p in f), max(p[2] for p in f)
-            beside = [(a, b) for a, b, z0, z1 in walls if z0 - 0.3 <= high and z1 + 0.3 >= low]
+            beside = [(a, b) for a, b, z0, z1 in walls if z0 - STEP <= high and z1 + STEP >= low]
             level = [
                 (j, found)
                 for j, _, m, d, found in pieces

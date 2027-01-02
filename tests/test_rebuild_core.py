@@ -6,7 +6,9 @@ import pytest
 
 from zonal.core.geom.geometry import polygon_normal_unit
 from zonal.core.geom.tools_geometry import area2d, boolean_split_2d, interior_point
+from zonal.core.rooms import outlines, room_faces
 from zonal.core.rooms import rebuild_core as rb
+from zonal.core.rooms.footprint import footprint
 from zonal.core.rooms.roof_gaps import close_roof_gaps
 from zonal.core.rooms.wall_align import _foot_line, _touching, move_walls, stitch
 
@@ -66,8 +68,8 @@ def test_slab_gap_closes():
 
 def test_outline_without_floor_comes_from_the_ceiling():
     faces = shell(box(0, 0, 4, 3))[1:]
-    loops, z0, z1, roofs = rb.footprint(faces)
-    assert abs(rb.area_of(loops) - 12) < 1e-9 and (z0, z1, roofs) == (0, 3, [])
+    loops, z0, z1, roofs = footprint(faces)
+    assert abs(outlines.area_of(loops) - 12) < 1e-9 and (z0, z1, roofs) == (0, 3, [])
 
 
 def volume_of(faces):
@@ -119,9 +121,9 @@ def test_leaning_wall_is_made_vertical():
 
 def test_floor_with_hole_and_second_part():
     loops = [box(0, 0, 6, 6), box(2, 2, 4, 4)[::-1], box(10, 0, 12, 2)]
-    pieces = rb.flat_pieces(loops)
+    pieces = outlines.flat_pieces(loops)
     assert len(pieces) == 3
-    assert abs(sum(rb.area2d(p) for p in pieces) - 36) < 1e-6
+    assert abs(sum(area2d(p) for p in pieces) - 36) < 1e-6
 
 
 def test_gbxml_shells_in_metres(tmp_path):
@@ -139,9 +141,9 @@ def test_tiny_jog_is_removed():
     """OpenStudio refuses surfaces thinner than a centimetre."""
     step = [(0, 0), (4, 0), (4, 3), (2, 3), (2, 3.008), (0, 3.008)]
     rooms, _ = rb.rebuild({"a": shell(step)}, gap=0.001, segment=0.0)
-    assert not any(rb._is_sliver(f) for _, f in rooms[0].faces)
+    assert not any(room_faces.is_sliver(f) for _, f in rooms[0].faces)
     assert len([f for kind, f in rooms[0].faces if kind == "wall"]) == 4
-    assert rb._is_closed(rooms[0].faces)
+    assert room_faces.is_closed(rooms[0].faces)
 
 
 def test_stated_volume_accepts_a_room_with_a_doubled_area():
@@ -191,7 +193,7 @@ def test_round_room_drawn_in_small_steps_keeps_its_area():
         outline += [(0.15 * i, y), (0.15 * (i + 1), y)]
     outline = [p for i, p in enumerate(outline) if p != outline[i - 1]] + [(0.15 * len(cells), 0.0)]
     size = abs(area2d(outline))
-    loops = rb._clean_loops([outline[::-1]], 1e-3, 1.0, 0.2)
+    loops = outlines.clean_loops([outline[::-1]], 1e-3, 1.0, 0.2)
     assert area2d(loops[0]) == pytest.approx(size, rel=0.03) and len(loops[0]) < 40
 
 
@@ -348,20 +350,20 @@ def test_split_keeps_the_area_of_both_polygons():
 @pytest.mark.parametrize("grow", [-0.2, 0.0, 0.2])
 def test_sloped_room_follows_its_outline_on_all_sides(roofs, grow):
     outline = box(-grow, -grow, 4 + grow, 3 + grow)
-    faces = rb._roofed(rb.Room("r", [outline], 0.0, 3.0, roofs=roofs), 1e-3)
-    assert rb._is_closed(faces)
+    faces = room_faces.roofed_faces(rb.Room("r", [outline], 0.0, 3.0, roofs=roofs), 1e-3)
+    assert room_faces.is_closed(faces)
     walls = [p for kind, f in faces if kind == "wall" for p in f if p[2] == 0.0]
     assert {round(p[0], 3) for p in walls} >= {-grow, 4 + grow} and min(p[0] for p in walls) == pytest.approx(-grow)
-    floor = sum(-rb.area2d([p[:2] for p in f]) for kind, f in faces if kind == "floor")
+    floor = sum(-area2d([p[:2] for p in f]) for kind, f in faces if kind == "floor")
     assert floor == pytest.approx((4 + 2 * grow) * (3 + 2 * grow))
 
 
 def test_sloped_roof_around_a_courtyard():
     loops = [box(0, 0, 10, 10), box(4, 4, 6, 6)[::-1]]
     room = rb.Room("r", loops, 0.0, 3.0, roofs=[(box(0, 0, 10, 10), (0.1, 0.0, 3.0))])
-    faces = rb._roofed(room, 1e-3)
-    assert rb._is_closed(faces)
-    assert sum(-rb.area2d([p[:2] for p in f]) for kind, f in faces if kind == "floor") == pytest.approx(96.0)
+    faces = room_faces.roofed_faces(room, 1e-3)
+    assert room_faces.is_closed(faces)
+    assert sum(-area2d([p[:2] for p in f]) for kind, f in faces if kind == "floor") == pytest.approx(96.0)
 
 
 def test_leaning_wall_has_its_line_at_the_foot():
@@ -379,8 +381,8 @@ def test_room_with_leaning_wall_takes_the_floor():
     for i in range(4):
         j = (i + 1) % 4
         faces.append([(*low[i], 0.0), (*low[j], 0.0), (*high[j], 4.0), (*high[i], 4.0)])
-    loops, *_ = rb.footprint(faces, area=30.0)
-    assert rb.area_of(loops) == pytest.approx(30)
+    loops, *_ = footprint(faces, area=30.0)
+    assert outlines.area_of(loops) == pytest.approx(30)
 
 
 def test_ceilings_a_few_millimetres_apart_get_the_most_common_height():
@@ -398,23 +400,23 @@ def test_ceilings_a_few_millimetres_apart_get_the_most_common_height():
 
 def test_unfold_closed_bridge_and_parts_that_met():
     bridge = [(0, 0), (9, 0), (9, 3), (6, 3), (6, 0), (3, 0), (3, 3), (0, 3)]  # the part from x = 3 to 6 has closed
-    assert sorted(rb.area_of([lp]) for lp in rb._unfold([bridge], 1e-3)) == [9, 9]
+    assert sorted(outlines.area_of([lp]) for lp in outlines.unfold([bridge], 1e-3)) == [9, 9]
     met = [box(0, 0, 4, 3), box(4, 0, 6, 3)]
-    assert [rb.area_of([lp]) for lp in rb._unfold(met, 1e-3)] == [18]
+    assert [outlines.area_of([lp]) for lp in outlines.unfold(met, 1e-3)] == [18]
     inside = [box(0, 0, 4, 3), box(3, 0, 4, 2)]
-    assert [rb.area_of([lp]) for lp in rb._unfold(inside, 1e-3)] == [12]
+    assert [outlines.area_of([lp]) for lp in outlines.unfold(inside, 1e-3)] == [12]
     courtyard = [box(0, 0, 9, 9), box(3, 3, 6, 6)[::-1]]
-    assert rb._unfold(courtyard, 1e-3) is courtyard
+    assert outlines.unfold(courtyard, 1e-3) is courtyard
     island = [*courtyard, box(4, 4, 5, 5)]
-    assert rb._unfold(island, 1e-3) is island
+    assert outlines.unfold(island, 1e-3) is island
 
 
 def test_strip_around_a_gable_roof_follows_each_side():
     # ridge at y = 2, eaves at y = 0 and 4; the walls have moved out by 5 cm all around
     west, east = (0.0, 1.0, 3.0), (0.0, -1.0, 7.0)
     roofs = [(box(0, 0, 8, 2), west), (box(0, 2, 8, 4), east)]
-    faces = rb._roofed(rb.Room("r", [box(-0.05, -0.05, 8.05, 4.05)], 0.0, 5.0, roofs=roofs), 1e-3)
-    assert rb._is_closed(faces)
+    faces = room_faces.roofed_faces(rb.Room("r", [box(-0.05, -0.05, 8.05, 4.05)], 0.0, 5.0, roofs=roofs), 1e-3)
+    assert room_faces.is_closed(faces)
     assert max(p[2] for _, f in faces for p in f) < 5.01
     for _, f in faces:
         for x, y, z in f:

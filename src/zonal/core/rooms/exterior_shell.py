@@ -16,10 +16,13 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from ..geom import cleanup_core as cc
-from ..geom.mesh2d_core import _components, faces_from_graph, inside_xy, node_segments, ray_hit
+from ..geom.closedness import edge_uses
+from ..geom.geometry import loop_sides
+from ..geom.mesh2d_core import inside_xy
 from ..geom.tools_geometry import OverlapIndex, _interior_point, _seg_dist, area2d, split_overlap
-from .rebuild_core import _FLAT, _THIN, _at, _normal_z, _roof_plane, _straighten, flat_pieces
-from .wall_align import _WALL
+from .limits import COURTYARD, FLAT, GAP, STEP, THIN, WALL
+from .outlines import divide_plan, flat_pieces, points_inside, straighten
+from .room_faces import height_at, is_level, normal_z, roof_plane
 
 _ROUNDS = 4  # how often the plan is divided again where planes cross
 _OPEN = 0.5  # rooms without floor or ceiling over a larger share of their area are left out
@@ -39,26 +42,6 @@ class Shell:
         return [[self.verts[i] for i in f] for f in self.faces]
 
 
-def _sides(loop):
-    """The edges of a closed loop."""
-    return zip(loop, loop[1:] + loop[:1])
-
-
-def _inside(points, polygon):
-    """Which plan points (an array) lie in a polygon (even-odd)."""
-    a = np.asarray(polygon)
-    b = np.roll(a, -1, axis=0)
-    out = np.zeros(len(points), dtype=bool)
-    near = np.nonzero(((points >= a.min(axis=0)) & (points <= a.max(axis=0))).all(axis=1))[0]
-    rise = np.where(a[:, 1] == b[:, 1], 1.0, b[:, 1] - a[:, 1])
-    for part in np.array_split(near, len(near) * len(a) // 1_000_000 + 1):
-        x, y = points[part, 0, None], points[part, 1, None]
-        cross = (a[:, 1] > y) != (b[:, 1] > y)
-        cross &= x < a[:, 0] + (y - a[:, 1]) / rise * (b[:, 0] - a[:, 0])
-        out[part] = cross.sum(axis=1) % 2 == 1
-    return out
-
-
 # --- the rooms as solids over plan polygons ----------------------------------------------------------
 
 
@@ -68,14 +51,14 @@ class _Room:
     def __init__(self, room):
         self.name, self.room = room.name, room
         self.plans = flat_pieces(room.loops)
-        self.edges = [e for p in self.plans for e in _sides(p)]
-        self.edges += [e for poly, _ in room.roofs for e in _sides(poly)]
+        self.edges = [e for p in self.plans for e in loop_sides(p)]
+        self.edges += [e for poly, _ in room.roofs for e in loop_sides(poly)]
 
     def intervals(self, points):
         """``(point index, intervals)`` for the points (an array) over the room."""
         over = np.zeros(len(points), dtype=bool)
         for plan in self.plans:
-            over |= _inside(points, plan)
+            over |= points_inside(points, plan)
         level = [((0.0, 0.0, self.room.z0), (0.0, 0.0, self.room.z1))]
         for k in np.nonzero(over)[0].tolist():
             yield k, self.interval(tuple(points[k].tolist())) if self.room.roofs else level
@@ -89,9 +72,9 @@ class _Room:
         if room.roofs:
             over = [plane for poly, plane in room.roofs if inside_xy(p, poly)]
             if over:
-                top = max(over, key=lambda q: _at(q, p))
+                top = max(over, key=lambda q: height_at(q, p))
             else:  # beyond the old walls: go on with the nearest roof, as Rebuild Rooms does
-                top = min(room.roofs, key=lambda r: min(_seg_dist(p, a, b) for a, b in _sides(r[0])))[1]
+                top = min(room.roofs, key=lambda r: min(_seg_dist(p, a, b) for a, b in loop_sides(r[0])))[1]
         return [((0.0, 0.0, room.z0), top)]
 
 
@@ -102,20 +85,19 @@ class _Loose:
         self.name = name
         self.plates = []
         for f in faces:
-            if abs(_normal_z(f)) < _WALL:
+            if abs(normal_z(f)) < WALL:
                 continue
-            level = max(p[2] for p in f) - min(p[2] for p in f) <= _FLAT
-            plane = (0.0, 0.0, sum(p[2] for p in f) / len(f)) if level else _roof_plane(f)
+            plane = (0.0, 0.0, sum(p[2] for p in f) / len(f)) if is_level(f) else roof_plane(f)
             plan = [(p[0], p[1]) for p in f]
             if len(plan) > 12 and len(cc.keyhole_loops(plan)) == 1:
-                plan = _straighten(plan)  # as the roofs of Rebuild Rooms
+                plan = straighten(plan)  # as the roofs of Rebuild Rooms
             moved = [_onto(p, walls, reach) for p in plan]
             if abs(abs(area2d(moved)) - abs(area2d(plan))) <= 0.25 * abs(area2d(plan)):
                 plan = moved
-            self.plates.append((plan, plane, _normal_z(f) > 0))
+            self.plates.append((plan, plane, normal_z(f) > 0))
         self.plans = [p for p, *_ in self.plates]
         self.boxes = np.asarray([(*map(min, zip(*p)), *map(max, zip(*p))) for p in self.plans]).reshape(-1, 4)
-        self.edges = [e for p in self.plans for e in _sides(p)]
+        self.edges = [e for p in self.plans for e in loop_sides(p)]
 
     def interval(self, p):
         """The parts of a vertical line inside the room, None where its shell is open."""
@@ -128,7 +110,7 @@ class _Loose:
         """``(point index, intervals)`` for the points (an array) over the room."""
         hits = defaultdict(list)
         for i, plan in enumerate(self.plans):
-            for k in np.nonzero(_inside(points, plan))[0].tolist():
+            for k in np.nonzero(points_inside(points, plan))[0].tolist():
                 hits[k].append(i)
         for k, found in hits.items():
             yield k, self._parts(points[k].tolist(), found) or []
@@ -140,7 +122,7 @@ class _Loose:
         down to the last one pointing up before the next that points down all belongs to the room.
         """
         hit = [self.plates[k] for k in plates]
-        found = sorted(((_at(q, p), q, up) for _, q, up in hit), key=lambda f: f[0])
+        found = sorted(((height_at(q, p), q, up) for _, q, up in hit), key=lambda f: f[0])
         if not found:
             return []
         if found[0][2] or not found[-1][2]:  # the normals do not fit: every second part is inside
@@ -178,9 +160,9 @@ def _walls_beside(faces, rooms, reach: float):
     found = [
         (*a, *b)
         for room in rooms
-        if min(high[2], room.z1) - max(low[2], room.z0) > 0.3
+        if min(high[2], room.z1) - max(low[2], room.z0) > STEP
         for lp in room.loops
-        for a, b in _sides(lp)
+        for a, b in loop_sides(lp)
         if math.dist(a, b) > 1e-6
         and all(min(a[i], b[i]) <= high[i] + reach and max(a[i], b[i]) >= low[i] - reach for i in (0, 1))
     ]
@@ -188,42 +170,6 @@ def _walls_beside(faces, rooms, reach: float):
 
 
 # --- plan --------------------------------------------------------------------------------------------
-
-
-def _divide(edges):
-    """``(points, cells)`` of the plan divided at the edges; every enclosed part is a cell without holes."""
-    segments = [((*a, 0.0), (*b, 0.0)) for a, b in dict.fromkeys(edges) if a != b]
-    verts, links = node_segments(segments, _THIN)
-    pts = [(p[0], p[1]) for p in verts]
-    # outlines standing free inside others would be holes: connect them on two sides
-    links = {(min(u, v), max(u, v)) for u, v, *_ in links if u != v}
-    part = _components(links)
-    if len(set(part.values())) > 1:
-        members = defaultdict(list)
-        for v, k in part.items():
-            members[k].append(v)
-        lines = sorted(links)
-        segs = [((*pts[u], 0.0), (*pts[v], 0.0)) for u, v in lines]
-        owner = defaultdict(set)
-        for i, (u, _) in enumerate(lines):
-            owner[part[u]].add(i)
-        reach = 2 * max(max(p[i] for p in pts) - min(p[i] for p in pts) for i in (0, 1)) + 1.0
-        bridges = []
-        for k, mine in members.items():
-            found = []
-            for pick, way in ((min, -1.0), (max, 1.0)):
-                start = pts[pick(mine, key=lambda v: pts[v])]
-                hit = ray_hit(start, (way, 0.0), segs, reach, 1e-3, owner[k])
-                if hit:
-                    found.append(((*start, 0.0), (start[0] + way * hit[0], start[1], 0.0)))
-            if len(found) == 2:
-                bridges += found
-        if bridges:
-            verts, links = node_segments(segs + bridges, _THIN)
-            pts = [(p[0], p[1]) for p in verts]
-            links = {(min(u, v), max(u, v)) for u, v, *_ in links if u != v}
-    cells, _ = faces_from_graph(pts, links)
-    return pts, cells
 
 
 class _Planes:
@@ -248,7 +194,7 @@ class _Planes:
         if self.all:
             away = np.abs((np.asarray(self.all) - plane) @ corners.T).max(axis=1)
             for i in np.argsort(away, kind="stable").tolist():
-                if away[i] > _FLAT:
+                if away[i] > FLAT:
                     break
                 if level == (self.all[i][0] == self.all[i][1] == 0.0):
                     return i
@@ -258,7 +204,7 @@ class _Planes:
 
 def _united(pairs, planes, point, gap: float) -> list:
     """Intervals over a plan point in order, those that overlap or are at most `gap` apart joined."""
-    at = {i: _at(planes.all[i], point) for pair in pairs for i in pair}
+    at = {i: height_at(planes.all[i], point) for pair in pairs for i in pair}
     merged: list = []
     for b, t in sorted((p for p in pairs if p[0] != p[1] and at[p[1]] > at[p[0]]), key=lambda p: at[p[0]]):
         if merged and at[b] - at[merged[-1][1]] <= gap:
@@ -298,7 +244,7 @@ def _columns(solids, pts, cells, planes, gap: float):
         heights = {i: corners @ planes.all[i] for i in used}
         for i, j in itertools.combinations(used, 2):
             d = heights[i] - heights[j]
-            if d.max() > _FLAT and d.min() < -_FLAT:
+            if d.max() > FLAT and d.min() < -FLAT:
                 lines += _crossing(poly, d.tolist())
         merged = _united(found, planes, point, gap)
         columns.append(merged)
@@ -308,12 +254,12 @@ def _columns(solids, pts, cells, planes, gap: float):
 def _crossing(poly, d) -> list:
     """The line where two planes cross inside a cell, from their height difference `d` at the corners."""
     hits = []
-    for (p, dp), (q, dq) in _sides(list(zip(poly, d))):
+    for (p, dp), (q, dq) in loop_sides(list(zip(poly, d))):
         if (dp > 0) != (dq > 0):
             t = dp / (dp - dq)
             hits.append((p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])))
     hits.sort()
-    return [(a, b) for a, b in zip(hits[::2], hits[1::2]) if math.dist(a, b) > _THIN]
+    return [(a, b) for a, b in zip(hits[::2], hits[1::2]) if math.dist(a, b) > THIN]
 
 
 # --- cavities ----------------------------------------------------------------------------------------
@@ -323,14 +269,14 @@ _SKY, _DEEP = 1e9, -1e9
 
 def _slits(solids, gap: float) -> list:
     """Plan segments that close the ends of slits narrower than `gap` between two parts of the building."""
-    sides = np.asarray(list(dict.fromkeys((*a, *b) for s in solids for a, b in s.edges if math.dist(a, b) > _THIN)))
+    sides = np.asarray(list(dict.fromkeys((*a, *b) for s in solids for a, b in s.edges if math.dist(a, b) > THIN)))
     a, d = sides[:, :2], sides[:, 2:] - sides[:, :2]
     long = (d * d).sum(axis=1)
     found: dict = {}
     for p in dict.fromkeys(tuple(q) for q in a.tolist()):
         foot = a + np.clip(((np.asarray(p) - a) * d).sum(axis=1) / long, 0.0, 1.0)[:, None] * d
         away = np.hypot(*(foot - p).T)
-        for k in np.nonzero((away > _THIN) & (away <= gap))[0].tolist():
+        for k in np.nonzero((away > THIN) & (away <= gap))[0].tolist():
             q = tuple(foot[k].tolist())
             found.setdefault(tuple(sorted((round(x, 2), round(y, 2)) for x, y in (p, q))), (p, q))
     if not found:
@@ -344,14 +290,14 @@ def _slits(solids, gap: float) -> list:
     heights: list = [[] for _ in points]
     for solid in solids:
         for k, parts in solid.intervals(points):
-            heights[k] += [(_at(b, points[k]), _at(t, points[k])) for b, t in parts]
+            heights[k] += [(height_at(b, points[k]), height_at(t, points[k])) for b, t in parts]
 
     def is_slit(before, behind, middle):
         """Whether the building is on both sides at a height where it is not in the middle."""
         if not before or not behind:
             return False
         zs = sorted({z for part in (before, behind, middle) for pair in part for z in pair})
-        mids = [(z + w) / 2 for z, w in itertools.pairwise(zs) if w - z > _FLAT]
+        mids = [(z + w) / 2 for z, w in itertools.pairwise(zs) if w - z > FLAT]
         first, second, gone = ([any(b < z < t for b, t in part) for z in mids] for part in (before, behind, middle))
         return any(x and y and not m for x, y, m in zip(first, second, gone))
 
@@ -377,7 +323,7 @@ def _fill_holes(pts, cells, columns, planes, edges, slits, gap: float, courtyard
     def closes(p, q):
         """Whether a plan edge lies on the end of a slit."""
         near = grid.get((math.floor(p[0]), math.floor(p[1])), ())
-        return any(_seg_dist(p, a, b) <= 1.5 * _THIN and _seg_dist(q, a, b) <= 1.5 * _THIN for a, b in near)
+        return any(_seg_dist(p, a, b) <= 1.5 * THIN and _seg_dist(q, a, b) <= 1.5 * THIN for a, b in near)
 
     beside = defaultdict(list)  # cell -> (cell, length of the common side, whether it ends a slit)
     for u, v, left, right in edges:
@@ -387,11 +333,13 @@ def _fill_holes(pts, cells, columns, planes, edges, slits, gap: float, courtyard
     inner = [_interior_point([pts[i] for i in cell]) for cell in cells]
     corners = [np.asarray([(*pts[i], 1.0) for i in cell]) for cell in cells]
     size = [area2d([pts[i] for i in cell]) for cell in cells]
-    spans = [[(_at(planes.all[b], p), _at(planes.all[t], p), t) for b, t in c] for p, c in zip(inner, columns)]
+    spans = [
+        [(height_at(planes.all[b], p), height_at(planes.all[t], p), t) for b, t in c] for p, c in zip(inner, columns)
+    ]
     zs: list = []
     used = {(k, i) for k, c in enumerate(columns) for pair in c for i in pair}
     for z in sorted(float(z) for k, i in used for h in [corners[k] @ planes.all[i]] for z in (h.min(), h.max())):
-        if not zs or z - zs[-1] > _FLAT:
+        if not zs or z - zs[-1] > FLAT:
             zs.append(z)
     new = defaultdict(list)
     for low, high in itertools.pairwise(zs):
@@ -423,7 +371,7 @@ def _fill_holes(pts, cells, columns, planes, edges, slits, gap: float, courtyard
             top = planes.all[max(roofs or border, key=lambda i: border[i])]
             for k in group:
                 # beside a sloped roof the filling goes on with it, and not above it
-                if not roofs or _at(top, inner[k]) > z:
+                if not roofs or height_at(top, inner[k]) > z:
                     new[k].append(((0.0, 0.0, low), top if roofs else (0.0, 0.0, high)))
     for k, parts in new.items():
         ids = [(planes.get(b, corners[k]), planes.get(t, corners[k])) for b, t in parts]
@@ -448,7 +396,7 @@ def _fill_cavities(columns, heights, edges) -> int:
         for m, (b, t) in enumerate(empties(left)):
             for n, (c, s) in enumerate(empties(right)):
                 room = [min(z(t, w, _SKY), z(s, w, _SKY)) - max(z(b, w, _DEEP), z(c, w, _DEEP)) for w in (u, v)]
-                if max(room) > _FLAT:
+                if max(room) > FLAT:
                     links[left, m].append((right, n))
                     links[right, n].append((left, m))
     todo = [(-1, 0)] + [(k, m) for k, c in enumerate(columns) for m in (0, len(c))]
@@ -485,8 +433,8 @@ def _corner_heights(cells, columns, planes, pts) -> dict:
     for v, ids in use.items():
         group: list = []
         out[v] = {}
-        for z, i in [*sorted((_at(planes[i], pts[v]), i) for i in ids), (math.inf, -1)]:
-            if group and z - group[0][0] > _FLAT:
+        for z, i in [*sorted((height_at(planes[i], pts[v]), i) for i in ids), (math.inf, -1)]:
+            if group and z - group[0][0] > FLAT:
                 level = [h for h, k in group if planes[k][0] == planes[k][1] == 0.0]
                 height = level[0] if level else group[0][0]
                 out[v].update((k, height) for _, k in group)
@@ -555,7 +503,7 @@ def _faces(pts, cells, columns, heights, edges):
         for pair in column:
             for plane, up in zip(pair, (False, True)):
                 corners = []
-                for u, v in _sides(cell):
+                for u, v in loop_sides(cell):
                     corners.append((pts[u], heights[u][plane]))
                     corners += [(p, row[plane]) for p, row in inserted.get((u, v), ())]
                 faces.append(((plane, up), corners if up else corners[::-1]))
@@ -567,7 +515,7 @@ def _faces(pts, cells, columns, heights, edges):
     out = []
     for key, face in faces:
         ring = []
-        for (p, z), (q, w) in _sides(face):
+        for (p, z), (q, w) in loop_sides(face):
             ring.append((p, z))
             if p == q:
                 between = sorted(h for h in used[p] if min(z, w) < h < max(z, w))
@@ -588,8 +536,8 @@ def _joined(rings, keys, verts) -> list:
     normals = [_normal([verts[i] for i in r]) for r in rings]
     units = [n / (np.linalg.norm(n) or 1.0) for n in normals]
     P = np.asarray(verts)
-    owner = {e: k for k, ring in enumerate(rings) for e in _sides(ring)}
-    twice = {e for e, n in Counter(e for ring in rings for e in _sides(ring)).items() if n > 1}
+    owner = {e: k for k, ring in enumerate(rings) for e in loop_sides(ring)}
+    twice = {e for e, n in Counter(e for ring in rings for e in loop_sides(ring)).items() if n > 1}
 
     def fits(i, k):
         """Whether face k continues face i."""
@@ -603,7 +551,7 @@ def _joined(rings, keys, verts) -> list:
     for i in sorted(alive, key=lambda k: -float(np.linalg.norm(normals[k]))):
         if i not in alive:
             continue
-        after = dict(_sides(rings[i]))  # corner -> next corner of the growing face
+        after = dict(loop_sides(rings[i]))  # corner -> next corner of the growing face
         grown = True
         while grown:  # a face that would close a ring now may fit once others are in
             grown = False
@@ -613,8 +561,8 @@ def _joined(rings, keys, verts) -> list:
                 k = owner.get((b, a), i)
                 if after.get(a) == b and k != i and k in alive and fits(i, k) and _take(after, rings[k], twice):
                     alive.discard(k)
-                    owner.update((e, i) for e in _sides(rings[k]))
-                    todo += [e for e in _sides(rings[k]) if after.get(e[0]) == e[1]]
+                    owner.update((e, i) for e in loop_sides(rings[k]))
+                    todo += [e for e in loop_sides(rings[k]) if after.get(e[0]) == e[1]]
                     grown = True
         ring = [next(iter(after))]
         while (v := after[ring[-1]]) != ring[0]:
@@ -625,14 +573,14 @@ def _joined(rings, keys, verts) -> list:
 
 def _take(after, ring, twice) -> bool:
     """Add a neighbouring face to a loop; not if that leaves a hole or if they touch at a further corner."""
-    sides = list(_sides(ring))
+    sides = loop_sides(ring)
     shared = [after.get(v) == u for u, v in sides]
     # one run of common edges: exactly one place where it ends
-    if sum(a and not b for a, b in _sides(shared)) != 1:
+    if sum(a and not b for a, b in loop_sides(shared)) != 1:
         return False
     if any(m and ((u, v) in twice or (v, u) in twice) for m, (u, v) in zip(shared, sides)):
         return False
-    if any(not m and not n and v in after for (m, n), (_, v) in zip(_sides(shared), sides)):
+    if any(not m and not n and v in after for (m, n), (_, v) in zip(loop_sides(shared), sides)):
         return False
     for m, (_, v) in zip(shared, sides):
         if m:
@@ -645,7 +593,7 @@ def _without_collinear(rings, verts) -> list:
     """Drop corners that lie on a straight edge in every face that has them."""
     around = defaultdict(set)
     for ring in rings:
-        for a, b in _sides(ring):
+        for a, b in loop_sides(ring):
             around[a].add(b)
             around[b].add(a)
     drop = set()
@@ -659,7 +607,7 @@ def _without_collinear(rings, verts) -> list:
     return out if all(len(r) >= 3 for r in out) else rings
 
 
-def extract(rooms, leftover: dict | None = None, gap: float = 0.45, courtyard: float = 15.0) -> Shell:
+def extract(rooms, leftover: dict | None = None, gap: float = GAP, courtyard: float = COURTYARD) -> Shell:
     """The closed outer shell of a building.
 
     Args:
@@ -681,7 +629,7 @@ def extract(rooms, leftover: dict | None = None, gap: float = 0.45, courtyard: f
         slits = _slits(solids, gap)
         edges, planes = [e for s in solids for e in s.edges] + slits, _Planes()
         for _ in range(_ROUNDS):
-            pts, cells = _divide(edges)
+            pts, cells = divide_plan(edges)
             planes = _Planes()
             columns, lines, sizes = _columns(solids, pts, cells, planes, gap)
             if not lines:
@@ -702,7 +650,7 @@ def extract(rooms, leftover: dict | None = None, gap: float = 0.45, courtyard: f
     if not solids:
         return shell
 
-    side = {e: k for k, cell in enumerate(cells) for e in _sides(cell)}
+    side = {e: k for k, cell in enumerate(cells) for e in loop_sides(cell)}
     edges = [(u, v, k, side.get((v, u), -1)) for (u, v), k in side.items() if u < v or (v, u) not in side]
     _fill_holes(pts, cells, columns, planes, edges, slits, gap, courtyard)
     heights = _corner_heights(cells, columns, planes.all, pts)
@@ -736,39 +684,7 @@ def measure(polygons, tol: float = 0.01) -> dict:
         n = _normal(f)
         out["area"] += float(np.linalg.norm(n)) / 2
         out["volume"] += float((np.mean(f, axis=0) - origin) @ n) / 6
-    ids: dict = {}
-    cells: dict = defaultdict(list)
-    points: list = []
-
-    def get(p):
-        """Index of the point within `tol`."""
-        if p not in ids:
-            c = tuple(math.floor(x / tol) for x in p)
-            near = (k for d in itertools.product((-1, 0, 1), repeat=3) for k in cells[tuple(map(sum, zip(c, d)))])
-            found = next((k for k in near if math.dist(points[k], p) <= tol), None)
-            if found is None:
-                found = len(points)
-                points.append(p)
-                cells[c].append(found)
-            ids[p] = found
-        return ids[p]
-
-    links = Counter()
-    for f in polygons:
-        ring = [get(tuple(p)) for p in f]
-        links.update((min(e), max(e)) for e in _sides(ring) if e[0] != e[1])
-    P = np.asarray(points)
-    uses: Counter = Counter()
-    for (a, b), n in links.items():
-        u, away = P[b] - P[a], P - P[a]
-        t = away @ u / (u @ u)
-        on = (t > 0) & (t < 1)
-        on[on] = ((away[on] - t[on, None] * u) ** 2).sum(axis=1) <= tol * tol
-        on[[a, b]] = False
-        between = np.nonzero(on)[0]
-        chain = [a, *between[np.argsort(t[between])].tolist(), b]
-        for x, y in itertools.pairwise(chain):
-            uses[min(x, y), max(x, y)] += n
+    points, uses = edge_uses(polygons, tol)
     out["verts"] = len(points)
     for (a, b), n in uses.items():
         if n % 2:

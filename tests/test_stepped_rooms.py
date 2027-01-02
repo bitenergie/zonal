@@ -7,7 +7,9 @@ import pytest
 
 from test_rebuild_core import box, shell
 from zonal.core.rooms import rebuild_core as rb
+from zonal.core.rooms import room_faces
 from zonal.core.rooms.exterior_shell import extract, measure
+from zonal.core.rooms.footprint import footprint
 from zonal.core.rooms.model_check import Surface, check
 from zonal.core.rooms.stepped_rooms import drop_doubles, steps
 from zonal.core.rooms.wall_align import stitch
@@ -83,7 +85,7 @@ def test_a_small_difference_is_no_step(high):
 def test_ceiling_missing_over_one_part():
     faces = stepped()
     del faces[2]
-    block = rb.footprint(faces)
+    block = footprint(faces)
     parts = steps(faces, block[:3] if not isinstance(block, str) else None)
     assert len(parts) in (0, 2)  # never a part without a height
     assert all(high - low >= 0.5 for _, low, high in parts)
@@ -99,9 +101,9 @@ def test_neighbours_of_both_parts_share_the_walls():
 
 
 def test_fallback_is_one_block(monkeypatch):
-    from zonal.core.rooms import stepped_rooms
+    from zonal.core.rooms import rebuild_core
 
-    monkeypatch.setattr(stepped_rooms, "united", lambda parts, tol: ([], []))
+    monkeypatch.setattr(rebuild_core, "united", lambda parts, tol: ([], []))
     room = built({"a": stepped()})["a"]
     assert not room.parts and volume(room) > 0
 
@@ -201,7 +203,7 @@ def test_floor_steps_under_a_sloped_roof():
     rooms, skipped = rb.rebuild({"hall": _under_a_shed_roof(), "below": below})
     assert not skipped
     hall, low = next(r for r in rooms if r.name == "hall"), next(r for r in rooms if r.name == "below")
-    assert len(hall.parts) == 2 and rb._is_closed(hall.faces)
+    assert len(hall.parts) == 2 and room_faces.is_closed(hall.faces)
     assert {round(p[2], 3) for kind, f in hall.faces if kind == "floor" for p in f} == {0.0, 3.0}
     assert abs(floor_area(hall.faces) - 60) < 1e-3
     # the ceiling below meets the raised floor, the walls between them one line

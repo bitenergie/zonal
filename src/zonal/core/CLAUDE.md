@@ -6,7 +6,11 @@ Meshes are triangulated; `faces_from_triangles` welds, clusters edge-connected c
 ## Exterior shell (`exterior_shell.py`)
 Union of the aligned rooms of `rebuild_core.rebuild` as vertical columns over plan cells. Closed by construction: faces are built from shared (plan point, height) corners and joined without moving or adding any, so never clean up single faces afterwards. `_fill_holes` works on plan sections between all heights in use; `_slits` closes the mouths of slits up to the gap distance, so they count as holes. `scripts/compare_exterior_shell.py <folder>` compares it with Rebuild Rooms on gbXML files.
 
-## Rebuild Rooms, sloped roofs (`rebuild_core._cells`)
+## Rebuild Rooms, where things are
+`rebuild_core._attempt` has the steps in order (why in that order: its docstring); a room that does not stay closed gives another round with that room in `keep` or `blocks`. `footprint` reads a shell, `outlines` cleans and divides loops in plan, `wall_align` moves walls, `room_faces` has `Room`, its faces and `is_closed`. These import each other only in the order limits, outlines, room_faces, footprint / wall_align / stepped_rooms, empty_areas, rebuild_core.
+`limits.py`: limits used by several modules, kept apart as numerical, clean-up and alignment; never replace them by one tolerance. `geom/closedness.edge_uses` is the only edge count with T-junctions for rooms and shell.
+
+## Rebuild Rooms, sloped roofs (`room_faces._cells`)
 `faces_from_segments` skips a cell around a separate loop (island). `_links` connects islands first, else the strip between the old roof ring and a grown outline is lost and the walls stay at the old position.
 
 ## Rebuild Rooms, rooms with steps (`stepped_rooms.py`)
@@ -15,11 +19,11 @@ Under a sloped roof only the floor is divided (`floor_steps`; the parts have `Ro
 
 `stitch` limits shrinking to 25 %, not growing: a 1.5 m corridor closed on both sides grows by half. Its last pass lets a room follow neighbours that closed up to another room above or below it, only if more of its outline then lies on walls (`_touching`); without that condition it coarsens zigzag facades and loses windows.
 
-Some shells draw round walls as 15 cm steps; `remove_short` eats such outlines up, so `_clean_loops` smooths them first (`_straighten`), only if more than half of the sides are short: other outlines lose floor by it.
+Some shells draw round walls as 15 cm steps; `remove_short` eats such outlines up, so `outlines.clean_loops` smooths them first (`straighten`), only if more than half of the sides are short: other outlines lose floor by it.
 `FLOOR_AREA` in `model_check` compares with the shell, not with the stated area: files add up floors one above the other (4686 instead of 1501 m2) or state 1 m2 for a shaft.
 
 ## Rebuild Rooms, leaning walls and windows without a wall
-Revit floors lie a little above the lowest point of the shell and need not follow a zigzag facade. With leaning walls the floor outline counts (`_level_outline`) and a wall's line is taken at its foot (`wall_align._foot_line`). `near_wall.nearest_place` puts leftover exterior openings on another wall of their room; it runs after matching, since only then exterior walls are known.
+Revit floors lie a little above the lowest point of the shell and need not follow a zigzag facade. With leaning walls the floor outline counts (`footprint._level_outline`) and a wall's line is taken at its foot (`wall_align._foot_line`). `near_wall.nearest_place` puts leftover exterior openings on another wall of their room; it runs after matching, since only then exterior walls are known.
 `ground_level.split_at_ground` cuts new walls where the old Ground walls end: EnergyPlus stops at a window on a Ground wall. `rebuild._trim_overlaps` runs after matching and looks at both sides of a wall together, else the sides keep different windows.
 
 ## Rebuild Rooms, thin strips
@@ -27,7 +31,7 @@ EnergyPlus joins corners closer than 1 cm and then reports degenerate surfaces. 
 `osm_reader._by_name`: OpenStudio returns objects by random handle; matching and alignment depend on the order.
 
 ## Rebuild Rooms, doubled walls
-Three causes: `stitch` pulls a wall onto another wall of the same room (`_unfold` takes both out; a part standing in a courtyard of its room must stay); the strip between old roof edge and moved wall took one roof plane all round (`_strip_cuts` cuts it at the roof corners); `snap_walls` folds round outlines. The latter cuts small twists off (`_untwist`) and refuses outlines that still cross themselves (`_crossings`); trying a shorter reach instead lost windows.
+Three causes: `stitch` pulls a wall onto another wall of the same room (`outlines.unfold` takes both out; a part standing in a courtyard of its room must stay); the strip between old roof edge and moved wall took one roof plane all round (`_strip_cuts` cuts it at the roof corners); `snap_walls` folds round outlines. The latter cuts small twists off (`_untwist`) and refuses outlines that still cross themselves (`_crossings`); trying a shorter reach instead lost windows.
 
 ## Rebuild Rooms, rooms left unchanged
 Their neighbours move, matching accepts 1 mm: `rebuild._match_across` matches them again across the gap (`gbxml_same_room.pair_across`, shared with the import), former neighbours only. Both sides of a pair need the same number of corners, else EnergyPlus stops. Pieces cut off a surface are interior only for rooms left unchanged (`_INSIDE`); those of rebuilt rooms can be exterior.

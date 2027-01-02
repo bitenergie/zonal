@@ -14,8 +14,8 @@ The package `src/zonal/` is split so that everything worth testing runs without 
 | Folder | Content | Modules |
 | --- | --- | --- |
 | `core/` | shared by the folders below | `schema`, `tools_core`, `search_core`, `info_core`, `results_core`, `scripts_core` |
-| `core/geom/` | polygon and mesh maths, knows no rooms and no OpenStudio | `geometry`, `tools_geometry`, `mesh2d_core`, `cleanup_core`, `skeleton_core` (with the vendored `bpypolyskel/`), `snap_core`, `volume_core`, `diagram_core` |
-| `core/rooms/` | repair and checks of whole rooms | `rebuild_core`, `wall_align`, `stepped_rooms`, `exterior_shell`, `empty_areas`, `roof_gaps`, `near_wall`, `ground_level`, `storey_cut`, `model_check` |
+| `core/geom/` | polygon and mesh maths, knows no rooms and no OpenStudio | `geometry`, `tools_geometry`, `mesh2d_core`, `closedness`, `cleanup_core`, `skeleton_core` (with the vendored `bpypolyskel/`), `snap_core`, `volume_core`, `diagram_core` |
+| `core/rooms/` | repair and checks of whole rooms | `rebuild_core`, `footprint`, `outlines`, `room_faces`, `limits`, `wall_align`, `stepped_rooms`, `exterior_shell`, `empty_areas`, `roof_gaps`, `near_wall`, `ground_level`, `storey_cut`, `model_check` |
 | `core/osm/` | OpenStudio models and file formats | `osm_builder`, `surface_geometry`, `bulk_load`, `model_writer`, `osm_reader`, `kept`, `kept_idf`, `idf_repair`, `all_fields`, `extra_objects`, `openstudio_env`, `gltf_reader`, `gbxml_facing`, `gbxml_ground`, `gbxml_same_room`, `heat_source`, `daylighting`, `room_volume`, `epw`, `format_check` |
 | `core/inspector/` | types and fields of the Inspector | `inspector_schema`, `inspector_import`, `inspector_tree`, `schedule_rules` |
 | `core/hvac/` | HVAC systems: component catalogue, description as nodes and links, checks, compiler to OpenStudio and reader back, ready-made systems | `catalog`, `overrides`, `factory`, `sockets`, `spec`, `topology`, `compiler`, `reader`, `ready_made`, `outdoor_air_systems`, `layout`, `results` |
