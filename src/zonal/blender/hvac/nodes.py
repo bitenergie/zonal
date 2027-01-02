@@ -184,7 +184,7 @@ def _search(category: str, kinds: tuple[str, ...] = ()):
 def _properties(f: C.HvacField) -> dict:
     """The properties of one field; a number that can be autosized has a second one, `<name>_auto`."""
     name = attr(f.key)
-    base = {
+    base: dict = {
         "name": f"{f.label} ({f.unit})" if f.unit else f.label,
         "description": f.note,
         "translation_context": CONTEXT,
@@ -424,7 +424,8 @@ class HvacNode:
 
     def main_fields(self) -> list[tuple[object, C.HvacField]]:
         """The fields shown on the node, those of owned types included."""
-        return [(group, t.field(key)) for t, group in self.field_groups() for key in t.main]
+        # the keys in `main` are always fields of the type (tests/test_hvac_catalog.py)
+        return [(group, t.field(key)) for t, group in self.field_groups() for key in t.main]  # ty: ignore[invalid-explicit-return]
 
     def draw_buttons(self, context, layout):
         """Draw what is missing or wrong, the switch of the use and the main fields."""

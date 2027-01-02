@@ -1554,7 +1554,7 @@ class _Builder:
         full, by_name = [], {f.name: f for f in faces}
         for parent, own in on.items():
             room = polygon_area(self.surface_polys[parent][0])
-            areas = [polygon_area(self.sub_prep[id(f)][1]) for f in own]
+            areas = [polygon_area(p[1]) for f in own if (p := self.sub_prep[id(f)])]  # all of `own` have one
             if 0.999 * room <= sum(areas) <= 1.001 * room:
                 full += own
                 continue
@@ -1565,7 +1565,9 @@ class _Builder:
         partners = [by_name.get(_s(f.extras, "outsideBoundaryConditionObjectName")) for f in full]
         smaller = {id(f): f for f in [*full, *partners] if f is not None and self.sub_prep[id(f)] is not None}
         for key, f in smaller.items():
-            parent, poly = self.sub_prep[key]
+            if (prepared := self.sub_prep[key]) is None:
+                continue
+            parent, poly = prepared
             edges = sum(math.dist(a, b) for a, b in zip(poly, [*poly[1:], poly[0]]))
             less = inset(poly, FULL_MARGIN * polygon_area(poly) / edges)
             if not self.contained(less, parent) or not 0.9 < polygon_area(less) / polygon_area(poly) < 1.0:

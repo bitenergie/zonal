@@ -762,7 +762,9 @@ class Keeper:
         """The loop and its side of a branch, found by the splitter or mixer it ends at."""
         for step in (-1, 1):
             found = self.follow(connection, step)
-            for h in self.users[found[0]] if found else ():
+            if found is None:
+                continue
+            for h in self.users[found[0]]:
                 o = self.of(h)
                 if o.type in ("OS_PlantLoop", "OS_AirLoopHVAC"):
                     label = o.labels[o.fields.index(found[0])]

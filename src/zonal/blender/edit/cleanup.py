@@ -465,7 +465,7 @@ def _match_again(scene, pairs, tol, angle) -> int:
             surfaces.setdefault(space, []).append((o, _world_polygon(o, o.data.polygons[0])))
     lost = set()
     for *one, space, poly in pairs:
-        ends = []
+        ends: list = []
         for name, old in (one, (space, poly)):
             own = surfaces.get(name, [])
             i = _covering(old, [p for _, p in own], tol, angle)
@@ -695,7 +695,7 @@ class _CleanOp:
             other = _partner(ob)
             if other is None or not other.data.polygons:
                 continue
-            ends = [after.get(ob.name)]
+            ends: list = [after[ob.name]]
             ends.append(after.get(other.name) or (_world_polygon(other, other.data.polygons[0]),) * 2)
             if all(new is not None and _same_polygon(old, new, self.tolerance) for old, new in ends):
                 continue  # unchanged

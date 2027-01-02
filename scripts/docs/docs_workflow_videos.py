@@ -33,7 +33,7 @@ from mathutils import Euler, Matrix, Vector
 # a neutral folder: its path is visible in the videos
 ASSETS = Path(r"C:\Users\Public\zonal-demo")
 CLIPS = {}
-_PANELS = globals().get("_PANELS") or {"n": 0, "base": [], "clones": []}  # survives a reload
+_PANELS: dict = globals().get("_PANELS") or {"n": 0, "base": [], "clones": []}  # survives a reload
 
 
 def settled():

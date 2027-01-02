@@ -162,7 +162,8 @@ def make(number: int, zones: list[str], prefix: str = "") -> HvacSpec:
     nodes, links, count = [], [], {}
     for group, chains in PARTS[number]:
         for uid, (kind, *more) in group.items():
-            fields, name = more[0] if more else {}, more[1] if len(more) > 1 else ""
+            fields: dict = more[0] if more else {}
+            name: str = more[1] if len(more) > 1 else ""
             served = tuple(zones) if kind == THERMAL_ZONES else ()
             nodes.append(NodeSpec(prefix + uid, kind, name, dict(fields), served))
         for chain in chains:

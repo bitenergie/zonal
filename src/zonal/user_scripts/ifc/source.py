@@ -64,7 +64,7 @@ def bonsai_file():
         IfcSourceError: Bonsai is not enabled or has no project loaded.
     """
     try:
-        from bonsai import tool
+        from bonsai import tool  # ty: ignore[import-not-found]
     except ImportError as e:
         raise IfcSourceError("Bonsai is not installed or not enabled: choose an IFC file instead") from e
     f = tool.Ifc.get()

@@ -231,7 +231,7 @@ def field_values(item, tdef: S.TypeDef) -> dict:
     for fd in tdef.fields:
         if fd.key in SCENE_ONLY_KEYS:
             continue
-        v = None if fd.kind in (S.RULES, S.DAYS) else getattr(item, fd.key)
+        v: Any = None if fd.kind in (S.RULES, S.DAYS) else getattr(item, fd.key)
         if fd.kind == S.RULES:
             v = schedule_ui.export_rules(item)
         elif fd.kind == S.DAYS:

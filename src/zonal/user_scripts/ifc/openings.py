@@ -199,7 +199,7 @@ class _Reader:
 def operable(data: IfcData, window) -> bool:
     """Whether any IfcWindowPanelProperties of the window (or its type) describes an opening panel."""
     element_type = data.element_type(window)
-    definitions = list(getattr(element_type, "HasPropertySets", None) or ())
+    definitions: list = list(getattr(element_type, "HasPropertySets", None) or ())
     definitions += [
         getattr(rel, "RelatingPropertyDefinition", None) for rel in getattr(window, "IsDefinedBy", ()) or ()
     ]

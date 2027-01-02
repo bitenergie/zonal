@@ -119,7 +119,7 @@ class NODE_OT_zonal_hvac_range(NodeOperator, bpy.types.Operator):
         ranges = list(read_ranges(node))
         if self.range < 0:
             first, step = STEPS[unit(node)]
-            limit = ranges[-2].limit + step if len(ranges) > 1 else first
+            limit = rounded(node.ranges[-2].limit) + step if len(ranges) > 1 else first
             below = ranges[-1].equipment if ranges else ()
             ranges[-1:] = [RangeSpec(min(limit, C.types()[node.hvac_type].limits[1]), below), RangeSpec(None, below)]
         elif self.range < len(ranges) > 1:

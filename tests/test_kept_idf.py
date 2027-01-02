@@ -29,7 +29,7 @@ def objects(path) -> dict[str, list[list[str]]]:
     return found
 
 
-def named(path, kind, name) -> list[str]:
+def named(path, kind, name) -> list[str] | None:
     return next((o for o in objects(path).get(kind, ()) if o[0].casefold() == name.casefold()), None)
 
 

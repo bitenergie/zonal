@@ -284,7 +284,7 @@ class _Walls:
 
 def _snap_loop(loop, walls: _Walls, z0: float, z1: float) -> list:
     """The outline with its sides moved onto the original walls next to them."""
-    runs = []  # [first point, last point, line, is an original wall]
+    runs: list = []  # [first point, last point, line, is an original wall]
     for a, b in zip(loop, loop[1:] + loop[:1]):
         length = math.dist(a, b)
         if length < 1e-6:
@@ -558,7 +558,7 @@ def _corner(p, lines):
     """Where a wall end goes: the crossing of the lines meeting there, else the foot on the line."""
     pairs = [(abs(a[0][0] * b[0][1] - a[0][1] * b[0][0]), a, b) for a, b in itertools.combinations(lines, 2)]
     det, a, b = max(pairs, key=lambda x: x[0], default=(0.0, None, None))
-    if det > 0.05:
+    if det > 0.05 and a is not None and b is not None:
         (n1, c1), (n2, c2) = a, b
         d = n1[0] * n2[1] - n1[1] * n2[0]
         return (c1 * n2[1] - c2 * n1[1]) / d, (n1[0] * c2 - n2[0] * c1) / d

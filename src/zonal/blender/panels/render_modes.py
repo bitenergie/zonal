@@ -152,19 +152,20 @@ def apply_render_mode(scene: bpy.types.Scene, mode: str, rebuild_legend: bool = 
         new = (*rgb, 1.0)
         if any(abs(a - b) > 1e-6 for a, b in zip(ob.color, new)):  # unchanged writes would re-trigger the depsgraph
             ob.color = new
-    if rebuild_legend and hasattr(scene, "zonal_legend"):
-        cur = {i.name: tuple(i.color) for i in scene.zonal_legend}
+    entries = getattr(scene, "zonal_legend", None)
+    if rebuild_legend and entries is not None:
+        cur = {i.name: tuple(i.color) for i in entries}
         if (
             cur.keys() == legend.keys()
             and all(all(abs(a - b) < 1e-6 for a, b in zip(cur[k], legend[k])) for k in cur)
-            and all(i.mode == mode for i in scene.zonal_legend)
+            and all(i.mode == mode for i in entries)
         ):
             return
         _legend_busy = True
         try:
-            scene.zonal_legend.clear()
+            entries.clear()
             for label in sorted(legend):
-                item = scene.zonal_legend.add()
+                item = entries.add()
                 item.name, item.mode, item.color = label, mode, legend[label]
         finally:
             _legend_busy = False

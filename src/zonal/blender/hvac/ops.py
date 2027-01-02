@@ -220,7 +220,7 @@ def insert(tree, spec) -> list[str]:
     places = arrange(spec, lambda uid: (nodes[uid].width, node_height(nodes[uid])) if uid in nodes else (0, 0))
     edge = max((x + nodes[u].width for u, (x, _y) in places.items() if u in nodes), default=0.0)
     top = max((y for _x, y in places.values()), default=0.0)
-    dx, dy = (right - edge, bottom - 2 * GAP - top) if old else (0.0, 0.0)
+    dx, dy = (right - edge, bottom - 2 * GAP - top) if bottom is not None else (0.0, 0.0)
     for uid, (x, y) in places.items():
         if uid in nodes:
             nodes[uid].location, nodes[uid].select = (x + dx, y + dy), True

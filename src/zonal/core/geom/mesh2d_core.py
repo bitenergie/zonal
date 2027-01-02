@@ -384,7 +384,7 @@ def center_edges(segs, tol: float = 1e-3, max_distance: float = 0.0, angle_tol: 
     Returns ``[(p, q), ...]`` of 3D points.
     """
     sin_tol = math.sin(math.radians(angle_tol))
-    info = []
+    info: list = []  # direction of each segment, None if it is too short
     for a, b in segs:
         dx, dy = b[0] - a[0], b[1] - a[1]
         ln = math.hypot(dx, dy)

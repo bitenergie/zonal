@@ -414,7 +414,7 @@ def match_pieces(polygons: list[tuple[int, list]], tol: float = MATCH_TOL) -> li
         i += 1
     keep = [k for k, p in enumerate(pieces) if p is not None]
     new = {old: k for k, old in enumerate(keep)}
-    out = [pieces[k] for k in keep]
+    out = [p for p in pieces if p is not None]
     for p in out:
         if p.partner is not None:
             p.partner = new[p.partner]

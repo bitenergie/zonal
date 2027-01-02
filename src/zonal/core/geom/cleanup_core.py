@@ -63,7 +63,7 @@ def largest_part(loop, tol: float = 1e-3) -> list:
         return any(_seg_dist(p, a, b) <= 2 * tol for a, b in zip(best, best[1:] + best[:1]))
 
     # the outline with the intersection points inserted; `source` = index of the input vertex, else None
-    nodes = []
+    nodes: list = []
     for i, ((a, b), splits) in enumerate(zip(segs, split_points(segs, tol))):
         inner = sorted((t, p) for p in splits if tol < (t := _param(p, a, b)) * math.dist(a, b) < math.dist(a, b) - tol)
         nodes.append((loop[i], i))

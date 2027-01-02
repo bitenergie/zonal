@@ -430,7 +430,7 @@ def shortest_path(passable: np.ndarray, sources: np.ndarray, targets: np.ndarray
     while parent[path[-1]] != path[-1]:
         path.append(int(parent[path[-1]]))
     ijk = np.stack(np.unravel_index(np.array(path[::-1]), shape), axis=-1) - 1
-    return np.ravel_multi_index(ijk.T, passable.shape).tolist()
+    return np.atleast_1d(np.ravel_multi_index(ijk.T, passable.shape)).tolist()
 
 
 @dataclass

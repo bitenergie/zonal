@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Any
+
 import bpy
 from bpy.app.translations import pgettext
 from bpy.props import EnumProperty, StringProperty
@@ -242,7 +244,7 @@ def draw_header(layout, context):
         layout.popover(VIEW3D_PT_zonal_storeys.bl_idname, text="Storeys", **ik("inspector_hierarchy", "OUTLINER"))
 
 
-_blender_draw_xform = None  # Blender's own function while the dropdown is registered
+_blender_draw_xform: Any = None  # Blender's own function while the dropdown is registered
 
 
 def _draw_xform(layout, context):

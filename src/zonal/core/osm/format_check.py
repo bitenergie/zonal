@@ -299,14 +299,14 @@ class _Check:
 
     def translate(self):
         """Write the file to a temporary folder and list what the translator says."""
-        write = {"gbxml": write_gbxml, "idf": write_idf, "sdd": write_sdd}[self.fmt]
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp) / ("check.idf" if self.fmt == "idf" else "check.xml")
             if self.fmt == "idf":
                 told = len(self.report.warnings)
-                translator, workspace = write(self.model, path, self.report)
+                translator, workspace = write_idf(self.model, path, self.report)
                 self.messages("EXPORT_REPAIR", self.report.warnings[told:], "WARNING")
             else:
+                write = {"gbxml": write_gbxml, "sdd": write_sdd}[self.fmt]
                 translator, workspace = write(self.model, path)
         errors, warnings = ([m.logMessage() for m in log] for log in (translator.errors(), translator.warnings()))
         self.messages("TRANSLATOR", errors, "ERROR")

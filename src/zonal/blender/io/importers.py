@@ -159,8 +159,8 @@ def build_scene(
     context.scene["northAxis"] = float(data.get("northAxis") or 0.0)
     if data.get("shadingControls"):  # definitions travel as a scene property; sub surfaces refer to them by name
         context.scene["shadingControls"] = data["shadingControls"]
-    elif "shadingControls" in context.scene:
-        del context.scene["shadingControls"]
+    else:
+        context.scene.pop("shadingControls", None)
     return counts
 
 

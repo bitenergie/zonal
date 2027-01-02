@@ -74,7 +74,8 @@ try:
             )
             stub = types.ModuleType("bonsai")
             stub.tool = tool
-            sys.modules.update({"bonsai": stub, "bonsai.tool": tool})
+            modules: dict = {"bonsai": stub, "bonsai.tool": tool}
+            sys.modules.update(modules)
         counts = {}
         for name in ("Space Boundaries", "Spaces from Building Elements", "Spaces"):
             before = set(scene.objects)

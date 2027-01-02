@@ -34,6 +34,7 @@ def create(openstudio, model, name: str, parts: dict | None = None, dual_duct: b
         parts: Part key -> existing component; missing ones are created with their default type.
         dual_duct: True for an air loop with two supply ducts.
     """
+    parts = parts or {}
     args = []
     for arg in TYPES[name].args:
         if arg == ALWAYS_ON:
@@ -41,12 +42,12 @@ def create(openstudio, model, name: str, parts: dict | None = None, dual_duct: b
         elif isinstance(arg, Constant):
             args.append(_constant_schedule(openstudio, model, arg))
         elif isinstance(arg, Part):
-            args.append((parts or {}).get(arg.key) or create(openstudio, model, arg.default))
+            args.append(parts.get(arg.key) or create(openstudio, model, arg.default))
     if dual_duct:
         args.append(True)
     obj = getattr(openstudio.model, name)(model, *args)
     for part in TYPES[name].late:
-        if part.key in (parts or {}):
+        if part.key in parts:
             old = getattr(obj, part.getter or part.key)()
             getattr(obj, f"set{part.key[0].upper()}{part.key[1:]}")(parts[part.key])
             if not part.optional:

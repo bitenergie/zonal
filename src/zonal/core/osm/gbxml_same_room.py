@@ -55,7 +55,7 @@ class _Faces:
         rings = [np.asarray(p, dtype=float) for p in polygons]
         self.points = np.concatenate(rings)
         self.next = np.concatenate([np.roll(r, -1, axis=0) for r in rings])
-        self.sizes = np.asarray([len(r) for r in rings])
+        self.sizes: np.ndarray = np.asarray([len(r) for r in rings])
         self.first = np.concatenate([[0], np.cumsum(self.sizes)[:-1]])
         self.normals = np.asarray([_normal(r)[0] for r in rings] if normals is None else normals)
         self.level = (self.normals * self.points[self.first]).sum(axis=1)

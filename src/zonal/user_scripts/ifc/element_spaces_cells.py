@@ -719,7 +719,7 @@ def remove_fragments(leaves: list[Leaf], links: list[Contact], min_volume: float
             for j, area in neighbours[i]:
                 if leaves[j].label != label:
                     shared[leaves[j].label] += area
-        new = max(shared, key=shared.get) if shared else 0
+        new = max(shared, key=shared.__getitem__) if shared else 0
         for i in ids:
             leaves[i].label = new
     return detached

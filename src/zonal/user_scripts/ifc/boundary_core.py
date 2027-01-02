@@ -138,7 +138,7 @@ class Boundary:
     corresponding_id: int | None = None
     piece: int = 0
     # --- processing state
-    normal: np.ndarray | None = None
+    normal: np.ndarray = None  # set by `process` before anything reads it
     parent: Boundary | None = None
     children: list = field(default_factory=list)
     partner: Boundary | None = None
@@ -1174,7 +1174,8 @@ class _Union:
 
 def _coplanar(a: Boundary, b: Boundary) -> bool:
     """Same direction and same plane."""
-    return a.normal @ b.normal > PARALLEL and abs(float((centroid(b.outer) - centroid(a.outer)) @ a.normal)) < COPLANAR
+    away = float((centroid(b.outer) - centroid(a.outer)) @ a.normal)
+    return float(a.normal @ b.normal) > PARALLEL and abs(away) < COPLANAR
 
 
 def _union(frame: Frame, members: list[Boundary]):

@@ -234,7 +234,9 @@ class OBJECT_OT_zonal_cut_plane(bpy.types.Operator):
         new = [o for obs in pieces.values() for o in obs[1:]]
         lows = {k: min(_z_range(o)[0] for o in v) for k, v in everything.items()}
         stories = [
-            (lows[k], s) for k in sorted(lows, key=lows.get) if (s := bpy.data.collections[k].zonal.buildingStory)
+            (lows[k], s)
+            for k in sorted(lows, key=lows.__getitem__)
+            if (s := bpy.data.collections[k].zonal.buildingStory)
         ]
         for name, region in plans.items():
             col = bpy.data.collections[name]

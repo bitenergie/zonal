@@ -515,8 +515,8 @@ def plan(data: IfcData, materials: Materials, notes: Notes) -> list[Spec]:
                 notes.add("Layers without thickness left out", name)
             spec.parts = tuple(parts)
             continue
-        doors = [window_u(data, e) for e in elements if e.is_a("IfcDoor")]
-        if len(doors) == len(elements) and all(doors):
+        doors = [value for e in elements if e.is_a("IfcDoor") and (value := window_u(data, e)) is not None]
+        if len(doors) == len(elements):
             u = float(np.median([si for _raw, si in doors]))
             spec.resistance = max(1.0 / u - SURFACE_RESISTANCE, MIN_RESISTANCE)
             notes.add("Doors built as one massless layer matching their U-value", f"{name} (U={u:.2f})")

@@ -53,8 +53,8 @@ def matrix_pose(matrix) -> tuple[tuple[float, float, float], tuple[float, float,
     else:  # looking straight up / down the Y rotation: only psi -/+ phi is defined, keep phi = 0
         psi = math.atan2(sy * m[0, 1], m[1, 1])
         phi = 0.0
-    position = tuple(float(v) for v in m[:3, 3])
-    return position, tuple(math.degrees(a) + 0.0 for a in (psi, theta, phi))
+    x, y, z = (float(v) for v in m[:3, 3])
+    return (x, y, z), (math.degrees(psi) + 0.0, math.degrees(theta) + 0.0, math.degrees(phi) + 0.0)
 
 
 def transformation_matrix(transformation) -> np.ndarray:

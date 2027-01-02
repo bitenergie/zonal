@@ -301,7 +301,7 @@ def _overlaps(plans, rooms) -> list:
 
 def _contacts(surfaces, by_name, gap: float) -> list:
     """Surfaces of two rooms facing each other that are not matched, and matches that do not fit."""
-    found = defaultdict(lambda: [0.0, set()])
+    found: dict[tuple, list] = defaultdict(lambda: [0.0, set()])
     normals = np.asarray([s.normal for s in surfaces])
     low, high = (np.asarray([getattr(s, k) for s in surfaces]) for k in ("low", "high"))
     first = np.asarray([s.points[0] for s in surfaces])

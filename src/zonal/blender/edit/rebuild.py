@@ -135,7 +135,7 @@ def _template(face, kind, originals, reach: float):
             covered[outside] += _overlap(_onto(poly, face), face, 1e-3)
             if outside and (exterior is None or key < exterior[0]):
                 exterior = key, ob
-    if exterior and best[1].zonal.outsideBoundaryCondition == "Adiabatic" and covered[True] > covered[False]:
+    if exterior and best and best[1].zonal.outsideBoundaryCondition == "Adiabatic" and covered[True] > covered[False]:
         best = exterior
     return (best[1], best[0][0] == 0.0) if best else (None, False)
 
