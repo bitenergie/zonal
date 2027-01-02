@@ -7,11 +7,14 @@ dependencies = ["openstudio==3.11.0"]
 [dependency-groups]
 dev = [
     "bpy==5.3.0",
+    # type stubs in `*-stubs` folders beside the real bpy; keep the version in step with bpy
+    "fake-bpy-module-5-3>=20261230",
     "ifcopenshell>=0.9.0.post1",
     "numpy>=2.4.6",
     "pytest>=9.2.0",
     "pytest-cov>=7.1.0",
     "ruff>=0.17.4",
+    "ty>=1.5.0",
 ]
 docs = [
     "mkdocs-api-autonav>=0.4.0",
@@ -38,7 +41,7 @@ markers = ["slow: real IFC files / wizard / large templates (skipped by default)
 [tool.ruff]
 line-length = 120
 src = ["src", "tests"]
-extend-exclude = ["typings", "reference", "src/zonal/core/geom/bpypolyskel"]
+extend-exclude = ["reference", "src/zonal/core/geom/bpypolyskel"]
 
 [tool.ruff.lint]
 ignore = [
@@ -54,13 +57,8 @@ ignore = [
     "S112",
 ]
 
-# Blender declares properties as annotations (`x: EnumProperty(...)`), which is valid for bpy.
-[tool.ty.environment]
-# fake-bpy-module stubs (kept out of the venv: they would clash with the real bpy wheel).
-# Recreate: uv pip install --no-deps --target typings fake-bpy-module
-extra-paths = ["typings"]
-
 [tool.ty.rules]
+# Blender declares properties as annotations (`x: EnumProperty(...)`), which is valid for bpy.
 invalid-type-form = "ignore"
 # Blender/OpenStudio are dynamic: custom Scene/Object properties (`zonal_*`), operator mixins, `gltf.__new__`
 # stubs, Optional layouts and UserScript.run(**kwargs) overrides cannot be expressed in the stubs.
@@ -87,7 +85,7 @@ exclude_also = ["if __name__ == .__main__.:", "pragma: no cover"]
 "scripts/docs/*.py" = ["F821", "F841", "S102", "SIM115", "B008"]
 
 [tool.ty.src]
-exclude = ["typings", "reference", ".venv"]
+exclude = ["reference", ".venv"]
 
 [[tool.ty.overrides]]
 include = ["tests/**", "scripts/**"]

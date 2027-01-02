@@ -5,7 +5,6 @@ __pycache__/
 .ruff_cache/
 .cache/
 .coverage
-typings/
 
 # Build output
 dist/
