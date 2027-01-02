@@ -1,15 +1,43 @@
-"""Storeys dropdown in the header of the 3D viewport: lock and hide whole building stories (imports bpy)."""
+"""Storeys dropdown in the header of the 3D viewport: lock surface types, lock and hide building stories (bpy)."""
 
 from __future__ import annotations
 
 import bpy
-from bpy.props import StringProperty
+from bpy.app.translations import pgettext
+from bpy.props import EnumProperty, StringProperty
 from mathutils import Vector
 
+from ...core import schema
 from ...core.tools_core import AUX_COLLECTIONS
 from ..data.surface_data import surface_type
+from ..edit.surface_ops import _surface_type
+from ..icons import ik
 from .inspector import store_items
 from .props import excluded_names, library_names
+
+SURFACE_GROUPS = {  # surface type -> button of the top row
+    "Wall": "WALL",
+    "Floor": "FLOOR",
+    "RoofCeiling": "ROOF",
+    **{t: "DOOR" if "Door" in t else "WINDOW" for t in schema.SUBSURFACE_TYPES},
+    **dict.fromkeys(schema.SHADING_TYPES, "SHADING"),
+}
+
+
+def type_objects(context) -> dict[str, list]:
+    """Button of the top row -> its surfaces in the active view layer, in one pass as for `storey_objects`."""
+    cols = (bpy.data.collections.get(n) for n in AUX_COLLECTIONS)
+    loose = {ob.name for col in cols if col is not None for ob in col.objects}
+    found: dict[str, list] = {group: [] for group in SURFACE_GROUPS.values()}
+    for ob in context.view_layer.objects:
+        if ob.type != "MESH" or ob.name in loose:
+            continue
+        kind = surface_type(ob)
+        if not kind and len(ob.data.polygons) == 1:  # the export classifies it by its tilt
+            kind = _surface_type(ob, ob.data.polygons[0])
+        if group := SURFACE_GROUPS.get(kind):
+            found[group].append(ob)
+    return found
 
 
 def storey_objects(context) -> dict[str, list]:
@@ -69,6 +97,15 @@ def is_shown(objects) -> bool:
     return any(not ob.hide_get() for ob in objects)
 
 
+def toggle_selectable(objects) -> None:
+    """Lock the objects if any can be selected, else unlock all."""
+    lock = is_selectable(objects)
+    for ob in objects:
+        if lock and ob.select_get():
+            ob.select_set(False)
+        ob.hide_select = lock
+
+
 class _StoreyToggle:
     """Shared logic of the two buttons of a storey."""
 
@@ -99,12 +136,8 @@ class OBJECT_OT_zonal_storey_selectable(_StoreyToggle, bpy.types.Operator):
     name: StringProperty(options={"HIDDEN"})
 
     def toggle(self, objects):
-        """Lock the objects if any can be selected, else unlock all."""
-        lock = is_selectable(objects)
-        for ob in objects:
-            if lock and ob.select_get():
-                ob.select_set(False)
-            ob.hide_select = lock
+        """Lock or unlock the objects."""
+        toggle_selectable(objects)
 
 
 class OBJECT_OT_zonal_storey_visible(_StoreyToggle, bpy.types.Operator):
@@ -123,18 +156,68 @@ class OBJECT_OT_zonal_storey_visible(_StoreyToggle, bpy.types.Operator):
             ob.hide_set(hide)
 
 
+class OBJECT_OT_zonal_type_selectable(bpy.types.Operator):
+    """Lock or unlock the selection of all surfaces of a type."""
+
+    bl_idname = "object.zonal_type_selectable"
+    bl_label = "Surface Type Selectable"
+    bl_options = {"REGISTER", "UNDO"}
+
+    group: EnumProperty(
+        name="Surface Type",
+        items=[
+            ("WALL", "Walls", "Allow or prevent selecting walls in the viewport"),
+            ("FLOOR", "Floors", "Allow or prevent selecting floors in the viewport"),
+            ("ROOF", "Roofs and Ceilings", "Allow or prevent selecting roofs and ceilings in the viewport"),
+            ("WINDOW", "Windows", "Allow or prevent selecting windows, skylights and daylight tubes in the viewport"),
+            ("DOOR", "Doors", "Allow or prevent selecting doors, glass doors and overhead doors in the viewport"),
+            ("SHADING", "Shading", "Allow or prevent selecting site, building and space shading in the viewport"),
+        ],
+        options={"HIDDEN"},
+    )
+
+    @classmethod
+    def poll(cls, context):
+        """Only in object mode."""
+        return context.mode == "OBJECT"
+
+    @classmethod
+    def description(cls, context, properties):
+        """One text per type."""
+        return pgettext(properties.bl_rna.properties["group"].enum_items[properties.group].description)
+
+    def execute(self, context):
+        """Switch all surfaces of the type."""
+        objects = type_objects(context)[self.group]
+        if not objects:
+            self.report({"WARNING"}, "No surfaces of this type in the model")
+            return {"CANCELLED"}
+        toggle_selectable(objects)
+        return {"FINISHED"}
+
+
 class VIEW3D_PT_zonal_storeys(bpy.types.Panel):
     """The list of storeys, opened from the viewport header."""
 
     bl_idname = "VIEW3D_PT_zonal_storeys"
     bl_label = "Storeys"
-    bl_description = "Lock or hide the building stories of the model"
+    bl_description = "Lock surface types, lock or hide the building stories of the model"
     bl_space_type, bl_region_type = "VIEW_3D", "HEADER"
     bl_ui_units_x = 11
 
     def draw(self, context):
-        """One row per storey: name, selectable, visible."""
+        """A button per surface type (pressed = selectable), then a row per storey: name, selectable, visible."""
         lay = self.layout
+        types = lay.row(align=True)
+        for group, objects in type_objects(context).items():
+            cell = types.row(align=True)
+            cell.enabled = bool(objects)
+            cell.operator(
+                OBJECT_OT_zonal_type_selectable.bl_idname,
+                text="",
+                depress=bool(objects) and is_selectable(objects),
+                **ik(f"type_{group.lower()}", "RESTRICT_SELECT_OFF"),
+            ).group = group
         lay.label(text="Storeys")
         rows = storeys(context)
         if not rows:
@@ -156,7 +239,7 @@ def draw_header(layout, context):
     """The dropdown in the viewport header; its buttons work in object mode only."""
     # the panel is missing if another add-on kept a reference to `_draw_xform` after `unregister`
     if context.mode == "OBJECT" and hasattr(bpy.types, VIEW3D_PT_zonal_storeys.bl_idname):
-        layout.popover(VIEW3D_PT_zonal_storeys.bl_idname, text="Storeys", icon="ALIGN_JUSTIFY")
+        layout.popover(VIEW3D_PT_zonal_storeys.bl_idname, text="Storeys", **ik("inspector_hierarchy", "OUTLINER"))
 
 
 _blender_draw_xform = None  # Blender's own function while the dropdown is registered
@@ -168,7 +251,12 @@ def _draw_xform(layout, context):
     draw_header(layout, context)
 
 
-CLASSES = (OBJECT_OT_zonal_storey_selectable, OBJECT_OT_zonal_storey_visible, VIEW3D_PT_zonal_storeys)
+CLASSES = (
+    OBJECT_OT_zonal_storey_selectable,
+    OBJECT_OT_zonal_storey_visible,
+    OBJECT_OT_zonal_type_selectable,
+    VIEW3D_PT_zonal_storeys,
+)
 
 
 def register():

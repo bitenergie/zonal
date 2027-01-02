@@ -63,7 +63,10 @@ Mit [Darstellungsmodus automatisch aktualisieren](preferences.md#general) folgen
 ## Geschosse
 
 Das Dropdown **Geschosse** in der Kopfzeile des 3D-Viewports (Objektmodus), rechts neben dem proportionalen
-Bearbeiten, listet alle Gebäudestockwerke auf, das höchste zuerst, mit je zwei Schaltflächen:
+Bearbeiten, listet alle Gebäudestockwerke auf, das höchste zuerst. Die Schaltflächen in der obersten Zeile erlauben oder
+verhindern die Auswahl aller Oberflächen eines Typs in allen Geschossen: Wände, Böden, Dächer und Decken, Fenster (mit
+Oberlichtern und Tageslichtröhren), Türen und Verschattung. Eine gedrückte Schaltfläche bedeutet, dass der Typ
+ausgewählt werden kann. Jedes Geschoss hat zwei Schaltflächen:
 
 Pfeil
 :   Auswahl der Objekte des Geschosses erlauben oder verhindern, um an einem Geschoss zu arbeiten, ohne Oberflächen eines
@@ -73,5 +76,6 @@ Auge
 :   Objekte des Geschosses ein- oder ausblenden. Ausgeblendete Geschosse werden trotzdem exportiert.
 
 Sind nur einige Objekte eines Geschosses ausgeblendet oder gesperrt, blendet der erste Klick auch die übrigen aus oder
-sperrt sie. Geschosse ohne Objekte sind ausgegraut. Das Stockwerk eines Raums wird unter
+sperrt sie. Geschosse ohne Objekte sind ausgegraut. Typen und Geschosse setzen dieselbe Sperre eines Objekts, der letzte
+Klick zählt: Wird ein Geschoss entsperrt, sind auch seine Oberflächen eines gesperrten Typs wieder auswählbar. Das Stockwerk eines Raums wird unter
 [Räume & Gruppen](modeling/spaces-groups.md) gesetzt.

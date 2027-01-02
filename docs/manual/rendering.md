@@ -63,7 +63,9 @@ With [Auto-Update Render Mode](preferences.md#general) the colours follow your e
 ## Storeys
 
 The **Storeys** dropdown in the header of the 3D viewport (Object Mode), right of proportional editing, lists every
-building story, the highest first, with two buttons each:
+building story, the highest first. The buttons in the top row allow or prevent selecting all surfaces of a type, in every
+storey: walls, floors, roofs and ceilings, windows (with skylights and daylight tubes), doors and shading. A pressed
+button means that the type can be selected. Each storey has two buttons:
 
 Arrow
 :   Allow or prevent selecting the objects of the storey, to work on one storey without picking surfaces of another.
@@ -72,4 +74,5 @@ Eye
 :   Show or hide the objects of the storey. Hidden storeys are still exported.
 
 If only some objects of a storey are hidden or locked, the first click hides or locks the rest too. Storeys without
-objects are greyed out. The story of a space is set in [Spaces & Groups](modeling/spaces-groups.md).
+objects are greyed out. Types and storeys set the same lock of an object, so the last click counts: unlocking a storey
+also unlocks its surfaces of a locked type. The story of a space is set in [Spaces & Groups](modeling/spaces-groups.md).
