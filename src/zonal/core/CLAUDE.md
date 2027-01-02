@@ -10,6 +10,9 @@ Union of the aligned rooms of `rebuild_core.rebuild` as vertical columns over pl
 `rebuild_core._attempt` has the steps in order (why in that order: its docstring); a room that does not stay closed gives another round with that room in `keep` or `blocks`. `footprint` reads a shell, `outlines` cleans and divides loops in plan, `wall_align` moves walls, `room_faces` has `Room`, its faces and `is_closed`. These import each other only in the order limits, outlines, room_faces, footprint / wall_align / stepped_rooms, empty_areas, rebuild_core.
 `limits.py`: limits used by several modules, kept apart as numerical, clean-up and alignment; never replace them by one tolerance. `geom/closedness.edge_uses` is the only edge count with T-junctions for rooms and shell.
 
+## Rebuild Rooms, running it again (`aligned`)
+The lines `align` makes can lie within `gap` of each other, so a second run would move them again. The command stores the gap distance on each space (`Collection["zonal_rebuilt"]`, metres) and passes the rooms done with at least this gap as `aligned`: `_settle` holds the walls two of them share. Do not guess from the geometry whether a model is aligned already: raw files have walls that coincide by chance, and holding those lost walls between rooms. If a roof does not close beside held walls, another round holds none. `stitch` keeps shared walls only when starting from surfaces; outlines read from the shells again touch before they are in place. Small changes remain on a second run (reading the outline again, `stitch`).
+
 ## Rebuild Rooms, sloped roofs (`room_faces._cells`)
 `faces_from_segments` skips a cell around a separate loop (island). `_links` connects islands first, else the strip between the old roof ring and a grown outline is lost and the walls stay at the old position.
 

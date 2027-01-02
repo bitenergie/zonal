@@ -129,6 +129,9 @@ the smaller one loses the shared part, or is removed if nothing useful is left.
 With the room shells of a gbXML file, walls first move onto the original walls next to them, which two rooms share, so
 curved walls of neighbouring rooms meet. Floor areas then reach to those walls and are larger than in the shells.
 
+If you run the command again, walls that two rebuilt rooms already share stay where they are. To join more of them, use
+a larger *Gap Distance* than the last time.
+
 Gap Distance
 :   Walls, and ceilings below floors, closer than this are joined. About the thickness of the thickest wall.
 

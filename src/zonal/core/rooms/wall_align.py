@@ -46,8 +46,11 @@ def _directions(edges) -> list:
 def _conflict(a, b, tol: float, run: float) -> bool:
     """Whether two wall groups hold opposite walls of one room facing each other over more than `run`.
 
-    Joining them would flatten the room; shorter runs are notches, which may close.
+    Joining them would flatten the room; shorter runs are notches, which may close. Settled walls on two lines stay
+    there.
     """
+    if _settled(a) and _settled(b):
+        return True
     for e in a:
         for f in b:
             if (
@@ -60,10 +63,45 @@ def _conflict(a, b, tol: float, run: float) -> bool:
     return False
 
 
+def _settled(edges) -> list:
+    """The edges that already lie on the wall of another room, see `_settle`."""
+    return [e for e in edges if e.get("settled")]
+
+
+def _settle(edges, gap: float, tol: float) -> bool:
+    """Mark the walls that coincide with the wall of another room, both made by an earlier run. Whether there are any.
+
+    Without it every further run moves walls again: the lines it made can lie within `gap` of each other. In rooms
+    that were never aligned walls coincide by chance; holding those would lose walls between rooms.
+    """
+    edges = sorted((e for e in edges if e["aligned"]), key=lambda e: (e["d"], e["offset"]))
+    narrow = []
+    for i, e in enumerate(edges):
+        for f in itertools.islice(edges, i + 1, None):
+            width = f["offset"] - e["offset"]
+            if f["d"] != e["d"] or width > 2 * gap:
+                break
+            if e["side"] == f["side"] or min(e["hi"], f["hi"]) - max(e["lo"], f["lo"]) <= 0.1:
+                continue
+            if e["room"] == f["room"]:
+                narrow.append((e, f))
+            elif width <= 2 * tol and min(e["z1"], f["z1"]) - max(e["z0"], f["z0"]) > STEP:
+                e["settled"] = f["settled"] = True
+    for e, f in narrow:  # the other wall could move onto the held one and flatten the room
+        if e.get("settled") or f.get("settled"):
+            e["settled"] = f["settled"] = True
+    return bool(_settled(edges))
+
+
 def _cluster(edges, gap: float, tol: float) -> list:
     """Groups of parallel edges not wider than `gap`: facing walls are joined first, closest ones first."""
     edges = sorted(edges, key=lambda e: e["offset"])
-    groups = [[e] for e in edges]
+    groups: list = []
+    for e in edges:  # settled walls on one line belong together from the start
+        if groups and e.get("settled") and _settled(groups[-1]) and e["offset"] - groups[-1][0]["offset"] <= 2 * tol:
+            groups[-1].append(e)
+        else:
+            groups.append([e])
     after = list(range(1, len(groups))) + [None]
     before = [None] + list(range(len(groups) - 1))
     version = [0] * len(groups)
@@ -97,8 +135,8 @@ def _cluster(edges, gap: float, tol: float) -> list:
 
 
 def _position(group) -> float:
-    """Where the walls of a group go: on the fixed walls, else between the two sides, else on the longest wall."""
-    if fixed := [e for e in group if e.get("fixed")]:
+    """Where the walls of a group go: on the fixed or settled walls, else between the two sides, else on the longest."""
+    if fixed := [e for e in group if e.get("fixed")] or _settled(group):
         return sum(e["offset"] * e["length"] for e in fixed) / sum(e["length"] for e in fixed)
     sides = {}
     for side in (1, -1):
@@ -110,49 +148,58 @@ def _position(group) -> float:
     return max(group, key=lambda e: e["length"])["offset"]
 
 
-def _edges(rooms, tol: float) -> list:
+def _edges(rooms, tol: float, aligned=frozenset()) -> list:
     """One record per outline segment of every room."""
     edges = []
     for r, room in enumerate(rooms):
+        own = {"room": r, "aligned": room.name in aligned, "z0": room.z0, "z1": room.z1}
         for k, loop in enumerate(room.loops):
             for i, (a, b) in enumerate(loop_sides(loop)):
                 length = math.dist(a, b)
                 if length > tol:
                     angle = math.atan2(b[1] - a[1], b[0] - a[0]) % math.pi
-                    edges.append({"room": r, "loop": k, "i": i, "a": a, "b": b, "length": length, "angle": angle})
+                    edges.append({**own, "loop": k, "i": i, "a": a, "b": b, "length": length, "angle": angle})
     return edges
 
 
-def _assign_lines(edges, gap: float, tol: float):
-    """Give every wall edge its new line ``(normal, offset, key)`` in ``edge["line"]``."""
-    directions = _directions(edges)
-    for d, angle in enumerate(directions):
+def _assign_lines(edges, gap: float, tol: float) -> bool:
+    """Give every wall edge its new line ``(normal, offset, key)`` in ``edge["line"]``. Whether walls were held."""
+    lines = []
+    for d, angle in enumerate(_directions(edges)):
         u = (math.cos(angle), math.sin(angle))
         n = (-u[1], u[0])
         mine = [e for e in edges if e["d"] == d]
+        lines.append((n, mine))
         for e in mine:
             a, b = e["a"], e["b"]
             e["offset"] = (a[0] * n[0] + a[1] * n[1] + b[0] * n[0] + b[1] * n[1]) / 2
             e["lo"], e["hi"] = sorted((a[0] * u[0] + a[1] * u[1], b[0] * u[0] + b[1] * u[1]))
             # the room is on the left of the travel direction
             e["side"] = 1 if (-(b[1] - a[1]) * n[0] + (b[0] - a[0]) * n[1]) > 0 else -1
+    held = _settle(edges, gap, tol)
+    for d, (n, mine) in enumerate(lines):
         for c, group in enumerate(_cluster(mine, gap, tol)):
             position = _position(group)
             for e in group:
                 e["line"] = (n, position, (d, c))
+    return held
 
 
-def align(rooms, gap: float, tol: float = 1e-3):
-    """Move the walls of all rooms onto common lines: those closer than `gap` coincide. Changes `rooms`."""
-    edges = _edges(rooms, tol)
+def align(rooms, gap: float, tol: float = 1e-3, aligned=frozenset()) -> bool:
+    """Move the walls of all rooms onto common lines: those closer than `gap` coincide. Changes `rooms`.
+
+    Walls that the rooms named in `aligned` share already stay where they are; returns whether there were any.
+    """
+    edges = _edges(rooms, tol, aligned)
     if not edges:
-        return
-    _assign_lines(edges, gap, tol)
+        return False
+    held = _assign_lines(edges, gap, tol)
     by_loop: dict = {}
     for e in edges:
         by_loop.setdefault((e["room"], e["loop"]), []).append(e)
     for (r, k), loop_edges in by_loop.items():
         rooms[r].loops[k] = simplify_loop(line_corners(sorted(loop_edges, key=lambda e: e["i"]), gap), tol)
+    return held
 
 
 def _foot(p, line):
@@ -205,11 +252,14 @@ def _foot_line(poly, n) -> tuple:
 
 
 class _Walls:
-    """Plan segments of the original walls, indexed by grid cell."""
+    """Plan segments of the original walls, indexed by grid cell. Those of `shared` only count where they are met."""
 
-    def __init__(self, walls, reach: float):
-        self.reach, self.segments, self.cells = reach, [], {}
-        for poly in walls:
+    def __init__(self, walls, reach: float, shared=()):
+        self.reach, self.segments, self.cells, self.shared = reach, [], {}, math.inf
+        for poly in itertools.chain(walls, [None], shared):
+            if poly is None:
+                self.shared = len(self.segments)
+                continue
             n = unit_vector(polygon_normal(poly))
             if n == (0.0, 0.0, 0.0) or abs(n[2]) > WALL:
                 continue
@@ -244,8 +294,10 @@ class _Walls:
             if abs(d[0] * t[0] + d[1] * t[1]) < _TURN or min(high, z1) - max(low, z0) < LOW:
                 continue
             x, y = p[0] - a[0], p[1] - a[1]
-            away = abs(y * d[0] - x * d[1])
-            if away <= best and -self.reach <= x * d[0] + y * d[1] <= length + self.reach:
+            away, along = abs(y * d[0] - x * d[1]), x * d[0] + y * d[1]
+            if i >= self.shared and (away > 2e-3 or not 0 <= along <= length):
+                continue
+            if away <= best and -self.reach <= along <= length + self.reach:
                 best, line = away, found
         return line
 
@@ -358,24 +410,29 @@ def _touching(loops, walls, z0: float, z1: float) -> float:
     return length
 
 
-def _stitch_to(room, others, reach: float, follow: bool = False) -> None:
+def _stitch_to(room, others, reach: float, follow: bool = False, shared=()) -> None:
     """Move the sides of a room onto the walls of `others` within `reach`, unless it shrinks much.
 
     It may grow: closing both sides makes a narrow corridor half as wide again. With `follow` it moves only if
-    more of its outline then lies on these walls.
+    more of its outline then lies on these walls. Sides that lie on a wall of the rooms `shared` stay there.
     """
     low, high = _bounds(room)
-    walls = [
-        [(*a, other.z0), (*b, other.z0), (*b, other.z1), (*a, other.z1)]
-        for other, olow, ohigh in others
-        if min(other.z1, room.z1) - max(other.z0, room.z0) >= LOW
-        and all(low[i] <= ohigh[i] + reach and high[i] >= olow[i] - reach for i in (0, 1))
-        for lp in other.loops
-        for a, b in loop_sides(lp)
-    ]
+
+    def walls_of(rooms) -> list:
+        """The walls of the rooms next to this one."""
+        return [
+            [(*a, other.z0), (*b, other.z0), (*b, other.z1), (*a, other.z1)]
+            for other, olow, ohigh in rooms
+            if min(other.z1, room.z1) - max(other.z0, room.z0) >= LOW
+            and all(low[i] <= ohigh[i] + reach and high[i] >= olow[i] - reach for i in (0, 1))
+            for lp in other.loops
+            for a, b in loop_sides(lp)
+        ]
+
+    walls = walls_of(others)
     if not walls:
         return
-    index = _Walls(walls, reach)
+    index = _Walls(walls, reach, walls_of(shared))
     loops = [lp for lp in (_snap_loop(lp, index, room.z0, room.z1) for lp in room.loops) if len(lp) > 2]
     before, after = area_of(room.loops), area_of(loops) if loops else 0.0
     if after >= 0.75 * before and (after <= 1.25 * before or _crossings(loops) <= _crossings(room.loops)):
@@ -387,26 +444,29 @@ def _stitch_to(room, others, reach: float, follow: bool = False) -> None:
         room.loops = loops
 
 
-def stitch(rooms, reach: float, keep=frozenset()):
+def stitch(rooms, reach: float, keep=frozenset(), aligned=frozenset()):
     """Move the sides of each room onto the neighbours within `reach`, largest room first: alignment alone
     leaves walls apart that run at slightly different angles.
 
     Rooms of the same name are parts of one room and have its turn. They look at the other rooms first: the part
-    beside them is always closest and would hide the neighbour. Then they close up to each other."""
+    beside them is always closest and would hide the neighbour. Then they close up to each other. Rooms named in
+    `aligned` keep the walls they share, also with one whose turn comes later."""
     rooms_of: dict = {}
     for room in rooms:
         rooms_of.setdefault(room.name, []).append(room)
     placed: list = []
+    later = {name: [(p, *_bounds(p)) for p in parts] for name, parts in rooms_of.items() if name in aligned}
     for name, parts in sorted(rooms_of.items(), key=lambda item: -sum(area_of(p.loops) for p in item[1])):
+        shared = [p for those in later.values() for p in those] if later.pop(name, None) else []
         if name not in keep:
             before = [p.loops for p in parts]
             for room in parts:
-                _stitch_to(room, placed, reach)
+                _stitch_to(room, placed, reach, shared=shared)
             # only if one has moved: following the walls once more may drop short facets of a curved wall
             moved = len(parts) > 1 and before != [p.loops for p in parts]
             for room in parts if moved else ():
                 own = [(p, *_bounds(p)) for p in parts if p is not room]
-                _stitch_to(room, placed + own, reach)
+                _stitch_to(room, placed + own, reach, shared=shared)
         placed += [(p, *_bounds(p)) for p in parts]
     # A room beside two others above each other has closed up to the nearer one: the other one follows.
     for room in rooms:

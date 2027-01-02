@@ -42,6 +42,7 @@ from .surface_ops import (
 )
 
 SHELL_KEY = "zonal_shell"  # collection property: JSON: faces, stated area and volume
+REBUILT_KEY = "zonal_rebuilt"  # collection property: gap distance (metres) of the last Rebuild Rooms
 
 
 def _places(col) -> dict:
@@ -755,15 +756,19 @@ class _OutlineTool(_RoomTool):
             filling = Filling(
                 windows=_windows(context, scale), others=others, taken=taken, courtyard=self.courtyard * scale**2
             )
+        gap = self.gap * scale
+        # a larger gap than last time is there to join more walls
+        aligned = {n for n in spaces if bpy.data.collections[n].get(REBUILT_KEY, 0.0) >= gap - 1e-6}
         rooms, skipped = rb.rebuild(
             shells,
-            self.gap * scale,
+            gap,
             self.hole_area * scale**2,
             self.segment * scale,
             areas=areas,
             volumes=volumes,
             walls=walls,
             filling=filling,
+            aligned=frozenset(aligned),
         )
         return _Rebuilt(rooms, skipped, shells, kept, everything, filling)
 
@@ -887,6 +892,8 @@ class OBJECT_OT_zonal_rebuild_rooms(_OutlineTool, bpy.types.Operator):
         trimmed = _trim_overlaps(context, scale, tol)
         lines += trimmed
         context.view_layer.update()
+        for room in (*rooms, *added):
+            bpy.data.collections[room.name][REBUILT_KEY] = self.gap * scale
         for room in rooms:  # the shell where the room is now, for the next time
             if stored := kept.get(room.name):
                 store_shell(bpy.data.collections[room.name], stored["faces"], stored["area"], stored.get("volume", 0.0))

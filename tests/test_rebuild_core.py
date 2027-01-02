@@ -458,3 +458,55 @@ def test_pairs_across_a_gap_have_the_same_number_of_corners():
     assert len(one) == len(two)
     assert {round(float(p[0]), 6) for p in one} == {0.0} and {round(float(p[0]), 6) for p in two} == {0.2}
     assert not pair_across(surfaces, [True, False], allowed=lambda a, b: False)[0]
+
+
+def offset_pairs():
+    """Two pairs of rooms one behind the other, whose shared walls are 0.3 m apart."""
+    plans = {"a": (0, 0, 5, 4), "b": (5, 0, 10, 4), "c": (0, 4, 5.3, 8), "d": (5.3, 4, 10, 8)}
+    return {name: shell(box(*plan)) for name, plan in plans.items()}
+
+
+def test_walls_shared_by_rebuilt_rooms_stay():
+    shells = offset_pairs()
+    first, _ = rb.rebuild(shells)
+    assert len({xs(r)[-1] for r in first if r.name in "ac"}) == 1  # never aligned: one line for all
+    again, _ = rb.rebuild(shells, aligned=frozenset(shells))
+    assert [rb.area_of(r.loops) for r in again] == pytest.approx([20, 20, 21.2, 18.8])
+
+
+def test_a_gap_beside_rebuilt_rooms_still_closes():
+    shells = offset_pairs() | {"e": shell(box(10.2, 0, 14, 8))}
+    rooms, _ = rb.rebuild(shells, aligned=frozenset(shells))
+    found = {r.name: r for r in rooms}
+    edge = xs(found["e"])[0]
+    assert xs(found["b"])[-1] == xs(found["d"])[-1] == edge
+    assert rb.area_of(found["b"].loops) == pytest.approx((edge - 5) * 4, abs=1e-2)
+    assert rb.area_of(found["d"].loops) == pytest.approx((edge - 5.3) * 4, abs=1e-2)
+
+
+def test_narrow_rebuilt_room_beside_two_held_lines_is_not_flattened():
+    shells = {
+        "shaft": shell(box(5, 0, 5.39, 3)),
+        "right": shell(box(5.39, -1, 9, 4)),
+        "a": shell(box(0, 4, 5.38, 8)),
+        "b": shell(box(5.38, 4, 9, 8)),
+    }
+    rooms, skipped = rb.rebuild(shells, aligned=frozenset(shells))
+    assert not skipped and xs(next(r for r in rooms if r.name == "shaft")) == [5, 5.39]
+
+
+def test_roof_that_fails_beside_held_walls_is_built_without_holding(monkeypatch):
+    real, calls = rb.align, []
+
+    def align(rooms, gap, tol, aligned):
+        calls.append(aligned)
+        return real(rooms, gap, tol, aligned)
+
+    monkeypatch.setattr(rb, "align", align)
+    closed = rb.is_closed
+    monkeypatch.setattr(rb, "is_closed", lambda faces: closed(faces) and not calls[-1])
+    shells = {"a": gable(), "b": gable()}
+    shells["b"] = [[(x + 4, y, z) for x, y, z in f] for f in shells["b"]]
+    rooms, skipped = rb.rebuild(shells, aligned=frozenset(shells))
+    assert len(rooms) == 2 and not skipped
+    assert calls[0] == frozenset(shells) and calls[-1] == frozenset()

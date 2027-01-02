@@ -765,3 +765,19 @@ def test_align_walls_matches_former_pairs_again(clean_scene):
     assert east.zonal.adjacentSurface == west and west.zonal.adjacentSurface == east
     assert south.zonal.outsideBoundaryCondition == "Adiabatic"
     assert far.zonal.outsideBoundaryCondition != "Surface"
+
+
+def test_second_rebuild_keeps_the_shared_walls(clean_scene):
+    bpy = clean_scene
+    plans = {"a": (0, 0, 5, 4), "b": (5, 0, 10, 4), "c": (0, 4, 5.3, 8), "d": (5.3, 4, 10, 8)}
+    cols = {n: make_space(bpy, [(x, y), (u, y), (u, v), (x, v)], name=n) for n, (x, y, u, v) in plans.items()}
+    assert bpy.ops.object.zonal_rebuild_rooms(scope="ALL", gap=0.1) == {"FINISHED"}
+    assert all(abs(col["zonal_rebuilt"] - 0.1) < 1e-6 for col in cols.values())
+    for _ in range(2):
+        assert bpy.ops.object.zonal_rebuild_rooms(scope="ALL", gap=0.1) == {"FINISHED"}
+        assert (xs(cols["a"])[-1], xs(cols["c"])[-1]) == (5, 5.3)
+    assert bpy.ops.object.zonal_rebuild_rooms(scope="ALL", gap=0.45) == {"FINISHED"}  # asks for more: joined
+    assert xs(cols["a"])[-1] == xs(cols["c"])[-1]
+    for col in cols.values():
+        col["zonal_rebuilt"] = 0.45
+        assert_closed(col)

@@ -95,6 +95,7 @@ class _Options:
     keep: frozenset
     filling: Filling | None
     blocks: frozenset
+    aligned: frozenset
 
     def clean(self, loops) -> list:
         """An outline without small holes, short segments and self-intersections."""
@@ -232,23 +233,27 @@ def _cleaned_again(room, tol: float) -> list:
     return [lp for lp in (simplify_loop(m, max(tol, THIN)) for m in merged) if lp]
 
 
-def _align_outlines(rooms, skipped, o: _Options) -> list:
-    """Put the walls of all rooms onto common lines: the original walls, then each other. The rooms left."""
+def _align_outlines(rooms, skipped, o: _Options) -> tuple:
+    """Put the walls of all rooms onto common lines: the original walls, then each other.
+
+    Returns ``(rooms left, whether walls of `aligned` rooms were held)``.
+    """
     reach = o.gap + 0.05
     if o.walls:
         snap_walls(rooms, o.walls, reach, o.keep)
         for room in rooms:
             room.loops = o.clean(room.loops) or room.loops
-    align(rooms, o.gap, o.tol)
+    held = align(rooms, o.gap, o.tol, o.aligned)
     for room in rooms:
         room.loops = _cleaned_again(room, o.tol)
     left = {r.name for r in rooms if r.loops}
     skipped.update((r.name, "collapsed while aligning") for r in rooms if r.name not in left)
     rooms = [r for r in rooms if r.loops]
-    stitch(rooms, reach, o.keep)
+    # outlines read from the shells again touch before they are in place: those walls may still have to move
+    stitch(rooms, reach, o.keep, frozenset() if o.walls else o.aligned)
     for room in rooms:
         room.loops = unfold(room.loops, o.tol)
-    return rooms
+    return rooms, held
 
 
 def _fill(rooms, skipped, shells, o: _Options) -> None:
@@ -304,7 +309,7 @@ def _attempt(shells, o: _Options) -> tuple:
     rooms = _divide_clashing(rooms, stepped, shells, o)
     rooms, dropped = drop_doubles(stepped, rooms, o.tol)
     _set_heights(rooms, stepped, _storey_levels(rooms, stepped), o)
-    rooms = _align_outlines(rooms, skipped, o)
+    rooms, held = _align_outlines(rooms, skipped, o)
     if o.filling is not None:
         _fill(rooms, skipped, shells, o)
     plain = {id(r): r.loops for r in rooms}
@@ -317,6 +322,8 @@ def _attempt(shells, o: _Options) -> tuple:
         _make_faces(room, plain.get(id(room)), o.tol)
     opened = {r.name for r in rooms if not is_closed(r.faces)}
     for room in [r for r in rooms if r.roofs and r.name in opened & o.keep]:
+        if held:  # no room may be lost by holding walls
+            return rooms, skipped, replace(o, aligned=frozenset())
         skipped[room.name] = "roof too complex"
         rooms.remove(room)
     if opened - o.keep:  # moving onto walls or neighbours must not open a room
@@ -336,6 +343,7 @@ def rebuild(
     keep: frozenset = frozenset(),
     filling: Filling | None = None,
     blocks: frozenset = frozenset(),
+    aligned: frozenset = frozenset(),
 ):
     """Rebuild room shells: ``(rooms with faces, {name: why not rebuilt})``.
 
@@ -351,9 +359,20 @@ def rebuild(
         keep: Rooms whose outline stays where it is, despite `walls`.
         filling: Also make rooms for the enclosed areas of a storey without one; takes the results.
         blocks: Rooms with one floor and one ceiling height, even if their shell has steps.
+        aligned: Rooms made by an earlier run with at least this `gap`: walls they share stay where they are.
     """
     options = _Options(
-        gap, hole_area, segment, tol, areas or {}, volumes or {}, walls or [], frozenset(keep), filling, blocks
+        gap,
+        hole_area,
+        segment,
+        tol,
+        areas or {},
+        volumes or {},
+        walls or [],
+        frozenset(keep),
+        filling,
+        blocks,
+        frozenset(aligned),
     )
     while True:  # each round treats at least one more room with care, so this ends
         rooms, skipped, again = _attempt(shells, options)

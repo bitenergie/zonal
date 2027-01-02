@@ -137,6 +137,9 @@ Mit den Raumhüllen einer gbXML-Datei rücken die Wände zuerst auf die ursprün
 teilen; so treffen sich auch gebogene Wände benachbarter Räume. Die Bodenflächen reichen dann bis zu diesen Wänden und
 sind größer als in den Hüllen.
 
+Bei einem weiteren Aufruf bleiben Wände, die sich zwei neu aufgebaute Räume bereits teilen, an ihrer Stelle. Um mehr
+Wände zu verbinden, eine größere *Spaltweite* als beim letzten Mal wählen.
+
 Spaltweite
 :   Wände sowie Decken unter Böden, die näher als dieser Wert liegen, werden verbunden. Etwa die Dicke der dicksten
     Wand.
