@@ -1276,8 +1276,25 @@ def test_results_are_drawn(clean_scene, tree, heated_rooms):
     scene.zonal_results.hvac_show = "NOTHING"
     assert texts(H.draw_node, nodes["b1"], ...) == []
     assert H.NODE_PT_zonal_hvac_results.poll(context)
+    panel = SimpleNamespace(layout=MagicMock())
+    panel.layout.panel.return_value = (panel.layout, None)  # closed
+    H.NODE_PT_zonal_hvac_results.draw(panel, context)
+    assert "scene.zonal_results_load" in str(panel.layout.mock_calls)
+    assert texts(H.draw_active, ..., scene, None) == []
+    scene.zonal_results.hvac_show = "PERIOD"
+    label, nodes["b1"].label = nodes["b1"].label, nodes["b2"].label
+    H.forget()
+    H.load(path)
+    for draw, args in ((H.draw_node, (nodes["b1"], ...)), (H.draw_active, (..., scene, nodes["b1"]))):
+        assert "Another node has the same name" in texts(draw, *args)
+    nodes["b1"].label = label
     H._loaded.series.clear()
     assert "No results of the systems in the file" in texts(H.draw_settings, ..., context)
+    H._loaded.times.clear()
+    assert H.lines(scene, H._loaded, None, "PERIOD") == []
+    H.forget()
+    scene.zonal_results.sql_path = ""
+    assert H.loaded(scene) is None and texts(H.draw_settings, ..., context) == []
 
 
 def test_numbers_of_nodes_get_into_the_names(tree):
@@ -1482,3 +1499,292 @@ def test_older_files_get_the_schedule_inputs(tree):
     setpoint.inputs.remove(setpoint.socket(SETPOINT))
     settle()
     assert setpoint.socket(SETPOINT)
+
+
+# --- panels, dialogs and buttons whose node is gone
+
+
+def drawn(draw, *args, **self_values):
+    """The log of a panel's or dialog's `draw`."""
+    layout = Layout()
+    draw(SimpleNamespace(layout=layout, **self_values), *args)
+    return layout.log
+
+
+def test_panels_are_drawn(tree, addon):
+    from zonal.blender.hvac import panel as P
+    from zonal.blender.hvac.snapshot import write_tree
+    from zonal.blender.hvac.tree import TREE
+
+    context = addon.context
+    write_tree(heating(), tree)
+
+    def sidebar():
+        return [t for _k, t in drawn(P.VIEW3D_PT_zonal_hvac.draw, context)]
+
+    assert "No problems found" not in sidebar()  # not checked yet
+    addon.ops.node.zonal_hvac_check()
+    state = context.window_manager.zonal
+    state.hvac_index = 0
+    message = state.hvac_issues[0].message
+    assert message.split()[0] in " ".join(map(str, sidebar()))
+    state.hvac_issues.clear()
+    assert "No problems found" in sidebar()
+
+    variant = tree.copy()
+    for shown, note in ((tree, False), (variant, True)):
+        space = SimpleNamespace(tree_type=TREE, node_tree=shown, type="NODE_EDITOR")
+        editor = SimpleNamespace(
+            space_data=space, scene=context.scene, window_manager=context.window_manager, region=None
+        )
+        assert P.NODE_PT_zonal_hvac.poll(editor)
+        assert (("label", "This tree is a variant") in drawn(P.NODE_PT_zonal_hvac.draw, editor)) == note
+    assert not P.NODE_PT_zonal_hvac.poll(SimpleNamespace(space_data=SimpleNamespace(tree_type="ShaderNodeTree")))
+
+
+def test_problem_row_is_drawn(addon):
+    from zonal.blender.hvac.check import ZONAL_UL_hvac_issues
+
+    layout, item = Layout(), SimpleNamespace(message="has no pump", severity="ERROR")
+    ZONAL_UL_hvac_issues.draw_item(None, None, layout, None, item, None, None, "", 0)
+    assert layout.log == [("label", "has no pump")]
+
+
+def test_add_and_swap_menus(addon):
+    from zonal.blender.hvac import menus
+    from zonal.blender.hvac.tree import TREE
+
+    def entries(draw, tree_type):
+        layout, nodes = Layout(), []
+        fake = SimpleNamespace(layout=layout, node_operator=lambda _layout, name, **k: nodes.append(name))
+        draw(fake, SimpleNamespace(space_data=SimpleNamespace(tree_type=tree_type)))
+        return [k for k, _t in layout.log], nodes
+
+    for draw in (menus.draw_add, menus.draw_swap):
+        assert entries(draw, "ShaderNodeTree") == ([], [])  # the menus belong to all node editors
+    kinds, nodes = entries(menus.draw_add, TREE)
+    assert kinds.count("menu") == len(menus.ADD) and "operator" in kinds
+    assert nodes == ["ZonalHvacSchedule", "NodeFrame", "NodeReroute"]
+    assert entries(menus.draw_swap, TREE) == (["menu"] * len(menus.SWAP), [])
+
+
+def test_ready_made_dialog(tree, rooms, addon):
+    from zonal.blender.hvac import ready_made as R
+
+    Dialog = R.NODE_OT_zonal_hvac_ready_made
+    shown = SimpleNamespace(
+        scene=addon.context.scene,
+        space_data=None,
+        view_layer=addon.context.view_layer,
+        window_manager=SimpleNamespace(invoke_props_dialog=lambda *a, **k: {"RUNNING_MODAL"}),
+    )
+    dialog = SimpleNamespace(source="", system="7")
+    pick(addon)
+    assert Dialog.invoke(dialog, shown, None) == {"RUNNING_MODAL"} and dialog.source == R.Z.FREE
+    pick(addon, rooms["Hall"])
+    Dialog.invoke(dialog, shown, None)
+    assert dialog.source == R.SELECTED
+    assert ("label", "1 Zones") in drawn(Dialog.draw, shown, **vars(dialog))
+
+
+def test_ready_made_dialog_warns_of_many_air_loops(tree, addon, monkeypatch):
+    from zonal.blender.hvac import ready_made as R
+
+    monkeypatch.setattr(R, "zones_from", lambda context, source: ["Z"] * (R.MANY + 1))
+    warning = ("label", "Every zone gets an air loop of its own")
+    for system in R.ready_made.SYSTEMS:
+        log = drawn(R.NODE_OT_zonal_hvac_ready_made.draw, addon.context, system=str(system.number), source="ALL")
+        assert (warning in log) == bool(system.per_zone), system.label
+
+
+def test_ready_made_system_tells_why_it_failed(tree, rooms, addon, monkeypatch):
+    from zonal.blender.hvac import ready_made as R
+
+    def fail(*_args):
+        raise RuntimeError("no such system")
+
+    monkeypatch.setattr(R.ready_made, "make", fail)
+    with pytest.raises(RuntimeError, match="no such system"):
+        addon.ops.node.zonal_hvac_ready_made(system="7", source="FREE")
+    assert not tree.nodes
+
+
+def test_sockets_are_drawn(tree, addon):
+    def texts(node, socket):
+        layout = Layout()
+        type(socket).draw(socket, addon.context, layout, node, socket.name)
+        return layout.log
+
+    terminal, zones = add(tree, "AirTerminalSingleDuctVAVReheat"), add(tree, S.THERMAL_ZONES)
+    empty = terminal.socket("zones")
+    assert [k for k, _t in texts(terminal, empty)] == ["label", "operator"]  # an empty input offers its partner
+    addon.ops.node.zonal_hvac_partner(tree=tree.name, node=terminal.name, socket="zones")
+    assert [k for k, _t in texts(terminal, terminal.socket("zones"))] == ["label"]
+    assert all([k for k, _t in texts(zones, s)] == ["label"] for s in zones.outputs)
+
+    loop, sources = add(tree, "PlantLoop"), [add(tree, HEATING_LOAD) for _ in range(2)]
+    for n in sources:
+        link(tree, n, "control", loop, "controls")
+    controls = loop.socket("controls")
+    assert texts(loop, controls) == [("label", f"{controls.name} (2)")]
+
+
+def test_schedule_socket_is_drawn(tree, addon):
+    setpoint, source = add(tree, "SetpointManagerScheduled"), schedule_node(tree, "Hot Water")
+
+    def log():
+        socket, layout = setpoint.socket(SETPOINT), Layout()
+        type(socket).draw(socket, addon.context, layout, setpoint, socket.name)
+        return layout.log
+
+    assert "operator" in [k for k, _t in log()]  # the field itself, with its plug button
+    tree.links.new(source.outputs[0], setpoint.socket(SETPOINT))
+    assert [k for k, _t in log()] == ["label"]
+
+
+def test_linked_schedule_field_tells_the_name(tree, addon):
+    from zonal.blender.hvac import schedules as H
+
+    setpoint, source = add(tree, "SetpointManagerScheduled"), schedule_node(tree, "Hot Water")
+    tree.links.new(source.outputs[0], setpoint.socket(SETPOINT))
+    layout = Layout()
+    H.draw_slot(layout, setpoint, H.slot_of(setpoint, SETPOINT))
+    assert ("label", "Hot Water") in layout.log and "prop" not in [k for k, _t in layout.log]
+    source.hide = True
+    assert source.draw_label() == "Schedule: Hot Water"
+    source.hide = False
+    assert source.draw_label() == "Schedule"
+
+
+def test_start_value_of_a_schedule_without_links(tree):
+    from zonal.blender.hvac.schedules import start_value
+
+    assert start_value(schedule_node(tree)) == 1.0
+
+
+def test_buttons_describe_themselves(addon):
+    from zonal.blender.hvac.curves import NODE_OT_zonal_hvac_curve_list as Curves
+    from zonal.blender.hvac.schedules import NODE_OT_zonal_hvac_schedule as Schedules
+
+    for op, actions in ((Curves, ("ADD", "COPY", "REMOVE")), (Schedules, ("NEW", "COPY"))):
+        texts = {op.description(None, SimpleNamespace(action=a)) for a in actions}
+        assert len(texts) == len(actions) and all(texts)
+
+
+def test_buttons_of_removed_nodes_do_nothing(tree, addon):
+    """A redraw may come late: the button still names a node that was removed meanwhile."""
+    ops, gone = addon.ops.node, {"tree": tree.name, "node": "Gone"}
+    boiler = add(tree, "BoilerHotWater")
+    zones = add(tree, S.THERMAL_ZONES)
+    for result in (
+        ops.zonal_hvac_partner(**gone, socket="zones"),
+        ops.zonal_hvac_zone(**gone),
+        ops.zonal_hvac_zone(tree=tree.name, node=boiler.name),
+        ops.zonal_hvac_zone(tree=tree.name, node=zones.name, remove=True),  # no line to remove
+        ops.zonal_hvac_range(**gone),
+        ops.zonal_hvac_range_add(**gone),
+        ops.zonal_hvac_range_edit(**gone),
+        ops.zonal_hvac_curve(**gone, field=EFFICIENCY),
+        ops.zonal_hvac_curve(tree=tree.name, node=boiler.name, field="nominalCapacity"),
+        ops.zonal_hvac_curve_list(tree="Gone", action="ADD"),
+        ops.zonal_hvac_curve_list(tree=tree.name, action="REMOVE"),  # no curve to remove
+        ops.zonal_hvac_schedule(**gone, action="NEW"),
+        ops.zonal_hvac_schedule_link(**gone, socket=AVAILABLE),
+    ):
+        assert result == {"CANCELLED"}
+    assert set(tree.nodes) == {boiler, zones} and not len(tree.zonal_curves) and not len(zones.zones)
+
+
+def test_curve_list_panel(tree, addon, monkeypatch):
+    from zonal.blender.hvac import curves as V
+    from zonal.blender.hvac.tree import TREE
+
+    (Panel,) = [c for c in vars(V).values() if getattr(c, "bl_label", "") == "Performance Curves"]
+    space = SimpleNamespace(tree_type=TREE, node_tree=None)
+    monkeypatch.setattr(V.curve_graph, "width_of", lambda region: 15.0)  # without a window the UI scale is 0
+    context = SimpleNamespace(space_data=space, region=None)
+    assert not Panel.poll(context)
+    space.node_tree = tree
+    assert Panel.poll(context)
+    assert [k for k, _t in drawn(Panel.draw, context)] == ["template_list"] + ["operator"] * 3
+    curve = V.add_curve(tree, X.CurveSpec("Own", "CurveLinear"))
+    tree.zonal_curve_index = 0
+    assert len(drawn(Panel.draw, context)) > 4
+    curve.title = ""  # an empty name is refused
+    assert curve.title == "Own"
+
+
+def test_menu_offers_the_equipment_of_a_scheme(operated):
+    from zonal.blender.hvac.schemes import ALL
+    from zonal.blender.hvac.schemes import NODE_OT_zonal_hvac_range_add as Add
+
+    tree, scheme = operated
+    offered = []
+
+    def popup_menu(draw, title):
+        def operator(_idname, **_k):
+            offered.append(SimpleNamespace())
+            return offered[-1]
+
+        draw(SimpleNamespace(layout=SimpleNamespace(operator=operator)), None)
+
+    context = SimpleNamespace(window_manager=SimpleNamespace(popup_menu=popup_menu))
+    op = SimpleNamespace(
+        bl_idname=Add.bl_idname,
+        tree=tree.name,
+        node=scheme.name,
+        range=0,
+        equipment="",
+        target=lambda: scheme,
+        execute=lambda _context: {"FINISHED"},
+        report=lambda *a: None,
+    )
+    assert Add.invoke(op, context, None) == {"INTERFACE"}
+    assert offered[0].equipment == ALL and {o.equipment for o in offered[1:]} == {"b1", "b2"}
+    assert all((o.tree, o.node, o.range) == (tree.name, scheme.name, 0) for o in offered)
+    scheme.ranges[0].equipment.add().uid = "b1"
+    offered.clear()
+    Add.invoke(op, context, None)
+    assert [o.equipment for o in offered] == ["b2"]  # "All" only makes sense for several
+    scheme.ranges[0].equipment.add().uid = "b2"
+    assert Add.invoke(op, context, None) == {"CANCELLED"}
+    op.equipment = "b1"  # chosen in the menu
+    assert Add.invoke(op, context, None) == {"FINISHED"}
+
+
+def test_open_the_editor(tree, addon, monkeypatch):
+    from zonal.blender.hvac import ops as O
+    from zonal.blender.hvac.tree import TREE
+
+    Edit = O.SCENE_OT_zonal_hvac_edit
+
+    class Area:  # equal only to itself, as in Blender
+        def __init__(self, kind):
+            self.ui_type, self.spaces = kind, SimpleNamespace(active=SimpleNamespace(node_tree=None))
+
+    view = Area("VIEW_3D")
+    areas = [view]
+    context = SimpleNamespace(
+        area=view, scene=addon.context.scene, window=SimpleNamespace(screen=SimpleNamespace(areas=areas))
+    )
+    op = SimpleNamespace(report=lambda *a: None)
+    assert Edit.poll(context) and not Edit.poll(SimpleNamespace(area=None))
+
+    split = []
+    fake = SimpleNamespace(ops=SimpleNamespace(screen=SimpleNamespace(area_split=lambda **k: split.append(k))))
+    monkeypatch.setattr(O, "bpy", fake)
+    assert Edit.execute(op, context) == {"CANCELLED"} and len(split) == 1  # too small to be divided
+    fake.ops.screen.area_split = lambda **k: areas.append(Area("VIEW_3D"))
+    assert Edit.execute(op, context) == {"FINISHED"}
+    assert areas[1].ui_type == TREE and areas[1].spaces.active.node_tree == tree
+    assert Edit.execute(op, context) == {"FINISHED"} and len(areas) == 2  # the open editor is used
+
+
+def test_muted_links_do_not_count(tree):
+    from zonal.blender.hvac.tree import sources
+
+    fan, source = add(tree, "SetpointManagerScheduled"), schedule_node(tree, "S")
+    wire = tree.links.new(source.outputs[0], fan.socket(SETPOINT))
+    assert sources(fan.socket(SETPOINT)) == [(source, source.outputs[0].identifier)]
+    wire.is_muted = True
+    assert sources(fan.socket(SETPOINT)) == []

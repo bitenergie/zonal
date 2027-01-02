@@ -6,6 +6,7 @@ import re
 import shutil
 from datetime import datetime, timedelta
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -247,3 +248,62 @@ def test_cli_with_weather_file(tmp_path, measure, model):
     assert r.status == "Success", r.log
     out = openstudio.osversion.VersionTranslator().loadModel(openstudio.toPath(str(r.osm))).get()
     assert guard.restore(out) is False and mc.weather_path(out) == "x.epw"
+
+
+def test_default_folders(tmp_path):
+    assert mc.default_folders(tmp_path) == [tmp_path / "OpenStudio" / "Measures", tmp_path / "BCL"]
+
+
+def test_unreadable_files_are_named(tmp_path):
+    with pytest.raises(RuntimeError, match="could not write"):
+        mc.save_model(SimpleNamespace(save=lambda *_args: False), tmp_path / "a.osm")
+    with pytest.raises(RuntimeError, match="could not load"):
+        mc.load_model(tmp_path / "missing.osm")
+
+
+def test_broken_measure_is_left_out(tmp_path):
+    shutil.copytree(MEASURES / "zonal_test_measure", tmp_path / "good")
+    (tmp_path / "bad").mkdir()
+    (tmp_path / "bad" / "measure.xml").write_text("<measure>", encoding="utf-8")
+    assert [m.folder.name for m in mc.find_measures([tmp_path])] == ["good"]
+
+
+@pytest.fixture
+def cli_answer(monkeypatch):
+    """Replaces the CLI by a small Python program."""
+    import subprocess
+    import sys
+
+    start, run = subprocess.Popen, subprocess.run
+
+    def use(code):
+        monkeypatch.setattr(mc.subprocess, "Popen", lambda cmd, **k: start([sys.executable, "-c", code], **k))
+        monkeypatch.setattr(mc.subprocess, "run", lambda cmd, **k: run([sys.executable, "-c", code], **k))
+
+    return use
+
+
+def test_answers_of_the_cli(cli_answer, tmp_path, measure, model):
+    def ask():
+        return mc.compute_arguments("cli", measure, model, tmp_path)
+
+    cli_answer("print('a log line'); print('{not json'); print('{\"name\": \"m\"}')")
+    assert ask() == []  # a measure without arguments
+    cli_answer("import sys; sys.stderr.write('some Error here')")
+    with pytest.raises(RuntimeError, match="some Error here"):
+        ask()
+
+
+def test_run_is_stopped(cli_answer, tmp_path, measure, model):
+    cli_answer("import time; time.sleep(60)")
+    for stop in ("cancel", "timeout"):
+        work = tmp_path / stop
+        work.mkdir()
+        r = mc.MeasureRun("cli", measure, model, {}, work)
+        assert r.running()
+        if stop == "cancel":
+            r.cancel()
+        else:
+            with pytest.raises(RuntimeError, match="no answer from the OpenStudio CLI"):
+                r.result(timeout=0.2)
+        assert not r.running()

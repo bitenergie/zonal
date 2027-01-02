@@ -192,3 +192,84 @@ def test_check_for_idf(scene, clean_scene):  # noqa: F811
     overrides = export_targets(context, False)
     found = check_format(scene_faces(context, overrides, 1.0), build_options(context, overrides, scale=1.0), "idf")
     assert any("there is no Attic" in f.message for f in found)
+
+
+def test_files_and_texts_that_cannot_be_used(scene, clean_scene, tmp_path, monkeypatch):  # noqa: F811
+    from zonal.blender.panels import extra_objects as panel
+
+    ops, extra = clean_scene.ops.scene, scene.zonal.extra
+    (tmp_path / "a.txt").write_text("hello")
+    for name, reason in (("missing.idf", "No such file"), ("a.txt", "No OpenStudio or EnergyPlus objects")):
+        with pytest.raises(RuntimeError, match=reason):
+            ops.zonal_extra_open(filepath=str(tmp_path / name))
+    assert not extra
+    assert ops.zonal_extra_check(index=3) == {"CANCELLED"} == ops.zonal_extra_edit(index=3)
+    item = paste(clean_scene, METER)
+    text, item.text = item.text, None  # deleted in the Text Editor
+    assert item.summary == item.problems == ""
+    assert ops.zonal_extra_check(index=0) == {"CANCELLED"} == ops.zonal_extra_edit(index=0)
+
+    def fail(*_args):
+        raise ImportError("no openstudio")
+
+    monkeypatch.setattr(panel, "refresh", fail)
+    item.text = text
+    assert item.problems == "no openstudio"
+    with pytest.raises(RuntimeError, match="no openstudio"):
+        ops.zonal_extra_check(index=0)
+
+
+def test_long_list_of_problems_is_cut(scene, clean_scene):  # noqa: F811
+    from zonal.blender.panels import extra_objects as panel
+
+    item = paste(clean_scene, METER)
+    item.problems = "\n".join(f"problem {i}" for i in range(panel.SHOWN + 3))
+    layout = MagicMock()
+    panel.VIEW3D_PT_zonal_extra_objects.draw(type("Fake", (), {"layout": layout})(), clean_scene.context)
+    calls = str(layout.mock_calls)
+    assert f"problem {panel.SHOWN - 1}" in calls and f"problem {panel.SHOWN}'" not in calls
+    assert "3 more problems" in calls
+
+
+def test_text_is_shown_in_an_editor(monkeypatch):
+    """In an open Text Editor, else in a new window."""
+    from types import SimpleNamespace
+
+    from zonal.blender.panels import extra_objects as panel
+
+    def window(kind):
+        area = SimpleNamespace(type=kind, spaces=SimpleNamespace(active=SimpleNamespace(text=None)))
+        return SimpleNamespace(screen=SimpleNamespace(areas=[area]))
+
+    windows = [window("VIEW_3D"), window("TEXT_EDITOR")]
+    opened = []
+
+    def window_new():
+        opened.append(1)
+        windows.append(window("VIEW_3D"))
+
+    app, wm = SimpleNamespace(background=False), SimpleNamespace(window_new=window_new)
+    monkeypatch.setattr(panel, "bpy", SimpleNamespace(app=app, ops=SimpleNamespace(wm=wm)))
+    context = SimpleNamespace(window=windows[0], window_manager=SimpleNamespace(windows=windows))
+    panel.show(context, "first")
+    assert windows[1].screen.areas[0].spaces.active.text == "first" and not opened
+    del windows[1]
+    panel.show(context, "second")
+    assert opened and windows[1].screen.areas[0].type == "TEXT_EDITOR"
+    assert windows[1].screen.areas[0].spaces.active.text == "second"
+
+
+def test_handwritten_objects_need_no_handle():
+    """A text written by hand can leave the handle out; schedules made here are not pruned."""
+    model = openstudio.model.Model()
+    assert not put(model, "OS:Schedule:Constant, Half, , 0.5;")
+    found = model.getScheduleConstantByName("Half")
+    assert found.is_initialized() and found.get().value() == 0.5
+
+
+def test_object_openstudio_cannot_create_is_reported():
+    warnings, model = [], MagicMock()
+    extras = X.ModelExtras(openstudio, read(MATERIAL).model, warnings.append)
+    extras.target = lambda _model, _extra: None
+    extras.put(model, list(extras.waiting))
+    assert warnings == ["T: OpenStudio cannot create OS:Material"] and not extras.waiting

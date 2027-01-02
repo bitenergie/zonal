@@ -261,3 +261,55 @@ def test_large_models(clean_scene, source, export, monkeypatch):
     monkeypatch.setattr(exporters, "build_options", lambda *a, **k: replace(made(*a, **k), bulk_surfaces=0))
     clean_scene.ops.import_scene.openstudio_osm(filepath=str(source))
     test_unknown_values_come_back(None, source, export)
+
+
+def test_file_of_an_older_openstudio(source):
+    from zonal.core.osm import kept
+
+    text = source.read_text(encoding="utf-8")
+    now = openstudio.openStudioVersion()
+    assert now in text
+    older = kept._read(openstudio, text.replace(now, "3.9.0", 1))
+    assert {o.name for o in older.values() if o.type == "OS_Space"} >= {"Space 1", "Space 2"}
+    with pytest.raises(RuntimeError, match="cannot be read"):
+        kept._read(openstudio, "no model")
+
+
+def test_component_whose_loop_is_gone(scene, export):
+    tree = scene.zonal.hvac_tree
+    gone = [n for n in tree.nodes if "Chilled" in (n.name, n.label) or getattr(n, "component_name", "") == "Chilled"]
+    assert gone, [(n.bl_idname, n.name, n.label) for n in tree.nodes]
+    for n in gone:
+        tree.nodes.remove(n)
+    m = export()
+    assert "Central could not be connected again" in messages()
+    assert not m.getCentralHeatPumpSystemByName("Central").is_initialized()
+    assert m.getGroundHeatExchangerVerticals()
+
+
+@pytest.fixture
+def founded(clean_scene, tmp_path):
+    """A floor on a foundation, which Zonal does not know."""
+    m = osm.exampleModel()
+    kiva = osm.FoundationKiva(m)
+    kiva.setName("Footing")
+    floor = next(s for s in m.getSurfaces() if s.surfaceType() == "Floor")
+    assert floor.setAdjacentFoundation(kiva)
+    path = tmp_path / "in.osm"
+    m.save(openstudio.path(str(path)), True)
+    clean_scene.ops.import_scene.openstudio_osm(filepath=str(path))
+    return floor.nameString()
+
+
+def test_foundation_comes_back(founded, export):
+    m = export()
+    floor = surface(m, founded)
+    assert floor.outsideBoundaryCondition() == "Foundation"
+    assert floor.adjacentFoundation().get().nameString() == "Footing"
+
+
+def test_foundation_of_a_floor_that_has_none_any_more(founded, clean_scene, export):
+    clean_scene.data.objects[founded].zonal.outsideBoundaryCondition = "Ground"
+    m = export()
+    floor = surface(m, founded)
+    assert floor.outsideBoundaryCondition() == "Ground" and not floor.adjacentFoundation().is_initialized()

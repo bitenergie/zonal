@@ -226,3 +226,67 @@ def test_panel_passes_the_options_of_the_scene(clean_scene):
     scene.zonal_check_compare = True
     shown, operator = draw()
     assert shown == ["zonal_check_compare"] and operator.compare is True
+
+
+def test_list_and_explanation_of_a_problem(clean_scene):
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    from zonal.blender.edit import model_check as M
+
+    bpy = clean_scene
+    col = make_space(bpy, SQUARE, name="open")
+    bpy.data.objects.remove(next(o for o in col.objects if o.name.startswith("roof")))
+    bpy.ops.object.zonal_check_model()
+    st = state(bpy)
+    (row,) = st.findings
+
+    def labels(draw):
+        layout = MagicMock()
+        draw(layout)
+        return [str(kw.get("text", "")) for name, _args, kw in layout.mock_calls if name.endswith("label")]
+
+    def item():
+        return labels(lambda lay: M.ZONAL_UL_findings.draw_item(None, None, lay, None, row, None, None, "", 0))
+
+    def panel():
+        return labels(lambda lay: M.VIEW3D_PT_zonal_model_check.draw(SimpleNamespace(layout=lay), bpy.context))
+
+    title, explanation = M._label(row.kind)
+    assert item() == [title, "open", f"{row.size:.0f} {M.UNITS[row.kind]}"]
+    st.finding_index = 0
+    text = panel()
+    assert title in text and explanation.split()[0] in " ".join(text) and "0 / 1" in text
+    assert "Other Room" not in text
+    row.other, row.message, row.cause = "next", "a hint", "NONE"
+    text = panel()
+    assert {"Other Room", "next", "a hint"} <= set(text)
+    row.name = ""  # a problem of the model, not of a room
+    assert "Whole Model" in item() and "Whole Model" in panel()
+    st.findings_scene = "Another"
+    assert "Rooms Without Problems" not in panel()  # the result belongs to another scene
+    assert M.VIEW3D_PT_zonal_model_check.poll(SimpleNamespace(mode="OBJECT"))
+    assert not M.VIEW3D_PT_zonal_model_check.poll(SimpleNamespace(mode="EDIT_MESH"))
+
+
+def test_filter_looks_in_problem_and_room(clean_scene):
+    from types import SimpleNamespace
+
+    from zonal.blender.edit import model_check as M
+
+    bpy = clean_scene
+    for i, name in enumerate(("Office", "Hall")):
+        col = make_space(bpy, [(x + 20 * i, y) for x, y in SQUARE], name=name)
+        bpy.data.objects.remove(next(o for o in col.objects if o.name.startswith("roof")))
+    bpy.ops.object.zonal_check_model()
+    st = state(bpy)
+
+    def shown(text):
+        fake = SimpleNamespace(filter_name=text, bitflag_filter_item=8)
+        flags, order = M.ZONAL_UL_findings.filter_items(fake, None, st, "findings")
+        assert order == []
+        return [r.name for r, f in zip(st.findings, flags, strict=True) if f] if flags else None
+
+    assert shown("") is None
+    assert shown("hall") == ["Hall"] and shown("nowhere") == []
+    assert sorted(shown(M._label(st.findings[0].kind)[0])) == ["Hall", "Office"]

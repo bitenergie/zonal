@@ -608,3 +608,77 @@ def test_heat_source_of_a_construction_is_exported(clean_scene):
     assert fields() == {"layer1": "Screed"} and item.tubeSpacing > 0
     item.sourceAfterLayer, item.twoDimensional = 1, True
     assert fields() == {"layer1": "Screed", "sourceAfterLayer": 1, "twoDimensional": True}
+
+
+def test_hierarchy_list(clean_scene):
+    bpy = clean_scene
+    from zonal.blender.panels import inspector as bi
+
+    scene, surfaces = _setup(bpy)
+    state = bpy.context.window_manager.zonal
+    assert bpy.ops.scene.zonal_tree_refresh() == {"FINISHED"}
+    rows = {r.name: i for i, r in enumerate(state.tree)}
+    assert {"Office", *(o.name for o in surfaces)} <= set(rows)
+
+    def visible():
+        fake = SimpleNamespace(bitflag_filter_item=4)
+        flags, _order = bi.ZONAL_UL_inspector_tree.filter_items(fake, None, state, "tree")
+        return {r.name for r, f in zip(state.tree, flags, strict=True) if f}
+
+    assert surfaces[0].name in visible()
+    state.tree[rows["Office"]].expanded = False
+    assert "Office" in visible() and not visible() & {o.name for o in surfaces}
+    bi.build_tree(scene)
+    assert not state.tree[rows["Office"]].expanded  # stays collapsed
+
+    # a click points the Inspector at the object
+    insp = scene.zonal_inspector
+    for name, kind in (("Office", "Space"), (surfaces[0].name, "Surface")):
+        state.tree_index = rows[name]
+        assert (insp.type, insp.object) == (kind, name)
+
+    for name, toggles in (("Office", 1), (surfaces[0].name, 0)):
+        layout, item = MagicMock(), state.tree[rows[name]]
+        bi.ZONAL_UL_inspector_tree.draw_item(None, None, layout, None, item, None, None, "", 0)
+        row = layout.row.return_value
+        assert row.prop.call_count == toggles and row.label.call_args.kwargs["text"] == item.label
+
+
+def test_design_day_file(clean_scene, tmp_path):
+    from test_ddy import NAMES, new_day
+    from zonal.blender.panels import inspector as bi
+
+    bpy = clean_scene
+    good, bad = tmp_path / "a.ddy", tmp_path / "b.ddy"
+    good.write_text("".join(new_day(n) for n in NAMES), encoding="utf-8")
+    bad.write_text("nothing", encoding="utf-8")
+
+    def drawn():
+        layout = MagicMock()
+        bi.draw_design_days(layout, bi.get_item(bpy.context.scene, "WeatherFile", "Weather File"))
+        return str(layout.mock_calls)
+
+    assert "Choose Design Days" in drawn()
+    assert bpy.ops.scene.zonal_ddy_browse(filepath=str(good)) == {"FINISHED"}
+    assert f"2 / {len(NAMES)}" in drawn()  # the usual ones
+    bi.get_item(bpy.context.scene, "WeatherFile", "Weather File").allDesignDays = True
+    assert f"{len(NAMES)} / {len(NAMES)}" in drawn()
+    browser, op = MagicMock(scene=bpy.context.scene), SimpleNamespace(filepath="")
+    assert bi.SCENE_OT_zonal_ddy_browse.invoke(op, browser, None) == {"RUNNING_MODAL"}
+    assert op.filepath == str(good)  # starts at the file in use
+    assert bpy.ops.scene.zonal_ddy_browse(filepath=str(bad)) == {"FINISHED"}
+    assert "No design days in this file" in drawn()
+
+
+def test_deleting_a_space_resets_its_values(clean_scene):
+    """The collection with the surfaces stays, only what was entered is gone."""
+    from zonal.blender.panels import inspector as bi
+
+    bpy = clean_scene
+    scene, surfaces = _setup(bpy)
+    bi.get_item(scene, "Space", "Office").thermalZone = "Z"
+    insp = scene.zonal_inspector
+    insp.type, insp.object = "Space", "Office"
+    assert bpy.ops.scene.zonal_model_remove() == {"FINISHED"}
+    assert bi.get_item(scene, "Space", "Office").thermalZone == ""
+    assert len(bpy.data.collections["Office"].objects) == len(surfaces)

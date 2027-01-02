@@ -239,3 +239,148 @@ def test_new_blender_command(bm, clean_scene, monkeypatch):
 def test_backup_can_be_switched_off(bm, tmp_path):
     bm.prefs.backup_active_file = False
     assert bm.save_backup() is None and not (tmp_path / "zonal_backups").exists()
+
+
+# --- running in the background of the window, files as input, the list of the export
+
+
+class Operator:
+    """The Run operator without Blender around it: its methods, and a run that ends when told."""
+
+    def __init__(self, bm, result=None):
+        cls = bm.SCENE_OT_zonal_run_measure
+        for name in ("invoke", "modal", "cancel", "_start", "_finish", "_end_modal", "_clean_up", "_write_log"):
+            setattr(self, name, getattr(cls, name).__get__(self))
+        self._run = MagicMock()
+        self._run.running.return_value = True
+        self._run.result.return_value = result
+        self._measure = SimpleNamespace(title="M", folder="f", name="m")
+        self._timer, self.report = object(), MagicMock()
+
+
+def window(bpy):
+    context = MagicMock()
+    context.scene = bpy.context.scene
+    return context
+
+
+def ended(context, op):
+    context.window_manager.event_timer_remove.assert_called_once_with(op._timer)
+    context.workspace.status_text_set.assert_called_with(None)
+    return True
+
+
+def test_run_can_be_cancelled(bm, clean_scene, tmp_path):
+    op, context = Operator(bm), window(clean_scene)
+    op._work = tmp_path / "work"
+    op._work.mkdir()
+    event = SimpleNamespace(type="TIMER", value="NOTHING")
+    assert op.modal(context, event) == {"RUNNING_MODAL"}
+    assert op.modal(context, SimpleNamespace(type="MOUSEMOVE", value="NOTHING")) == {"RUNNING_MODAL"}
+    assert op.modal(context, SimpleNamespace(type="ESC", value="PRESS")) == {"CANCELLED"}
+    op._run.cancel.assert_called_once()
+    assert ended(context, op) and not op._work.exists()
+    assert context.scene.zonal_measures.status == "Cancelled"
+
+
+def test_blender_quits_during_a_run(bm, clean_scene, tmp_path):
+    op, context = Operator(bm), window(clean_scene)
+    op._work = tmp_path / "work"
+    op._work.mkdir()
+    op.cancel(context)
+    op._run.cancel.assert_called_once()
+    assert ended(context, op) and not op._work.exists()
+
+
+def test_failed_run_points_to_the_log(bm, clean_scene, tmp_path):
+    result = mc.RunResult("Fail", [("ERROR", "Factor is negative")], None, "cli output")
+    op, context = Operator(bm, result), window(clean_scene)
+    op._work = tmp_path / "work"
+    op._work.mkdir()
+    op._run.running.return_value = False
+    assert op.modal(context, SimpleNamespace(type="TIMER", value="NOTHING")) == {"CANCELLED"}
+    assert ended(context, op) and context.scene.zonal_measures.status == "Failed"
+    assert bm.LOG_TEXT in op.report.call_args.args[1]
+    log = clean_scene.data.texts[bm.LOG_TEXT].as_string()
+    assert "ERROR: Factor is negative" in log and "cli output" in log
+
+
+def test_invoke_starts_a_timer(bm, clean_scene):
+    op, context = Operator(bm), window(clean_scene)
+    op._start = lambda _context: False
+    assert op.invoke(context, None) == {"CANCELLED"}
+    context.window_manager.event_timer_add.assert_not_called()
+    op._start = lambda _context: True
+    assert op.invoke(context, None) == {"RUNNING_MODAL"}
+    context.window_manager.modal_handler_add.assert_called_once_with(op)
+
+
+def test_run_without_a_measure(bm, clean_scene):
+    for disabled, text in ((False, "No measure selected"), (True, "disabled in the add-on preferences")):
+        bm.prefs.disable_user_scripts = disabled
+        with pytest.raises(RuntimeError, match=text):
+            clean_scene.ops.scene.zonal_run_measure()
+    with pytest.raises(RuntimeError, match="No measure selected"):
+        clean_scene.ops.scene.zonal_measure_arguments()
+    with pytest.raises(RuntimeError, match="No measure selected"):
+        clean_scene.ops.scene.zonal_export_measure_add()
+    assert not clean_scene.context.scene.zonal_export_measures
+
+
+def test_file_as_input(bm, clean_scene, tmp_path):
+    import openstudio
+
+    s = clean_scene.context.scene.zonal_measures
+    s.source, s.input_path = "FILE", "//missing.osm"
+    with pytest.raises(RuntimeError, match="Choose an existing"):
+        bm._source(clean_scene.context, s)
+    model = openstudio.model.Model()
+    openstudio.model.Space(model).setName("Only")
+    assert model.save(openstudio.toPath(str(tmp_path / "in.osm")), True)
+    s.input_path = "//in.osm"
+    source, folders = bm._source(clean_scene.context, s)
+    assert [x.nameString() for x in source.model.getSpaces()] == ["Only"]
+    assert folders == [tmp_path, tmp_path / "in", tmp_path / "in" / "files"]
+
+
+def test_measures_of_the_export_are_drawn(bm, clean_scene):
+    bpy = clean_scene
+    scene = bpy.context.scene
+    scene.zonal_measures.measure = bm.all_measures()[0].uid
+    for _ in range(2):
+        assert bpy.ops.scene.zonal_export_measure_add() == {"FINISHED"}
+    first, second = scene.zonal_export_measures
+    assert [(a.key, a.value()) for a in first.args] == [(a.key, a.value()) for a in scene.zonal_measures.args]
+
+    def draw():
+        layout = MagicMock()
+        Panel = bm.VIEW3D_PT_zonal_export_measures
+        fake = SimpleNamespace(layout=layout)
+        fake._draw_args = lambda *a: Panel._draw_args(fake, *a)
+        Panel.draw(fake, bpy.context)
+        return str(layout.mock_calls)
+
+    assert "'string_value'" not in draw()  # folded
+    first.show = True
+    assert "'string_value'" in draw() and "Not in your measure folders" not in draw()
+    second.measure = "gone"
+    assert "Not in your measure folders" in draw()
+    first.args.clear()
+    assert "No arguments" in draw()
+    edit = bm.SCENE_OT_zonal_export_measure_edit.description
+    assert edit(None, SimpleNamespace(action="REMOVE")) != edit(None, SimpleNamespace(action="UP"))
+
+
+def test_list_of_measures_cannot_be_read(bm, clean_scene, monkeypatch, capsys):
+    def fail():
+        raise ImportError("no openstudio")
+
+    monkeypatch.setattr(bm, "all_measures", fail)
+    with pytest.raises(RuntimeError, match="no openstudio"):
+        clean_scene.ops.scene.zonal_measures_search()
+    bm._search_soon()
+    assert bm._found == [] and "cannot list the measures: no openstudio" in capsys.readouterr().out
+    bm.prefs.openstudio_app_path = ""
+    layout = MagicMock()
+    bm.VIEW3D_PT_zonal_measures.draw(SimpleNamespace(layout=layout), clean_scene.context)
+    assert "No measures found" in str(layout.mock_calls) and "Set the OpenStudio Application" in str(layout.mock_calls)

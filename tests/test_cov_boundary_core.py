@@ -112,3 +112,109 @@ def test_union_of_separate_squares_is_refused():
 
 def test_shell_volume_of_nothing():
     assert C.shell_volume([]) == 0.0
+
+
+# --- holes, sub surfaces and pairs
+
+
+def rect(x0, y0, x1, y1, z=0.0):
+    return C.loop([(x0, y0, z), (x1, y0, z), (x1, y1, z), (x0, y1, z)])
+
+
+@pytest.mark.parametrize("below, cuts, filled", [(0.0, 1, 0), (1.0, 0, 1)])
+def test_hole_is_cut_only_if_a_surface_lies_in_it(below, cuts, filled):
+    space, log = C.Space(1, "S"), C.Log()
+    hole = rect(1, 1, 2, 2)
+    base = boundary(1, space, rect(0, 0, 4, 4), inner=[hole])
+    upright = boundary(2, space, normal=np.array([1.0, 0.0, 0.0]))
+    other = boundary(3, space, rect(1, 1, 2, 2, z=-below))
+    found = C._cut_loops(base, [base, upright, other], log)
+    assert len(found) == cuts and log.count("hole without a boundary") == filled
+
+
+def test_hole_of_a_hosted_boundary_is_not_cut_twice():
+    base, window = boundary(1, outer=rect(0, 0, 4, 4), inner=[rect(1, 1, 2, 2)]), boundary(2, outer=rect(1, 1, 2, 2))
+    C.attach(window, base)
+    assert C._cut_loops(base, [base], C.Log()) == []
+
+
+def test_sub_surface_wound_the_other_way_is_turned():
+    (fitted,) = C.fit_sub_surface(rect(1, 1, 2, 2)[::-1], rect(0, 0, 4, 4), UP)
+    assert C.unit_normal(fitted) @ UP > 0.99 and C.area(fitted) == pytest.approx(1.0, rel=0.05)
+
+
+def test_hosted_polygons_follow_the_normal_of_their_host():
+    wall, window = boundary(1, outer=rect(0, 0, 4, 4)), boundary(2, outer=rect(1, 1, 2, 2)[::-1], normal=-UP)
+    C.attach(window, wall)
+    C.make_hosted_coplanar([wall, window], C.Log())
+    assert C.unit_normal(window.outer) @ UP > 0.99 and window.normal @ UP > 0.99
+
+
+def pair(outer=None, twin=None):
+    """Two boundaries of two spaces facing each other, 0.2 m apart."""
+    outer = rect(0, 0, 4, 4) if outer is None else outer
+    twin = rect(0, 0, 4, 4, z=0.2) if twin is None else twin
+    a, b = C.Space(1, "A"), C.Space(2, "B")
+    wall = C.Element(5, "slab", thickness=0.2)
+    one = boundary(1, a, outer, element=wall, surface_type="RoofCeiling")
+    two = boundary(2, b, twin[::-1], element=wall, normal=-UP, surface_type="Floor")
+    C.link(one, two)
+    return one, two
+
+
+def test_curtain_walls_of_a_pair_get_paired_windows():
+    one, two = pair()
+    one.element = two.element = C.Element(5, "curtain")
+    items = [one, two]
+    C.curtain_walls(items, C.Log())
+    windows = [b for b in items if b.fake == "window"]
+    assert len(windows) == 2 and windows[0].partner is windows[1] and windows[1].partner is windows[0]
+
+
+def skylight(ident, host, outer):
+    b = boundary(ident, host.space, outer, element=C.Element(9, "window"), normal=host.normal, surface_type="Skylight")
+    C.attach(b, host)
+    b.hosted = True
+    return b
+
+
+def test_one_sided_sub_surface_gets_a_partner():
+    one, two = pair()
+    log = C.Log()
+    found = C.output([one, two, skylight(3, one, rect(1, 1, 2, 2))], log)
+    subs = {s.name: s for s in found if s.parent}
+    assert len(subs) == 2 and log.count("mirrored onto the other side") == 1
+    assert all(subs[s.other].other == s.name for s in subs.values())
+    assert {s.space.name for s in subs.values()} == {"A", "B"}
+
+
+def test_sub_surface_without_room_on_the_other_side_is_left_out():
+    one, two = pair()
+    small, large = skylight(3, one, rect(1, 1, 2, 2)), skylight(4, two, rect(0.5, 0.5, 3.5, 3.5, z=0.2)[::-1])
+    log = C.Log()
+    found = C.output([one, two, small, large], log)
+    subs = {s.name: s for s in found if s.parent}
+    assert log.count("has no room on the other side") >= 1
+    assert all(subs[s.other].other == s.name for s in subs.values())
+
+
+def test_piece_without_counterpart_is_adiabatic():
+    one, two = pair(twin=rect(0, 0, 4, 4, z=0.2))
+    one.cuts = [rect(1.5, 0, 2.5, 4)]  # cut into two strips
+    log = C.Log()
+    found = C.output([one, two], log)
+    assert sorted(s.condition for s in found) == ["Adiabatic", "Surface", "Surface"]
+    assert log.count("without counterpart made adiabatic") == 1
+
+
+def test_window_on_the_ground_is_reported():
+    wall = boundary(1, outer=rect(0, 0, 4, 4), underground=True, surface_type="Wall")
+    log = C.Log()
+    C.output([wall, skylight(2, wall, rect(1, 1, 2, 2))], log)
+    assert log.count("sub surface on a Ground surface") == 1
+
+
+def test_nothing_to_work_on():
+    assert C.find_closest_edges([]) == {}
+    line = (np.array([0.0, 0.0]), np.array([1.0, 0.0]))
+    assert C.polygon_from_lines([line, line], np.array([[0.0, 0.0], [1.0, 0.0]])) is None

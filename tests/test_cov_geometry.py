@@ -1,3 +1,5 @@
+import pytest
+
 from zonal.core.geom import geometry as g
 
 
@@ -55,3 +57,16 @@ def test_fill_notches_branching_and_open():
     # shared partial edge: merged edges don't form a single closed loop
     s3 = [(1, 0.2, 0), (2, 0.2, 0), (2, 0.8, 0), (1, 0.8, 0)]
     assert g.fill_notches(outer, [s3]) is not None
+
+
+def test_weld_gives_the_same_with_the_kd_tree():
+    """Large inputs take the C tree: every point keeps its place, and the first of a group stands for it."""
+    kdtree = pytest.importorskip("mathutils").kdtree
+    grid = [(x * 0.5, y * 0.5, 0.0) for x in range(60) for y in range(60)]
+    points = grid + [(x + 3e-5, y, z) for x, y, z in reversed(grid)]
+    assert len(points) >= g._KD_MIN_POINTS
+    unique, remap = g.weld(points)
+    assert unique == grid
+    assert remap == [*range(len(grid)), *reversed(range(len(grid)))]
+    few = points[:50] + points[-50:]
+    assert g._weld_kdtree(few, 1e-4, kdtree) == g._weld_grid(few, 1e-4)

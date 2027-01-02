@@ -644,3 +644,124 @@ def test_facade_does_not_become_adiabatic_because_of_a_column(clean_scene):
 
 def test_wall_that_is_mostly_adiabatic_stays_so(clean_scene):
     assert _facade_with_a_column(clean_scene, 0.5, 3.5) == "Adiabatic"
+
+
+def roof_of(col):
+    return next(o for o in col.objects if o.name.startswith("roof"))
+
+
+def narrow_roof(bpy, col, x0, x1):
+    """Replace the roof by one that stops short of the walls."""
+    bpy.data.objects.remove(roof_of(col))
+    return add_surface(bpy, col, [(x0, 0.2, 3), (x1, 0.2, 3), (x1, 2.8, 3), (x0, 2.8, 3)], "roof")
+
+
+def test_close_roof_gaps_widens_the_roof_only(clean_scene):
+    bpy = clean_scene
+    col = make_space(bpy, SQUARE, name="a")
+    roof = narrow_roof(bpy, col, 0.2, 3.8)
+    walls = {o.name: [tuple(v.co) for v in o.data.vertices] for o in col.objects if o != roof}
+    assert bpy.ops.object.zonal_close_roof_gaps(scope="ALL", gap=0.1) == {"FINISHED"}
+    assert min(v.co.x for v in roof.data.vertices) > 0.1  # the gap is wider than that
+    assert bpy.ops.object.zonal_close_roof_gaps(scope="ALL") == {"FINISHED"}
+    assert {(round(v.co.x, 3), round(v.co.y, 3)) for v in roof.data.vertices} == {(x, y) for x, y in SQUARE}
+    assert {o.name: [tuple(v.co) for v in o.data.vertices] for o in col.objects if o != roof} == walls
+    assert_closed(col)
+
+
+def test_close_roof_gaps_takes_the_selected_rooms(clean_scene):
+    bpy = clean_scene
+    a, b = make_space(bpy, SQUARE, name="a"), make_space(bpy, [(x + 10, y) for x, y in SQUARE], name="b")
+    roofs = narrow_roof(bpy, a, 0.2, 3.8), narrow_roof(bpy, b, 10.2, 13.8)
+    for ob in bpy.context.scene.objects:
+        ob.select_set(False)
+    assert bpy.ops.object.zonal_close_roof_gaps() == {"FINISHED"}  # nothing selected: nothing happens
+    assert min(v.co.x for v in roofs[0].data.vertices) > 0.1
+    roofs[0].select_set(True)
+    assert bpy.ops.object.zonal_close_roof_gaps() == {"FINISHED"}
+    assert round(min(v.co.x for v in roofs[0].data.vertices), 3) == 0
+    assert round(min(v.co.x for v in roofs[1].data.vertices), 3) == 10.2
+
+
+def test_widened_ceiling_without_partner_becomes_adiabatic(clean_scene):
+    """Its shape no longer fits the other side; it must not be exposed to the outdoors."""
+    bpy = clean_scene
+    col = make_space(bpy, SQUARE, name="a")
+    ceiling = narrow_roof(bpy, col, 0.2, 3.8)
+    other = make_space(bpy, [(x + 20, y) for x, y in SQUARE], name="b")
+    floor = next(o for o in other.objects if o.name.startswith("floor"))
+    for ob, partner in ((ceiling, floor), (floor, ceiling)):
+        ob.zonal.outsideBoundaryCondition = "Surface"
+        ob.zonal.adjacentSurface = partner
+    assert bpy.ops.object.zonal_close_roof_gaps(scope="ALL") == {"FINISHED"}
+    for ob in (ceiling, floor):
+        assert ob.zonal.outsideBoundaryCondition == "Adiabatic" and ob.zonal.adjacentSurface is None
+
+
+def last_messages() -> str:
+    from zonal.blender import preferences
+
+    return "\n".join(preferences.LAST_MESSAGES)
+
+
+def lone_wall(bpy, name="open", x=20):
+    """A space that is no room: a single wall."""
+    col = bpy.data.collections.new(name)
+    bpy.context.scene.collection.children.link(col)
+    add_surface(bpy, col, [(x, 0, 0), (x + 4, 0, 0), (x + 4, 0, 3), (x, 0, 3)], "alone")
+    return col
+
+
+def test_space_that_is_no_room_is_left_unchanged(clean_scene):
+    bpy = clean_scene
+    col = lone_wall(bpy)
+    before = polygons(col)
+    assert bpy.ops.object.zonal_rebuild_rooms(scope="ALL") == {"CANCELLED"}
+    assert polygons(col) == before and "open: not rebuilt" in last_messages()
+    room = make_space(bpy, SQUARE, name="a")
+    assert bpy.ops.object.zonal_rebuild_rooms(scope="ALL") == {"FINISHED"}
+    assert polygons(col) == before and len(room.objects) == 6
+
+
+def test_exterior_shell_without_a_closed_room(clean_scene):
+    bpy = clean_scene
+    lone_wall(bpy)
+    there = set(bpy.data.objects)
+    assert bpy.ops.object.zonal_exterior_shell(scope="ALL") == {"CANCELLED"}
+    assert set(bpy.data.objects) == there
+
+
+def test_changed_floor_area_is_reported(clean_scene):
+    bpy = clean_scene
+    make_space(bpy, SQUARE, name="a")
+    make_space(bpy, [(4.3, 0), (5.3, 0), (5.3, 3), (4.3, 3)], name="corridor")  # grows on both sides
+    make_space(bpy, [(5.6, 0), (9, 0), (9, 3), (5.6, 3)], name="b")
+    assert bpy.ops.object.zonal_rebuild_rooms(scope="ALL") == {"FINISHED"}
+    assert "corridor: floor area 3.0 m" in last_messages()
+
+
+def test_align_walls_with_nothing_selected(clean_scene):
+    bpy = clean_scene
+    a, b = make_space(bpy, SQUARE, name="a"), make_space(bpy, NEXT, name="b")
+    for ob in bpy.context.scene.objects:
+        ob.select_set(False)
+    before = polygons(a), polygons(b)
+    assert bpy.ops.object.zonal_align_walls() == {"FINISHED"}
+    assert (polygons(a), polygons(b)) == before
+
+
+def test_align_walls_matches_former_pairs_again(clean_scene):
+    bpy = clean_scene
+    a, b = make_space(bpy, SQUARE, name="a"), make_space(bpy, NEXT, name="b")
+    east = next(o for o in a.objects if all(v.co.x == 4 for v in o.data.vertices))
+    west = next(o for o in b.objects if all(abs(v.co.x - 4.3) < 1e-5 for v in o.data.vertices))
+    far = next(o for o in b.objects if all(v.co.x == 8 for v in o.data.vertices))
+    for one, two in ((east, west), (west, east)):
+        one.zonal.outsideBoundaryCondition = "Surface"
+        one.zonal.adjacentSurface = two
+    south = next(o for o in a.objects if all(v.co.y == 0 for v in o.data.vertices))
+    south.zonal.outsideBoundaryCondition = "Surface"  # its partner is gone
+    assert bpy.ops.object.zonal_align_walls(scope="ALL") == {"FINISHED"}
+    assert east.zonal.adjacentSurface == west and west.zonal.adjacentSurface == east
+    assert south.zonal.outsideBoundaryCondition == "Adiabatic"
+    assert far.zonal.outsideBoundaryCondition != "Surface"

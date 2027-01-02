@@ -247,3 +247,51 @@ def test_unreadable_objects():
         file.addObject(openstudio.IdfObject.load(text).get())
     taken = [o.iddObject().name() for o in K.without_unreadable(openstudio, file)]
     assert taken == ["Timestep", "RunPeriod", "Boiler:HotWater"]
+
+
+def repaired(model, text):
+    """`model` after the repair with the objects of `text`."""
+    from zonal.core.osm import idf_repair
+
+    file = openstudio.IdfFile(IDD)
+    for part in text.split(";")[:-1]:
+        file.addObject(openstudio.IdfObject.load(f"{part.strip()};").get())
+    idf_repair.repair(file, model)
+    return model
+
+
+def test_copy_of_a_construction_with_a_heat_source():
+    """OpenStudio makes "<name> 1" for the surfaces: they get the original back. A construction of the file stays."""
+    model = openstudio.model.Model()
+    made = {}
+    for name in ("Slab", "Slab 1", "Slab 2"):
+        made[name] = openstudio.model.ConstructionWithInternalSource(model)
+        made[name].setName(name)
+        material = openstudio.model.StandardOpaqueMaterial(model)
+        made[name].setLayers(openstudio.model.MaterialVector([material] * 4))
+    points = [openstudio.Point3d(*p) for p in ((0, 0, 0), (0, 4, 0), (4, 4, 0), (4, 0, 0))]
+    surface = openstudio.model.Surface(openstudio.Point3dVector(points), model)
+    surface.setConstruction(made["Slab 1"])
+    repaired(
+        model,
+        "Construction, Slab 2, L;"
+        "ConstructionProperty:InternalHeatSource, Lost, Nowhere, 1, 1, 1, 0.15;"
+        "ConstructionProperty:InternalHeatSource, Pipes, Slab, 2, 3, 1, 0.15;",
+    )
+    assert surface.construction().get().nameString() == "Slab"
+    assert {c.nameString() for c in model.getConstructionWithInternalSources()} == {"Slab", "Slab 2"}
+    slab = model.getConstructionWithInternalSourceByName("Slab").get()
+    assert slab.sourcePresentAfterLayerNumber() == 2
+    assert slab.temperatureCalculationRequestedAfterLayerNumber() == 3
+
+
+def test_exposed_perimeter():
+    model = openstudio.model.exampleModel()
+    floor = next(s for s in model.getSurfaces() if s.surfaceType() == "Floor")
+    floor.setAdjacentFoundation(openstudio.model.FoundationKiva(model))
+    exposed = floor.createSurfacePropertyExposedFoundationPerimeter("ExposedPerimeterFraction", 0.9).get()
+    repaired(
+        model,
+        f"SurfaceProperty:ExposedFoundationPerimeter, {floor.nameString()}, ExposedPerimeterFraction, , 0.25;",
+    )
+    assert exposed.exposedPerimeterFraction() == 0.25

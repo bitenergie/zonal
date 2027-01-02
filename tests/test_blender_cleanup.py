@@ -385,3 +385,24 @@ def test_join_does_not_put_a_window_on_the_wall_around_it(clean_scene):
     bpy.ops.object.zonal_join_coplanar()
     assert window.zonal.parentSurface.name.startswith("part")
     assert len(col.objects) == 7 + 1
+
+
+def test_plain_mesh_is_cleaned_in_object_mode(clean_scene):
+    """A mesh of several faces outside of any space is cleaned as it is; one with a surface type is left alone."""
+    bpy = clean_scene
+    verts = [(0, 0, 0), (2, 0, 0), (4, 0, 0), (4, 3, 0), (2, 3, 0), (0, 3, 0)]
+
+    def mesh(name):
+        me = bpy.data.meshes.new(name)
+        me.from_pydata(verts, [], [(0, 1, 4, 5), (1, 2, 3, 4)])
+        ob = bpy.data.objects.new(name, me)
+        bpy.context.scene.collection.objects.link(ob)
+        ob.select_set(True)
+        bpy.context.view_layer.objects.active = ob
+        return ob
+
+    plain, typed = mesh("plain"), mesh("typed")
+    typed.zonal.surfaceType = "Wall"
+    assert bpy.ops.object.zonal_join_coplanar() == {"FINISHED"}
+    assert (len(plain.data.polygons), len(plain.data.vertices)) == (1, 4)
+    assert len(typed.data.polygons) == 2

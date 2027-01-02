@@ -206,3 +206,45 @@ def test_duplicate_and_edit_template_schedule(clean_scene):
     assert any(d.key == "winter" for d in other.extra_days)
     bpy.ops.scene.zonal_profile_edit(target="winter", mode="CLEAR")
     assert not any(d.key == "winter" for d in other.extra_days)
+
+
+def test_rules_are_moved_and_removed(clean_scene):
+    bpy = clean_scene
+    _scene, item, _rule = _schedule(bpy)
+    for _ in range(2):
+        bpy.ops.scene.zonal_rule_add()
+    ops = bpy.ops.scene
+
+    def names():
+        return [r.name for r in item.rules]
+
+    assert names() == ["Rule 1", "Rule 2", "Rule 3"] and item.rule_index == 2
+    ops.zonal_rule_move(direction="DOWN")  # the last one stays
+    assert names() == ["Rule 1", "Rule 2", "Rule 3"]
+    ops.zonal_rule_move(direction="UP")
+    assert names() == ["Rule 1", "Rule 3", "Rule 2"] and item.rule_index == 1
+    ops.zonal_rule_move(direction="DOWN")
+    assert names() == ["Rule 1", "Rule 2", "Rule 3"] and item.rule_index == 2
+    ops.zonal_rule_remove()
+    assert names() == ["Rule 1", "Rule 2"] and item.rule_index == 1  # still a valid one
+    ops.zonal_rule_remove()
+    ops.zonal_rule_remove()
+    assert not names() and item.rule_index == 0
+    assert not ops.zonal_rule_remove.poll()
+
+
+def test_rule_row_and_summary(clean_scene):
+    from zonal.blender.panels import schedule_ui as su
+
+    bpy = clean_scene
+    _scene, _item, rule = _schedule(bpy)
+    for i in range(7):
+        rule.weekdays[i] = i < 5
+    rule.days[30] = False
+    text = su.summary(rule)
+    assert "5 wd" in text and "30 d" in text
+    su.set_date(rule, 2, 31, True)  # no such day
+    assert not su.included_dates(rule)
+    layout = MagicMock()
+    su.ZONAL_UL_schedule_rules.draw_item(None, None, layout, None, rule, None, None, "", 0)
+    assert [c.kwargs["text"] for c in layout.row.return_value.label.call_args_list] == ["1", su.summary(rule)]

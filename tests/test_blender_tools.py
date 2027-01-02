@@ -1080,3 +1080,88 @@ def test_register_fallbacks(clean_scene):
     # unregister when handlers/timers are absent
     draw_tool.unregister()
     draw_tool.register()
+
+
+# --- legend of the render modes
+
+
+def test_edited_legend_colour_is_kept_and_reset(clean_scene):
+    from zonal.blender.panels import render_modes as R
+
+    bpy = clean_scene
+    wall = make_obj(bpy, "a", CUBE_V[:4], [[0, 1, 2, 3]], surfaceType="Wall")
+    scene = bpy.context.scene
+    assert not R.has_legend(bpy.context)
+    bpy.ops.view3d.zonal_render_mode(mode="SURFACE_TYPE")
+    try:
+        assert R.has_legend(bpy.context)
+        for color in ((0.1, 0.2, 0.3), (0.3, 0.2, 0.1)):  # the second edit changes the same override
+            scene.zonal_legend["Wall"].color = color
+            assert tuple(wall.color)[:3] == pytest.approx(color)
+            assert [(o.mode, o.name) for o in scene.zonal_color_overrides] == [("SURFACE_TYPE", "Wall")]
+        R.apply_render_mode(scene, "SURFACE_TYPE")
+        assert tuple(scene.zonal_legend["Wall"].color) == pytest.approx((0.3, 0.2, 0.1))
+
+        other = scene.zonal_color_overrides.add()
+        other.mode, other.name = "ZONE", "Z"
+        assert bpy.ops.view3d.zonal_reset_legend_colors() == {"FINISHED"}
+        assert [o.mode for o in scene.zonal_color_overrides] == ["ZONE"]  # other modes keep theirs
+        assert tuple(wall.color)[:3] == pytest.approx(R.SURFACE_COLORS["Wall"])
+    finally:
+        bpy.ops.view3d.zonal_render_mode(mode="OFF")
+
+
+def test_render_panels_draw(clean_scene):
+    from zonal.blender.panels import render_modes as R
+
+    bpy = clean_scene
+    make_obj(bpy, "a", CUBE_V[:4], [[0, 1, 2, 3]], surfaceType="Wall")
+
+    def draw(cls):
+        layout = MagicMock()
+        cls.draw(SimpleNamespace(layout=layout), bpy.context)
+        return str(layout.mock_calls)
+
+    assert draw(R.VIEW3D_PT_zonal_render).count("'view3d.zonal_render_mode'") == len(R.RENDER_MODES)
+    assert not R.VIEW3D_PT_zonal_render_colors.poll(bpy.context)
+    bpy.ops.view3d.zonal_render_mode(mode="SURFACE_TYPE")
+    try:
+        assert R.VIEW3D_PT_zonal_render_colors.poll(bpy.context)
+        assert "zonal_reset_legend_colors" not in draw(R.VIEW3D_PT_zonal_render_colors)  # nothing edited
+        bpy.context.scene.zonal_legend["Wall"].color = (0, 0, 0)
+        for cls in (R.VIEW3D_PT_zonal_render_colors, R.VIEW3D_PT_zonal_shading):
+            text = draw(cls)
+            assert "text='Wall'" in text and "zonal_reset_legend_colors" in text
+    finally:
+        bpy.ops.view3d.zonal_render_mode(mode="OFF")
+
+
+def test_live_render_mode_follows_new_objects(clean_scene, monkeypatch):
+    from zonal.blender.panels import render_modes as R
+
+    bpy = clean_scene
+    monkeypatch.setattr(R, "_refresh_pending", False)
+    monkeypatch.setattr(R, "_live_mode", "OFF")
+    timers = []
+    monkeypatch.setattr(R.preferences, "prefs", lambda: SimpleNamespace(auto_refresh_render=auto))
+    monkeypatch.setattr(
+        R,
+        "bpy",
+        SimpleNamespace(
+            app=SimpleNamespace(timers=SimpleNamespace(register=lambda f, **k: timers.append(f))), context=bpy.context
+        ),
+    )
+    auto = True
+    R._live_depsgraph_handler(None)
+    assert not timers  # no mode is on
+    R._live_mode = "SURFACE_TYPE"
+    auto = False
+    R._live_depsgraph_handler(None)
+    assert not timers  # switched off in the preferences
+    auto = True
+    R._live_depsgraph_handler(None)
+    R._live_depsgraph_handler(None)
+    assert len(timers) == 1  # several changes, one refresh
+    roof = make_obj(bpy, "new", CUBE_V[:4], [[0, 1, 2, 3]], surfaceType="Wall")
+    timers[0]()
+    assert tuple(roof.color)[:3] == pytest.approx(R.SURFACE_COLORS["Wall"]) and not R._refresh_pending

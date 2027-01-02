@@ -234,3 +234,168 @@ def test_inspector_lists_and_draws(clean_scene, tmp_path):
     inspector.build_tree(scene)
     rows = {(r.kind, r.name) for r in bpy.context.window_manager.zonal.tree}
     assert ("IlluminanceMap", "Map") in rows
+
+
+def _event(type, value="PRESS", x=50, y=50):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(type=type, value=value, mouse_x=x, mouse_y=y, ctrl=False)
+
+
+def test_place_by_clicking(clean_scene, tmp_path, monkeypatch):
+    """The click tool lets the navigation through, goes on after a miss and ends with the new object selected."""
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    from zonal.blender.panels import daylighting
+
+    bpy = clean_scene
+    _import(bpy, _source_model(), tmp_path)
+    Place = daylighting.VIEW3D_OT_zonal_place_daylighting
+    region = SimpleNamespace(type="WINDOW", x=10, y=20, width=100, height=100)
+    context = MagicMock()
+    context.area.regions = [SimpleNamespace(type="UI"), region]
+    context.selected_objects = [bpy.data.objects["Floor A"]]
+    bpy.data.objects["Floor A"].select_set(True)
+    context.view_layer = bpy.context.view_layer
+    clicks, answers = [], [(None, "Click a surface of a space"), (bpy.data.objects["Glare"], "Added")]
+    op = SimpleNamespace(kind="GlareSensor", report=MagicMock(), _end=lambda c: Place._end(None, c))
+    op._click = lambda _context, _event, x, y: clicks.append((x, y)) or answers[len(clicks) - 1]
+
+    assert Place.invoke(op, context, None) == {"RUNNING_MODAL"}
+    context.window_manager.modal_handler_add.assert_called_once_with(op)
+    for kind in ("MOUSEMOVE", "MIDDLEMOUSE", "NUMPAD_1", "NDOF_MOTION"):
+        assert Place.modal(op, context, _event(kind)) == {"PASS_THROUGH"}
+    for event in (_event("A"), _event("LEFTMOUSE", "RELEASE"), _event("NUMPAD_ENTER")):
+        assert Place.modal(op, context, event) == {"RUNNING_MODAL"}
+    assert not clicks
+
+    assert Place.modal(op, context, _event("LEFTMOUSE")) == {"RUNNING_MODAL"}  # a miss: try again
+    assert op.report.call_args.args == ({"WARNING"}, "Click a surface of a space")
+    context.window.cursor_modal_restore.assert_not_called()
+    assert Place.modal(op, context, _event("LEFTMOUSE")) == {"FINISHED"}
+    assert clicks == [(40, 30)] * 2  # in the region of the viewport
+    assert [o.name for o in bpy.context.selected_objects] == ["Glare"]
+    assert bpy.context.view_layer.objects.active.name == "Glare"
+    context.window.cursor_modal_restore.assert_called_once()
+
+    assert Place.modal(op, context, _event("LEFTMOUSE", x=200)) == {"CANCELLED", "PASS_THROUGH"}  # another region
+    assert Place.modal(op, context, _event("ESC")) == {"CANCELLED"}
+    assert context.window.cursor_modal_restore.call_count == 3 and len(clicks) == 2
+
+
+def test_click_hits_the_surface_under_the_mouse(clean_scene, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from mathutils import Vector
+
+    from zonal.blender.edit import draw_tool
+    from zonal.blender.panels import daylighting
+
+    bpy = clean_scene
+    _import(bpy, _source_model(), tmp_path)
+    monkeypatch.setattr(
+        draw_tool, "_pick_ray", lambda op, c, m: (Vector((m.mouse_region_x, 1, 5)), Vector((0, 0, -1)), None)
+    )
+    monkeypatch.setattr(draw_tool, "_pick_point", lambda s, c, m: (Vector((m.mouse_region_x, 1, 0)), False))
+    op = SimpleNamespace(kind="GlareSensor")
+    click = daylighting.VIEW3D_OT_zonal_place_daylighting._click
+    ob, _message = click(op, bpy.context, _event("LEFTMOUSE"), 12.0, 0.0)
+    assert ob.users_collection[0].name == "B" and tuple(ob.location) == pytest.approx((12.0, 1.0, 0.762))
+    count = len(bpy.data.objects)
+    assert click(op, bpy.context, _event("LEFTMOUSE"), 500.0, 0.0) == (None, "Click a surface of a space")
+    assert len(bpy.data.objects) == count
+
+
+def test_overlay_colours_tell_the_role(clean_scene, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    from zonal.blender.edit import draw_tool
+    from zonal.blender.panels import daylighting
+
+    bpy = clean_scene
+    _import(bpy, _source_model(), tmp_path)
+    scene = bpy.context.scene
+    zone = scene.zonal.thermal_zone["Zone A"]
+    shader, batches = MagicMock(), []
+    monkeypatch.setattr(draw_tool, "_uniform_shader", lambda: shader)
+    monkeypatch.setattr(daylighting, "gpu", MagicMock())
+    monkeypatch.setattr(
+        daylighting, "batch_for_shader", lambda s, kind, data: batches.append((kind, len(data["pos"]))) or MagicMock()
+    )
+    space = SimpleNamespace(overlay=SimpleNamespace(show_overlays=True))
+    fake = SimpleNamespace(context=SimpleNamespace(space_data=space, scene=scene))
+    monkeypatch.setattr(daylighting, "bpy", fake)
+
+    def colours():
+        shader.reset_mock()
+        batches.clear()
+        daylighting._draw_overlay()
+        return [c.args[1] for c in shader.uniform_float.call_args_list]
+
+    C = daylighting.COLORS
+    assert sorted(colours()) == sorted((C["primary"], C[core.MAP], C["GlareSensor"]))
+    assert sorted(batches) == [("LINES", 6), ("LINES", 6), ("LINES", 8), ("POINTS", 50)]
+    zone.primaryDaylightingControl, zone.secondaryDaylightingControl = None, bpy.data.objects["Ctl"]
+    assert C["secondary"] in colours()
+    zone.secondaryDaylightingControl = None
+    assert C["unassigned"] in colours()
+    space.overlay.show_overlays = False
+    assert colours() == []
+
+
+def test_spaces_without_floor_or_zone(clean_scene, tmp_path):
+    from zonal.blender.panels import daylighting
+
+    bpy = clean_scene
+    _import(bpy, _source_model(), tmp_path)
+    scene, floor = bpy.context.scene, bpy.data.objects["Floor B"]
+    for ob in bpy.context.view_layer.objects:
+        ob.select_set(False)
+    with pytest.raises(RuntimeError, match="Select a surface"):
+        bpy.ops.scene.zonal_add_daylighting(kind="GlareSensor")
+    bpy.data.collections["B"].zonal.thermalZone = ""
+    ob = daylighting.add_to_space(scene, "DaylightingControl", "B")
+    assert "has no thermal zone" in daylighting.assign_to_zone(scene, ob)
+    floor.select_set(True)
+    floor.zonal.surfaceType = "Wall"
+    count = len(bpy.data.objects)
+    assert bpy.ops.scene.zonal_add_daylighting(kind="GlareSensor") == {"CANCELLED"}  # no floor
+    assert len(bpy.data.objects) == count
+
+
+def test_map_in_a_small_room(clean_scene, tmp_path):
+    """Half a metre of distance to the walls would leave nothing: a tenth of the shorter side is used."""
+    from zonal.blender.panels import daylighting
+
+    bpy = clean_scene
+    _import(bpy, _source_model(), tmp_path)
+    floor = bpy.data.objects["Floor B"]
+    for v in floor.data.vertices:
+        v.co.x, v.co.y = 10 + (v.co.x - 10) / 4, v.co.y / 4
+    bpy.context.view_layer.update()
+    ob = daylighting.add_to_space(bpy.context.scene, core.MAP, "B")
+    assert tuple(ob.location)[:2] == pytest.approx((10.1, 0.1))
+    assert tuple(ob.scale)[:2] == pytest.approx((1.3, 0.8))
+
+
+def test_panel_and_fields_are_drawn(clean_scene, tmp_path):
+    from types import SimpleNamespace
+    from unittest.mock import MagicMock
+
+    from zonal.blender.panels import daylighting, inspector
+
+    bpy = clean_scene
+    _import(bpy, _source_model(), tmp_path)
+    layout = MagicMock()
+    daylighting.VIEW3D_PT_zonal_modeling_daylighting.draw(SimpleNamespace(layout=layout), bpy.context)
+    buttons = layout.column.return_value.row.return_value.operator.call_args_list
+    assert [c.args[0] for c in buttons] == [
+        "view3d.zonal_place_daylighting",
+        "scene.zonal_add_daylighting",
+    ] * len(core.TYPES)
+    for name, sized in (("Map", True), ("Ctl", False)):
+        layout = MagicMock()
+        inspector._draw_empty_fields(layout, bpy.data.objects[name])
+        assert ("X Length" in str(layout.mock_calls)) == sized

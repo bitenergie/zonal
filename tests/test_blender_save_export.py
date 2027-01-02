@@ -218,3 +218,25 @@ def test_dialog_notes_existing_file(clean_scene, se, tmp_path):
     (tmp_path / "House.xml").write_text("imported source")
     draw(dialog, None)
     assert labels == ["This file exists and will be overwritten"]
+
+
+def test_dialog_corrects_the_file_name(se):
+    dialog = SimpleNamespace(filepath="//House.osm", format="idf")
+    se._on_format(dialog, None)
+    assert dialog.filepath == "//House.idf"
+    dialog.filepath = "//Other"
+    assert se.SCENE_OT_zonal_export_after_save.check(dialog, None) is True
+    assert dialog.filepath == "//Other.idf"
+    empty = SimpleNamespace(filepath="", format="idf")
+    se._on_format(empty, None)
+    assert empty.filepath == ""
+
+
+def test_closed_dialog_is_noticed(se, monkeypatch):
+    class Freed:
+        @property
+        def bl_idname(self):
+            raise ReferenceError("StructRNA has been removed")
+
+    monkeypatch.setattr(se, "_dialog", Freed())
+    assert not se._dialog_open()
