@@ -39,3 +39,6 @@ src/zonal/wheels/
 
 # Sample files of others for optional tests (scripts/fetch_gbxml_samples.py)
 /tests/data/gbxml_samples/
+
+# Pictures and summary of scripts/review_rebuild.py
+/rebuild_review/
